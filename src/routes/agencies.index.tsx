@@ -277,8 +277,9 @@ function AgenciesIndexPage() {
             {filteredAgencies.length > 0 ? (
               <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
                 {filteredAgencies.map((agency) => {
-                  const isOnline = agency.status === "online";
-                  const isMaintenance = agency.status === "maintenance";
+                  const normStatus = (agency.status || "").toLowerCase();
+                  const isOnline = normStatus === "online";
+                  const isMaintenance = normStatus === "maintenance" || normStatus === "captcha";
 
                   return (
                     <div

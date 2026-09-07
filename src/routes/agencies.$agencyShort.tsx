@@ -125,8 +125,10 @@ function AgencyProfilePage() {
     );
   }
 
-  const isOnline = agency.status === "online";
-  const portalStatusLabel = agency.status === "online" ? "Online" : agency.status === "maintenance" ? "Maintenance" : agency.status === "offline" ? "Offline" : "Unknown";
+  const normStatus = (agency.status || "").toLowerCase();
+  const isOnline = normStatus === "online";
+  const isMaintenance = normStatus === "maintenance" || normStatus === "captcha";
+  const portalStatusLabel = isOnline ? "Online" : isMaintenance ? "Maintenance" : normStatus === "offline" ? "Offline" : "Unknown";
   const portalUrlDisplay = agency.portal_url ? agency.portal_url.replace(/^https?:\/\//, "") : "";
 
   const totalChecksCount = agency.total_checks ?? (agency.last_10_checks ? agency.last_10_checks.length : 0);
@@ -209,7 +211,7 @@ function AgencyProfilePage() {
             {agency.acronym}
           </span>
           <span className={`flex items-center gap-1.5 text-[14px] font-medium ${
-            isOnline ? "text-[#0a5c38] dark:text-[#3fb68e]" : agency.status === "maintenance" ? "text-[#b45309]" : agency.status === "offline" ? "text-[#b91c1c]" : "text-muted-foreground"
+            isOnline ? "text-[#0a5c38] dark:text-[#3fb68e]" : isMaintenance ? "text-[#b45309]" : normStatus === "offline" ? "text-[#b91c1c]" : "text-muted-foreground"
           }`}>
             <span style={{
               width: 8,
@@ -355,7 +357,7 @@ function AgencyProfilePage() {
                   width: 8,
                   height: 8,
                   borderRadius: '50%',
-                  background: isOnline ? '#0a5c38' : agency.status === 'maintenance' ? '#b45309' : '#b91c1c',
+                  background: isOnline ? '#0a5c38' : isMaintenance ? '#b45309' : '#b91c1c',
                   display: 'inline-block',
                   flexShrink: 0,
                 }} />

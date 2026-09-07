@@ -2,9 +2,9 @@
 
 import { sanitizeJobTitle } from "./utils";
 
-const DEFAULT_BACKEND_URL = "https://govalert-production.up.railway.app";
+const DEFAULT_BACKEND_URL = "";
 const BASE_HOST = (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_BASE_URL) || DEFAULT_BACKEND_URL;
-const CLEAN_BASE = BASE_HOST.replace(/\/$/, "");
+const CLEAN_BASE = BASE_HOST ? BASE_HOST.replace(/\/$/, "") : "";
 const API_BASE = `${CLEAN_BASE}/api/v1`;
 const AUTH_BASE = `${CLEAN_BASE}/api/auth`;
 
@@ -130,6 +130,15 @@ export interface ApiUserProfile {
 
 export const getAuthToken = (): string | null =>
   localStorage.getItem("recruitmentalert_access_token") || localStorage.getItem("govalert_access_token");
+
+export const getAuthHeaders = (): Record<string, string> => {
+  const token = getAuthToken();
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+  return headers;
+};
 
 export const setAuthTokens = (tokens: ApiAuthTokens) => {
   localStorage.setItem("recruitmentalert_access_token", tokens.access);
@@ -470,6 +479,10 @@ export const api = {
     return Boolean(res);
   },
 
+  removeSavedJob: async (ref: string): Promise<boolean> => {
+    return api.unsaveJob(ref);
+  },
+
   // System status
   getSystemStatus: async (): Promise<ApiSystemStatus | null> => {
     const res = await request<any>("/status/");
@@ -510,19 +523,22 @@ export const api = {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name, email, password }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
       if (!res.ok) {
         if (res.status === 429) {
           return { error: "Too many sign-up attempts. Please wait a minute before trying again." };
         }
         const firstErr = typeof data === "object" && data !== null
-          ? Object.values(data).flat()[0]
+          ? (data.detail || Object.values(data).flat()[0])
           : null;
         let finalError = (firstErr as string) || "Failed to create account.";
         if (typeof finalError === "string" && finalError.toLowerCase().includes("throttled")) {
           finalError = "Too many sign-up attempts. Please wait a minute before trying again.";
         }
         return { error: finalError };
+      }
+      if (!data || !data.access) {
+        return { error: "Failed to create account. Please try again." };
       }
       setAuthTokens(data);
       return { tokens: data };
@@ -538,7 +554,7 @@ export const api = {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
       if (!res.ok) {
         if (res.status === 429) {
           return { error: "Too many sign-in attempts. Please wait a minute before trying again." };
@@ -550,6 +566,9 @@ export const api = {
         }
         return { error: finalError };
       }
+      if (!data || !data.access) {
+        return { error: "Invalid response from server. Please try again." };
+      }
       setAuthTokens(data);
       return { tokens: data };
     } catch (err: any) {
@@ -559,10 +578,10 @@ export const api = {
 
   googleAuth: async (idToken: string): Promise<{ tokens?: ApiAuthTokens; user?: any; error?: string }> => {
     const urls = [
-      "https://govalert-production.up.railway.app/api/v1/auth/google/",
-      "https://govalert-production.up.railway.app/api/auth/google/",
-      `${API_BASE}/auth/google/`,
       `${AUTH_BASE}/google/`,
+      `${AUTH_BASE}/google`,
+      `${API_BASE}/auth/google/`,
+      `${API_BASE}/auth/google`,
     ];
 
     let lastError = "";
@@ -585,10 +604,14 @@ export const api = {
           continue;
         }
 
-        const data = await res.json();
+        const data = await res.json().catch(() => null);
         if (!res.ok) {
           const errorMsg = data?.detail || (typeof data === "object" && data !== null ? Object.values(data).flat()[0] : null);
           return { error: (errorMsg as string) || "Google authentication failed." };
+        }
+        if (!data || !data.access) {
+          lastError = "Authentication returned invalid payload.";
+          continue;
         }
         setAuthTokens(data);
         return { tokens: data, user: data.user };

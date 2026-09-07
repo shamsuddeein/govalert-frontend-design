@@ -7,9 +7,9 @@
  * cookies set by backend API responses are recommended.
  */
 
-const DEFAULT_BACKEND_URL = "https://govalert-production.up.railway.app";
+const DEFAULT_BACKEND_URL = "";
 const BASE_HOST = (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_BASE_URL) || DEFAULT_BACKEND_URL;
-const ADMIN_API_BASE = `${BASE_HOST.replace(/\/$/, "")}/api/v1/admin`;
+const ADMIN_API_BASE = `${BASE_HOST ? BASE_HOST.replace(/\/$/, "") : ""}/api/v1/admin`;
 
 // ─── Interfaces ────────────────────────────────────────────────────────────────
 
@@ -596,6 +596,13 @@ export const adminApi = {
   },
 
   triggerCheckAllPortals: async (): Promise<{ detail: string; total_active_portals: number; triggered_count: number }> => {
+    return adminRequest<{ detail: string; total_active_portals: number; triggered_count: number }>(
+      "/portals/trigger-check-all/",
+      { method: "POST" }
+    ) as Promise<{ detail: string; total_active_portals: number; triggered_count: number }>;
+  },
+
+  triggerAllPortalChecks: async (): Promise<{ detail: string; total_active_portals: number; triggered_count: number }> => {
     return adminRequest<{ detail: string; total_active_portals: number; triggered_count: number }>(
       "/portals/trigger-check-all/",
       { method: "POST" }

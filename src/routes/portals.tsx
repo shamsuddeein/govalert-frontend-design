@@ -135,8 +135,9 @@ function PortalsDirectoryPage() {
                 </thead>
                 <tbody className="divide-y divide-border text-xs">
                   {sortedAgencies.map((agency) => {
-                    const isOnline = agency.status === "online";
-                    const isMaintenance = agency.status === "maintenance";
+                    const normStatus = (agency.status || "").toLowerCase();
+                    const isOnline = normStatus === "online";
+                    const isMaintenance = normStatus === "maintenance" || normStatus === "captcha";
                     const portalUrlDisplay = agency.portal_url.replace(/^https?:\/\//, "");
 
                     return (
