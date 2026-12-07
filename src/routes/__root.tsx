@@ -93,31 +93,31 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "NNPC, NCS & Federal Government Jobs 2026. RecruitmentAlert" },
+      { title: "RecruitmentAlert — Verified Nigerian Government Recruitment Alerts" },
       {
         name: "description",
         content:
-          "Monitor 42 Nigerian federal recruitment portals in real time. Verify NNPC, Customs, EFCC, Immigration, and Civil Service job openings & portal status.",
+          "RecruitmentAlert posts Nigerian government recruitment alerts that a person has checked against the official source first. No rumours, no fake portals, no fees.",
       },
       { name: "robots", content: "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" },
       { name: "author", content: "RecruitmentAlert" },
       { name: "google-site-verification", content: "kR7UcDpncxOJecVqCmw0GrzlmRq77nWrG8Nd_UsTjjk" },
       {
         property: "og:title",
-        content: "NNPC, NCS & Federal Government Jobs 2026. RecruitmentAlert",
+        content: "RecruitmentAlert — Verified Nigerian Government Recruitment Alerts",
       },
       {
         property: "og:description",
         content:
-          "Real-time monitoring of 42 Nigerian federal recruitment portals. Every civil service listing verified from official .gov.ng sources.",
+          "RecruitmentAlert posts Nigerian government recruitment alerts that a person has checked against the official source first. No rumours, no fake portals, no fees.",
       },
       { property: "og:type", content: "website" },
       { property: "og:url", content: "https://www.recruitmentalert.com.ng" },
       { property: "og:image", content: "https://www.recruitmentalert.com.ng/favicon.svg" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:site", content: "@RecruitmentAlertNG" },
-      { name: "twitter:title", content: "NNPC, NCS & Federal Government Jobs 2026. RecruitmentAlert" },
-      { name: "twitter:description", content: "Real-time monitoring of 42 Nigerian federal recruitment portals. Verified civil service job alerts." },
+      { name: "twitter:title", content: "RecruitmentAlert — Verified Nigerian Government Recruitment Alerts" },
+      { name: "twitter:description", content: "RecruitmentAlert posts Nigerian government recruitment alerts that a person has checked against the official source first. No rumours, no fake portals, no fees." },
       { name: "twitter:image", content: "https://www.recruitmentalert.com.ng/favicon.svg" },
       { name: "theme-color", content: "#0a5c38" },
       { name: "mobile-web-app-capable", content: "yes" },
