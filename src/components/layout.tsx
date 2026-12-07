@@ -358,7 +358,7 @@ export function Footer() {
       heading: "Directory & Audit",
       links: [
         { label: "Agency Directory", to: "/agencies" },
-        
+              ],
     },
     {
       heading: "Guides & Safety",
