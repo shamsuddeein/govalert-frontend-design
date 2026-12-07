@@ -98,7 +98,7 @@ export function KeywordSubscriptionForm({ queryText }: { queryText: string }) {
   return (
     <div className="w-full max-w-md space-y-2.5 font-sans text-left bg-muted/30 border border-border p-4 rounded-[8px]">
       <p className="text-xs font-semibold text-foreground text-center sm:text-left">
-        Get notified when <span className="text-[#0a5c38] dark:text-[#3fb68e] font-bold">'{queryText || "new postings"}'</span> matches a new recruitment:
+        Leave your email and we will tell you when email alerts start.
       </p>
 
       <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row items-stretch gap-2">
