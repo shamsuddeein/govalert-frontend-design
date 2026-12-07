@@ -99,9 +99,7 @@ export function PrivacyPolicyPage() {
             <CheckCircle className="size-4 text-[#0a5c38] dark:text-[#3fb68e]" />
             4. How to Exercise Your Rights (Instant Options)
           </h2>
-          <div className="space-y-2">
-            <p><strong>Browser Push Subscribers:</strong> Click "Get Alerts" or manage your browser notification settings to unsubscribe anytime.</p>
-          </div>
+          
         </section>
 
         {/* Third Party & Hosting */}
