@@ -30,7 +30,7 @@ function AboutPage() {
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25 font-sans">
       <SeoHead
-        title="About RecruitmentAlert — Independent Civil Intelligence & Portal Verification"
+        title="About RecruitmentAlert — How Each Alert Is Checked"
         description="Learn about RecruitmentAlert — how each alert is checked by a person before it is posted, and about its founder, Shamsuddeen Yusuf."
         canonicalUrl="/about"
         jsonLd={[breadcrumbSchema]}
