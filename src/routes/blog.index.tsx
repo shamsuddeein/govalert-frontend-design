@@ -222,8 +222,8 @@ function BlogIndexPage() {
 
         <div className="pt-4 border-t border-border text-xs text-muted-foreground">
           Spot a suspicious portal?{" "}
-          <Link to="/portals" className="text-[#0a5c38] dark:text-[#3fb68e] font-semibold hover:underline">
-            Check the 42 monitored portals directory &rarr;
+          <Link to="/agencies" className="text-[#0a5c38] dark:text-[#3fb68e] font-semibold hover:underline">
+            See the agency directory &rarr;
           </Link>
         </div>
 
