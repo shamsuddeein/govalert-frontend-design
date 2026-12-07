@@ -429,16 +429,8 @@ export function Footer() {
           <p className="font-sans text-[11px] text-muted-foreground max-w-xl leading-relaxed">
             &copy; {new Date().getFullYear()} RecruitmentAlert. Independent alerts service, not affiliated with the Federal Government of Nigeria.
           </p>
-          <div className="flex items-center shrink-0">
-            <span className="relative flex h-2 w-2 mr-[6px]">
-              <span className="pulsing-dot absolute inline-flex h-full w-full rounded-full bg-[#22C55E] opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-[#22C55E]"></span>
-            </span>
-            <span className="font-mono text-[12px] font-semibold uppercase tracking-wider text-[#166534] dark:text-[#3fb68e]">
-              SYSTEMS OPERATIONAL
-            </span>
-          </div>
-        </div>
+          
+      </div>
       </div>
     </footer>
   );
