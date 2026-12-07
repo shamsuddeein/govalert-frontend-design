@@ -696,7 +696,7 @@ export function Index() {
           selectedCategory={selectedCategory}
           setSelectedCategory={setSelectedCategory}
         />
-        main>
+</main>
       <Footer />
     </div>
   );
