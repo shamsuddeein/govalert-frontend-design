@@ -39,7 +39,7 @@ export function PrivacyPolicyPage() {
             1. Our Commitment to Your Privacy
           </h2>
           <p>
-            RecruitmentAlert.com.ng ("we", "our", or "us") operates a real-time job monitoring service for Nigerian federal recruitment portals. 
+            RecruitmentAlert.com.ng ("we", "our", or "us") runs a recruitment alerts website for Nigerian federal government jobs. Every alert is checked by a person before it is posted. 
             We respect the privacy of every Nigerian job seeker who visits our site, subscribes to alerts, or interacts with our Telegram bot.
           </p>
           <p>
@@ -68,18 +68,6 @@ export function PrivacyPolicyPage() {
                   <td className="p-2.5 border border-border">Account creation & keyword job alerts</td>
                   <td className="p-2.5 border border-border font-medium">Contract (Service fulfillment)</td>
                   <td className="p-2.5 border border-border">Until account closure + 30 days</td>
-                </tr>
-                <tr>
-                  <td className="p-2.5 border border-border font-medium">Telegram User ID & Name</td>
-                  <td className="p-2.5 border border-border">Telegram bot recruitment alert delivery</td>
-                  <td className="p-2.5 border border-border font-medium">Contract (Service fulfillment)</td>
-                  <td className="p-2.5 border border-border">Until /stop command (Immediate deletion)</td>
-                </tr>
-                <tr>
-                  <td className="p-2.5 border border-border font-medium">Web Push Endpoint Keys</td>
-                  <td className="p-2.5 border border-border">Instant PWA browser push notifications</td>
-                  <td className="p-2.5 border border-border font-medium">Consent (Opt-in permission)</td>
-                  <td className="p-2.5 border border-border">Until browser unsubscribe or 404/410 response</td>
                 </tr>
                 <tr>
                   <td className="p-2.5 border border-border font-medium">IP Address & Security Logs</td>
@@ -112,9 +100,7 @@ export function PrivacyPolicyPage() {
             4. How to Exercise Your Rights (Instant Options)
           </h2>
           <div className="space-y-2">
-            <p><strong>Telegram Users:</strong> Send <code>/stop</code> to <a href="https://t.me/govalerts_bot" target="_blank" rel="noreferrer" className="text-[#0a5c38] dark:text-[#3fb68e] underline">@govalerts_bot</a> at any time. Your Telegram ID and preferences will be permanently erased immediately.</p>
             <p><strong>Browser Push Subscribers:</strong> Click "Get Alerts" or manage your browser notification settings to unsubscribe anytime.</p>
-            <p><strong>Data Access / Erasure Request Email:</strong> Email our Data Protection Officer at <a href="mailto:talktoshamsuddeein@gmail.com" className="text-[#0a5c38] dark:text-[#3fb68e] underline">talktoshamsuddeein@gmail.com</a>. We will fulfill all data requests within <strong>72 hours</strong> as required by law.</p>
           </div>
         </section>
 
@@ -125,26 +111,14 @@ export function PrivacyPolicyPage() {
             We do not share, rent, or sell your personal data with third-party marketers. We process data strictly using encrypted infrastructure:
           </p>
           <ul className="list-disc pl-5 space-y-1 text-muted-foreground">
-            <li><strong>HTTPS Encryption:</strong> All data transmitted between your browser/device and our servers is protected using 256-bit TLS encryption.</li>
-            <li><strong>Sentry Error Monitoring:</strong> Configured with automated Data Scrubbing rules to filter out email addresses, user IDs, and auth tokens before error logs are stored.</li>
+            <li><strong>HTTPS Encryption:</strong> All data between your browser and our servers travels over HTTPS.</li>
           </ul>
         </section>
 
-        {/* DPO Contact */}
         <section className="space-y-2 pt-4 border-t border-border">
-          <h2 className="text-base font-bold text-foreground flex items-center gap-2">
-            <Mail className="size-4 text-[#0a5c38] dark:text-[#3fb68e]" />
-            6. Contact Our Data Protection Officer
-          </h2>
           <p className="text-muted-foreground">
-            For any questions, data deletion requests, or data protection concerns:
+            For any question about your data, email talktoshamsuddeen@gmail.com. We will answer as quickly as we can and delete your data when you ask.
           </p>
-          <div className="bg-card p-3 rounded-[6px] border border-border text-xs">
-            <p className="font-semibold text-foreground">Data Protection Officer (DPO)</p>
-            <p>RecruitmentAlert.com.ng Data Compliance Team</p>
-            <p>Email: <a href="mailto:talktoshamsuddeein@gmail.com" className="text-[#0a5c38] dark:text-[#3fb68e] underline font-medium">talktoshamsuddeein@gmail.com</a></p>
-            <p>SLA Response Time: Under 72 Hours</p>
-          </div>
         </section>
       </div>
     </div>
