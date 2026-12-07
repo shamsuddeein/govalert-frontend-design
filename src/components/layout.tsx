@@ -166,7 +166,7 @@ export function Nav() {
               >
                 About
               </Link>
-              div>
+</div>
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
@@ -288,7 +288,7 @@ export function Nav() {
               >
                 About
               </Link>
-              div>
+</div>
 
             <hr className="my-3 border-border/60" />
 
