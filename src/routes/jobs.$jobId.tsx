@@ -2,12 +2,12 @@ import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { Nav, Footer, Divider } from "../components/layout";
 import { StatusBadge, type Status } from "./index";
-import { safeFormatDate, safeFormatDateTime, safeFormatTime } from "../lib/formatDate";
+import { safeFormatDate, safeFormatDateTime } from "../lib/formatDate";
 import { api, ApiJobDetail, isAuthenticated } from "../lib/api";
 import { toast } from "sonner";
 import { OfficialSourceLink } from "../components/OfficialSourceLink";
 import { SeoHead } from "../components/SeoHead";
-import { ArrowLeft, CheckCircle2, AlertTriangle, Bookmark, Check } from "lucide-react";
+import { ArrowLeft, Bookmark, Check } from "lucide-react";
 
 function renderFormattedDescription(rawText: string | undefined | null) {
   if (!rawText || !rawText.trim()) {
@@ -194,7 +194,7 @@ function JobDetailPage() {
   const breadcrumbText = `${job.agency_acronym || "MDA"} — ${shortTitleSnippet}`;
 
   const pageTitle = `${job.title} (${job.agency_acronym || 'MDA'}). Verified Recruitment 2026 | RecruitmentAlert`;
-  const pageDescription = `Verified recruitment notice: ${job.title} by ${job.agency_name} (${job.agency_acronym}). Official portal status, application deadline (${job.deadline || 'Pending'}), and verified direct apply endpoint.`;
+  const pageDescription = `Verified recruitment notice: ${job.title} by ${job.agency_name} (${job.agency_acronym}). Checked by a person against the official source. Application deadline (${job.deadline || 'Pending'}), and the official application link.`;
 
   const jobPostingSchema = {
     "@context": "https://schema.org",
@@ -291,10 +291,6 @@ function JobDetailPage() {
             {job.agency_name}
           </Link>
           
-          <div className="inline-flex items-center gap-2 rounded-[6px] border border-border bg-card px-3 py-1 text-xs font-semibold shrink-0">
-            <span className="text-muted-foreground">Verification Score:</span>
-            <span className="font-mono text-foreground font-bold">{job.confidence_score != null ? `${job.confidence_score}%` : "Not available"}</span>
-          </div>
         </div>
 
         {/* Top Metadata Row */}
@@ -331,55 +327,7 @@ function JobDetailPage() {
         <section>
           <h2 className="text-[17px] font-semibold text-foreground">Verification</h2>
           
-          {job.confidence_score != null ? (() => {
-            const score = Math.max(0, Math.min(100, Math.round(job.confidence_score)));
-            let barColor = "#10B981";
-            if (score < 50) {
-              barColor = "#EF4444";
-            } else if (score < 80) {
-              barColor = "#F59E0B";
-            }
 
-            return (
-              <div className="mt-6">
-                <div className="flex items-center justify-between text-[15px] font-medium max-w-[280px]">
-                  <span>Verification Score:</span>
-                  <span className="font-mono font-bold" style={{ color: barColor }}>
-                    {job.confidence_score}%
-                  </span>
-                </div>
-                <div className="mt-2 h-2 w-full max-w-[280px] overflow-hidden rounded bg-muted dark:bg-[#242c38]">
-                  <div 
-                    className="h-full transition-all duration-300" 
-                    style={{ width: `${job.confidence_score}%`, backgroundColor: barColor }}
-                  />
-                </div>
-              </div>
-            );
-          })() : <p className="mt-4 text-sm text-muted-foreground">Verification score unavailable.</p>}
-
-          <div className="mt-6">
-            <div className="text-[13px] font-semibold uppercase tracking-wider text-muted-foreground font-mono">
-              Verification Factors:
-            </div>
-            <ul className="mt-3 space-y-2.5 text-[14px]">
-              {job.confidence_factors?.map((factor, idx) => {
-                // Task 5: Only use warning icon if factor actually failed. AI classification passed gets a green checkmark!
-                const isPassing = factor.passed || factor.label.toLowerCase().includes("passed") || factor.label.toLowerCase().includes("real");
-                
-                return (
-                  <li key={idx} className="flex items-center gap-2.5">
-                    {isPassing ? (
-                      <CheckCircle2 className="size-4 text-[#0a5c38] dark:text-[#3fb68e] shrink-0" />
-                    ) : (
-                      <AlertTriangle className="size-4 text-[#b45309] shrink-0" />
-                    )}
-                    <span className="text-foreground font-medium">{factor.label}</span>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
 
           <div className="mt-6 flex flex-col gap-1">
             <div className="flex gap-2 text-[12px] min-w-0">
@@ -512,14 +460,6 @@ function JobDetailPage() {
               </span>
             </div>
             
-            <div className="mt-5 grid grid-cols-1 gap-y-3 sm:grid-cols-2 text-[13px]">
-              <div className="flex gap-2">
-                <span className="text-muted-foreground w-28 font-mono">Last checked:</span>
-                <span className="font-mono">
-                  ↺ {safeFormatTime(job.portal_last_checked, "Not available")}
-                </span>
-              </div>
-            </div>
             
             <div className="mt-6">
               <Link
