@@ -13,7 +13,7 @@ export function TermsOfServicePage() {
     <div className="container mx-auto px-4 py-8 max-w-4xl font-sans text-foreground">
       <SeoHead
         title="Terms of Service — RecruitmentAlert"
-        description="Read the Terms of Service for using RecruitmentAlert.com.ng independent government recruitment monitoring platform."
+        description="Read the Terms of Service for RecruitmentAlert.com.ng — independent, human-checked Nigerian government recruitment alerts."
         canonicalUrl="/terms"
       />
       <div className="mb-6">
@@ -47,7 +47,7 @@ export function TermsOfServicePage() {
         <section className="space-y-2">
           <h2 className="text-base font-bold text-foreground">1. Independent Service Disclaimer</h2>
           <p>
-            RecruitmentAlert.com.ng is an <strong>independent automated monitoring platform</strong>. We are not affiliated, associated, authorized, endorsed by, or in any way officially connected with the Federal Government of Nigeria, the Federal Civil Service Commission (FCSC), or any Ministries, Departments, and Agencies (MDAs).
+            RecruitmentAlert.com.ng is an independent recruitment alerts website. Alerts are checked by a person before they are posted. We are not affiliated, associated, authorized, endorsed by, or in any way officially connected with the Federal Government of Nigeria, the Federal Civil Service Commission (FCSC), or any Ministries, Departments, and Agencies (MDAs).
           </p>
         </section>
 
@@ -55,7 +55,7 @@ export function TermsOfServicePage() {
         <section className="space-y-2">
           <h2 className="text-base font-bold text-foreground">2. Nature of Information & User Verification</h2>
           <p>
-            Our service automatically scans official government portal URLs to detect changes, new openings, and shortlist announcements. While we enforce strict verification algorithms to detect fake portals and scam domains:
+            We check recruitment notices against the official government websites before posting them. Even so:
           </p>
           <ul className="list-disc pl-5 space-y-1 text-muted-foreground">
             <li>We do not originate or control government portal announcements.</li>
@@ -81,7 +81,7 @@ export function TermsOfServicePage() {
         <section className="space-y-2">
           <h2 className="text-base font-bold text-foreground">4. Limitation of Liability</h2>
           <p className="text-muted-foreground">
-            RecruitmentAlert.com.ng provides recruitment monitoring "as is" without warranties of any kind. In no event shall RecruitmentAlert or its operators be liable for any decision made or action taken by an applicant in reliance upon information retrieved from external portal URLs.
+            RecruitmentAlert.com.ng provides recruitment alerts "as is" without warranties of any kind. In no event shall RecruitmentAlert or its operators be liable for any decision made or action taken by an applicant in reliance upon information retrieved from external portal URLs.
           </p>
         </section>
 
