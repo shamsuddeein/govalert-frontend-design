@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link } from "@tanstack/react-router";
 import { isAuthenticated, api } from "../lib/api";
-import { requestAndSubscribeWebPush } from "../lib/pushManager";
+
 
 export function Logo() {
   return (
@@ -166,14 +166,7 @@ export function Nav() {
               >
                 About
               </Link>
-              <Link
-                to="/telegram"
-                className="nav-link-underline text-[14px] font-medium text-muted-foreground transition-colors hover:text-primary py-1"
-                activeProps={{ className: "text-primary font-semibold" }}
-              >
-                Telegram Alerts
-              </Link>
-            </div>
+              div>
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
@@ -224,19 +217,7 @@ export function Nav() {
                 </Link>
               </>
             )}
-            <a
-              href="https://t.me/govalerts_bot?start=general"
-              target="_blank"
-              rel="noreferrer"
-              onClick={() => requestAndSubscribeWebPush()}
-              className="hidden xs:inline-flex items-center gap-1.5 sm:gap-2 rounded-[8px] bg-[#0a5c38] hover:bg-[#0f7a4a] text-white dark:bg-[#3fb68e] dark:hover:bg-[#3fb68e]/90 dark:text-[#0c1015] px-2.5 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-[14px] font-semibold transition-transform active:scale-[0.98] cursor-pointer shrink-0"
-            >
-              <svg className="size-[12px] sm:size-[14px] fill-current" viewBox="0 0 24 24">
-                <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69.01-.03.01-.14-.07-.2-.08-.06-.19-.04-.27-.02-.11.02-1.93 1.23-5.46 3.62-.51.35-.98.53-1.39.51-.46-.01-1.33-.26-1.99-.47-.8-.27-1.44-.41-1.39-.87.03-.24.35-.49.97-.75 3.79-1.65 6.32-2.73 7.57-3.26 3.61-1.53 4.36-1.8 4.85-1.8.11 0 .35.03.5.15.13.12.17.27.18.39-.01.08-.01.18-.02.26z" />
-              </svg>
-              <span>Get Alerts</span>
-            </a>
-
+            
             {/* Mobile Hamburger Menu Toggle */}
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
@@ -307,15 +288,7 @@ export function Nav() {
               >
                 About
               </Link>
-              <Link
-                to="/telegram"
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center h-[44px] px-3 rounded-[6px] text-[15px] font-medium text-foreground hover:bg-muted/60 transition-colors"
-                activeProps={{ className: "bg-[#0a5c38]/10 text-[#0a5c38] dark:bg-[#3fb68e]/15 dark:text-[#3fb68e] font-semibold" }}
-              >
-                Telegram Alerts
-              </Link>
-            </div>
+              div>
 
             <hr className="my-3 border-border/60" />
 
@@ -360,21 +333,7 @@ export function Nav() {
 
             <hr className="my-3 border-border/60" />
 
-            {/* Section 3: Get Alerts CTA */}
-            <a
-              href="https://t.me/govalerts_bot?start=general"
-              target="_blank"
-              rel="noreferrer"
-              className="flex h-[44px] w-full items-center justify-center gap-2 rounded-[8px] bg-[#0a5c38] text-white dark:bg-[#3fb68e] dark:text-[#0c1015] text-[14px] font-semibold"
-            >
-              <svg className="size-[14px] fill-current" viewBox="0 0 24 24">
-                <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69.01-.03.01-.14-.07-.2-.08-.06-.19-.04-.27-.02-.11.02-1.93 1.23-5.46 3.62-.51.35-.98.53-1.39.51-.46-.01-1.33-.26-1.99-.47-.8-.27-1.44-.41-1.39-.87.03-.24.35-.49.97-.75 3.79-1.65 6.32-2.73 7.57-3.26 3.61-1.53 4.36-1.8 4.85-1.8.11 0 .35.03.5.15.13.12.17.27.18.39-.01.08-.01.18-.02.26z" />
-              </svg>
-              Get Alerts
-            </a>
-
-            <hr className="my-3 border-border/60" />
-
+            
             {/* Section 4: Legal & Verification Links */}
             <div>
               <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">
@@ -398,11 +357,8 @@ export function Footer() {
     {
       heading: "Directory & Audit",
       links: [
-        { label: "Monitored Portals (42)", to: "/portals" },
-        { label: "Public Audit Log", to: "/audit-log" },
-        { label: "Monitored Agencies", to: "/agencies" },
-        { label: "System Status", to: "/status" },
-      ],
+        { label: "Agency Directory", to: "/agencies" },
+        
     },
     {
       heading: "Guides & Safety",
@@ -432,7 +388,7 @@ export function Footer() {
           <div className="md:col-span-2 space-y-3 sm:space-y-4">
             <Logo />
             <p className="text-[13px] sm:text-[14px] text-muted-foreground max-w-sm leading-relaxed font-sans">
-              Independent recruitment verification for Nigerian job seekers. We monitor official federal government portals so you can tell real listings from fake ones.
+              Independent recruitment alerts for Nigerian job seekers. Every alert is checked by a person against the official source, so you can tell real listings from fake ones.
             </p>
           </div>
 
@@ -471,7 +427,7 @@ export function Footer() {
 
         <div className="flex flex-col md:flex-row justify-between items-center mt-12 pt-6 border-t border-gray-200 dark:border-gray-800 gap-4 font-sans">
           <p className="font-sans text-[11px] text-muted-foreground max-w-xl leading-relaxed">
-            &copy; {new Date().getFullYear()} RecruitmentAlert. Independent monitoring, not affiliated with the Federal Government of Nigeria.
+            &copy; {new Date().getFullYear()} RecruitmentAlert. Independent alerts service, not affiliated with the Federal Government of Nigeria.
           </p>
           <div className="flex items-center shrink-0">
             <span className="relative flex h-2 w-2 mr-[6px]">
