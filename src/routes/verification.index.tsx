@@ -1,5 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+
 import { Nav, Footer } from "../components/layout";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
@@ -38,11 +38,7 @@ const faqList: FaqItem[] = [
 ];
 
 function VerificationPage() {
-  const [openIndex, setOpenIndex] = useState<number | null>(0);
-
-  const toggleIndex = (idx: number) => {
-    setOpenIndex(openIndex === idx ? null : idx);
-  };
+  
 
   const stages = [
     { n: "1", label: "Stage 1", title: "Notice Found", body: "We start from the agency's own official announcement." },
@@ -129,43 +125,10 @@ function VerificationPage() {
           </div>
         </div>
 
-        {/* FAQ List */}
-        <div>
-          <h2 className="text-[20px] font-bold text-foreground mb-6">Frequently Asked Questions</h2>
-          <div className="border-t border-border">
-            {faqList.map((item, idx) => {
-              const isOpen = openIndex === idx;
-              return (
-                <div key={idx} className="border-b border-border">
-                  <button
-                    onClick={() => toggleIndex(idx)}
-                    className="flex w-full items-center justify-between py-5 text-left cursor-pointer group"
-                  >
-                    <span className="text-[15px] font-semibold text-foreground group-hover:text-[#0a5c38] dark:group-hover:text-[#3fb68e] transition-colors">
-                      {item.q}
-                    </span>
-                    {isOpen ? (
-                      <svg className="size-4 text-muted-foreground shrink-0" fill="none" viewBox="0 0 16 16" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <path d="M3.5 10L8 5.5 12.5 10" />
-                      </svg>
-                    ) : (
-                      <svg className="size-4 text-muted-foreground shrink-0" fill="none" viewBox="0 0 16 16" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <path d="M3.5 6L8 10.5 12.5 6" />
-                      </svg>
-                    )}
-                  </button>
-
-                  {isOpen && (
-                    <div className="pb-6 text-[14px] text-muted-foreground leading-relaxed">
-                      {item.a}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </main>
+        
+          <p className="text-[14px] text-muted-foreground leading-relaxed">Have more questions? See the <Link to="/faq" className="font-semibold text-[#0a5c38] dark:text-[#3fb68e] underline hover:opacity-80">Frequently Asked Questions</Link>.</p>
+          
+        main>
       <Footer />
     </div>
   );
