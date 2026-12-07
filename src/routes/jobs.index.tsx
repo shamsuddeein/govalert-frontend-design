@@ -154,7 +154,7 @@ function JobsPage() {
   }, [agenciesList, jobs]);
 
   const states = useMemo(() => {
-    return Array.from(new Set(jobs.map((j) => j.locationState))).filter(Boolean).sort();
+    return Array.from(new Set(["Federal", "Abuja", "Lagos", "Rivers", "Kano", "Kaduna", "Oyo", "Enugu", "Delta", "Anambra", "Borno", ...jobs.map((j) => j.locationState)])).filter(Boolean).sort();
   }, [jobs]);
 
   const categoriesList = useMemo(() => {
