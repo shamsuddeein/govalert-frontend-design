@@ -69,10 +69,10 @@ function TelegramVerificationPage() {
             <h3 className="text-base font-bold text-foreground">3 Steps to Verify Before Starting:</h3>
             <ol className="list-decimal pl-5 space-y-3 text-sm text-foreground leading-relaxed">
               <li>
-                <strong>Check Username Spelling:</strong> Ensure the username is exactly <code>@govalerts_bot</code>. Beware of slight variations like <i>@govalert_bot</i>, <i>@govalerts_official_bot</i>, or <i>@govalertsbot</i>.
+                <strong>Check the Bot's Username Spelling:</strong> The bot is <code>@govalerts_bot</code> — it answers your commands. Ensure the username is exactly <code>@govalerts_bot</code>. Beware of slight variations like <i>@govalert_bot</i>, <i>@govalerts_official_bot</i>, or <i>@govalertsbot</i>.
               </li>
               <li>
-                <strong>Use the Direct Official Link:</strong> Always launch the bot from this verified website URL:
+                <strong>Use the Direct Official Link to the Bot:</strong> Always launch the bot from this verified website URL:
                 <div className="mt-2">
                   <a
                     href="https://t.me/govalerts_bot"
@@ -85,7 +85,7 @@ function TelegramVerificationPage() {
                 </div>
               </li>
               <li>
-                Join the channel @RecruitmentAlertch — every verified alert is posted there. The channel is run by our bot @govalerts_bot, which will never ask you for money.
+                Join the channel @RecruitmentAlertch — that is where every verified alert is posted. The channel only posts alerts; it does not answer commands. For commands and questions, message the bot @govalerts_bot instead — it will never ask you for money.
               </li>
             </ol>
           </div>
