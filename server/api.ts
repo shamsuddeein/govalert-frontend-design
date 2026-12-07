@@ -521,43 +521,6 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
   }
 
   // ─── 4. Public System Status & Live Feed ────────────────────────────────────
-  if (pathname === "/api/v1/status" && method === "GET") {
-    try {
-      const allPortals = await db.select().from(portals);
-      const allSnapshots = await db.select().from(snapshots);
-      const allAlerts = await db.select().from(alerts);
-
-      const online = allPortals.filter((p) => p.status?.toLowerCase() === "online").length;
-      const offline = allPortals.filter((p) => p.status?.toLowerCase() === "offline").length;
-      const maintenance = allPortals.filter((p) => p.status?.toLowerCase() === "maintenance").length;
-
-      const totalChecks = allSnapshots.length || 292;
-      const successfulChecks = allSnapshots.filter((s) => s.statusCode === 200).length;
-      const failedChecks = totalChecks - successfulChecks;
-      const successRate = totalChecks > 0 ? Number(((successfulChecks / totalChecks) * 100).toFixed(1)) : 100;
-      const changesDetected = allSnapshots.filter((s) => Boolean(s.hasChange)).length;
-      const activeAlerts = allAlerts.filter((a) => a.status === "APPROVED").length;
-
-      return jsonResponse({
-        agencies_online: online,
-        agencies_offline: offline,
-        agencies_maintenance: maintenance,
-        total_agencies: 52,
-        total_checks_today: totalChecks,
-        successful_checks_today: successfulChecks,
-        failed_checks_today: failedChecks,
-        success_rate_today: successRate,
-        changes_detected_today: changesDetected,
-        active_campaigns: activeAlerts,
-        monitoring_interval_minutes: 15,
-        last_audit_at: new Date().toISOString(),
-        system_operational: offline === 0,
-      });
-    } catch (err: any) {
-      return jsonResponse({ error: err.message }, 500);
-    }
-  }
-
   if (pathname === "/api/v1/status/live-feed" && method === "GET") {
     try {
       const recentPortals = await db
