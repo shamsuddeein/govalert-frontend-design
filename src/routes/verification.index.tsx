@@ -17,7 +17,7 @@ interface FaqItem {
 const faqList: FaqItem[] = [
   {
     q: "What is RecruitmentAlert Verification?",
-    a: "RecruitmentAlert is an independent verification platform that monitors Nigerian federal recruitment portals. Our crawlers check endpoints every 15 minutes, and our automated audit pipeline cross-verifies listings to protect job seekers from widespread recruitment scams.",
+    a: "RecruitmentAlert is an independent alerts service. A person checks every recruitment against the official government website before it is posted here, to protect job seekers from recruitment scams.",
   },
   {
     q: "How do you verify a portal is authentic?",
@@ -32,12 +32,8 @@ const faqList: FaqItem[] = [
     a: "Absolutely not. Official government recruitments are free of charge. If any portal or recruiter demands payment for registration or medical checks, it is a scam.",
   },
   {
-    q: "What does the verification score mean?",
-    a: "The verification score indicates portal authenticity certainty. A high score means the portal operates on a verified official government domain with secure connections and zero security anomalies.",
-  },
-  {
     q: "How do I get alerts on Telegram?",
-    a: "Click 'Get Alerts' in the navigation menu to connect to our official Telegram channel for real-time notifications.",
+    a: "Join the RecruitmentAlert channel on Telegram — t.me/RecruitmentAlertch. Every verified alert is posted there and on this website.",
   },
 ];
 
@@ -49,10 +45,10 @@ function VerificationPage() {
   };
 
   const stages = [
-    { n: "1", label: "Stage 1", title: "Portal Monitored", body: "Automated cron checking active government subdomains every 15 minutes." },
-    { n: "2", label: "Stage 2", title: "Content Extracted", body: "File system checksum / DOM tree diff comparison triggered." },
-    { n: "3", label: "Stage 3", title: "Official Source Verified", body: "DNS and federal gazette indices compared for authenticity." },
-    { n: "4", label: "Stage 4", title: "Published", body: "Signed audit record dispatched to feeds and subscriber panels." },
+    { n: "1", label: "Stage 1", title: "Notice Found", body: "We start from the agency's own official announcement." },
+    { n: "2", label: "Stage 2", title: "Details Checked", body: "We open the official portal ourselves and confirm the positions, the deadline, and the real application link." },
+    { n: "3", label: "Stage 3", title: "Official Source Verified", body: "We confirm the address is the agency's real official website, not a look-alike built to collect fees." },
+    { n: "4", label: "Stage 4", title: "Published", body: "The alert is posted here and on the Telegram channel, with a link straight to the official announcement." },
   ];
 
   const faqSchema = {
@@ -91,7 +87,7 @@ function VerificationPage() {
     <div className="min-h-screen bg-background text-foreground font-sans">
       <SeoHead
         title="How RecruitmentAlert Verifies Nigerian Government Recruitment — Trust and Methodology"
-        description="Learn how RecruitmentAlert monitors official Nigerian government portals, calculates trust scores, and eliminates recruitment scams."
+        description="How RecruitmentAlert checks every recruitment notice against the official source before posting it, and how to spot recruitment scams."
         canonicalUrl="/verification"
         jsonLd={[faqSchema, breadcrumbSchema]}
       />
@@ -108,7 +104,7 @@ function VerificationPage() {
             Verification Methodology & FAQ
           </h1>
           <p className="mt-3 text-[15px] text-muted-foreground leading-relaxed max-w-[580px] mx-auto">
-            How RecruitmentAlert continuously monitors Nigerian MDA portals, calculates confidence scores, and eliminates recruitment scams.
+            How RecruitmentAlert checks every recruitment against the official source before it is posted, and how to spot recruitment scams.
           </p>
         </div>
 
