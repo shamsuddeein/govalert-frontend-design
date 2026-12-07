@@ -50,7 +50,7 @@ function AdminLayout() {
         if (stats && typeof stats.pending_count === "number") {
           setPendingCount(stats.pending_count);
         }
-        catch (e) {
+      } catch (e) {
         // Silently handle polling errors
       }
     };
