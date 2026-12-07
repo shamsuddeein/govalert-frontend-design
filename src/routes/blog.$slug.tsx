@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useState, useEffect, useMemo } from "react";
 import { Nav, Footer } from "../components/layout";
 import { blogPosts as fallbackPosts, BlogPost } from "../lib/blogData";
@@ -153,8 +153,8 @@ function renderMarkdownContent(content: string) {
 
 function BlogPostDetailPage() {
   const { slug } = Route.useParams();
-  const fallback = fallbackPosts.find((p) => p.slug === slug) || fallbackPosts[0];
-  const [post, setPost] = useState<BlogPost>(fallback);
+  const fallback = fallbackPosts.find((p) => p.slug === slug);
+  const [post, setPost] = useState<BlogPost | null>(fallback ?? null); const [loading, setLoading] = useState(!fallback);
   const [allPosts, setAllPosts] = useState<BlogPost[]>(fallbackPosts);
 
   useEffect(() => {
@@ -172,8 +172,8 @@ function BlogPostDetailPage() {
             title: detailRes.title,
             excerpt: detailRes.excerpt || "",
             meta_description: detailRes.meta_description || detailRes.excerpt || "",
-            date: safeFormatDateTime(detailRes.published_date || detailRes.created_at, "24 July 2026"),
-            readTime: detailRes.read_time || (detailRes.reading_time ? `${detailRes.reading_time} min read` : "5 min read"),
+            date: safeFormatDateTime(detailRes.published_date || detailRes.created_at, fallback?.date ?? ""),
+            readTime: detailRes.read_time || (detailRes.reading_time ? `${detailRes.reading_time} min read` : fallback?.readTime ?? ""),
             author: detailRes.author || "Shamsuddeen Yusuf",
             category: detailRes.category || "recruitment",
             category_display: detailRes.category_display || (detailRes.category === "tech" ? "Tech Guides" : "Recruitment Guides"),
@@ -188,8 +188,8 @@ function BlogPostDetailPage() {
             title: p.title,
             excerpt: p.excerpt || "",
             meta_description: p.meta_description,
-            date: safeFormatDateTime(p.published_date || p.created_at, "24 July 2026"),
-            readTime: p.read_time || `${p.reading_time || 5} min read`,
+            date: safeFormatDateTime(p.published_date || p.created_at, fallbackPosts.find((s) => s.slug === p.slug)?.date ?? ""),
+            readTime: p.read_time || (p.reading_time ? `${p.reading_time} min read` : fallbackPosts.find((s) => s.slug === p.slug)?.readTime ?? ""),
             author: p.author || "Shamsuddeen Yusuf",
             category: p.category || "recruitment",
             category_display: p.category_display || (p.category === "tech" ? "Tech Guides" : "Recruitment Guides"),
@@ -201,13 +201,13 @@ function BlogPostDetailPage() {
         // Fallback to static post data
       }
     }
-    loadData();
+    void loadData().finally(() => setLoading(false));
   }, [slug]);
 
   // Find two related posts from the same category
   const relatedPosts = useMemo(() => {
-    const categoryName = (post.category || "").toLowerCase();
-    const currentSlug = post.slug;
+    const categoryName = (post?.category || "").toLowerCase();
+    const currentSlug = post?.slug;
 
     const sameCategory = allPosts.filter((p) => {
       if (p.slug === currentSlug) return false;
@@ -223,15 +223,15 @@ function BlogPostDetailPage() {
     return [...sameCategory, ...rest].slice(0, 2);
   }, [allPosts, post]);
 
-  const isTechCategory = (post.category || "").toLowerCase().includes("tech");
+  const isTechCategory = (post?.category || "").toLowerCase().includes("tech");
   const categoryDisplay = isTechCategory ? "Tech Guides" : "Recruitment Guides";
 
   const blogArticleSchema = {
     "@context": "https://schema.org",
     "@type": "BlogPosting",
-    "headline": post.title,
-    "description": post.meta_description || post.excerpt,
-    "datePublished": post.published_date || "2026-07-24T00:00:00Z",
+    "headline": post?.title ?? "",
+    "description": post?.meta_description || post?.excerpt,
+    "datePublished": post?.published_date || "2026-07-24T00:00:00Z",
     "author": {
       "@type": "Person",
       "name": "Shamsuddeen Yusuf",
@@ -263,18 +263,18 @@ function BlogPostDetailPage() {
       {
         "@type": "ListItem",
         "position": 3,
-        "name": post.title,
-        "item": `https://www.recruitmentalert.com.ng/blog/${post.slug}`
+        "name": post?.title ?? "",
+        "item": `https://www.recruitmentalert.com.ng/blog/${post?.slug}`
       }
     ]
   };
 
-  return (
+if (loading) return (<div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans selection:bg-secondary/25"><Nav /><main className="mx-auto w-full max-w-[680px] px-4 py-10 sm:px-6"><p className="text-sm text-muted-foreground">Loading article...</p></main><Footer /></div>); if (!post) throw notFound(); return (
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans selection:bg-secondary/25">
       <SeoHead
         title={`${post.title} — RecruitmentAlert`}
         description={post.meta_description || post.excerpt}
-        canonicalUrl={`/blog/${post.slug}`}
+        canonicalUrl={`/blog/${post?.slug}`}
         jsonLd={[blogArticleSchema, breadcrumbSchema]}
       />
       <Nav />
@@ -302,7 +302,7 @@ function BlogPostDetailPage() {
               {categoryDisplay}
             </span>
             <span>&middot;</span>
-            <span>{post.readTime}</span>
+            <span>{post.date ? `${post.date} · ${post.readTime}` : post.readTime}</span>
             <span>&middot;</span>
             <span>By Shamsuddeen Yusuf</span>
           </div>
@@ -364,7 +364,7 @@ function BlogPostDetailPage() {
                     </h4>
                   </div>
                   <div className="mt-4 pt-3 border-t border-border/40 flex items-center justify-between text-[11px] text-muted-foreground">
-                    <span>{rel.readTime || `${rel.reading_time || 5} min read`}</span>
+                    <span>{rel.date ? `${rel.date} · ` : ""}{rel.readTime}</span>
                     <Link
                       to="/blog/$slug"
                       params={{ slug: rel.slug }}
