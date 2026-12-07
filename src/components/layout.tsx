@@ -384,7 +384,7 @@ export function Footer() {
   return (
     <footer className="border-t border-gray-200 dark:border-gray-800 bg-[#F9FAFB] dark:bg-[#0F172A] text-foreground py-10 sm:py-16 font-sans">
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-8 pb-8 sm:pb-12">
+        <div className="grid grid-cols-1 md:grid-cols-5 gap-8 pb-6">
           {/* Brand Logo Column (Span 2) */}
           <div className="md:col-span-2 space-y-3 sm:space-y-4">
             <Logo />
@@ -426,7 +426,7 @@ export function Footer() {
           ))}
         </div>
 
-        <div className="flex flex-col md:flex-row justify-between items-center mt-12 pt-6 border-t border-gray-200 dark:border-gray-800 gap-4 font-sans">
+        <div className="flex flex-col md:flex-row justify-between items-center mt-6 pt-6 border-t border-gray-200 dark:border-gray-800 gap-4 font-sans">
           <p className="font-sans text-[11px] text-muted-foreground max-w-xl leading-relaxed">
             &copy; {new Date().getFullYear()} RecruitmentAlert. Independent alerts service, not affiliated with the Federal Government of Nigeria.
           </p>
