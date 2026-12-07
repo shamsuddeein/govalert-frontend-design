@@ -21,7 +21,7 @@ const faqList: FaqItem[] = [
   },
   {
     q: "How do you verify a portal is authentic?",
-    a: "We use a multi-phase audit process: (1) Domain analysis, checking that the portal operates on a registered, secure .gov.ng or verified corporate domain extension; (2) SSL examination, confirming the presence of genuine corporate EV certificates; (3) Cross-referencing announcement details against the national gazette, federal budget allocations, or verified MDA media releases.",
+    a: "A person checks the notice against the agency's official website: the domain must be the agency's real official address, the announcement must appear on the official site, and the application link must lead to that official site — never to a page that asks for payment.",
   },
   {
     q: "Is RecruitmentAlert affiliated with the Federal Government?",
@@ -30,10 +30,6 @@ const faqList: FaqItem[] = [
   {
     q: "Do I pay to apply for listed jobs?",
     a: "Absolutely not. Official government recruitments are free of charge. If any agency portal, recruiter, or third party demands payment for registration, exams, medical checks, or training kits, it is a scam.",
-  },
-  {
-    q: "What does the verification score mean?",
-    a: "The verification score indicates portal authenticity certainty. A high score means the portal operates on a verified official government domain with secure HTTPS connections, has no security anomalies, and content matches historical patterns. Scores drop if warning flags like non-standard domains, external redirections, or format deviations are found.",
   },
   {
     q: "How do I get alerts on Telegram?",
