@@ -141,10 +141,6 @@ function VerificationReportPage() {
               <span className="font-medium mt-1 block">{report.agency_name} ({report.agency_acronym})</span>
             </div>
             <div>
-              <span className="block text-muted-foreground text-[12px]">Verification Score</span>
-              <span className="font-mono mt-1 block text-foreground font-bold">{report.ai_confidence != null ? `${report.ai_confidence}%` : "Not available"}</span>
-            </div>
-            <div>
               <span className="block text-muted-foreground text-[12px]">Report Reference</span>
               <span className="font-mono mt-1 block text-foreground">
                 VR-{report.ref}
@@ -173,42 +169,10 @@ function VerificationReportPage() {
 
         <Divider />
 
-        {/* Audit Timeline */}
-        <section>
-          <h2 className="text-[17px] font-semibold text-foreground">Audit Timeline</h2>
-          <div className="mt-6 space-y-3">
-            {report.detection_timeline.length > 0 ? report.detection_timeline.map((log, idx, arr) => {
-              const isLast = idx === arr.length - 1;
-              return (
-                <div key={idx} className="flex gap-4">
-                  <div className="w-[40px] shrink-0 font-mono text-[11px] text-muted-foreground pt-0.5">
-                    {log.time}
-                  </div>
-                  <div className="relative pb-3 pl-4 border-l-2 border-border/60">
-                    <div className={"absolute -left-[5px] top-1.5 h-2 w-2 rounded-full " + (isLast ? "bg-[#0a5c38] dark:bg-[#3fb68e]" : "bg-muted-foreground")} />
-                    <div className="text-[13px]">{log.event}</div>
-                  </div>
-                </div>
-              );
-            }) : <p className="text-sm text-muted-foreground">No audit events are available for this report.</p>}
-          </div>
-        </section>
-
-        <Divider />
-
         {/* Verification Breakdown */}
         <section>
           <h2 className="text-[17px] font-semibold text-foreground">Verification Breakdown</h2>
           
-          {report.confidence_score != null ? <div className="mt-6">
-            <div className="text-[15px] font-medium">Verification Score: {report.confidence_score}%</div>
-            <div className="mt-2 h-2 w-full max-w-[200px] overflow-hidden rounded bg-border">
-              <div 
-                className="h-full bg-[#0a5c38] dark:bg-[#3fb68e]" 
-                style={{ width: `${report.confidence_score}%` }}
-              />
-            </div>
-          </div> : <p className="mt-4 text-sm text-muted-foreground">Verification score unavailable.</p>}
 
           {report.confidence_factors.length > 0 ? <div className="mt-6">
             <div className="text-[15px] text-muted-foreground">Based on:</div>
@@ -236,10 +200,6 @@ function VerificationReportPage() {
             <div className="flex flex-col gap-1 sm:flex-row sm:gap-3">
               <dt className="w-32 shrink-0 text-muted-foreground">Source URL</dt>
               <dd>{report.source_url ? <a href={report.source_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 break-all text-primary hover:underline">{report.source_url}<ExternalLink className="size-3.5" /></a> : "Not available"}</dd>
-            </div>
-            <div className="flex flex-col gap-1 sm:flex-row sm:gap-3">
-              <dt className="w-32 shrink-0 text-muted-foreground">Last monitored</dt>
-              <dd>{report.last_monitored || "Not available"}</dd>
             </div>
           </dl>
         </section>
