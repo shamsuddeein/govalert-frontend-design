@@ -176,6 +176,13 @@ async function getAuthUser(request: Request): Promise<{ id: number; email: strin
   };
 }
 
+async function requireStaffAuth(request: Request): Promise<{ id: number; email: string; username: string; isStaff: boolean; isSuperuser: boolean } | Response> {
+  const authUser = await getAuthUser(request);
+  if (!authUser) return jsonResponse({ error: "Authentication required." }, 401);
+  if (!authUser.isStaff) return jsonResponse({ error: "Staff access required." }, 403);
+  return authUser;
+}
+
 async function getOrCreateWebUser(authUserId: number, email: string) {
   const webUserRes = await client.execute({
     sql: "SELECT * FROM web_users WHERE user_id = ? LIMIT 1",
@@ -225,6 +232,16 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
 
   if (method === "OPTIONS") {
     return jsonResponse({ ok: true });
+  }
+
+  // Admin routes require a signed-in staff account (login/refresh excepted).
+  if (
+    pathname.startsWith("/api/v1/admin/") &&
+    pathname !== "/api/v1/admin/auth/login" &&
+    pathname !== "/api/v1/admin/auth/refresh"
+  ) {
+    const staffAuth = await requireStaffAuth(request);
+    if (staffAuth instanceof Response) return staffAuth;
   }
 
   // ─── 1. Public Agencies Endpoints ──────────────────────────────────────────
