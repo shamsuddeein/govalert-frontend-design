@@ -384,9 +384,6 @@ function BlogPostDetailPage() {
           <Link to="/blog" className="text-[#0a5c38] dark:text-[#3fb68e] hover:underline font-sans">
             &larr; Back to All Blog Guides
           </Link>
-          <Link to="/portals" className="text-[#0a5c38] dark:text-[#3fb68e] hover:underline font-sans">
-            View 42 Monitored Portals &rarr;
-          </Link>
         </div>
 
       </main>
