@@ -43,7 +43,7 @@ function ContactPage() {
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between selection:bg-secondary/25">
       <SeoHead
         title="Contact RecruitmentAlert — Report Fake Portals & Support"
-        description="Contact the RecruitmentAlert team to report a fake job portal, verify hiring announcements, or inquire about portal monitoring."
+        description="Contact RecruitmentAlert to report a fake job portal or ask about a recruitment notice."
         canonicalUrl="/contact"
       />
       <Nav />
@@ -172,7 +172,7 @@ function ContactPage() {
               </p>
               <div className="mt-4 flex items-center gap-2 text-xs font-semibold text-primary">
                 <AlertTriangle className="size-4 text-warning" />
-                <span>Audited within 15 minutes.</span>
+                <span>We read every report and check the link against the official source.</span>
               </div>
             </section>
 
