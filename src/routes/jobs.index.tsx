@@ -215,7 +215,7 @@ function JobsPage() {
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25 font-sans">
       <SeoHead
         title="Federal Government Job Openings Nigeria 2026 — RecruitmentAlert"
-        description="Browse verified Nigerian federal government recruitment openings from 42 official MDA portals. Updated in real time."
+        description="Browse verified Nigerian federal government recruitment openings, each checked by a person against the official source before posting."
         canonicalUrl="/jobs"
         jsonLd={[breadcrumbSchema]}
       />
@@ -234,13 +234,13 @@ function JobsPage() {
               <span className="pulsing-dot absolute inline-flex h-full w-full rounded-full bg-[#0a5c38] dark:bg-[#3fb68e] opacity-75"></span>
               <span className="relative inline-flex rounded-full h-2 w-2 bg-[#0a5c38] dark:bg-[#3fb68e]"></span>
             </span>
-            <span>Live Official Portal Feed</span>
+            <span>Checked Against Official Sources</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-primary md:text-[32px] leading-tight">
             Federal Recruitments Feed
           </h1>
           <p className="text-xs sm:text-sm text-muted-foreground max-w-2xl font-sans leading-relaxed">
-            Live, continuously audited job postings from official Nigerian MDA portals. Filter by agency, sector category, or application status.
+            Job postings checked by a person against the official source before they appear here. Filter by agency, sector category, or application status.
           </p>
         </div>
 
@@ -344,7 +344,7 @@ function JobsPage() {
                     onChange={(e) => setSortBy(e.target.value as any)}
                     className="bg-card border border-border rounded-[6px] px-2 py-1 text-xs font-semibold text-foreground outline-none cursor-pointer font-sans"
                   >
-                    <option value="recent" className="bg-card text-foreground">Recently Detected &darr;</option>
+                    <option value="recent" className="bg-card text-foreground">Newest First &darr;</option>
                     <option value="oldest" className="bg-card text-foreground">Oldest First</option>
                     <option value="alpha" className="bg-card text-foreground">Alphabetical (A-Z)</option>
                     <option value="deadline" className="bg-card text-foreground">Nearest Deadline</option>
