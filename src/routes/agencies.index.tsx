@@ -128,7 +128,7 @@ function AgenciesIndexPage() {
       {
         "@type": "ListItem",
         "position": 2,
-        "name": "Monitored Agencies",
+        "name": "Agencies",
         "item": "https://www.recruitmentalert.com.ng/agencies"
       }
     ]
