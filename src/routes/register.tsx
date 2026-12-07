@@ -105,15 +105,7 @@ function RegisterPage() {
           {/* Prominent Official Google Auth Button */}
           <GoogleAuthButton onCredential={handleGoogleCredential} text="signup_with" disabled={googleLoading || loading} />
 
-          {/* Divider */}
-          <div className="relative w-full flex items-center justify-center mb-6">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-border" />
-            </div>
-            <span className="relative bg-card px-3 text-[10px] text-muted-foreground uppercase font-mono tracking-wider">
-              or register with email
-            </span>
-          </div>
+          
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="flex flex-col gap-1.5">
@@ -156,7 +148,7 @@ function RegisterPage() {
                   id="register-password"
                   type={showPassword ? "text" : "password"}
                   required
-                  placeholder="••••••••"
+                  placeholder="Create a password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="w-full rounded border border-border bg-background py-2 pl-10 pr-10 text-xs text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
@@ -199,7 +191,7 @@ function RegisterPage() {
                   </span>
                 </div>
 
-                <div className="flex items-center gap-2">
+                {password.length > 0 && confirmPassword.length > 0 && (<div className="flex items-center gap-2">
                   <CheckCircle2
                     className={cn(
                       "size-3.5 shrink-0 transition-colors",
@@ -210,7 +202,7 @@ function RegisterPage() {
                   <span className={cn("text-[11px] font-medium transition-colors", passwordsMatch ? "text-[#166534] dark:text-[#3fb68e]" : "text-muted-foreground")}>
                     Passwords match {passwordsMatch ? "✓" : ""}
                   </span>
-                </div>
+                </div>)}
               </div>
             </div>
 
@@ -224,7 +216,7 @@ function RegisterPage() {
                   id="register-confirm-password"
                   type="password"
                   required
-                  placeholder="••••••••"
+                  placeholder="Confirm your password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   className="w-full rounded border border-border bg-background py-2 pl-10 pr-4 text-xs text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
