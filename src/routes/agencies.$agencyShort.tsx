@@ -57,11 +57,11 @@ function AgencyProfilePage() {
           setActiveJobs([]);
         }
       } else {
-        setError("This agency profile could not be retrieved from the monitoring service.");
+        setError("This agency profile could not be retrieved. Please try again.");
       }
     } catch (err: any) {
       console.warn("Error fetching agency profile:", err);
-      setError("This agency profile could not be retrieved from the monitoring service.");
+      setError("This agency profile could not be retrieved. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -131,26 +131,13 @@ function AgencyProfilePage() {
   const portalStatusLabel = isOnline ? "Online" : isMaintenance ? "Maintenance" : normStatus === "offline" ? "Offline" : "Unknown";
   const portalUrlDisplay = agency.portal_url ? agency.portal_url.replace(/^https?:\/\//, "") : "";
 
-  const totalChecksCount = agency.total_checks ?? (agency.last_10_checks ? agency.last_10_checks.length : 0);
-  const checkCount = agency.last_10_checks ? agency.last_10_checks.length : 0;
+  
 
-  const uptimeFormatted = agency.uptime_percent != null
-    ? (totalChecksCount > 0 && totalChecksCount < 20
-        ? `${agency.uptime_percent}% (${totalChecksCount} check${totalChecksCount === 1 ? '' : 's'})`
-        : `${agency.uptime_percent}%`)
-    : "No checks recorded";
-
-  const checksHeaderTitle = checkCount === 0
-    ? "Recent checks"
-    : checkCount < 10
-      ? `Last ${checkCount} check${checkCount === 1 ? '' : 's'}`
-      : "Last 10 checks";
-
-  const fallbackDescription = `The ${agency.name} (${agency.acronym}) is a Nigerian federal ${agency.category || 'government'} institution monitored in real time by RecruitmentAlert. Job seekers can verify official portal endpoints, track historical hiring campaigns, and check portal availability to protect themselves against fraudulent recruitment scams.`;
+  const fallbackDescription = `The ${agency.name} (${agency.acronym}) is a Nigerian federal ${agency.category || 'government'} institution. This page carries its official portal address so job seekers can avoid fraudulent look-alike recruitment sites.`;
   const agencyDescription = agency.description && agency.description.trim().length > 20 ? agency.description.trim() : fallbackDescription;
 
-  const pageTitle = `${agency.acronym} Recruitment 2026: Verified Portal Status and History | RecruitmentAlert`;
-  const pageMetaDescription = `Official recruitment portal status, uptime, and recruitment history for ${agency.name} (${agency.acronym}). Verify official .gov.ng portal link and active civil service openings.`;
+  const pageTitle = `${agency.acronym} Recruitment: Official Portal Address | RecruitmentAlert`;
+  const pageMetaDescription = `The official recruitment portal address for ${agency.name} (${agency.acronym}). Always apply on the official site — never through a link that asks for payment.`;
 
   const govtOrgSchema = {
     "@context": "https://schema.org",
@@ -346,94 +333,15 @@ function AgencyProfilePage() {
 
         <Divider />
 
-        {/* PORTAL HEALTH */}
-        <section>
-          <h2 className="text-[17px] font-semibold text-foreground">Portal Availability</h2>
-          <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <div className="text-[14px] text-muted-foreground">Reachable Status</div>
-              <div className="mt-1 flex items-center gap-1.5 font-medium text-[14px]">
-                <span style={{
-                  width: 8,
-                  height: 8,
-                  borderRadius: '50%',
-                  background: isOnline ? '#0a5c38' : isMaintenance ? '#b45309' : '#b91c1c',
-                  display: 'inline-block',
-                  flexShrink: 0,
-                }} />
-                <span>{portalStatusLabel}</span>
-              </div>
-            </div>
-            <div>
-              <div className="text-[14px] text-muted-foreground">Uptime</div>
-              <div className="mt-1 font-mono-ui text-[14px] font-medium text-foreground">
-                {uptimeFormatted}
-              </div>
-            </div>
-            <div>
-              <div className="text-[14px] text-muted-foreground">{checksHeaderTitle}</div>
-              {checkCount > 0 ? (
-                <div className="mt-1 flex items-center gap-1.5 font-mono-ui text-[#0a5c38] dark:text-[#3fb68e]">
-                  {agency.last_10_checks!.map((chk, i) => (
-                    <span key={i} className={chk ? "text-[#0a5c38] dark:text-[#3fb68e]" : "text-destructive"} title={chk ? "Check passed (200 OK)" : "Check failed / unreachable"}>
-                      {chk ? "●" : "○"}
-                    </span>
-                  ))}
-                </div>
-              ) : (
-                <div className="mt-1 text-xs text-muted-foreground">No checks recorded yet</div>
-              )}
-            </div>
-            <div>
-              <div className="text-[14px] text-[#5a6370] dark:text-[#8b9aad]">Last offline</div>
-              <div className="mt-1 font-mono-ui text-[13px] text-foreground">
-                {agency.last_offline_at ? (
-                  <>
-                    {safeFormatDate(agency.last_offline_at)}{" "}
-                    {agency.last_offline_duration_minutes ? (
-                      <span className="text-muted-foreground">
-                        (recovered in {agency.last_offline_duration_minutes} mins)
-                      </span>
-                    ) : (
-                      ""
-                    )}
-                  </>
-                ) : (
-                  "Not available"
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-4 pt-3 border-t border-border/50 text-[12px] text-muted-foreground font-mono-ui flex items-center gap-1.5">
-            <span>ℹ️</span>
-            <span>
-              {totalChecksCount === 0
-                ? "Monitoring history is not available."
-                : totalChecksCount < 20
-                ? `Monitoring active. Based on initial sample of ${totalChecksCount} check${totalChecksCount === 1 ? '' : 's'}. History builds over time.`
-                : `Monitoring active. Metrics computed across ${totalChecksCount} checks.`}
-            </span>
-          </div>
-        </section>
-
-        <Divider />
+        
 
         {/* VERIFICATION TRACK RECORD */}
         <section>
           <h2 className="text-[17px] font-semibold text-foreground">Verification Track Record</h2>
           <div className="mt-6 grid grid-cols-1 gap-y-4 sm:grid-cols-2 text-[14px]">
             <div className="flex gap-2">
-              <span className="text-muted-foreground w-48 shrink-0">Average confidence score:</span>
-              <span className="font-semibold text-foreground">{agency.avg_confidence_score != null ? `${agency.avg_confidence_score}%` : "Not available"}</span>
-            </div>
-            <div className="flex gap-2">
-              <span className="text-muted-foreground w-48 shrink-0">Total announcements verified:</span>
+              <span className="text-muted-foreground w-48 shrink-0">Recruitment alerts posted for this agency:</span>
               <span className="font-semibold text-foreground">{agency.total_recruitments_detected ?? 0}</span>
-            </div>
-            <div className="flex gap-2">
-              <span className="text-muted-foreground w-48 shrink-0">False positives detected:</span>
-              <span className="font-semibold text-foreground">{agency.false_positives ?? 0}</span>
             </div>
             <div className="flex gap-2">
               <span className="text-muted-foreground w-48 shrink-0">Scam domains blocked:</span>
