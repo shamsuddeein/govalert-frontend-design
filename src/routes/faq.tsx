@@ -65,7 +65,7 @@ function FaqPage() {
             Frequently Asked Questions
           </h1>
           <p className="mt-2 text-[15px] text-muted-foreground">
-            Get answers on how we track MDA portals, verify sources, and prevent scams.
+            Get answers on how we check recruitment notices, verify sources, and prevent scams.
           </p>
         </div>
 
