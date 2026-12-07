@@ -386,45 +386,7 @@ function JobDetailPage() {
               <span className="text-muted-foreground shrink-0 font-mono">Source URL:</span>
               {job.source_url ? <a href={job.source_url} target="_blank" rel="noreferrer" className="font-mono text-[#0a5c38] dark:text-[#3fb68e] hover:underline break-all truncate">{job.source_url}</a> : <span className="font-mono text-muted-foreground">Not available</span>}
             </div>
-            <div className="flex gap-2 text-[11px] text-muted-foreground">
-              <span className="font-mono">Last monitored:</span>
-              <span className="font-mono">
-                {safeFormatDateTime(job.last_monitored, "Not available")}
-              </span>
-            </div>
           </div>
-        </section>
-
-        <Divider />
-
-        {/* AUDIT LOG SECTION */}
-        <section>
-          <h2 className="text-[17px] font-semibold text-foreground">Detection Timeline</h2>
-          {job.detection_timeline && job.detection_timeline.length > 0 ? <div className="mt-6 space-y-3">
-            {job.detection_timeline?.map((log, idx) => {
-              const isLast = idx === (job.detection_timeline?.length ?? 0) - 1;
-              return (
-                <div key={idx} className="flex gap-4">
-                  <div className="w-[40px] shrink-0 font-mono text-[11px] text-muted-foreground pt-0.5">
-                    {log.time}
-                  </div>
-                  <div className="relative pb-3 pl-4 border-l-2 border-border/60">
-                    <div style={{
-                      position: 'absolute',
-                      left: -5,
-                      top: 6,
-                      width: 8,
-                      height: 8,
-                      borderRadius: '50%',
-                      background: isLast ? '#0a5c38' : '#6b7280',
-                      flexShrink: 0,
-                    }} />
-                    <div className="text-[13px]">{log.event}</div>
-                  </div>
-                </div>
-              );
-            })}
-          </div> : <p className="mt-4 text-sm text-muted-foreground">No detection timeline is available.</p>}
         </section>
 
         <Divider />
@@ -481,7 +443,7 @@ function JobDetailPage() {
 
               {/* Get Alerts (Remains active) */}
               <a
-                href={`https://t.me/govalerts_bot?start=watch_${job.ref}`}
+                href="https://t.me/RecruitmentAlertch"
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex h-[44px] w-full sm:w-auto items-center justify-center gap-2 rounded-[6px] border border-[#15803D] text-[#15803D] hover:bg-[#15803D]/10 bg-transparent px-[20px] text-[14px] font-semibold transition-colors cursor-pointer font-sans"
@@ -489,7 +451,7 @@ function JobDetailPage() {
                 <svg className="size-[16px] fill-current shrink-0" viewBox="0 0 24 24">
                   <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69.01-.03.01-.14-.07-.2-.08-.06-.19-.04-.27-.02-.11.02-1.93 1.23-5.46 3.62-.51.35-.98.53-1.39.51-.46-.01-1.33-.26-1.99-.47-.8-.27-1.44-.41-1.39-.87.03-.24.35-.49.97-.75 3.79-1.65 6.32-2.73 7.57-3.26 3.61-1.53 4.36-1.8 4.85-1.8.11 0 .35.03.5.15.13.12.17.27.18.39-.01.08-.01.18-.02.26z" />
                 </svg>
-                <span>Get Alerts</span>
+                <span>Get Alerts on Telegram</span>
               </a>
 
               {/* Save Job (Remains active) */}
@@ -519,7 +481,7 @@ function JobDetailPage() {
             {/* Note below button for closed recruitments */}
             {isClosed && (
               <p className="mt-2 text-xs text-muted-foreground font-sans italic">
-                This recruitment window has closed. Monitor the portal for future openings.
+                This recruitment window has closed. Check back here for future openings.
               </p>
             )}
           </div>
@@ -556,37 +518,6 @@ function JobDetailPage() {
                 <span className="font-mono">
                   ↺ {safeFormatTime(job.portal_last_checked, "Not available")}
                 </span>
-              </div>
-              <div className="flex gap-2 items-center">
-                <span className="text-muted-foreground w-28 font-mono">Response time:</span>
-                {job.portal_response_dots != null ? (
-                  <div className="inline-flex items-center gap-1.5">
-                    <span
-                      className="inline-flex items-center gap-1 text-[#0a5c38] dark:text-[#3fb68e] cursor-help"
-                      title={
-                        job.portal_response_dots === 3
-                          ? "Fast (< 500ms server response time)"
-                          : job.portal_response_dots === 2
-                            ? "Medium (500ms – 1.5s server response time)"
-                            : "Slow (> 1.5s server response time)"
-                      }
-                    >
-                      {Array.from({ length: job.portal_response_dots }).map((_, i) => (
-                        <span key={i}>●</span>
-                      ))}
-                      <span className="text-foreground ml-1 font-semibold">
-                        {job.portal_response_dots === 3 ? "Fast" : job.portal_response_dots === 2 ? "Medium" : "Slow"}
-                      </span>
-                    </span>
-                    <span className="text-[11px] text-muted-foreground font-mono bg-muted/60 px-1.5 py-0.5 rounded border border-border/50">
-                      {job.portal_response_dots === 3 ? "(< 500ms)" : job.portal_response_dots === 2 ? "(500ms – 1.5s)" : "(> 1.5s)"}
-                    </span>
-                  </div>
-                ) : <span className="text-muted-foreground font-mono">Not available</span>}
-              </div>
-              <div className="flex gap-2">
-                <span className="text-muted-foreground w-28 font-mono">Portal uptime:</span>
-                <span className="font-mono">{job.portal_uptime_percent != null ? `${job.portal_uptime_percent}%` : "Not available"}</span>
               </div>
             </div>
             
