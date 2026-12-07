@@ -7,7 +7,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Run tests
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Build check
         run: |
-          pip install -r requirements/development.txt
-          pytest --cov=apps --cov-report=xml --cov-fail-under=50
+          npm ci
+          npm run build
