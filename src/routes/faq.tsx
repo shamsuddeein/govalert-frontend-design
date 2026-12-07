@@ -17,7 +17,7 @@ interface FaqItem {
 const faqList: FaqItem[] = [
   {
     q: "What is RecruitmentAlert?",
-    a: "RecruitmentAlert is an independent verification platform that monitors Nigerian federal recruitment portals. Our crawlers check endpoints every 15 minutes, and our analysts cross-verify listings to protect job seekers from widespread recruitment scams.",
+    a: "RecruitmentAlert is an independent alerts service. A person checks every recruitment against the official government website before it is posted here, to protect job seekers from recruitment scams.",
   },
   {
     q: "How do you verify a portal is authentic?",
@@ -37,7 +37,7 @@ const faqList: FaqItem[] = [
   },
   {
     q: "How do I get alerts on Telegram?",
-    a: "Click 'Get Alerts' in the navigation menu to connect to our official Telegram channel. You will receive real-time notifications on your phone whenever new recruitments are verified.",
+    a: "Join the RecruitmentAlert channel on Telegram — t.me/RecruitmentAlertch. Every verified alert is posted there and on this website.",
   },
 ];
 
@@ -52,7 +52,7 @@ function FaqPage() {
     <div className="min-h-screen bg-background text-foreground">
       <SeoHead
         title="Frequently Asked Questions — RecruitmentAlert"
-        description="Find answers to common questions about RecruitmentAlert, how we monitor 42 Nigerian federal MDA portals, confidence scores, and scam prevention."
+        description="Answers about RecruitmentAlert — how each alert is checked, and how to spot recruitment scams."
         canonicalUrl="/faq"
       />
       <Nav />
