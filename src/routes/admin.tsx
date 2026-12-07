@@ -4,13 +4,11 @@ import {
   ShieldAlert,
   Building2,
   Globe,
-  Activity,
   Users,
   LogOut,
   Menu,
   X,
   ChevronRight,
-  Radio,
   PlusCircle,
   FileText,
 } from "lucide-react";
@@ -111,16 +109,6 @@ function AdminLayout() {
       label: "Portals",
       to: "/admin/portals",
       icon: Globe,
-    },
-    {
-      label: "Monitor Viewer",
-      to: "/admin/monitor-viewer",
-      icon: Radio,
-    },
-    {
-      label: "System Health",
-      to: "/admin/system-health",
-      icon: Activity,
     },
     {
       label: "Blog Posts",
