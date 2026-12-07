@@ -4,7 +4,7 @@ import { Nav, Footer } from "../components/layout";
 import { AgencyLogo } from "../components/AgencyLogo";
 import { api, ApiAgency } from "../lib/api";
 import { safeFormatTime } from "../lib/formatDate";
-import { JobsErrorState, JobsEmptyState } from "./index";
+import { JobsErrorState } from "./index";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 
@@ -154,13 +154,13 @@ function AgenciesIndexPage() {
               <span className="pulsing-dot absolute inline-flex h-full w-full rounded-full bg-[#0a5c38] dark:bg-[#3fb68e] opacity-75"></span>
               <span className="relative inline-flex rounded-full h-2 w-2 bg-[#0a5c38] dark:bg-[#3fb68e]"></span>
             </span>
-            <span>{agencies.length} Monitored Federal Agencies</span>
+            <span>{agencies.length} Federal Agencies</span>
           </div>
           <h1 className="text-3xl font-bold tracking-tight text-primary md:text-[32px] leading-tight">
             Federal MDAs & Portal Directories
           </h1>
           <p className="text-[15px] text-muted-foreground">
-            Verify official recruitment portal addresses, check uptime status, and access recruitment history for Ministries, Departments, and Agencies in Nigeria.
+            Official recruitment portal addresses for Nigerian ministries, departments and agencies. Always apply on the official site — never through a link that asks for payment.
           </p>
         </div>
 
@@ -269,7 +269,7 @@ function AgenciesIndexPage() {
             {/* Results count */}
             <div className="mb-6 border-b border-border/40 pb-3 font-sans">
               <p className="text-[13px] text-muted-foreground">
-                Monitoring <span className="font-semibold text-foreground font-mono">{filteredAgencies.length}</span> registered Federal MDAs
+                <span className="font-semibold text-foreground font-mono">{filteredAgencies.length}</span> registered Federal MDAs
               </p>
             </div>
 
@@ -354,7 +354,7 @@ function AgenciesIndexPage() {
                 })}
               </div>
             ) : (
-              <JobsEmptyState onClear={handleClearFilters} />
+              <div className="flex flex-col items-center justify-center p-6 sm:p-10 text-center bg-card border border-border rounded-[8px] space-y-5 my-6 font-sans"><p className="text-xs sm:text-sm text-muted-foreground font-sans leading-relaxed max-w-md">The directory is being prepared. Agency addresses will appear here soon.</p></div>
             )}
           </>
         )}
