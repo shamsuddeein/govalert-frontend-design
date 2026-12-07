@@ -31,7 +31,7 @@ function TelegramVerificationPage() {
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans selection:bg-secondary/25">
       <SeoHead
         title="Get Nigerian Government Recruitment Alerts on Telegram — RecruitmentAlert"
-        description="Join the RecruitmentAlert Telegram bot and get instant alerts when official Nigerian federal government recruitment portals open."
+        description="Join the RecruitmentAlert Telegram channel and get verified Nigerian government recruitment alerts."
         canonicalUrl="/telegram"
         jsonLd={[breadcrumbSchema]}
       />
@@ -85,7 +85,7 @@ function TelegramVerificationPage() {
                 </div>
               </li>
               <li>
-                <strong>Send <code>/verify</code> Command:</strong> Once in the bot chat, send the command <code>/verify</code>. The official bot will immediately return our site domain <code>recruitmentalert.com.ng</code> and founder name <strong>Shamsuddeen Yusuf</strong>.
+                Join the channel @RecruitmentAlertch — every verified alert is posted there. The channel is run by our bot @govalerts_bot, which will never ask you for money.
               </li>
             </ol>
           </div>
@@ -98,7 +98,7 @@ function TelegramVerificationPage() {
               Important Fraud Notice
             </div>
             <p className="text-xs text-foreground leading-relaxed">
-              RecruitmentAlert will <strong>NEVER</strong> send you private direct messages asking for money, recharge cards, or bank transfers. All recruitment alerts sent by <code>@govalerts_bot</code> link directly to official <code>.gov.ng</code> websites.
+              RecruitmentAlert will <strong>NEVER</strong> send you private direct messages asking for money, recharge cards, or bank transfers. Every alert in the channel links to the official announcement, so you can confirm it yourself.
             </p>
           </div>
 
