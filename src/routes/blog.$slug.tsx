@@ -26,7 +26,7 @@ function CodeBlock({ code, language }: { code: string; language: string }) {
   };
 
   return (
-    <div className="relative group my-6 rounded-[8px] border border-border bg-[#0d1117] text-gray-100 overflow-hidden font-mono">
+    <div className="relative group my-6 w-full max-w-full min-w-0 rounded-[8px] border border-border bg-[#0d1117] text-gray-100 overflow-hidden font-mono">
       <div className="flex items-center justify-between px-4 py-2 bg-[#161b22] border-b border-gray-800 text-[11px] font-semibold text-gray-400 select-none">
         <span className="uppercase tracking-wider font-mono">{language || "code"}</span>
         <button
@@ -47,7 +47,7 @@ function CodeBlock({ code, language }: { code: string; language: string }) {
           )}
         </button>
       </div>
-      <pre className="p-4 overflow-x-auto text-[13.5px] leading-relaxed select-text font-mono text-gray-100 max-w-full">
+      <pre className="p-4 overflow-x-auto whitespace-pre-wrap break-words text-[13.5px] leading-relaxed select-text font-mono text-gray-100 max-w-full min-w-0">
         <code>{code}</code>
       </pre>
     </div>
@@ -126,7 +126,7 @@ function renderMarkdownContent(content: string) {
     return text
       .replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>")
       .replace(/\*(.*?)\*/g, "<em>$1</em>")
-      .replace(/`([^`]+)`/g, "<code class='bg-muted px-1.5 py-0.5 rounded text-[13px] font-mono border border-border'>$1</code>")
+      .replace(/`([^`]+)`/g, "<code class='bg-muted px-1.5 py-0.5 rounded text-[13px] font-mono border border-border break-words'>$1</code>")
       .replace(/\[(.*?)\]\((.*?)\)/g, "<a href='$2' class='text-[#0a5c38] dark:text-[#3fb68e] font-semibold underline hover:opacity-80'>$1</a>");
   };
 
