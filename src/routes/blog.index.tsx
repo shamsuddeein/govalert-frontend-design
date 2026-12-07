@@ -48,8 +48,8 @@ function BlogIndexPage() {
             slug: p.slug,
             title: p.title,
             excerpt: p.excerpt || getExcerpt(p.body || p.content || "", ""),
-            date: safeFormatDateTime(p.published_date || p.created_at, "24 July 2026"),
-            readTime: p.read_time || (p.reading_time ? `${p.reading_time} min read` : "5 min read"),
+            date: safeFormatDateTime(p.published_date || p.created_at, fallbackPosts.find((s) => s.slug === p.slug)?.date ?? ""),
+            readTime: p.read_time || (p.reading_time ? `${p.reading_time} min read` : fallbackPosts.find((s) => s.slug === p.slug)?.readTime ?? ""),
             reading_time: p.reading_time || 5,
             author: p.author || "Shamsuddeen Yusuf",
             category: (p.category || "recruitment").toLowerCase().includes("tech") ? "tech" : "recruitment",
@@ -188,7 +188,7 @@ function BlogIndexPage() {
                         {categoryTag}
                       </span>
                       <span className="font-mono text-muted-foreground text-[11px]">
-                        {post.readTime || `${post.reading_time || 5} min read`}
+                        {post.readTime}
                       </span>
                     </div>
 
