@@ -158,9 +158,7 @@ export function JobsEmptyState({
         <h3 className="text-base sm:text-lg font-bold text-foreground font-sans leading-snug">
           {queryText ? `No matches for '${queryText}' right now.` : "No verified recruitment alerts found."}
         </h3>
-        <p className="text-xs sm:text-sm text-muted-foreground font-sans leading-relaxed">
-          Leave your email and we will tell you when email alerts start.
-        </p>
+        
         <p className="text-xs sm:text-sm text-muted-foreground font-sans leading-relaxed">No open recruitment is verified right now. When a real one is confirmed, it will appear here first.</p>
       </div>
 
