@@ -679,7 +679,7 @@ export function Index() {
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans">
       <SeoHead
-        title="RecruitmentAlert: Verified Nigerian Federal Government Job Portal Monitor"
+        title="RecruitmentAlert — Verified Nigerian Government Recruitment Alerts"
         description="Verified Nigerian government recruitment alerts, checked by a person against the official source before posting. Stop scams and find official job openings."
         canonicalUrl="/"
       />
