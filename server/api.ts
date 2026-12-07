@@ -1804,6 +1804,11 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
     try {
       const [existing] = await db.select().from(alerts).where(eq(alerts.id, id)).limit(1);
       if (!existing) return jsonResponse({ detail: "Alert not found." }, 404);
+      // Legacy tables reference alerts through foreign keys with no ON DELETE
+      // CASCADE, so dependent rows must be removed before the alert itself.
+      for (const table of ["alert_actions", "alert_reports", "notifications", "web_users_saved_jobs", "telegram_job_watches"]) {
+        await client.execute({ sql: `DELETE FROM "${table}" WHERE alert_id = ?`, args: [id] });
+      }
       await db.delete(alerts).where(eq(alerts.id, id));
       return jsonResponse({ detail: "Alert deleted permanently.", id });
     } catch (err: any) {
