@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { Nav, Footer } from "../components/layout";
 import { ShieldCheck, Mail, Send, AlertTriangle, MessageSquare, MapPin } from "lucide-react";
-import { toast } from "sonner";
+
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 
@@ -16,27 +16,16 @@ function ContactPage() {
   const [inquiryType, setInquiryType] = useState("scam");
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [mailed, setMailed] = useState(false);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
+    const isScam = inquiryType === "scam";
 
-    setTimeout(() => {
-      setLoading(false);
-      setName("");
-      setEmail("");
-      setSubject("");
-      setMessage("");
-
-      if (inquiryType === "scam") {
-        toast.success(
-          "Scam Report Received! Our intelligence officers will audit this URL immediately.",
-        );
-      } else {
-        toast.success("Inquiry Received! We will respond within 12 hours.");
-      }
-    }, 1200);
+    const subjectLine = isScam ? "Scam report: " + subject : "RecruitmentAlert enquiry";
+    const body = ["Name: " + name, "Email: " + email, "", message].join(String.fromCharCode(10));
+    window.location.href = "mailto:talktoshamsuddeen@gmail.com?subject=" + encodeURIComponent(subjectLine) + "&body=" + encodeURIComponent(body);
+    setMailed(true);
   };
 
   return (
@@ -76,7 +65,7 @@ function ContactPage() {
                   <input
                     type="text"
                     required
-                    placeholder="Shamsuddeein Alao"
+                    placeholder="Your full name"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     className="rounded border border-border bg-background px-3 py-2 text-xs outline-none focus:border-primary"
@@ -139,7 +128,7 @@ function ContactPage() {
                 <textarea
                   required
                   rows={5}
-                  placeholder="Provide detailed information to help our intelligence analysts process this quickly..."
+                  placeholder="Tell us what you saw — where the link appeared and what it asked you to do."
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
                   className="rounded border border-border bg-background px-3 py-2 text-xs outline-none focus:border-primary resize-none"
@@ -149,14 +138,19 @@ function ContactPage() {
               <div className="pt-2 flex justify-end">
                 <button
                   type="submit"
-                  disabled={loading}
+                  
                   className="inline-flex items-center gap-2 rounded bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/95 disabled:opacity-50 transition-colors cursor-pointer"
                 >
                   <Send className="size-3.5" />
-                  {loading ? "Transmitting..." : "Send Report"}
+                  Send Report
                 </button>
               </div>
-            </form>
+            {mailed && (
+    <p className="mt-4 rounded border border-border bg-card px-3 py-2 text-xs text-muted-foreground">
+      Your email app is opening with your report ready — press Send there and it comes straight to us. If nothing opens, email us at talktoshamsuddeen@gmail.com.
+    </p>
+  )}
+  </form>
           </div>
 
           {/* Sidebar Info */}
@@ -183,7 +177,7 @@ function ContactPage() {
               <div className="space-y-3 text-xs text-muted-foreground">
                 <div className="flex items-center gap-2">
                   <Mail className="size-4 text-primary shrink-0" />
-                  <span className="font-semibold text-foreground">talktoshamsuddeein@gmail.com</span>
+                  <span className="font-semibold text-foreground">talktoshamsuddeen@gmail.com</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <MapPin className="size-4 text-primary shrink-0" />
