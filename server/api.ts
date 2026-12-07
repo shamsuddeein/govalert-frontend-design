@@ -269,8 +269,8 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
           response_time_ms: mainPortal?.responseTimeMs || 120,
           jobs_available: activeJobs,
           vetted_score: agency.vettedScore || 100,
-          monitoring_interval_minutes: mainPortal?.checkIntervalMinutes || 30,
-          uptime_percent: mainPortal?.uptimePercentage || 99.8,
+          monitoring_interval_minutes: mainPortal?.checkIntervalMinutes,
+          uptime_percent: mainPortal?.uptimePercentage,
           total_recruitments_detected: agency.totalAlertsSent,
           avg_confidence_score: agency.avgConfidenceScore,
           official_domains: agency.officialDomains || undefined,
@@ -313,8 +313,8 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
         response_time_ms: mainPortal?.responseTimeMs || 120,
         jobs_available: activeJobs.length,
         vetted_score: agency.vettedScore || 100,
-        monitoring_interval_minutes: mainPortal?.checkIntervalMinutes || 30,
-        uptime_percent: mainPortal?.uptimePercentage || 99.8,
+        monitoring_interval_minutes: mainPortal?.checkIntervalMinutes,
+        uptime_percent: mainPortal?.uptimePercentage,
         total_recruitments_detected: agency.totalAlertsSent,
         avg_confidence_score: agency.avgConfidenceScore,
         official_domains: agency.officialDomains || undefined,
@@ -407,7 +407,7 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
         ],
         portal_status: row.portalStatus || "online",
         portal_last_checked: row.portalLastChecked,
-        portal_uptime_percent: row.portalUptime || 99.8,
+        portal_uptime_percent: row.portalUptime,
       }));
 
       return jsonResponse({ results, count: results.length });
@@ -484,13 +484,8 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
           ai_confidence: row.aiConfidence || 95,
           ai_red_flags: redFlags,
           confidence_factors: factors,
-          detection_timeline: [
-            { time: row.createdAt || "2026-07-11 22:13:44", event: "Detected on official portal" },
-            { time: row.createdAt || "2026-07-11 22:14:02", event: "Automated anti-fraud verification passed (Score 95%)" },
-            { time: row.createdAt || "2026-07-11 22:15:10", event: "Approved and published to public alerts registry" },
-          ],
           source_url: row.sourceUrl,
-          last_monitored: row.portalLastChecked || row.createdAt,
+          last_monitored: row.portalLastChecked,
           is_verified: true,
         });
       }
@@ -513,7 +508,7 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
         requirements: row.requirements ? row.requirements.split("\n") : ["Valid National Identification Number (NIN)", "Educational and professional certifications"],
         portal_status: row.portalStatus || "online",
         portal_last_checked: row.portalLastChecked,
-        portal_uptime_percent: row.portalUptime || 99.8,
+        portal_uptime_percent: row.portalUptime,
       });
     } catch (err: any) {
       return jsonResponse({ error: err.message }, 500);
@@ -1250,7 +1245,7 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
         official_url: String(row.source_url || ""),
         portal_status: normalizePortalStatus({ status: row.portal_status }),
         portal_last_checked: row.portal_last_checked || row.created_at,
-        portal_uptime_percent: Number(row.portal_uptime || 99.8),
+        portal_uptime_percent: row.portal_uptime ?? null,
         portal_response_dots: 4,
         confidence_score: Number(row.trust_score || 85),
       }));
@@ -1829,7 +1824,7 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
           body.requirements || "Refer to official portal instructions.",
           body.source_url || "https://gov.ng",
           body.content_excerpt || body.title,
-          body.trust_score || 95,
+          body.trust_score,
           "REAL",
           0.95,
           "[]",
@@ -1850,7 +1845,7 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
       const created = (insertRes.rows[0] as any) || {};
 
       if (body.notify_subscribers && status === "APPROVED") {
-        await broadcastAlert(body.title, agencyName, body.source_url || "https://gov.ng", body.trust_score || 95)
+        await broadcastAlert(body.title, agencyName, body.source_url || "https://gov.ng", body.trust_score)
           .catch((e) => console.warn("Telegram broadcast error:", e));
       }
 
