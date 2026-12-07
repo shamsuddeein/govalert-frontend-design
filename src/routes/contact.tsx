@@ -112,7 +112,7 @@ function ContactPage() {
                   required
                   placeholder={
                     inquiryType === "scam"
-                      ? "e.g., Suspicious Portal URL: http://nnpc-recruitment-2024.xyz"
+                      ? "e.g., Suspicious Portal URL: http://nnpc-recruitment-portal.xyz"
                       : "e.g., Account sync issue"
                   }
                   value={subject}
@@ -147,7 +147,7 @@ function ContactPage() {
               </div>
             {mailed && (
     <p className="mt-4 rounded border border-border bg-card px-3 py-2 text-xs text-muted-foreground">
-      Your email app is opening with your report ready — press Send there and it comes straight to us. If nothing opens, email us at talktoshamsuddeen@gmail.com.
+      Your email app is opening with your report ready — press Send there and it comes straight to us. If nothing opens, email us at <a href="mailto:talktoshamsuddeen@gmail.com" className="font-semibold underline">talktoshamsuddeen@gmail.com</a>.
     </p>
   )}
   </form>
@@ -177,7 +177,7 @@ function ContactPage() {
               <div className="space-y-3 text-xs text-muted-foreground">
                 <div className="flex items-center gap-2">
                   <Mail className="size-4 text-primary shrink-0" />
-                  <span className="font-semibold text-foreground">talktoshamsuddeen@gmail.com</span>
+                  <a href="mailto:talktoshamsuddeen@gmail.com" className="font-semibold text-foreground hover:underline">talktoshamsuddeen@gmail.com</a>
                 </div>
                 <div className="flex items-center gap-2">
                   <MapPin className="size-4 text-primary shrink-0" />
