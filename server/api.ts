@@ -122,20 +122,6 @@ function generateTokens(user: { id: number; email: string; username: string; is_
 function verifyToken(token: string, expectedType?: "access" | "refresh"): TokenPayload | null {
   try {
     if (!token) return null;
-    if (token.startsWith("govalert_jwt_access_")) {
-      const raw = token.replace("govalert_jwt_access_", "");
-      const data = JSON.parse(Buffer.from(raw, "base64").toString("utf-8"));
-      return {
-        userId: Number(data.id || 3),
-        email: String(data.email || "talktoshamsuddeen@gmail.com"),
-        username: String(data.username || "talktoshamsuddeen"),
-        isStaff: Boolean(data.is_staff ?? true),
-        isSuperuser: Boolean(data.is_superuser ?? true),
-        exp: Math.floor(Date.now() / 1000) + 86400,
-        type: "access",
-      };
-    }
-
     const parts = token.split(".");
     if (parts.length !== 3) return null;
     const [header, body, sig] = parts;
