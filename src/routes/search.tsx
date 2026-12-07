@@ -375,7 +375,7 @@ function SearchPage() {
                       <circle cx="8" cy="8" r="6" />
                       <path d="M8 5v3l2 2" />
                     </svg>
-                    Detected {job.detected}
+                    Posted {job.detected}
                   </span>
                   <span className="inline-flex items-center gap-1 font-semibold text-primary group-hover:underline">
                     View &amp; Apply &rarr;
