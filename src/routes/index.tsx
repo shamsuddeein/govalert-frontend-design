@@ -645,6 +645,7 @@ export function Index() {
           }))
         );
       }
+    }
       catch (err: any) {
       setError("Failed to connect to RecruitmentAlert servers. Please check your connection.");
     } finally {
