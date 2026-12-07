@@ -89,10 +89,10 @@ function AdminAlertsComponent() {
   return (
     <div className="space-y-6 max-w-7xl mx-auto font-sans antialiased">
       {/* Page Title & Broadcast Action */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border pb-5">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border pb-4">
         <div>
-          <h1 className="text-2xl font-bold font-sans tracking-tight text-foreground flex items-center gap-2.5">
-            <ShieldAlert className="h-6 w-6 text-[color:var(--warning)]" />
+          <h1 className="text-lg sm:text-xl font-bold font-sans tracking-tight text-foreground flex items-center gap-2.5">
+            <ShieldAlert className="h-5 w-5 text-[color:var(--warning)]" />
             Alert Review & Post Management
           </h1>
           <p className="text-xs text-muted-foreground mt-1 font-sans">
@@ -103,7 +103,7 @@ function AdminAlertsComponent() {
         <div className="flex items-center gap-2 self-start md:self-auto">
           <Link
             to="/admin/jobs-create"
-            className="px-4 py-2.5 bg-[#0a5c38] dark:bg-[#3fb68e] text-white dark:text-zinc-950 font-semibold rounded-[8px] text-xs flex items-center gap-2 shadow-sm hover:opacity-90 transition-all cursor-pointer"
+            className="px-4 py-2.5 bg-[#0e311d] dark:bg-[#d3ab56] text-white dark:text-zinc-950 font-semibold rounded-[8px] text-xs flex items-center gap-2 shadow-sm hover:opacity-90 transition-all cursor-pointer border border-transparent hover:border-[#d3ab56]"
           >
             <PlusCircle className="h-4 w-4" />
             <span>Post New Job</span>
@@ -111,7 +111,7 @@ function AdminAlertsComponent() {
 
           <button
             onClick={() => setShowBroadcastModal(true)}
-            className="px-4 py-2.5 bg-primary text-primary-foreground font-semibold rounded-[8px] text-xs flex items-center gap-2 shadow-sm hover:bg-primary/90 transition-all cursor-pointer"
+            className="px-4 py-2.5 bg-[#0e311d] text-white font-semibold rounded-[8px] text-xs flex items-center gap-2 shadow-sm hover:bg-[#0e311d]/90 transition-all cursor-pointer border border-transparent hover:border-[#d3ab56]"
           >
             <Radio className="h-4 w-4 animate-pulse text-amber-300" />
             <span>Broadcast</span>
@@ -135,9 +135,9 @@ function AdminAlertsComponent() {
         <div className="bg-card border border-border rounded-[8px] p-4 space-y-1 shadow-sm">
           <div className="flex items-center justify-between text-muted-foreground text-xs font-sans font-semibold">
             <span>Approved Today</span>
-            <CheckCircle2 className="h-4 w-4 text-[#0a5c38] dark:text-[#3fb68e]" />
+            <CheckCircle2 className="h-4 w-4 text-[#0e311d] dark:text-[#d3ab56]" />
           </div>
-          <div className="text-2xl font-bold font-sans text-[#0a5c38] dark:text-[#3fb68e]">
+          <div className="text-2xl font-bold font-sans text-[#0e311d] dark:text-[#d3ab56]">
             {stats ? stats.approved_today : ":"}
           </div>
           <div className="text-[11px] text-muted-foreground font-sans">Verified & dispatched</div>
@@ -167,13 +167,13 @@ function AdminAlertsComponent() {
               className={cn(
                 "px-4 py-2 rounded-[6px] font-sans text-xs font-semibold tracking-wider transition-all flex items-center gap-2 cursor-pointer",
                 isActive
-                  ? "bg-muted text-primary border border-border font-bold"
-                  : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+                  ? "bg-[#0e311d] text-white border border-[#0e311d] font-bold dark:bg-white/10 dark:border-white/20"
+                  : "text-muted-foreground hover:text-[#0e311d] hover:bg-[#0e311d]/5 dark:hover:text-white dark:hover:bg-white/10"
               )}
             >
               <span>{tab}</span>
               {tab === "PENDING" && stats && stats.pending_count > 0 && (
-                <span className="bg-[color:var(--warning)]/20 text-[color:var(--warning)] border border-[color:var(--warning)]/30 px-2 py-0.5 rounded-[6px] text-[10px] font-mono font-bold">
+                <span className="bg-[#d3ab56]/20 text-[#8a6d1f] dark:text-[#d3ab56] border border-[#d3ab56]/30 px-2 py-0.5 rounded-[6px] text-[10px] font-mono font-bold">
                   {stats.pending_count}
                 </span>
               )}
@@ -185,14 +185,14 @@ function AdminAlertsComponent() {
       {/* Content Area */}
       {loading ? (
         <div className="flex flex-col items-center justify-center py-20 text-muted-foreground space-y-3">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          <Loader2 className="h-8 w-8 animate-spin text-[#0e311d] dark:text-[#d3ab56]" />
           <span className="text-xs font-sans">Fetching alerts from review queue...</span>
         </div>
       ) : activeTab === "PENDING" ? (
         /* 3. Pending Queue Full Cards View */
         alerts.length === 0 ? (
           <div className="bg-card border border-border rounded-[8px] p-12 text-center space-y-3 my-8 shadow-sm">
-            <div className="inline-flex items-center justify-center h-12 w-12 rounded-full bg-[#0a5c38]/10 border border-[#0a5c38]/20 text-[#0a5c38] dark:text-[#3fb68e]">
+            <div className="inline-flex items-center justify-center h-12 w-12 rounded-full bg-[#0e311d]/10 border border-[#0e311d]/20 text-[#0e311d] dark:text-[#d3ab56]">
               <CheckCircle2 className="h-6 w-6" />
             </div>
             <h3 className="text-lg font-semibold text-foreground font-sans">Queue is clear</h3>
@@ -321,7 +321,7 @@ function PendingAlertCard({
   return (
     <div
       className={cn(
-        "bg-card border border-border rounded-[10px] p-6 space-y-6 shadow-sm transition-all duration-300 font-sans",
+        "bg-card border border-border rounded-lg p-6 space-y-6 shadow-sm transition-all duration-300 font-sans",
         isFadingOut ? "opacity-0 scale-95" : "opacity-100 scale-100"
       )}
     >
@@ -332,7 +332,7 @@ function PendingAlertCard({
             <span className="font-mono text-xs font-bold text-muted-foreground bg-muted px-2 py-0.5 rounded-[4px]">
               #{alert.id}
             </span>
-            <span className="font-mono text-xs font-bold text-primary bg-primary/10 border border-primary/20 px-2 py-0.5 rounded-[4px]">
+            <span className="font-mono text-xs font-bold text-[#0e311d] dark:text-[#d3ab56] bg-[#0e311d]/10 border border-[#0e311d]/20 px-2 py-0.5 rounded-[4px]">
               {alert.agency_acronym || alert.agency?.acronym || "GOV"}
             </span>
             <span className="text-xs text-muted-foreground font-sans">
@@ -351,7 +351,7 @@ function PendingAlertCard({
               href={alert.source_url}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-primary hover:underline flex items-center gap-1 inline-flex"
+              className="text-[#0e311d] dark:text-[#d3ab56] hover:underline flex items-center gap-1 inline-flex"
             >
               <span>{alert.source_url}</span>
               <ExternalLink className="h-3 w-3" />
@@ -373,7 +373,7 @@ function PendingAlertCard({
               className={cn(
                 "font-mono text-sm font-bold px-2 py-0.5 rounded-[4px]",
                 trustScore >= 70
-                  ? "text-[#0a5c38] dark:text-[#3fb68e] bg-[#0a5c38]/10"
+                  ? "text-[#0e311d] dark:text-[#d3ab56] bg-[#0e311d]/10"
                   : trustScore >= 50
                   ? "text-[color:var(--warning)] bg-[color:var(--warning)]/10"
                   : "text-destructive bg-destructive/10"
@@ -434,7 +434,7 @@ function PendingAlertCard({
             onChange={(e) => setNotes(e.target.value)}
             placeholder="Add internal notes or reasoning for audit log..."
             rows={2}
-            className="w-full bg-background border border-border rounded-[6px] p-3 text-xs font-sans text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:border-primary"
+            className="w-full bg-background border border-border rounded-[6px] p-3 text-xs font-sans text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:border-[#0e311d]"
           />
         </div>
 
@@ -446,7 +446,7 @@ function PendingAlertCard({
               onClick={() => onEdit(alert)}
               className="px-3 py-1.5 border border-border text-foreground hover:bg-muted text-xs font-sans font-semibold rounded-[6px] transition-all flex items-center gap-1.5 cursor-pointer"
             >
-              <Pencil className="h-3.5 w-3.5 text-primary" />
+              <Pencil className="h-3.5 w-3.5 text-[#0e311d] dark:text-[#d3ab56]" />
               <span>Edit Post</span>
             </button>
             <button
@@ -493,7 +493,7 @@ function PendingAlertCard({
             <button
               onClick={handleApprove}
               disabled={actionInFlight !== null}
-              className="px-5 py-2 bg-[#0a5c38] hover:bg-[#0f7a4a] dark:bg-[#3fb68e] dark:hover:bg-[#3fb68e]/90 text-white dark:text-[#0c1015] text-xs font-sans font-semibold rounded-[6px] transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
+              className="px-5 py-2 bg-[#0e311d] hover:bg-[#0f7a4a] dark:bg-[#d3ab56] dark:hover:bg-[#d3ab56]/90 text-white dark:text-[#0c1015] text-xs font-sans font-semibold rounded-[6px] transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
             >
               {actionInFlight === "approve" ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -555,7 +555,7 @@ function CompactAlertsTable({
                 <tr key={alert.id} className="hover:bg-muted/40 transition-colors">
                   <td className="p-3.5 font-mono text-muted-foreground">#{alert.id}</td>
                   <td className="p-3.5 font-medium text-foreground max-w-xs truncate font-sans">{alert.title}</td>
-                  <td className="p-3.5 font-mono font-bold text-primary">
+                  <td className="p-3.5 font-mono font-bold text-[#0e311d] dark:text-[#d3ab56]">
                     {alert.agency_acronym || (alert.agency ? alert.agency.acronym : ":")}
                   </td>
                   <td className="p-3.5 font-sans font-medium text-[12px] text-[#4B5563] dark:text-muted-foreground">
@@ -571,7 +571,7 @@ function CompactAlertsTable({
                       <button
                         onClick={() => onEdit(alert)}
                         title="Edit Alert Post"
-                        className="p-1.5 text-muted-foreground hover:text-primary rounded bg-background border border-border cursor-pointer transition-colors"
+                        className="p-1.5 text-muted-foreground hover:text-[#0e311d] dark:hover:text-[#d3ab56] rounded bg-background border border-border cursor-pointer transition-colors"
                       >
                         <Pencil className="h-3.5 w-3.5" />
                       </button>
@@ -605,7 +605,7 @@ function CompactAlertsTable({
             if (!a) return null;
             return (
               <div className="space-y-2">
-                <div className="font-sans text-primary font-bold">Detail View for Alert #{a.id}:</div>
+                <div className="font-sans text-[#0e311d] dark:text-[#d3ab56] font-bold">Detail View for Alert #{a.id}:</div>
                 {a.admin_notes && (
                   <div className="bg-card p-3 rounded-[6px] border border-border">
                     <span className="font-sans font-semibold text-muted-foreground block mb-1">Admin Notes:</span>
@@ -614,7 +614,7 @@ function CompactAlertsTable({
                 )}
                 <div className="text-muted-foreground font-sans">
                   <span className="font-semibold">Source:</span>{" "}
-                  <a href={a.source_url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline font-mono">
+                  <a href={a.source_url} target="_blank" rel="noopener noreferrer" className="text-[#0e311d] dark:text-[#d3ab56] hover:underline font-mono">
                     {a.source_url}
                   </a>
                 </div>
@@ -667,10 +667,10 @@ function EditAlertModal({
 
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="bg-card border border-border rounded-[12px] p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto space-y-4 shadow-xl text-foreground font-sans">
+      <div className="bg-card border border-border rounded-lg p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto space-y-4 shadow-xl text-foreground font-sans">
         <div className="flex items-center justify-between border-b border-border pb-3">
           <h2 className="text-lg font-bold flex items-center gap-2">
-            <Pencil className="h-5 w-5 text-primary" />
+            <Pencil className="h-5 w-5 text-[#0e311d] dark:text-[#d3ab56]" />
             Edit Alert Post #{alert.id}
           </h2>
           <button
@@ -689,7 +689,7 @@ function EditAlertModal({
               type="text"
               value={formData.title}
               onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-              className="w-full bg-background border border-border rounded-[6px] p-2.5 text-foreground font-sans text-sm focus:outline-none focus:border-primary"
+              className="w-full bg-background border border-border rounded-[6px] p-2.5 text-foreground font-sans text-sm focus:outline-none focus:border-[#0e311d]"
               required
             />
           </div>
@@ -701,7 +701,7 @@ function EditAlertModal({
                 type="text"
                 value={formData.positions}
                 onChange={(e) => setFormData({ ...formData, positions: e.target.value })}
-                className="w-full bg-background border border-border rounded-[6px] p-2.5 text-foreground font-sans text-xs focus:outline-none focus:border-primary"
+                className="w-full bg-background border border-border rounded-[6px] p-2.5 text-foreground font-sans text-xs focus:outline-none focus:border-[#0e311d]"
               />
             </div>
             <div className="space-y-1">
@@ -710,7 +710,7 @@ function EditAlertModal({
                 type="text"
                 value={formData.deadline}
                 onChange={(e) => setFormData({ ...formData, deadline: e.target.value })}
-                className="w-full bg-background border border-border rounded-[6px] p-2.5 text-foreground font-sans text-xs focus:outline-none focus:border-primary"
+                className="w-full bg-background border border-border rounded-[6px] p-2.5 text-foreground font-sans text-xs focus:outline-none focus:border-[#0e311d]"
               />
             </div>
           </div>
@@ -721,7 +721,7 @@ function EditAlertModal({
               <select
                 value={formData.status}
                 onChange={(e) => setFormData({ ...formData, status: e.target.value as any })}
-                className="w-full bg-background border border-border rounded-[6px] p-2.5 text-foreground font-sans text-xs focus:outline-none focus:border-primary cursor-pointer"
+                className="w-full bg-background border border-border rounded-[6px] p-2.5 text-foreground font-sans text-xs focus:outline-none focus:border-[#0e311d] cursor-pointer"
               >
                 <option value="PENDING">PENDING</option>
                 <option value="APPROVED">APPROVED</option>
@@ -738,7 +738,7 @@ function EditAlertModal({
                 max="100"
                 value={formData.trust_score}
                 onChange={(e) => setFormData({ ...formData, trust_score: parseInt(e.target.value) || 0 })}
-                className="w-full bg-background border border-border rounded-[6px] p-2.5 text-foreground font-mono text-xs focus:outline-none focus:border-primary"
+                className="w-full bg-background border border-border rounded-[6px] p-2.5 text-foreground font-mono text-xs focus:outline-none focus:border-[#0e311d]"
               />
             </div>
           </div>
@@ -749,7 +749,7 @@ function EditAlertModal({
               type="url"
               value={formData.source_url}
               onChange={(e) => setFormData({ ...formData, source_url: e.target.value })}
-              className="w-full bg-background border border-border rounded-[6px] p-2.5 text-foreground font-mono text-xs focus:outline-none focus:border-primary"
+              className="w-full bg-background border border-border rounded-[6px] p-2.5 text-foreground font-mono text-xs focus:outline-none focus:border-[#0e311d]"
             />
           </div>
 
@@ -759,7 +759,7 @@ function EditAlertModal({
               rows={3}
               value={formData.requirements}
               onChange={(e) => setFormData({ ...formData, requirements: e.target.value })}
-              className="w-full bg-background border border-border rounded-[6px] p-2.5 text-foreground font-sans text-xs focus:outline-none focus:border-primary"
+              className="w-full bg-background border border-border rounded-[6px] p-2.5 text-foreground font-sans text-xs focus:outline-none focus:border-[#0e311d]"
             />
           </div>
 
@@ -769,7 +769,7 @@ function EditAlertModal({
               rows={3}
               value={formData.admin_notes}
               onChange={(e) => setFormData({ ...formData, admin_notes: e.target.value })}
-              className="w-full bg-background border border-border rounded-[6px] p-2.5 text-foreground font-sans text-xs focus:outline-none focus:border-primary font-mono"
+              className="w-full bg-background border border-border rounded-[6px] p-2.5 text-foreground font-sans text-xs focus:outline-none focus:border-[#0e311d] font-mono"
               placeholder="Notes detailing edits or verification rationale..."
             />
           </div>
@@ -785,7 +785,7 @@ function EditAlertModal({
             <button
               type="submit"
               disabled={saving}
-              className="px-5 py-2 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold rounded-[6px] text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="px-5 py-2 bg-[#0e311d] hover:bg-[#0e311d]/90 text-primary-foreground font-semibold rounded-[6px] text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save Changes"}
             </button>
@@ -825,7 +825,7 @@ function DeleteAlertConfirmModal({
 
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="bg-card border border-destructive/30 rounded-[12px] p-6 max-w-md w-full space-y-4 shadow-xl text-foreground font-sans">
+      <div className="bg-card border border-destructive/30 rounded-lg p-6 max-w-md w-full space-y-4 shadow-xl text-foreground font-sans">
         <div className="flex items-center gap-3 text-destructive">
           <div className="p-2 bg-destructive/10 rounded-full border border-destructive/20">
             <Trash2 className="h-6 w-6" />
@@ -895,9 +895,9 @@ function BroadcastModal({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="bg-card border border-primary/30 rounded-[12px] p-6 max-w-4xl w-full max-h-[92vh] overflow-y-auto space-y-4 shadow-2xl text-foreground font-sans">
+      <div className="bg-card border border-[#0e311d]/30 rounded-lg p-6 max-w-4xl w-full max-h-[92vh] overflow-y-auto space-y-4 shadow-2xl text-foreground font-sans">
         <div className="flex items-center justify-between border-b border-border pb-3">
-          <h2 className="text-base font-bold flex items-center gap-2 text-primary">
+          <h2 className="text-base font-bold flex items-center gap-2 text-[#0e311d] dark:text-[#d3ab56]">
             <Radio className="h-5 w-5 text-amber-500 animate-pulse" />
             Send Broadcast Announcement
           </h2>
@@ -924,7 +924,7 @@ function BroadcastModal({ onClose }: { onClose: () => void }) {
                   type="text"
                   value={subject}
                   onChange={(e) => setSubject(e.target.value)}
-                  className="w-full bg-background border border-border rounded-[6px] p-2.5 text-foreground font-sans text-xs focus:outline-none focus:border-primary"
+                  className="w-full bg-background border border-border rounded-[6px] p-2.5 text-foreground font-sans text-xs focus:outline-none focus:border-[#0e311d]"
                 />
               </div>
 
@@ -935,7 +935,7 @@ function BroadcastModal({ onClose }: { onClose: () => void }) {
                   value={text}
                   onChange={(e) => setText(e.target.value)}
                   placeholder="Write your recruitment alert announcement or update here..."
-                  className="w-full bg-background border border-border rounded-[6px] p-3 text-foreground font-sans text-xs focus:outline-none focus:border-primary leading-relaxed"
+                  className="w-full bg-background border border-border rounded-[6px] p-3 text-foreground font-sans text-xs focus:outline-none focus:border-[#0e311d] leading-relaxed"
                   required
                 />
               </div>
@@ -952,7 +952,7 @@ function BroadcastModal({ onClose }: { onClose: () => void }) {
                       onClick={() => setPreviewChannel("telegram")}
                       className={cn(
                         "px-2.5 py-1 rounded-[4px] font-semibold transition-colors cursor-pointer",
-                        previewChannel === "telegram" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+                        previewChannel === "telegram" ? "bg-[#0e311d] text-primary-foreground" : "text-muted-foreground hover:text-foreground"
                       )}
                     >
                       Telegram Bot
@@ -962,7 +962,7 @@ function BroadcastModal({ onClose }: { onClose: () => void }) {
                       onClick={() => setPreviewChannel("email")}
                       className={cn(
                         "px-2.5 py-1 rounded-[4px] font-semibold transition-colors cursor-pointer",
-                        previewChannel === "email" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+                        previewChannel === "email" ? "bg-[#0e311d] text-primary-foreground" : "text-muted-foreground hover:text-foreground"
                       )}
                     >
                       Email Card
@@ -972,7 +972,7 @@ function BroadcastModal({ onClose }: { onClose: () => void }) {
 
                 {previewChannel === "telegram" ? (
                   /* Telegram Chat Card Preview */
-                  <div className="bg-[#17212b] border border-[#242f3d] text-[#f5f5f5] rounded-[10px] p-4 space-y-3 font-sans shadow-inner text-xs">
+                  <div className="bg-[#17212b] border border-[#242f3d] text-[#f5f5f5] rounded-lg p-4 space-y-3 font-sans shadow-inner text-xs">
                     <div className="flex items-center gap-2 border-b border-[#242f3d] pb-2 text-[11px] text-[#6c7883]">
                       <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
                       <span className="font-semibold text-[#8799a7]">GovAlert Bot</span>
@@ -994,14 +994,14 @@ function BroadcastModal({ onClose }: { onClose: () => void }) {
                   </div>
                 ) : (
                   /* Email Notification Card Preview */
-                  <div className="bg-background border border-border text-foreground rounded-[10px] p-4 space-y-3 font-sans shadow-sm text-xs">
+                  <div className="bg-background border border-border text-foreground rounded-lg p-4 space-y-3 font-sans shadow-sm text-xs">
                     <div className="border-b border-border pb-2">
                       <div className="text-[10px] text-muted-foreground uppercase font-mono">Subject</div>
                       <div className="font-bold text-foreground text-xs">{subject || "No subject line"}</div>
                     </div>
 
                     <div className="space-y-2 py-1">
-                      <div className="text-primary font-bold text-sm">RecruitmentAlert Announcement</div>
+                      <div className="text-[#0e311d] dark:text-[#d3ab56] font-bold text-sm">RecruitmentAlert Announcement</div>
                       <div className="bg-muted/30 border border-border rounded-[6px] p-3 text-muted-foreground whitespace-pre-wrap leading-relaxed text-xs">
                         {text.trim() || "Type your broadcast message content on the left to see live Email card preview..."}
                       </div>
@@ -1028,7 +1028,7 @@ function BroadcastModal({ onClose }: { onClose: () => void }) {
             <button
               type="submit"
               disabled={sending || !text.trim()}
-              className="px-5 py-2 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold rounded-[6px] text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="px-5 py-2 bg-[#0e311d] hover:bg-[#0e311d]/90 text-[#0e311d] dark:text-[#d3ab56]-foreground font-semibold rounded-[6px] text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <><Send className="h-3.5 w-3.5" /> Send Broadcast Now</>}
             </button>
