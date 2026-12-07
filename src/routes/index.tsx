@@ -167,18 +167,7 @@ export function JobsEmptyState({
       <KeywordSubscriptionForm queryText={queryText} />
 
       <div className="flex flex-wrap items-center justify-center gap-3 pt-1 border-t border-border/50 w-full max-w-md">
-        <a
-          href="https://t.me/govalerts_bot"
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-2 px-4 py-2 bg-[#0a5c38] hover:bg-[#0f7a4a] text-white dark:bg-[#3fb68e] dark:hover:bg-[#3fb68e]/90 dark:text-[#0c1015] text-xs font-semibold rounded-[6px] transition-transform active:scale-[0.98] cursor-pointer shadow-sm font-sans"
-        >
-          <svg className="size-[14px] fill-current shrink-0" viewBox="0 0 24 24">
-            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69.01-.03.01-.14-.07-.2-.08-.06-.19-.04-.27-.02-.11.02-1.93 1.23-5.46 3.62-.51.35-.98.53-1.39.51-.46-.01-1.33-.26-1.99-.47-.8-.27-1.44-.41-1.39-.87.03-.24.35-.49.97-.75 3.79-1.65 6.32-2.73 7.57-3.26 3.61-1.53 4.36-1.8 4.85-1.8.11 0 .35.03.5.15.13.12.17.27.18.39-.01.08-.01.18-.02.26z" />
-          </svg>
-          Get Bot Alerts &rarr;
-        </a>
-
+        
         {onClear && (
           <button
             onClick={onClear}
@@ -327,6 +316,7 @@ function Hero({
           <p className="text-[15px] sm:text-[17px] leading-relaxed text-muted-foreground max-w-2xl font-sans">
             Every recruitment posted here was checked by a person against the official government source first — the real deadline and the real application link. If we cannot verify it, we do not post it. No payment is ever required to apply for a federal government job.
           </p>
+          <p className="text-sm sm:text-base font-semibold text-foreground font-sans">Government recruitment is 100% free. Never pay for job forms</p>
 
           <div className="flex flex-wrap items-center gap-4 pt-2">
             <button
@@ -335,7 +325,7 @@ function Hero({
             >
               Browse Openings
             </button>
-            div>
+          </div>
 
           {/* Search bar */}
           <div className="pt-2 max-w-xl">
