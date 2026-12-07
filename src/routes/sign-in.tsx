@@ -144,15 +144,7 @@ function SignInPage() {
             )}
           </form>
 
-          {/* Divider */}
-          <div className="relative w-full flex items-center justify-center my-6">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-border" />
-            </div>
-            <span className="relative bg-card px-3 text-[10px] text-muted-foreground uppercase font-mono tracking-wider">
-              or
-            </span>
-          </div>
+          
 
           {/* Continue with Google (Official GIS Button) */}
           <GoogleAuthButton onCredential={handleGoogleCredential} text="signin_with" disabled={googleLoading || loading} />
