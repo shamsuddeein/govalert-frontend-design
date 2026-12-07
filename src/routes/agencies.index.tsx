@@ -138,7 +138,7 @@ function AgenciesIndexPage() {
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25 font-sans">
       <SeoHead
         title="Nigerian Federal MDA Portal Directory — RecruitmentAlert"
-        description="Verify official recruitment portal addresses for Nigerian federal ministries, departments, and agencies. Check uptime status and recruitment history."
+        description="Official portal addresses for federal agencies. Always apply on the agency's official site — government recruitment is free."
         canonicalUrl="/agencies"
         jsonLd={[breadcrumbSchema]}
       />
