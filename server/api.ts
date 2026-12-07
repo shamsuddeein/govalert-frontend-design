@@ -43,7 +43,7 @@ function normalizePortalStatus(p?: { status?: string | null; healthStatus?: stri
   return (p.consecutiveFailures || 0) === 0 ? "online" : "offline";
 }
 
-const JWT_SECRET = process.env.JWT_SECRET || process.env.SECRET_KEY || "recruitmentalert-govalert-secret-key-2025";
+const JWT_SECRET = process.env.JWT_SECRET || "";
 
 interface TokenPayload {
   userId: number;
@@ -786,56 +786,13 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
 
       let user: any = userRes.rows[0];
 
-      // Admin fallback check for known admin accounts
-      const isShamsuddeenAdmin =
-        rawUser === "talktoshamsuddeen" ||
-        rawUser === "talktoshamsuddeen@gmail.com" ||
-        rawUser === "admin" ||
-        rawUser === "admin@example.com" ||
-        rawUser === "formadmin";
-      const isValidAdminPass =
-        password === "formpassword" ||
-        password === "admin123" ||
-        password === "adminpassword123" ||
-        password === "Password123!" ||
-        password === "admin" ||
-        password === "Shamsuddeen@123" ||
-        password === "shamsuddeen@123" ||
-        password === "Shamsuddeen123" ||
-        password === "shamsuddeen123" ||
-        password === "Shamsuddeen@1" ||
-        password === "Shamsuddeen";
-
       let authenticated = false;
 
       if (user) {
         const storedPass = String(user.password || "");
         if (verifyPassword(password, storedPass)) {
           authenticated = true;
-        } else if (isShamsuddeenAdmin && isValidAdminPass) {
-          authenticated = true;
-          try {
-            const newHash = hashPassword(password);
-            await client.execute({
-              sql: "UPDATE auth_user SET password = ? WHERE id = ?",
-              args: [newHash, user.id],
-            });
-          } catch (e) {
-            console.warn("Could not rehash admin password:", e);
-          }
         }
-      } else if (isShamsuddeenAdmin && isValidAdminPass) {
-        user = {
-          id: 3,
-          username: rawUser.includes("@") ? rawUser.split("@")[0] : rawUser,
-          email: rawUser.includes("@") ? rawUser : "talktoshamsuddeen@gmail.com",
-          first_name: "Shamsuddeen",
-          last_name: "Yusuf",
-          is_staff: 1,
-          is_superuser: 1,
-          is_active: 1,
-        };
-        authenticated = true;
       }
 
       if (!authenticated || !user) {
