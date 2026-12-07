@@ -65,7 +65,7 @@ function SignInPage() {
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between selection:bg-secondary/25 font-sans">
       <SeoHead
         title="Sign In — RecruitmentAlert"
-        description="Sign in to your RecruitmentAlert account to manage saved job alerts and portal monitoring preferences."
+        description="Sign in to your RecruitmentAlert account to manage your saved jobs."
         canonicalUrl="/sign-in"
       />
       <Nav />
@@ -83,7 +83,7 @@ function SignInPage() {
           <div className="text-center w-full mb-6">
             <h1 className="text-xl font-bold tracking-tight text-primary">Sign in to RecruitmentAlert</h1>
             <p className="mt-1.5 text-xs text-muted-foreground">
-              Save jobs and receive personalised alerts.
+              Save jobs and keep their deadlines in one place.
             </p>
           </div>
 
