@@ -45,7 +45,7 @@ function ContactPage() {
             Contact & Scam Desk
           </h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Report a fake recruitment portal, notify us of portal uptime issues, or request general
+            Report a fake recruitment portal, tell us about a broken official link, or request general
             information.
           </p>
         </div>
@@ -97,7 +97,7 @@ function ContactPage() {
                   className="rounded border border-border bg-background px-3 py-2 text-xs outline-none focus:border-primary"
                 >
                   <option value="scam">Report a Fake Recruitment Portal (Scam Desk)</option>
-                  <option value="uptime">Report Official Portal Outage / Link Issue</option>
+                  <option value="uptime">Report a Broken Official Link</option>
                   <option value="support">Technical Support & Account Issues</option>
                   <option value="partnership">Vetting Partnerships & Press inquiries</option>
                 </select>
