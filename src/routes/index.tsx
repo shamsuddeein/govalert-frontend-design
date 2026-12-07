@@ -3,7 +3,7 @@ import { useState, useEffect } from "react";
 import { Nav, Footer } from "../components/layout";
 import { AgencyLogo } from "../components/AgencyLogo";
 import { agenciesData } from "../lib/agenciesData";
-import { api, ApiAgency, ApiJob, ApiSystemStatus } from "../lib/api";
+import { api, ApiJob } from "../lib/api";
 import { OfficialSourceLink } from "../components/OfficialSourceLink";
 import { SeoHead } from "../components/SeoHead";
 import { toast } from "sonner";
@@ -159,8 +159,9 @@ export function JobsEmptyState({
           {queryText ? `No matches for '${queryText}' right now.` : "No verified recruitment alerts found."}
         </h3>
         <p className="text-xs sm:text-sm text-muted-foreground font-sans leading-relaxed">
-          Get notified when a matching recruitment appears. Join our Telegram channel or subscribe to email alerts.
+          Leave your email and we will tell you when email alerts start.
         </p>
+        <p className="text-xs sm:text-sm text-muted-foreground font-sans leading-relaxed">No open recruitment is verified right now. When a real one is confirmed, it will appear here first.</p>
       </div>
 
       <KeywordSubscriptionForm queryText={queryText} />
@@ -324,7 +325,7 @@ function Hero({
           </h1>
 
           <p className="text-[15px] sm:text-[17px] leading-relaxed text-muted-foreground max-w-2xl font-sans">
-            We check 42 official Nigerian federal MDA portals and surface verified job openings, official deadlines, and direct application links. No payment is ever required to apply for a federal government job.
+            Every recruitment posted here was checked by a person against the official government source first — the real deadline and the real application link. If we cannot verify it, we do not post it. No payment is ever required to apply for a federal government job.
           </p>
 
           <div className="flex flex-wrap items-center gap-4 pt-2">
@@ -334,18 +335,7 @@ function Hero({
             >
               Browse Openings
             </button>
-            <a
-              href="https://t.me/govalerts_bot?start=general"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex h-[46px] items-center gap-2 rounded-[8px] border border-border bg-card text-[#0a5c38] dark:text-[#3fb68e] hover:bg-muted px-6 text-sm font-semibold transition-transform active:scale-[0.98] cursor-pointer"
-            >
-              <svg className="size-[15px] fill-current" viewBox="0 0 24 24">
-                <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69.01-.03.01-.14-.07-.2-.08-.06-.19-.04-.27-.02-.11.02-1.93 1.23-5.46 3.62-.51.35-.98.53-1.39.51-.46-.01-1.33-.26-1.99-.47-.8-.27-1.44-.41-1.39-.87.03-.24.35-.49.97-.75 3.79-1.65 6.32-2.73 7.57-3.26 3.61-1.53 4.36-1.8 4.85-1.8.11 0 .35.03.5.15.13.12.17.27.18.39-.01.08-.01.18-.02.26z" />
-              </svg>
-              Get Telegram Alerts
-            </a>
-          </div>
+            div>
 
           {/* Search bar */}
           <div className="pt-2 max-w-xl">
@@ -397,51 +387,6 @@ function Hero({
         </div>
       </div>
     </section>
-  );
-}
-
-function Stats({ status }: { status: ApiSystemStatus | null }) {
-  const onlineCount = status?.agencies_online ?? 42;
-  const totalPortals = status?.total_agencies ?? 42;
-  const checksToday = status?.total_checks_today ?? 0;
-
-  const formatAuditTime = (timeStr: string | null | undefined) => {
-    if (!timeStr) return "Just now";
-    try {
-      const d = new Date(timeStr);
-      return isNaN(d.getTime()) ? timeStr : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
-    } catch {
-      return timeStr;
-    }
-  };
-
-  const lastCheckTime = formatAuditTime(status?.last_audit_at);
-
-  return (
-    <div className="border-y border-border bg-card py-3 w-full max-w-full overflow-hidden font-sans">
-      <div className="mx-auto max-w-[1184px] px-4 sm:px-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 text-xs text-muted-foreground font-medium w-full min-w-0">
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-1.5 min-w-0">
-          <div className="flex items-center gap-2 text-foreground font-semibold">
-            <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#0a5c38', flexShrink: 0, display: 'inline-block' }} className="bg-[#0a5c38] dark:bg-[#3fb68e]" />
-            <span>{onlineCount} of {totalPortals} Portals Online</span>
-          </div>
-          <div className="flex items-center gap-1.5 text-muted-foreground">
-            <span>&middot;</span>
-            <span>{checksToday.toLocaleString()} Checks Completed Today</span>
-          </div>
-          <div className="flex items-center gap-1.5 text-muted-foreground">
-            <span>&middot;</span>
-            <span>Last Check: {lastCheckTime}</span>
-          </div>
-        </div>
-        <div className="text-[11px] sm:text-xs text-[#0a5c38] dark:text-[#3fb68e] font-semibold flex items-center gap-1">
-          <svg className="size-3.5 fill-none stroke-current" strokeWidth="2" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12c0 4.97-4.03 9-9 9s-9-4.03-9-9 4.03-9 9 9 4.03 9 9z" />
-          </svg>
-          <span>Government recruitment is 100% free. Never pay for job forms</span>
-        </div>
-      </div>
-    </div>
   );
 }
 
@@ -679,126 +624,8 @@ function LatestJobs({
   );
 }
 
-function PortalHealth({ agencies }: { agencies: ApiAgency[] }) {
-  return (
-    <section id="health" className="py-8 sm:py-16 bg-background border-t border-border font-sans">
-      <div className="mx-auto max-w-[1184px] px-4 sm:px-6">
-        <div className="mb-8 flex flex-col justify-between gap-3 md:flex-row md:items-end">
-          <div>
-            <h2 className="text-xl font-bold tracking-tight text-primary">Portal Availability</h2>
-            <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
-              Reachability status of official Nigerian government recruitment portals.
-            </p>
-          </div>
-          <Link
-            to="/portals"
-            className="text-xs font-semibold text-primary underline decoration-1 underline-offset-4 cursor-pointer"
-          >
-            View all 42 portals &rarr;
-          </Link>
-        </div>
-
-        <div className="grid gap-6 sm:grid-cols-2 md:grid-cols-4">
-          {agencies.length === 0 ? (
-            Array.from({ length: 8 }).map((_, idx) => (
-              <div key={idx} className="rounded-[8px] border border-border bg-card p-5 space-y-4 animate-pulse">
-                <div className="h-6 bg-muted rounded w-3/4" />
-                <div className="h-4 bg-muted rounded w-1/2" />
-                <div className="h-10 bg-muted rounded w-full" />
-              </div>
-            ))
-          ) : (
-            agencies.slice(0, 8).map((a) => {
-              const activeCount = a.jobs_available;
-              const isOnline = a.status === "online";
-              const isMaintenance = a.status === "maintenance";
-
-              const lastVerifiedDateText = a.last_checked
-                ? new Date(a.last_checked).toLocaleDateString("en-GB", { day: 'numeric', month: 'short', year: 'numeric' })
-                : "24 July 2026";
-
-              return (
-                <div
-                  key={a.acronym}
-                  className="rounded-[8px] border border-border bg-card p-5 flex flex-col justify-between space-y-4 interactive-card overflow-hidden"
-                >
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between border-b border-border/40 pb-3 gap-2">
-                      <div className="flex items-center gap-2 min-w-0 flex-1">
-                        <AgencyLogo short={a.acronym} size={32} />
-                        <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-muted-foreground truncate">
-                          {a.acronym}
-                        </span>
-                      </div>
-                    </div>
-                    
-                    <div>
-                      <h3 className="text-[15px] sm:text-[16px] font-bold text-foreground break-words leading-tight">{a.name}</h3>
-                      
-                      {/* Reachability Indicator */}
-                      <div className="flex items-center gap-1.5 mt-2 text-[12px] font-medium min-w-0">
-                        <span style={{
-                          width: 7,
-                          height: 7,
-                          borderRadius: '50%',
-                          background: isOnline ? '#0a5c38' : isMaintenance ? '#b45309' : a.status === 'offline' ? '#b91c1c' : '#6b7280',
-                          flexShrink: 0,
-                          display: 'inline-block',
-                        }} />
-                        <span className="text-foreground font-semibold text-xs" title={isOnline ? "Online" : isMaintenance ? "Under Maintenance" : "Offline"}>
-                          {isOnline ? "Online" : isMaintenance ? "Maintenance" : "Offline"}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="space-y-2 text-xs border-t border-border/40 pt-3">
-                      <div>
-                        <span className="block text-muted-foreground text-[11px]">Recruitment Status</span>
-                        {activeCount > 0 ? (
-                          <span className="font-semibold text-[#0a5c38] dark:text-[#3fb68e]">
-                            {activeCount} active {activeCount === 1 ? "opening" : "openings"}
-                          </span>
-                        ) : (
-                          <span className="text-[11px] font-normal text-muted-foreground">
-                            No current recruitment detected
-                          </span>
-                        )}
-                      </div>
-                      <div>
-                        <span className="block text-muted-foreground text-[11px]">Last Verified Listing</span>
-                        <span className="font-medium text-foreground text-[11px]">{lastVerifiedDateText}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="pt-2 border-t border-border/40 flex items-center justify-between text-xs">
-                    {a.portal_url ? (
-                      <a
-                        href={a.portal_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-[#0a5c38] dark:text-[#3fb68e] underline hover:opacity-80 font-semibold truncate text-[12px]"
-                      >
-                        Visit Official Portal &rarr;
-                      </a>
-                    ) : (
-                      <span className="text-muted-foreground text-[11px]">Official Portal</span>
-                    )}
-                  </div>
-                </div>
-              );
-            })
-          )}
-        </div>
-      </div>
-    </section>
-  );
-}
-
 export function Index() {
-  const [agencies, setAgencies] = useState<ApiAgency[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
-  const [status, setStatus] = useState<ApiSystemStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -809,13 +636,7 @@ export function Index() {
     setLoading(true);
     setError(null);
     try {
-      const [agenciesRes, jobsRes, statusRes] = await Promise.all([
-        api.getAgencies(),
-        api.getJobs(),
-        api.getSystemStatus(),
-      ]);
-
-      if (agenciesRes && agenciesRes.results) setAgencies(agenciesRes.results);
+          const jobsRes = await api.getJobs();
       if (jobsRes && jobsRes.results) {
         setJobs(
           jobsRes.results.map((j: ApiJob) => ({
@@ -834,8 +655,7 @@ export function Index() {
           }))
         );
       }
-      if (statusRes) setStatus(statusRes);
-    } catch (err: any) {
+      catch (err: any) {
       setError("Failed to connect to RecruitmentAlert servers. Please check your connection.");
     } finally {
       setLoading(false);
@@ -869,13 +689,12 @@ export function Index() {
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans">
       <SeoHead
         title="RecruitmentAlert: Verified Nigerian Federal Government Job Portal Monitor"
-        description="Real-time verified recruitment intelligence across 41 Nigerian federal MDA portals (NNPC, Customs, EFCC, Police, Immigration, FIRS). Stop scams and find official job openings."
+        description="Verified Nigerian government recruitment alerts, checked by a person against the official source before posting. Stop scams and find official job openings."
         canonicalUrl="/"
       />
       <Nav />
       <main id="main-content" tabIndex={-1} className="flex-1 w-full outline-none">
         <Hero searchQuery={searchQuery} setSearchQuery={setSearchQuery} onTagClick={handleTagClick} />
-        <Stats status={status} />
         <LatestJobs
           jobs={filteredJobs}
           loading={loading}
@@ -886,8 +705,7 @@ export function Index() {
           selectedCategory={selectedCategory}
           setSelectedCategory={setSelectedCategory}
         />
-        <PortalHealth agencies={agencies} />
-      </main>
+        main>
       <Footer />
     </div>
   );
