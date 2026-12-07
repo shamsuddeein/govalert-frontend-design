@@ -194,13 +194,6 @@ function AdminIndexComponent() {
             </div>
           </div>
 
-          <Link
-            to="/admin/monitor-viewer"
-            className="flex items-center justify-between w-full p-2.5 bg-muted hover:bg-muted/80 border border-border rounded-[6px] text-xs font-semibold text-primary transition-colors cursor-pointer"
-          >
-            <span>Open Monitor Control Room</span>
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
         </div>
 
         {/* User Base & Subscribers Card */}
@@ -285,19 +278,6 @@ function AdminIndexComponent() {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-          <Link
-            to="/admin/monitor-viewer"
-            className="p-4 bg-card border border-border hover:border-primary rounded-[10px] space-y-2 transition-all shadow-xs group cursor-pointer"
-          >
-            <div className="flex items-center justify-between">
-              <Radio className="h-5 w-5 text-amber-500 group-hover:scale-110 transition-transform" />
-              <ArrowRight className="h-4 w-4 text-muted-foreground group-hover:text-primary transition-colors" />
-            </div>
-            <div className="font-bold text-sm text-foreground">Monitor Control Room</div>
-            <p className="text-xs text-muted-foreground">
-              3-column operational control room for live portal status, diff inspection, and manual checks.
-            </p>
-          </Link>
 
           <Link
             to="/admin/alerts"
@@ -313,19 +293,6 @@ function AdminIndexComponent() {
             </p>
           </Link>
 
-          <Link
-            to="/admin/system-health"
-            className="p-4 bg-card border border-border hover:border-primary rounded-[10px] space-y-2 transition-all shadow-xs group cursor-pointer"
-          >
-            <div className="flex items-center justify-between">
-              <Activity className="h-5 w-5 text-[#0a5c38] dark:text-[#3fb68e] group-hover:scale-110 transition-transform" />
-              <ArrowRight className="h-4 w-4 text-muted-foreground group-hover:text-primary transition-colors" />
-            </div>
-            <div className="font-bold text-sm text-foreground">System Health Diagnostics</div>
-            <p className="text-xs text-muted-foreground">
-              View infrastructure health logs, response latency sparklines, and 7-day reliability trends.
-            </p>
-          </Link>
 
           <Link
             to="/admin/agencies"
