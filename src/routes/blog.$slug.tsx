@@ -331,7 +331,7 @@ function BlogPostDetailPage() {
             <div>
               <h4 className="text-sm font-bold text-foreground">Written by Shamsuddeen Yusuf</h4>
               <p className="text-xs text-muted-foreground font-sans mt-0.5">
-                Software Engineer & Founder of RecruitmentAlert. Building real-time monitoring infrastructure for 42 Nigerian federal government portals.
+                Founder of RecruitmentAlert — verified Nigerian government recruitment alerts, checked by a person before posting.
               </p>
             </div>
           </div>
