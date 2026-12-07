@@ -30,7 +30,7 @@ export const blogPosts: BlogPost[] = [
     category: "tech",
     category_display: "Tech Guides",
     meta_description: "A complete step-by-step developer guide on building an automated notification Telegram bot using Python, Django REST Framework, and PostgreSQL.",
-    content: `Building real-time notification infrastructure is essential for modern web applications. At RecruitmentAlert, when an official Nigerian government portal opens a verified recruitment drive, thousands of subscribers receive instant alerts on their smartphones via our automated Telegram bot.
+    content: `Building real-time notification infrastructure is essential for modern web applications. At RecruitmentAlert, verified recruitment alerts are posted to our Telegram channel, @RecruitmentAlertch, for job seekers who follow it.
 
 In this tutorial, you will learn step-by-step how to build a fully functional, production-ready Telegram notification bot using Python, Django REST Framework, and PostgreSQL.
 
@@ -275,7 +275,7 @@ def broadcast_recruitment_alert(job_title: str, agency_name: str, portal_url: st
 
 ### Conclusion
 
-You now have a production-ready, asynchronous notification system integrated with Python, Django, PostgreSQL, and Telegram. This architecture ensures high deliverability, automated subscriber state management, and real-time alerts for thousands of users.
+You now have a production-ready, asynchronous notification system integrated with Python, Django, PostgreSQL, and Telegram — the same pattern RecruitmentAlert uses to post verified alerts to its channel.
 `
   },
   {
@@ -292,7 +292,7 @@ You now have a production-ready, asynchronous notification system integrated wit
     meta_description: "Learn how to identify fake NNPC recruitment websites, fraudulent WhatsApp groups, and scam portal URLs before wasting your time and money.",
     content: `Searching for a job in Nigeria can be challenging, but dealing with fraudsters impersonating major federal agencies makes it exhausting. The Nigerian National Petroleum Company Limited (NNPC) is one of the most targeted institutions by recruitment scammers. Every year, thousands of unsuspecting job seekers fall victim to fake NNPC recruitment portals, losing millions of Naira in fraudulent application fees and scratch card processing payments.
 
-At RecruitmentAlert, our automated monitoring system continuously audits official Nigerian government portals to protect job seekers. Below are the 7 definitive warning signs that an NNPC recruitment notification is fraudulent.
+At RecruitmentAlert, we check official Nigerian government portals by hand before we post any alert, to protect job seekers. Below are the 7 definitive warning signs that an NNPC recruitment notification is fraudulent.
 
 ---
 
@@ -304,7 +304,7 @@ Scammers create fake websites using similar-sounding domain names like:
 - \`nnpc-job-portal.com.ng\`
 - \`nnpc-careers-apply.site\`
 
-Always inspect the address bar in your browser. If the domain name does not end in \`.nnpcgroup.com\`, it is 100% fake. You can verify any official domain instantly on our Monitored Portals Directory.
+Always inspect the address bar in your browser. If the domain name does not end in \`.nnpcgroup.com\`, it is 100% fake. You can check the portal address against the verified list in our blog and the agency directory on this site.
 
 ---
 
@@ -339,7 +339,7 @@ Official federal recruitment drives run for multiple weeks (typically 3 to 6 wee
 ### 5. Telegram Groups or WhatsApp Admins Promising "Direct Placement"
 Scammers set up Telegram channels and WhatsApp groups claiming to be run by "NNPC HR Directors" or "Board Members". They promise guaranteed employment slots in exchange for cash deposits.
 
-RecruitmentAlert operates only one verified Telegram notification bot: **@govalerts_bot**. Our bot only sends alerts linking directly to official government portals and never accepts payments or private messages.
+RecruitmentAlert has one official Telegram channel: @RecruitmentAlertch, run by our bot @govalerts_bot. Every alert there links to the official announcement. We never accept payments and never ask for money in private messages.
 
 ---
 
@@ -359,12 +359,12 @@ No job application form requires your Bank Verification Number (BVN), ATM Card N
 Before applying or sharing any recruitment link on social media:
 1. **Verify the URL:** Is it \`nnpcgroup.com\`?
 2. **Check the Fee:** Is it free? (It must be).
-3. **Audit the Endpoint:** Check our live Public Audit Log to confirm if our automated nodes detected an active change on the portal.
+3. **Check RecruitmentAlert:** we post a recruitment here only after checking it against the official source — if it is not here and not on the official site, treat it with suspicion.
 `
   },
   {
-    slug: "official-gov-ng-recruitment-portals-the-complete-verified-list-for-2026",
-    title: "Official gov.ng recruitment portals the complete verified list for 2026",
+    slug: "official-gov-ng-recruitment-portals-the-verified-list-for-2026",
+    title: "Official gov.ng recruitment portals — the verified list for 2026",
     excerpt: "The master verified directory of official Nigerian federal agency recruitment portals. Bookmark this page to avoid fake job sites.",
     date: "26 July 2026",
     published_date: "2026-07-26T10:00:00Z",
@@ -376,7 +376,7 @@ Before applying or sharing any recruitment link on social media:
     meta_description: "The master verified directory of official Nigerian federal agency recruitment portals. Bookmark this page to avoid fake job sites.",
     content: `One of the most effective ways to protect yourself from recruitment scams in Nigeria is knowing the exact official portal address for every Federal Ministry, Department, and Agency (MDA).
 
-Scammers build look-alike websites with URLs like \`customs-recruitment.com\` or \`efcc-jobs.ng\` to trap job seekers. To help Nigerian job seekers navigate authentic civil service recruitments, RecruitmentAlert maintains a continuously monitored directory of 42 federal agency portal endpoints.
+Scammers build look-alike websites with URLs like \`customs-recruitment.com\` or \`efcc-jobs.ng\` to trap job seekers. To help Nigerian job seekers navigate authentic civil service recruitments, RecruitmentAlert keeps a directory of official federal agency portal endpoints, checked by a person. Below are 12 key portals for 2026, grouped by sector.
 
 Below is the verified master list for 2026 grouped by federal sector.
 
@@ -449,11 +449,7 @@ Below is the verified master list for 2026 grouped by federal sector.
 
 ### How RecruitmentAlert Verifies Portal Endpoints
 
-Our automated monitoring engine audits all 42 MDA portals every 15 minutes. Here is what our system checks:
-
-- **SSL & Domain Validation:** Confirms the portal uses valid EV SSL certificates registered to official Nigerian government authorities (\`.gov.ng\` or official corporate domains).
-- **HTTP Reachability:** Verifies server response headers and latency from our Lagos monitoring node.
-- **Content Change Detection:** Scans for actual job announcement updates, shortlists, and official press releases.
+Before a portal is listed here, a person checks it by hand: the domain must be the agency's real official address, the site must load over HTTPS, and any announcement must match what the agency itself published.
 `
   },
   {
