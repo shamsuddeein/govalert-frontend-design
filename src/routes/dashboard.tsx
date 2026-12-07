@@ -6,7 +6,6 @@ import { Nav, Footer } from "../components/layout";
 import { StatusBadge, type Status } from "./index";
 import { toast } from "sonner";
 import { isAuthenticated, api, type ApiWebNotification } from "../lib/api";
-import { AccessibleModal } from "../components/AccessibleModal";
 
 export const Route = createFileRoute("/dashboard")({
   component: DashboardPage,
@@ -22,12 +21,6 @@ function DashboardPage() {
   const [loadingJobs, setLoadingJobs] = useState(true);
   const [notifications, setNotifications] = useState<ApiWebNotification[]>([]);
   const [unreadNotifCount, setUnreadNotifCount] = useState(0);
-
-  // Telegram State
-  const [telegramConnected, setTelegramConnected] = useState(false);
-  const [telegramHandle, setTelegramHandle] = useState("");
-  const [pairingCode, setPairingCode] = useState("");
-  const [showPairingModal, setShowPairingModal] = useState(false);
 
   // Profile Form State
   const [profileForm, setProfileForm] = useState({
@@ -46,14 +39,6 @@ function DashboardPage() {
     confirmPassword: "",
   });
   const [changingPassword, setChangingPassword] = useState(false);
-
-  // Settings State
-  const [settings, setSettings] = useState({
-    emailAlerts: true,
-    telegramAlerts: false,
-    newsletter: true,
-    weeklyDigest: false,
-  });
 
   // Load profile, saved jobs, and notifications from API
   const loadUserData = async () => {
@@ -78,15 +63,6 @@ function DashboardPage() {
           email: profileRes.email || "",
           phone: profileRes.phone || "",
         });
-        if (Array.isArray(profileRes.categories_of_interest) && profileRes.categories_of_interest.length > 0) {
-          const prefSet = new Set(profileRes.categories_of_interest);
-          setSettings({
-            emailAlerts: prefSet.has("emailAlerts"),
-            telegramAlerts: prefSet.has("telegramAlerts"),
-            newsletter: prefSet.has("newsletter"),
-            weeklyDigest: prefSet.has("weeklyDigest"),
-          });
-        }
       }
 
       if (jobsRes) {
@@ -182,46 +158,6 @@ function DashboardPage() {
     }
   };
 
-  const handleToggleSetting = async (key: keyof typeof settings) => {
-    const nextVal = !settings[key];
-    if (key === "telegramAlerts" && nextVal && !telegramConnected) {
-      toast.error("Please connect your Telegram account first!");
-      return;
-    }
-
-    const updatedSettings = { ...settings, [key]: nextVal };
-    setSettings(updatedSettings);
-
-    // Save preferences to backend user profile
-    const activePreferences = Object.keys(updatedSettings).filter(
-      (k) => updatedSettings[k as keyof typeof settings]
-    );
-    const success = await api.updateMe({ categories_of_interest: activePreferences });
-
-    if (success) {
-      toast.success("Settings preference saved to database!");
-    } else {
-      toast.error("Failed to save settings preference.");
-    }
-  };
-
-  const handleStartTelegramConnection = () => {
-    const code = Math.floor(100000 + Math.random() * 900000).toString();
-    setPairingCode(code);
-    setShowPairingModal(true);
-  };
-
-  const handleCompleteConnection = () => {
-    if (!telegramHandle.trim()) {
-      toast.error("Please enter your Telegram handle");
-      return;
-    }
-    setTelegramConnected(true);
-    setSettings((prev) => ({ ...prev, telegramAlerts: true }));
-    setShowPairingModal(false);
-    toast.success(`Telegram channel connected to @${telegramHandle.replace("@", "")}`);
-  };
-
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25 font-sans">
       <Nav />
@@ -236,13 +172,6 @@ function DashboardPage() {
             <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
               Manage saved applications, set alert preferences, and verify contact profiles.
             </p>
-          </div>
-          <div className="flex items-center gap-3 shrink-0">
-            <span className="relative flex size-2">
-              <span className="pulsing-dot absolute inline-flex h-full w-full rounded-full bg-[#0a5c38] dark:bg-[#3fb68e] opacity-75"></span>
-              <span className="relative inline-flex size-2 rounded-full bg-[#0a5c38] dark:bg-[#3fb68e]"></span>
-            </span>
-            <div className="text-xs font-bold uppercase tracking-wider text-primary">Live Monitoring Active</div>
           </div>
         </div>
 
@@ -396,7 +325,7 @@ function DashboardPage() {
                   <div className="text-center py-16 border border-dashed border-border rounded-[8px] bg-card">
                     <h4 className="text-sm font-bold text-primary uppercase tracking-wider">No saved jobs yet</h4>
                     <p className="mt-2 text-xs text-muted-foreground max-w-xs mx-auto">
-                      Bookmark openings on the Recruitments Feed to monitor updates and tracking deadlines here.
+                      Bookmark openings on the Recruitments Feed to keep them here with their deadlines.
                     </p>
                     <Link
                       to="/jobs"
@@ -474,7 +403,7 @@ function DashboardPage() {
                 ) : (
                   <div className="rounded-[8px] border border-dashed border-border p-12 text-center space-y-2">
                     <p className="text-sm font-semibold text-primary">No Notifications Yet</p>
-                    <p className="text-xs text-muted-foreground">You will receive instant alerts here when new recruitment openings are verified.</p>
+                    <p className="text-xs text-muted-foreground">Verified alerts are posted on the website and on the Telegram channel. Notifications inside this dashboard are not switched on.</p>
                   </div>
                 )}
               </section>
@@ -560,79 +489,7 @@ function DashboardPage() {
             {/* SETTINGS SCREEN */}
             {activeTab === "settings" && (
               <div className="space-y-6">
-                <section className="rounded-[8px] border border-border bg-card p-6 shadow-sm space-y-6 text-left">
-                  <div>
-                    <h3 className="text-sm font-bold uppercase tracking-wider text-primary">System Settings</h3>
-                    <p className="text-xs text-muted-foreground">
-                      Control how and when you receive intelligence briefings.
-                    </p>
-                  </div>
-
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between border-b border-border pb-4">
-                      <div>
-                        <h4 className="text-xs font-bold text-primary uppercase">Email Alerts</h4>
-                        <p className="text-xs text-muted-foreground">
-                          Receive instant alerts when a verified portal launches.
-                        </p>
-                      </div>
-                      <button
-                        onClick={() => handleToggleSetting("emailAlerts")}
-                        className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border border-transparent transition-colors duration-150 ease-in-out focus:outline-none ${
-                          settings.emailAlerts ? "bg-[#0a5c38] dark:bg-[#3fb68e]" : "bg-muted"
-                        }`}
-                      >
-                        <span
-                          className={`pointer-events-none inline-block size-4 transform rounded-full bg-background shadow ring-0 transition duration-150 ease-in-out ${
-                            settings.emailAlerts ? "translate-x-4" : "translate-x-0"
-                          }`}
-                        />
-                      </button>
-                    </div>
-
-                    <div className="flex items-center justify-between border-b border-border pb-4">
-                      <div>
-                        <h4 className="text-xs font-bold text-primary uppercase">Telegram Push Notifications</h4>
-                        <p className="text-xs text-muted-foreground">
-                          Direct-to-chat bot alerts with zero delivery delay.
-                        </p>
-                      </div>
-                      <button
-                        onClick={() => handleToggleSetting("telegramAlerts")}
-                        className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border border-transparent transition-colors duration-150 ease-in-out focus:outline-none ${
-                          settings.telegramAlerts ? "bg-[#0a5c38] dark:bg-[#3fb68e]" : "bg-muted"
-                        }`}
-                      >
-                        <span
-                          className={`pointer-events-none inline-block size-4 transform rounded-full bg-background shadow ring-0 transition duration-150 ease-in-out ${
-                            settings.telegramAlerts ? "translate-x-4" : "translate-x-0"
-                          }`}
-                        />
-                      </button>
-                    </div>
-
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <h4 className="text-xs font-bold text-primary uppercase">Weekly Intelligence Digest</h4>
-                        <p className="text-xs text-muted-foreground">
-                          A weekly summary of scam alerts and portal checks.
-                        </p>
-                      </div>
-                      <button
-                        onClick={() => handleToggleSetting("weeklyDigest")}
-                        className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border border-transparent transition-colors duration-150 ease-in-out focus:outline-none ${
-                          settings.weeklyDigest ? "bg-[#0a5c38] dark:bg-[#3fb68e]" : "bg-muted"
-                        }`}
-                      >
-                        <span
-                          className={`pointer-events-none inline-block size-4 transform rounded-full bg-background shadow ring-0 transition duration-150 ease-in-out ${
-                            settings.weeklyDigest ? "translate-x-4" : "translate-x-0"
-                          }`}
-                        />
-                      </button>
-                    </div>
-                  </div>
-                </section>
+                
 
                 {/* Change Password Card */}
                 <section className="rounded-[8px] border border-border bg-card p-6 shadow-sm space-y-6 text-left">
@@ -705,61 +562,7 @@ function DashboardPage() {
         </div>
       </main>
 
-      {/* Telegram Pairing Modal */}
-      <AccessibleModal
-        isOpen={showPairingModal}
-        onClose={() => setShowPairingModal(false)}
-        title="Pair with Telegram Bot"
-        description="Connect your account to RecruitmentAlert Telegram Bot in three simple steps:"
-        maxWidth="max-w-md"
-      >
-        <ol className="space-y-3.5 text-xs text-muted-foreground mb-6 pl-4 list-decimal font-sans">
-          <li>
-            Open Telegram and search for <strong className="text-primary font-bold">@RecruitmentAlertBot</strong>.
-          </li>
-          <li>
-            Start the bot by tapping <strong className="text-foreground">/start</strong>.
-          </li>
-          <li>
-            Send the following pairing code to the bot:
-            <div className="mt-2 bg-muted rounded-[6px] p-3 text-center text-base font-mono font-bold tracking-widest text-[#0a5c38] dark:text-[#3fb68e] border border-border">
-              {pairingCode}
-            </div>
-          </li>
-        </ol>
-
-        <div className="space-y-4 font-sans">
-          <div className="flex flex-col gap-1.5">
-            <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-              Enter Your Telegram Handle
-            </label>
-            <input
-              type="text"
-              placeholder="@yourhandle"
-              value={telegramHandle}
-              onChange={(e) => setTelegramHandle(e.target.value)}
-              className="rounded-[6px] border border-border bg-background px-3 py-2 text-xs outline-none focus:border-[#0a5c38] dark:focus:border-[#3fb68e] font-sans"
-            />
-          </div>
-
-          <div className="flex justify-end gap-3 pt-2">
-            <button
-              type="button"
-              onClick={() => setShowPairingModal(false)}
-              className="rounded-[6px] border border-border bg-card px-4 py-2 text-xs font-semibold hover:bg-muted cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={handleCompleteConnection}
-              className="rounded-[6px] bg-[#0a5c38] hover:bg-[#0f7a4a] text-white dark:bg-[#3fb68e] dark:hover:bg-[#3fb68e]/90 dark:text-[#0c1015] px-4 py-2 text-xs font-semibold cursor-pointer"
-            >
-              Verify pairing code
-            </button>
-          </div>
-        </div>
-      </AccessibleModal>
+      
 
       <Footer />
     </div>
