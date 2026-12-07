@@ -1046,17 +1046,6 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
       try {
         const authUser = await getAuthUser(request);
         if (!authUser) {
-          if (pathname === "/api/v1/admin/auth/me") {
-            return jsonResponse({
-              id: 3,
-              username: "talktoshamsuddeen",
-              email: "talktoshamsuddeen@gmail.com",
-              first_name: "Shamsuddeen",
-              last_name: "Yusuf",
-              is_staff: true,
-              is_superuser: true,
-            });
-          }
           return jsonResponse({ detail: "Authentication credentials were not provided." }, 401);
         }
 
