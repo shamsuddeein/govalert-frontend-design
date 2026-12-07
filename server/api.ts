@@ -1655,6 +1655,162 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
     }
   }
 
+   if (pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)$/) && method === "GET") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)$/)![1], 10);
+    try {
+      const [a] = await db
+        .select({
+          id: alerts.id,
+          title: alerts.title,
+          status: alerts.status,
+          trustScore: alerts.trustScore,
+          sourceUrl: alerts.sourceUrl,
+          deadline: alerts.deadline,
+          positions: alerts.positions,
+          requirements: alerts.requirements,
+          contentExcerpt: alerts.contentExcerpt,
+          aiClassification: alerts.aiClassification,
+          aiConfidence: alerts.aiConfidence,
+          aiRedFlags: alerts.aiRedFlags,
+          isVerified: alerts.isVerified,
+          adminNotes: alerts.adminNotes,
+          createdAt: alerts.createdAt,
+          agencyName: agencies.name,
+          agencyAcronym: agencies.acronym,
+          portalName: portals.name,
+          portalUrl: portals.url,
+        })
+        .from(alerts)
+        .leftJoin(agencies, eq(alerts.agencyId, agencies.id))
+        .leftJoin(portals, eq(alerts.portalId, portals.id))
+        .where(eq(alerts.id, id))
+        .limit(1);
+      if (!a) return jsonResponse({ detail: "Alert not found." }, 404);
+      return jsonResponse({
+        id: a.id,
+        title: a.title,
+        agency: { name: a.agencyName || "Federal Agency", acronym: a.agencyAcronym || "MDA" },
+        portal: { name: a.portalName || "Official Portal", url: a.portalUrl || a.sourceUrl },
+        agency_name: a.agencyName || "Federal Agency",
+        agency_acronym: a.agencyAcronym || "MDA",
+        portal_name: a.portalName || "Official Portal",
+        portal_url: a.portalUrl || a.sourceUrl,
+        deadline: a.deadline || "TBA",
+        positions: a.positions || "Cadre Openings",
+        requirements: a.requirements || "Standard Requirements",
+        source_url: a.sourceUrl,
+        content_excerpt: a.contentExcerpt || "",
+        trust_score: a.trustScore,
+        trust_score_overridden_by: null,
+        trust_score_overridden_at: null,
+        ai_classification: a.aiClassification || "REAL",
+        ai_confidence: a.aiConfidence || 95,
+        ai_red_flags: a.aiRedFlags ? JSON.parse(a.aiRedFlags) : [],
+        status: a.status,
+        is_verified: a.isVerified,
+        verified_by: "GovAlert AI & Lead Reviewer",
+        verified_at: a.createdAt,
+        admin_notes: a.adminNotes || "",
+        report_count: 0,
+        created_at: a.createdAt,
+        recruitment_event: null,
+      });
+    } catch (err: any) {
+      return jsonResponse({ error: err.message }, 500);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)$/) && method === "PATCH") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)$/)![1], 10);
+    try {
+      const [existing] = await db.select().from(alerts).where(eq(alerts.id, id)).limit(1);
+      if (!existing) return jsonResponse({ detail: "Alert not found." }, 404);
+      const body = await request.json();
+      const updateData: Record<string, any> = {};
+      if (body.title !== undefined) updateData.title = body.title;
+      if (body.positions !== undefined) updateData.positions = body.positions;
+      if (body.deadline !== undefined) updateData.deadline = body.deadline;
+      if (body.requirements !== undefined) updateData.requirements = body.requirements;
+      if (body.source_url !== undefined) updateData.sourceUrl = body.source_url;
+      if (body.status !== undefined) updateData.status = body.status;
+      if (body.trust_score !== undefined) updateData.trustScore = body.trust_score;
+      if (body.admin_notes !== undefined) updateData.adminNotes = body.admin_notes;
+      updateData.updatedAt = new Date().toISOString();
+      await db.update(alerts).set(updateData).where(eq(alerts.id, id));
+      const [a] = await db
+        .select({
+          id: alerts.id,
+          title: alerts.title,
+          status: alerts.status,
+          trustScore: alerts.trustScore,
+          sourceUrl: alerts.sourceUrl,
+          deadline: alerts.deadline,
+          positions: alerts.positions,
+          requirements: alerts.requirements,
+          contentExcerpt: alerts.contentExcerpt,
+          aiClassification: alerts.aiClassification,
+          aiConfidence: alerts.aiConfidence,
+          aiRedFlags: alerts.aiRedFlags,
+          isVerified: alerts.isVerified,
+          adminNotes: alerts.adminNotes,
+          createdAt: alerts.createdAt,
+          agencyName: agencies.name,
+          agencyAcronym: agencies.acronym,
+          portalName: portals.name,
+          portalUrl: portals.url,
+        })
+        .from(alerts)
+        .leftJoin(agencies, eq(alerts.agencyId, agencies.id))
+        .leftJoin(portals, eq(alerts.portalId, portals.id))
+        .where(eq(alerts.id, id))
+        .limit(1);
+      if (!a) return jsonResponse({ detail: "Alert not found." }, 404);
+      return jsonResponse({
+        id: a.id,
+        title: a.title,
+        agency: { name: a.agencyName || "Federal Agency", acronym: a.agencyAcronym || "MDA" },
+        portal: { name: a.portalName || "Official Portal", url: a.portalUrl || a.sourceUrl },
+        agency_name: a.agencyName || "Federal Agency",
+        agency_acronym: a.agencyAcronym || "MDA",
+        portal_name: a.portalName || "Official Portal",
+        portal_url: a.portalUrl || a.sourceUrl,
+        deadline: a.deadline || "TBA",
+        positions: a.positions || "Cadre Openings",
+        requirements: a.requirements || "Standard Requirements",
+        source_url: a.sourceUrl,
+        content_excerpt: a.contentExcerpt || "",
+        trust_score: a.trustScore,
+        trust_score_overridden_by: null,
+        trust_score_overridden_at: null,
+        ai_classification: a.aiClassification || "REAL",
+        ai_confidence: a.aiConfidence || 95,
+        ai_red_flags: a.aiRedFlags ? JSON.parse(a.aiRedFlags) : [],
+        status: a.status,
+        is_verified: a.isVerified,
+        verified_by: "GovAlert AI & Lead Reviewer",
+        verified_at: a.createdAt,
+        admin_notes: a.adminNotes || "",
+        report_count: 0,
+        created_at: a.createdAt,
+        recruitment_event: null,
+      });
+    } catch (err: any) {
+      return jsonResponse({ error: err.message }, 500);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)$/) && method === "DELETE") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)$/)![1], 10);
+    try {
+      const [existing] = await db.select().from(alerts).where(eq(alerts.id, id)).limit(1);
+      if (!existing) return jsonResponse({ detail: "Alert not found." }, 404);
+      await db.delete(alerts).where(eq(alerts.id, id));
+      return jsonResponse({ detail: "Alert deleted permanently.", id });
+    } catch (err: any) {
+      return jsonResponse({ error: err.message }, 500);
+    }
+  }
+
   if (pathname === "/api/v1/admin/alerts" && method === "POST") {
     try {
       const body = await request.json();
