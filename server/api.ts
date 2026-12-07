@@ -2632,75 +2632,7 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
     }
   }
 
-  // ─── 10. Vercel Cron Crawler Endpoint ──────────────────────────────────────
-  if (pathname === "/api/cron/monitor" && (method === "GET" || method === "POST")) {
-    const startTime = Date.now();
-    try {
-      // Pick oldest checked 4 portals
-      const portalsToCheck = await db
-        .select()
-        .from(portals)
-        .where(eq(portals.isActive, true))
-        .orderBy(asc(portals.lastCheckedAt))
-        .limit(4);
 
-      const report: any[] = [];
-
-      for (const p of portalsToCheck) {
-        const crawl = await crawlPortal(p.url, p.contentHash);
-
-        await db
-          .update(portals)
-          .set({
-            status: crawl.statusCode === 200 ? "online" : "offline",
-            responseTimeMs: crawl.responseTimeMs,
-            lastCheckedAt: new Date().toISOString(),
-            contentHash: crawl.contentHash || p.contentHash,
-          })
-          .where(eq(portals.id, p.id));
-
-        if (crawl.hasChanged && crawl.cleanText) {
-          const analysis = await analyzePortalText(crawl.cleanText, p.url);
-
-          if (analysis.isRecruitment) {
-            await db.insert(alerts).values({
-              agencyId: p.agencyId,
-              portalId: p.id,
-              title: analysis.title,
-              positions: analysis.positions,
-              deadline: analysis.deadline,
-              requirements: analysis.requirements,
-              sourceUrl: p.url,
-              trustScore: analysis.confidenceScore,
-              aiClassification: analysis.aiClassification,
-              aiConfidence: analysis.aiConfidence,
-              aiRedFlags: JSON.stringify(analysis.redFlags),
-              confidenceFactors: JSON.stringify(analysis.confidenceFactors),
-              status: analysis.confidenceScore >= 80 ? "APPROVED" : "PENDING",
-              isVerified: analysis.confidenceScore >= 80,
-            });
-          }
-        }
-
-        report.push({
-          id: p.id,
-          name: p.name,
-          status: crawl.statusCode,
-          durationMs: crawl.responseTimeMs,
-          changed: crawl.hasChanged,
-        });
-      }
-
-      return jsonResponse({
-        success: true,
-        executionTimeMs: Date.now() - startTime,
-        portalsChecked: report,
-      });
-    } catch (err: any) {
-      console.error("Cron monitor error:", err);
-      return jsonResponse({ error: err.message }, 500);
-    }
-  }
 
   // Not an API route
   return null;
