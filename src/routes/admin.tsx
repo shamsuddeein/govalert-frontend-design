@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import {
   ShieldAlert,
   Building2,
-  Globe,
   Users,
   LogOut,
   Menu,
@@ -31,7 +30,6 @@ function AdminLayout() {
   const isLoginPage = location.pathname === "/admin/login";
 
   const [pendingCount, setPendingCount] = useState<number>(0);
-  const [onlineVisitors, setOnlineVisitors] = useState<number>(1);
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   const [user, setUser] = useState(getAdminUser());
 
@@ -48,15 +46,9 @@ function AdminLayout() {
 
     const fetchStats = async () => {
       try {
-        const [stats, userStats] = await Promise.all([
-          adminApi.getAlertStats().catch(() => null),
-          adminApi.getUserStats().catch(() => null),
-        ]);
+              const stats = await adminApi.getAlertStats().catch(() => null);
         if (stats && typeof stats.pending_count === "number") {
           setPendingCount(stats.pending_count);
-        }
-        if (userStats?.visitor_stats?.active_online_visitors !== undefined) {
-          setOnlineVisitors(Math.max(1, userStats.visitor_stats.active_online_visitors));
         }
       } catch (e) {
         // Silently handle polling errors
@@ -104,11 +96,6 @@ function AdminLayout() {
       label: "Agencies",
       to: "/admin/agencies",
       icon: Building2,
-    },
-    {
-      label: "Portals",
-      to: "/admin/portals",
-      icon: Globe,
     },
     {
       label: "Blog Posts",
@@ -245,10 +232,6 @@ function AdminLayout() {
 
             <div className="flex items-center gap-3 text-xs font-sans">
               <ThemeToggle />
-              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 font-sans text-[11px] font-semibold">
-                <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                {onlineVisitors} {onlineVisitors === 1 ? "Visitor" : "Visitors"} Online
-              </div>
               <div className="flex items-center gap-2 px-2.5 py-1 rounded-[6px] bg-muted border border-border text-primary font-sans text-[11px] font-semibold">
                 <span className="h-2 w-2 rounded-full bg-[#0a5c38] animate-pulse" />
                 API Connected
