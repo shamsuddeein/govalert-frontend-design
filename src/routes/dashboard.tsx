@@ -170,7 +170,7 @@ function DashboardPage() {
           <div>
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-primary">Applicant Dashboard</h1>
             <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
-              Manage saved applications, set alert preferences, and verify contact profiles.
+              Your saved jobs and account details.
             </p>
           </div>
         </div>
