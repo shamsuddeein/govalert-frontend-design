@@ -1009,7 +1009,7 @@ function BroadcastModal({ onClose }: { onClose: () => void }) {
 
                     <div className="pt-2 border-t border-border flex items-center justify-between text-[11px] text-muted-foreground">
                       <span>RecruitmentAlert Nigeria</span>
-                      <span className="text-primary font-medium">www.recruitmentalert.com.ng</span>
+                      <span className="text-[#0e311d] dark:text-[#d3ab56] font-medium">www.recruitmentalert.com.ng</span>
                     </div>
                   </div>
                 )}
@@ -1028,7 +1028,7 @@ function BroadcastModal({ onClose }: { onClose: () => void }) {
             <button
               type="submit"
               disabled={sending || !text.trim()}
-              className="px-5 py-2 bg-[#0e311d] hover:bg-[#0e311d]/90 text-[#0e311d] dark:text-[#d3ab56]-foreground font-semibold rounded-[6px] text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="px-5 py-2 bg-[#0e311d] hover:bg-[#0e311d]/90 text-primary-foreground font-semibold rounded-[6px] text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <><Send className="h-3.5 w-3.5" /> Send Broadcast Now</>}
             </button>
