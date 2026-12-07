@@ -281,8 +281,7 @@ function AgencyProfilePage() {
               <svg className="size-[48px] text-muted-foreground mb-4" fill="none" stroke="currentColor" strokeWidth="1" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
               </svg>
-              <h3 className="text-[17px] font-semibold text-foreground">No active recruitment detected</h3>
-              <div className="mt-2 text-[14px] text-muted-foreground">Last checked: <span className="font-mono-ui">{safeFormatDateTime(agency.last_checked, "Not available")}</span></div>
+              <h3 className="text-[17px] font-semibold text-foreground">No open recruitment posted for this agency right now</h3>
               <p className="mt-4 text-[14px] text-muted-foreground">No active recruitment is currently available from this source.</p>
               <a
                 href="https://t.me/govalerts_bot"
