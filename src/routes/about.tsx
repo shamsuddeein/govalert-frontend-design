@@ -31,7 +31,7 @@ function AboutPage() {
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25 font-sans">
       <SeoHead
         title="About RecruitmentAlert — Independent Civil Intelligence & Portal Verification"
-        description="Learn about RecruitmentAlert, our mission, monitoring methodology, and founder Shamsuddeen Yusuf."
+        description="Learn about RecruitmentAlert — how each alert is checked by a person before it is posted, and about its founder, Shamsuddeen Yusuf."
         canonicalUrl="/about"
         jsonLd={[breadcrumbSchema]}
       />
@@ -45,22 +45,22 @@ function AboutPage() {
             About RecruitmentAlert
           </h1>
           <p className="text-[16px] text-muted-foreground leading-relaxed font-sans">
-            An independent monitoring engine that checks official Nigerian federal government recruitment portals in real time.
+            An independent alerts service. We check Nigerian government recruitment notices against the official source, then post only the ones that are real.
           </p>
         </div>
 
         <article className="prose dark:prose-invert max-w-none space-y-6 text-[15px] sm:text-[16px] leading-[1.75] text-foreground font-sans">
 
           <p>
-            RecruitmentAlert is an automated monitoring system built to track recruitment portals operated by Nigerian federal government ministries, departments, and agencies. The system runs HTTP health checks every 15 minutes across 42 official domain endpoints covering security forces, financial regulators, health institutions, and infrastructure boards.
+            RecruitmentAlert is run by a person, not a machine. When a federal ministry, department or agency announces a recruitment, we check the notice on the official government website, confirm the deadline and the real application link, and only then post the alert here.
           </p>
 
           <p>
-            Unverified websites frequently copy official government logos, fabricate deadline dates, and charge job applicants fees for form submissions or pin access. Official federal government recruitment in Nigeria requires no payment at any stage of the application process. RecruitmentAlert monitors official agency servers directly so job seekers can confirm whether a recruitment notice originates from an authentic government website.
+            Unverified websites frequently copy official government logos, fabricate deadline dates, and charge job applicants fees for form submissions or pin access. Official federal government recruitment in Nigeria requires no payment at any stage of the application process. We compare every notice against the official agency website, so you can see whether a recruitment is real before you spend time or money on it.
           </p>
 
           <p>
-            When an official portal updates its page content with an active recruitment notice, candidate shortlist, or portal closure, the monitoring engine computes page content hashes and records a timestamped snapshot. Confirmed updates dispatch immediately to registered subscribers through Telegram notifications and web push alerts. Every check log remains publicly accessible on the audit log page.
+            When we post an alert, we link straight to the official announcement so you can confirm it yourself. Nothing here is posted on a rumour.
           </p>
 
           <p>
@@ -70,11 +70,8 @@ function AboutPage() {
         </article>
 
         <div className="mt-12 border-t border-border pt-8 flex flex-wrap items-center justify-between gap-4 text-xs font-semibold">
-          <Link to="/portals" className="text-[#0a5c38] dark:text-[#3fb68e] hover:underline">
-            &larr; View 42 Monitored Portals
-          </Link>
-          <Link to="/audit-log" className="text-[#0a5c38] dark:text-[#3fb68e] hover:underline">
-            View Live Public Audit Log &rarr;
+          <Link to="/" className="text-[#0a5c38] dark:text-[#3fb68e] hover:underline">
+            See the latest verified alerts &rarr;
           </Link>
         </div>
 
