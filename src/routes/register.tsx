@@ -81,7 +81,7 @@ function RegisterPage() {
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between selection:bg-secondary/25">
       <SeoHead
         title="Create an Account — RecruitmentAlert"
-        description="Create a free RecruitmentAlert account to receive real-time notifications for verified Nigerian federal government recruitment openings."
+        description="Create a free RecruitmentAlert account to save jobs and follow verified Nigerian federal government recruitment openings."
         canonicalUrl="/register"
       />
       <Nav />
@@ -98,7 +98,7 @@ function RegisterPage() {
             </div>
             <h1 className="text-xl font-bold tracking-tight text-primary">Create an account</h1>
             <p className="mt-1.5 text-xs text-muted-foreground">
-              Monitor portal openings and receive instant recruitment updates.
+              Save jobs, keep their deadlines in one place, and follow new verified openings.
             </p>
           </div>
 
@@ -124,7 +124,7 @@ function RegisterPage() {
                   id="register-name"
                   type="text"
                   required
-                  placeholder="Shamsuddeein Alao"
+                  placeholder="Your full name"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   className="w-full rounded border border-border bg-background py-2 pl-10 pr-4 text-xs text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
