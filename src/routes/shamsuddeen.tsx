@@ -144,9 +144,6 @@ function ShamsuddeenProfilePage() {
           <Link to="/about" className="text-[#0a5c38] dark:text-[#3fb68e] hover:underline">
             &larr; About RecruitmentAlert
           </Link>
-          <Link to="/portals" className="text-[#0a5c38] dark:text-[#3fb68e] hover:underline">
-            View 42 Monitored Portals &rarr;
-          </Link>
         </div>
 
       </main>
