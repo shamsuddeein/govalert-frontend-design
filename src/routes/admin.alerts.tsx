@@ -10,7 +10,6 @@ import {
   Loader2,
   ChevronDown,
   ChevronUp,
-  Sparkles,
   Pencil,
   Trash2,
   Send,
@@ -30,13 +29,6 @@ export const Route = createFileRoute("/admin/alerts")({
 });
 
 type TabStatus = "PENDING" | "APPROVED" | "REJECTED" | "HELD" | "SUPERSEDED";
-
-function formatAgeHours(hours: number): string {
-  if (!hours || hours <= 0) return "0m";
-  if (hours < 1) return `${Math.round(hours * 60)}m`;
-  if (hours < 24) return `${hours.toFixed(1)}h`;
-  return `${(hours / 24).toFixed(1)}d`;
-}
 
 function timeAgo(dateString: string): string {
   if (!dateString) return "unknown";
@@ -128,7 +120,7 @@ function AdminAlertsComponent() {
       </div>
 
       {/* 1. Stat Cards Header */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
         <div className="bg-card border border-border rounded-[8px] p-4 space-y-1 shadow-sm">
           <div className="flex items-center justify-between text-muted-foreground text-xs font-sans font-semibold">
             <span>Pending Review</span>
@@ -162,16 +154,6 @@ function AdminAlertsComponent() {
           <div className="text-[11px] text-muted-foreground font-sans">Flagged false / fake</div>
         </div>
 
-        <div className="bg-card border border-border rounded-[8px] p-4 space-y-1 shadow-sm">
-          <div className="flex items-center justify-between text-muted-foreground text-xs font-sans font-semibold">
-            <span>Oldest Pending</span>
-            <Sparkles className="h-4 w-4 text-[color:var(--new)]" />
-          </div>
-          <div className="text-2xl font-mono font-bold text-[color:var(--new)]">
-            {stats ? formatAgeHours(stats.oldest_pending_age_hours) : ":"}
-          </div>
-          <div className="text-[11px] text-muted-foreground font-sans">Time in queue</div>
-        </div>
       </div>
 
       {/* 2. Filter Tabs */}
