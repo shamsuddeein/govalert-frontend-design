@@ -74,7 +74,7 @@ function DashboardPage() {
 
       if (notifRes) {
         setNotifications(notifRes.results || []);
-        setUnreadNotifCount(notifRes.unread_count || 0);
+        setUnreadNotifCount((notifRes.results || []).filter((n) => !n.is_read).length);
       }
     } catch (e) {
       console.warn("Failed to load user dashboard data:", e);
@@ -146,8 +146,8 @@ function DashboardPage() {
       toast.error("New passwords do not match!");
       return;
     }
-    if (passwordForm.newPassword.length < 6) {
-      toast.error("Password must be at least 6 characters.");
+    if (passwordForm.newPassword.length < 8) {
+      toast.error("Password must be at least 8 characters.");
       return;
     }
     setChangingPassword(true);
