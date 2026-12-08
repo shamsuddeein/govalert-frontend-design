@@ -85,7 +85,7 @@ function TelegramVerificationPage() {
                 </div>
               </li>
               <li>
-                Join the channel @RecruitmentAlertch — that is where every verified alert is posted. The channel only posts alerts; it does not answer commands. For commands and questions, message the bot @govalerts_bot instead — it will never ask you for money.
+                Join the channel <a href="https://t.me/RecruitmentAlertch" target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-2">@RecruitmentAlertch</a> — that is where every verified alert is posted. The channel only posts alerts; it does not answer commands. For commands and questions, message the bot @govalerts_bot instead — it will never ask you for money.
               </li>
             </ol>
           </div>
