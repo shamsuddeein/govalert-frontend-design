@@ -647,6 +647,12 @@ export const adminApi = {
       { method: "PATCH" }
     ) as Promise<{ status: string; is_active: boolean }>;
   },
+  deleteUser: async (id: number): Promise<{ ok: boolean; id: number }> => {
+    return adminRequest<{ ok: boolean; id: number }>(
+      `/users/${id}`,
+      { method: "DELETE" }
+      ) as Promise<{ ok: boolean; id: number }>;
+  },
 
   // System Health
   getSystemHealth: async (): Promise<AdminSystemHealth> => {
