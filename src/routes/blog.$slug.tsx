@@ -98,7 +98,7 @@ function renderMarkdownContent(content: string) {
       } else if (trimmed.startsWith("## ")) {
         flushList();
         elements.push(
-          <h2 key={`h2-${keyCounter++}`} className="text-2xl font-bold text-primary mt-10 mb-4 font-sans tracking-tight border-b border-border pb-2">
+          <h2 key={`h2-${keyCounter++}`} className="text-[22px] font-bold text-foreground mt-10 mb-3 font-sans tracking-tight">
             {trimmed.replace("## ", "")}
           </h2>
         );
@@ -286,18 +286,18 @@ if (loading) return (<div className="min-h-screen bg-background text-foreground 
         </div>
 
         {/* Breadcrumb */}
-        <div className="mb-6 font-mono text-xs uppercase tracking-wide text-muted-foreground max-w-[680px] mx-auto">
-          <Link to="/" className="hover:text-primary">Home</Link> &rarr; <Link to="/blog" className="hover:text-primary">Blog</Link> &rarr; {categoryDisplay}
+        <div className="mb-6 font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground max-w-[680px] mx-auto">
+          <Link to="/" className="hover:text-primary">Home</Link> › <Link to="/blog" className="hover:text-primary">Blog</Link> › {categoryDisplay}
         </div>
 
         {/* Header */}
-        <div className="space-y-4 border-b border-border pb-8 text-left max-w-[680px] mx-auto">
-          <div className="flex flex-wrap items-center gap-3 text-xs font-mono text-muted-foreground">
+        <div className="space-y-4 pb-2 text-left max-w-[680px] mx-auto">
+          <div className="flex flex-wrap items-center gap-3 text-xs font-sans text-muted-foreground">
             <span
-              className={`px-2.5 py-1 rounded font-bold uppercase tracking-wider text-[11px] ${
+              className={`font-bold uppercase tracking-[0.08em] text-[11px] ${
                 isTechCategory
-                  ? "bg-purple-100 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800"
-                  : "bg-[#0a5c38]/10 dark:bg-[#3fb68e]/10 text-[#0a5c38] dark:text-[#3fb68e] border border-[#0a5c38]/20 dark:border-[#3fb68e]/20"
+                  ? "text-purple-700 dark:text-purple-300"
+                  : "text-[#0a5c38] dark:text-[#3fb68e]"
               }`}
             >
               {categoryDisplay}
@@ -308,7 +308,7 @@ if (loading) return (<div className="min-h-screen bg-background text-foreground 
             <span>By Shamsuddeen Yusuf</span>
           </div>
 
-          <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-primary leading-tight font-sans">
+          <h1 className="text-[28px] sm:text-[40px] font-bold tracking-tight text-foreground leading-[1.12] font-sans">
             {post.title}
           </h1>
           {post.excerpt && (
@@ -324,15 +324,15 @@ if (loading) return (<div className="min-h-screen bg-background text-foreground 
         </article>
 
         {/* Author Bio Card */}
-        <div className="mt-12 max-w-[680px] mx-auto rounded-[8px] border border-border bg-card p-6 space-y-3">
+        <div className="mt-12 max-w-[680px] mx-auto rounded-[18px] bg-muted/50 dark:bg-muted/20 p-6 space-y-3">
           <div className="flex items-center gap-3">
-            <div className="size-10 rounded-full bg-[#0a5c38] dark:bg-[#3fb68e] text-white dark:text-[#0c1015] flex items-center justify-center font-bold text-sm font-mono shrink-0">
+            <div className="size-10 rounded-full bg-[#0a5c38] dark:bg-[#3fb68e] text-white dark:text-[#0c1015] flex items-center justify-center font-bold text-sm font-sans shrink-0">
               SY
             </div>
             <div>
               <h4 className="text-sm font-bold text-foreground">Written by Shamsuddeen Yusuf</h4>
               <p className="text-xs text-muted-foreground font-sans mt-0.5">
-                Founder of RecruitmentAlert — verified Nigerian government recruitment alerts, checked by a person before posting.
+                Founder of RecruitmentAlert — Nigerian government recruitment alerts with the official link and the real closing date for every opening.
               </p>
             </div>
           </div>
@@ -340,38 +340,38 @@ if (loading) return (<div className="min-h-screen bg-background text-foreground 
 
         {/* Related Posts Section */}
         {relatedPosts.length > 0 && (
-          <section className="mt-16 pt-10 border-t border-border max-w-[680px] mx-auto space-y-6">
+          <section className="mt-16 max-w-[680px] mx-auto space-y-6">
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-primary font-sans">Related Articles</h3>
-              <Link to="/blog" className="text-xs font-semibold text-[#0a5c38] dark:text-[#3fb68e] hover:underline font-mono">
-                View all guides &rarr;
+              <h3 className="text-[22px] font-bold tracking-tight text-foreground font-sans">Related Articles</h3>
+              <Link to="/blog" className="text-xs font-semibold text-[#0a5c38] dark:text-[#3fb68e] hover:underline font-sans">
+                View all guides <span aria-hidden="true">›</span>
               </Link>
             </div>
 
-            <div className="grid gap-6 sm:grid-cols-2">
+            <div className="flex flex-col divide-y divide-border border-t border-b border-border">
               {relatedPosts.map((rel) => (
                 <article
                   key={rel.slug}
-                  className="group flex flex-col justify-between rounded-[8px] border border-border bg-card p-5 interactive-card hover:border-[#0a5c38]/50 dark:hover:border-[#3fb68e]/50"
+                  className="group py-5"
                 >
                   <div className="space-y-2">
-                    <span className="text-[10px] font-bold uppercase tracking-wider font-mono text-muted-foreground">
+                    <span className="text-[10px] font-bold uppercase tracking-[0.08em] font-sans text-muted-foreground">
                       {(rel.category || "").toLowerCase().includes("tech") ? "Tech Guides" : "Recruitment Guides"}
                     </span>
-                    <h4 className="text-sm font-bold text-foreground group-hover:text-primary transition-colors leading-snug line-clamp-2">
+                    <h4 className="text-[17px] font-bold text-foreground leading-snug line-clamp-2">
                       <Link to="/blog/$slug" params={{ slug: rel.slug }}>
                         {rel.title}
                       </Link>
                     </h4>
                   </div>
-                  <div className="mt-4 pt-3 border-t border-border/40 flex items-center justify-between text-[11px] text-muted-foreground">
+                  <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground">
                     <span>{rel.date ? `${rel.date} · ` : ""}{rel.readTime}</span>
                     <Link
                       to="/blog/$slug"
                       params={{ slug: rel.slug }}
                       className="text-[#0a5c38] dark:text-[#3fb68e] font-semibold hover:underline"
                     >
-                      Read &rarr;
+                      Read <span aria-hidden="true">›</span>
                     </Link>
                   </div>
                 </article>
@@ -383,7 +383,7 @@ if (loading) return (<div className="min-h-screen bg-background text-foreground 
         {/* Footer Navigation */}
         <div className="mt-12 pt-6 border-t border-border flex flex-wrap items-center justify-between gap-4 text-xs font-semibold max-w-[680px] mx-auto">
           <Link to="/blog" className="text-[#0a5c38] dark:text-[#3fb68e] hover:underline font-sans">
-            &larr; Back to All Blog Guides
+            <span aria-hidden="true">‹</span> Back to Blog
           </Link>
         </div>
 
