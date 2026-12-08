@@ -118,3 +118,41 @@ export async function broadcastAlert(alertTitle: string, agencyName: string, sou
     console.error("Failed to broadcast alert to Telegram channel:", err);
   }
 }
+
+
+export async function broadcastMessage(subject: string, text: string) {
+  const channelId = process.env.TELEGRAM_CHANNEL_ID;
+  if (!bot || !channelId) {
+    throw new Error("Telegram broadcast is not configured: TELEGRAM_BOT_TOKEN or TELEGRAM_CHANNEL_ID is missing.");
+  }
+  const heading = (subject || "").trim();
+  const body = (text || "").trim();
+  if (!body) {
+    throw new Error("Broadcast message text is required.");
+  }
+  // Characters such as * _ ` [ ] ( ) can break Telegram's Markdown parsing
+  // and get the message rejected. If the subject or body contains any of
+  // them, send plain text instead of risking a rejected / garbled message.
+  const markdownUnsafe = /[*_`\[\]()]/;
+  const useMarkdown = !markdownUnsafe.test(heading) && !markdownUnsafe.test(body);
+  const message = useMarkdown
+    ? heading
+      ? `*${heading}*\n\n${body}`
+      : body
+    : heading
+      ? `${heading}\n\n${body}`
+      : body;
+  try {
+    const sent = await bot.api.sendMessage(
+      channelId,
+      message,
+      useMarkdown
+        ? { parse_mode: "Markdown", disable_web_page_preview: true }
+        : { disable_web_page_preview: true },
+    );
+    return sent.message_id;
+  } catch (err) {
+    console.error("Failed to post broadcast to Telegram channel:", err);
+    throw err;
+  }
+}
