@@ -87,8 +87,8 @@ function AdminJobsCreate() {
   const [sourceUrl, setSourceUrl] = useState<string>("");
   const [contentExcerpt, setContentExcerpt] = useState<string>("");
   const [trustScore, setTrustScore] = useState<number>(100);
-  const [status, setStatus] = useState<"APPROVED" | "PENDING" | "HELD">("APPROVED");
-  const [notifySubscribers, setNotifySubscribers] = useState<boolean>(true);
+  const [status, setStatus] = useState<"APPROVED" | "PENDING" | "HELD">("PENDING");
+  const [notifySubscribers, setNotifySubscribers] = useState<boolean>(false);
 
   // Load Agencies
   useEffect(() => {
@@ -411,7 +411,7 @@ function AdminJobsCreate() {
                   type="text"
                   value={deadline}
                   onChange={(e) => setDeadline(e.target.value)}
-                  placeholder="e.g. 30 September 2026"
+                  placeholder="DD Month YYYY"
                   className="w-full h-10 px-3 rounded-[6px] bg-background border border-border text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-[#0a5c38] font-sans"
                 />
               </div>
