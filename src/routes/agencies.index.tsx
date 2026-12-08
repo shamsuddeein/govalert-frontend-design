@@ -270,6 +270,9 @@ function AgenciesIndexPage() {
               <p className="text-[13px] text-muted-foreground">
                 <span className="font-semibold text-foreground font-sans">{filteredAgencies.length}</span> registered Federal MDAs
               </p>
+              <p className="mt-1 text-xs text-muted-foreground font-sans">
+                Portal status shows whether the agency's official portal was reachable at the last check: Online, Maintenance, or Offline.
+              </p>
             </div>
 
             {/* Grid Layout of Agencies */}
@@ -289,7 +292,7 @@ function AgenciesIndexPage() {
                         {/* Top Row: Acronym + Status Badge */}
                         <div className="flex items-center justify-between gap-2 min-w-0">
                           <div className="flex items-center gap-2 min-w-0 flex-1">
-                            <AgencyLogo short={agency.acronym} url={agency.portal_url} size={32} className="shrink-0" />
+                            <AgencyLogo short={agency.acronym} url={agency.portal_url} size={40} className="shrink-0" />
                             <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground truncate min-w-0">
                               {agency.acronym}
                             </span>
