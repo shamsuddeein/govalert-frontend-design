@@ -76,7 +76,7 @@ function AdminIndexComponent() {
       {/* 1. HEADER */}
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
-          <h1 className="text-2xl font-bold font-sans tracking-tight flex items-center gap-2.5">
+          <h1 className="text-lg sm:text-xl font-bold font-sans tracking-tight text-foreground flex items-center gap-2.5">
             <ShieldAlert className="h-6 w-6 text-primary" />
             Admin Dashboard
           </h1>
