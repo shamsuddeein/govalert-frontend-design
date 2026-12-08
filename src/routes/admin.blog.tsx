@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { adminApi, AdminBlogPostRecord } from "../lib/adminApi";
 import { safeFormatDateTime } from "../lib/formatDate";
+import { ConfirmDialog } from "../components/admin/ConfirmDialog";
 
 export const Route = createFileRoute("/admin/blog")({
   component: AdminBlogManagementComponent,
@@ -37,6 +38,7 @@ function AdminBlogManagementComponent() {
   // Form State
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingPost, setEditingPost] = useState<AdminBlogPostRecord | null>(null);
+  const [postToDelete, setPostToDelete] = useState<AdminBlogPostRecord | null>(null);
   const [formTitle, setFormTitle] = useState("");
   const [formSlug, setFormSlug] = useState("");
   const [formExcerpt, setFormExcerpt] = useState("");
@@ -143,11 +145,16 @@ function AdminBlogManagementComponent() {
     }
   };
 
-  const handleDelete = async (id: number) => {
-    if (!window.confirm("Are you sure you want to delete this blog post?")) return;
+  const handleDelete = (post: AdminBlogPostRecord) => {
+    setPostToDelete(post);
+  };
+
+  const confirmDeletePost = async () => {
+    if (!postToDelete) return;
     try {
-      await adminApi.deleteBlogPost(id);
+      await adminApi.deleteBlogPost(postToDelete.id);
       setSuccessMessage("Blog post deleted.");
+      setPostToDelete(null);
       fetchPosts();
     } catch (err: any) {
       setError("Failed to delete blog post.");
@@ -284,7 +291,7 @@ function AdminBlogManagementComponent() {
                       <Edit className="size-4" />
                     </button>
                     <button
-                      onClick={() => handleDelete(post.id)}
+                      onClick={() => handleDelete(post)}
                       className="p-1.5 hover:bg-destructive/10 text-destructive rounded transition-colors cursor-pointer"
                       title="Delete article"
                     >
@@ -441,6 +448,20 @@ function AdminBlogManagementComponent() {
           </div>
         </div>
       )}
+
+      {postToDelete && (
+        <ConfirmDialog
+          title="Delete blog post?"
+          description="Are you sure you want to delete this blog post?"
+          confirmLabel="Delete Permanently"
+          onConfirm={confirmDeletePost}
+          onClose={() => setPostToDelete(null)}
+          details={
+            <div className="font-semibold text-foreground">{postToDelete.title}</div>
+          }
+        />
+      )}
     </div>
   );
 }
+

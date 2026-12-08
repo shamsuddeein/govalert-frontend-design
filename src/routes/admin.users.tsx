@@ -22,6 +22,7 @@ import {
   AdminUserStats,
 } from "../lib/adminApi";
 import { cn } from "../lib/utils";
+import { ConfirmDialog } from "../components/admin/ConfirmDialog";
 
 export const Route = createFileRoute("/admin/users")({
   component: AdminUsersComponent,
@@ -55,6 +56,7 @@ function AdminUsersComponent() {
   const [refreshing, setRefreshing] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [userToDelete, setUserToDelete] = useState<AdminUserRecord | null>(null);
 
   // Filters
   const [search, setSearch] = useState("");
@@ -104,14 +106,18 @@ function AdminUsersComponent() {
       setTogglingId(null);
     }
   };
-  const handleDelete = async (user: AdminUserRecord) => {
-    if (!window.confirm(`Delete user '${user.display_name}' (${user.email})? This will permanently delete the account and any keyword subscriptions for this user.`)) {
-      return;
-    }
+  const handleDelete = (user: AdminUserRecord) => {
+    setUserToDelete(user);
+  };
+
+  const confirmDeleteUser = async () => {
+    if (!userToDelete) return;
+    const user = userToDelete;
     setDeletingId(user.id);
     try {
       await adminApi.deleteUser(user.raw_id);
       toast.success(`User '${user.display_name}' has been deleted.`);
+      setUserToDelete(null);
       loadData();
     } catch (err: any) {
       toast.error(err?.data?.error || err?.message || `Failed to delete user '${user.display_name}'.`);
@@ -418,6 +424,17 @@ function AdminUsersComponent() {
           </div>
         )}
       </div>
+
+      {userToDelete && (
+        <ConfirmDialog
+          title={`Delete user '${userToDelete.display_name}'?`}
+          description={`This will permanently delete the account (${userToDelete.email}) and any keyword subscriptions for this user.`}
+          confirmLabel="Delete Permanently"
+          onConfirm={confirmDeleteUser}
+          onClose={() => setUserToDelete(null)}
+        />
+      )}
     </div>
   );
 }
+
