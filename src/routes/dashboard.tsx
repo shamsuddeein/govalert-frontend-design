@@ -19,6 +19,7 @@ function DashboardPage() {
   );
   const [savedJobs, setSavedJobs] = useState<any[]>([]);
   const [loadingJobs, setLoadingJobs] = useState(true);
+  const [authChecked, setAuthChecked] = useState(false);
   const [notifications, setNotifications] = useState<ApiWebNotification[]>([]);
   const [unreadNotifCount, setUnreadNotifCount] = useState(0);
 
@@ -46,6 +47,8 @@ function DashboardPage() {
       navigate({ to: "/sign-in" });
       return;
     }
+    
+  setAuthChecked(true);
     setLoadingJobs(true);
     setLoadingProfile(true);
 
@@ -157,6 +160,13 @@ function DashboardPage() {
       toast.error("Failed to change password. Check old password.");
     }
   };
+  if (!authChecked) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+      <p className="text-sm text-muted-foreground">Loading...</p>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25 font-sans">
