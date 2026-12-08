@@ -145,7 +145,7 @@ export function Nav() {
               >
                 Jobs
               </Link>
-              <Link to="/search" className="nav-link-underline text-[14px] font-medium text-muted-foreground transition-colors hover:text-primary py-1" activeProps={{ className: "text-primary font-semibold" }}>Search</Link
+              <Link to="/search" className="nav-link-underline text-[14px] font-medium text-muted-foreground transition-colors hover:text-primary py-1" activeProps={{ className: "text-primary font-semibold" }}>Search</Link>
               <Link
                 to="/agencies"
                 className="nav-link-underline text-[14px] font-medium text-muted-foreground transition-colors hover:text-primary py-1"
@@ -167,7 +167,7 @@ export function Nav() {
               >
                 About
               </Link>
-              <Link to="/blog" className="nav-link-underline text-[14px] font-medium text-muted-foreground transition-colors hover:text-primary py-1" activeProps={{ className: "text-primary font-semibold" }}>Blog</Link
+              <Link to="/blog" className="nav-link-underline text-[14px] font-medium text-muted-foreground transition-colors hover:text-primary py-1" activeProps={{ className: "text-primary font-semibold" }}>Blog</Link>
 </div>
           </div>
 
@@ -266,7 +266,7 @@ export function Nav() {
               >
                 Jobs
               </Link>
-              <Link to="/search" onClick={() => setMobileMenuOpen(false)} className="flex items-center h-[44px] px-3 rounded-[6px] text-[15px] font-medium text-foreground hover:bg-muted/60 transition-colors" activeProps={{ className: "bg-[#0a5c38]/10 text-[#0a5c38] dark:bg-[#3fb68e]/15 dark:text-[#3fb68e] font-semibold" }}>Search</Link
+              <Link to="/search" onClick={() => setMobileMenuOpen(false)} className="flex items-center h-[44px] px-3 rounded-[6px] text-[15px] font-medium text-foreground hover:bg-muted/60 transition-colors" activeProps={{ className: "bg-[#0a5c38]/10 text-[#0a5c38] dark:bg-[#3fb68e]/15 dark:text-[#3fb68e] font-semibold" }}>Search</Link>
               <Link
                 to="/agencies"
                 onClick={() => setMobileMenuOpen(false)}
@@ -291,7 +291,7 @@ export function Nav() {
               >
                 About
               </Link>
-              <Link to="/blog" onClick={() => setMobileMenuOpen(false)} className="flex items-center h-[44px] px-3 rounded-[6px] text-[15px] font-medium text-foreground hover:bg-muted/60 transition-colors" activeProps={{ className: "bg-[#0a5c38]/10 text-[#0a5c38] dark:bg-[#3fb68e]/15 dark:text-[#3fb68e] font-semibold" }}>Blog</Link
+              <Link to="/blog" onClick={() => setMobileMenuOpen(false)} className="flex items-center h-[44px] px-3 rounded-[6px] text-[15px] font-medium text-foreground hover:bg-muted/60 transition-colors" activeProps={{ className: "bg-[#0a5c38]/10 text-[#0a5c38] dark:bg-[#3fb68e]/15 dark:text-[#3fb68e] font-semibold" }}>Blog</Link>
 </div>
 
             <hr className="my-3 border-border/60" />
