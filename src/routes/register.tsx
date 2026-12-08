@@ -86,7 +86,7 @@ function RegisterPage() {
       />
       <Nav />
       <main id="main-content" tabIndex={-1} className="flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-6 sm:py-12 md:py-16 outline-none">
-        <div className="w-full max-w-md rounded-[8px] border border-border bg-card p-5 sm:p-8 shadow-sm relative">
+        <div className="w-full max-w-md rounded-[18px] bg-muted/50 p-5 sm:p-8 relative">
           <div className="mb-4">
             <BackButton to="/" label="Back to Home" />
           </div>
@@ -96,8 +96,8 @@ function RegisterPage() {
                 RecruitmentAlert
               </span>
             </div>
-            <h1 className="text-xl font-bold tracking-tight text-primary">Create an account</h1>
-            <p className="mt-1.5 text-xs text-muted-foreground">
+            <h1 className="text-3xl font-bold tracking-tight text-primary">Create an account</h1>
+            <p className="mt-1.5 text-sm text-muted-foreground">
               Save jobs, keep their deadlines in one place, and follow new verified openings.
             </p>
           </div>
@@ -109,7 +109,7 @@ function RegisterPage() {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="register-name" className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Full Name</label>
+              <label htmlFor="register-name" className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Full Name</label>
               <div className="relative">
                 <User className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" aria-hidden="true" />
                 <input
@@ -119,13 +119,13 @@ function RegisterPage() {
                   placeholder="Your full name"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full rounded border border-border bg-background py-2 pl-10 pr-4 text-xs text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
+                  className="w-full rounded-[10px] border border-border bg-background py-2.5 pl-10 pr-4 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
                 />
               </div>
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="register-email" className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Email Address</label>
+              <label htmlFor="register-email" className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Email Address</label>
               <div className="relative">
                 <Mail className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" aria-hidden="true" />
                 <input
@@ -135,13 +135,13 @@ function RegisterPage() {
                   placeholder="name@example.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full rounded border border-border bg-background py-2 pl-10 pr-4 text-xs text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
+                  className="w-full rounded-[10px] border border-border bg-background py-2.5 pl-10 pr-4 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
                 />
               </div>
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="register-password" className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Password</label>
+              <label htmlFor="register-password" className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Password</label>
               <div className="relative">
                 <Lock className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" aria-hidden="true" />
                 <input
@@ -151,7 +151,7 @@ function RegisterPage() {
                   placeholder="Create a password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full rounded border border-border bg-background py-2 pl-10 pr-10 text-xs text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
+                  className="w-full rounded-[10px] border border-border bg-background py-2.5 pl-10 pr-10 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
                 />
                 <button
                   type="button"
@@ -164,7 +164,7 @@ function RegisterPage() {
               </div>
 
               {/* Live Password Requirement Checklist */}
-              <div aria-live="polite" className="mt-1 rounded-[6px] border border-border/60 bg-muted/20 p-2.5 space-y-1.5 font-sans">
+              <div aria-live="polite" className="mt-1 rounded-[10px] bg-muted/50 p-2.5 space-y-1.5 font-sans">
                 <div className="flex items-center gap-2">
                   <CheckCircle2
                     className={cn(
@@ -207,7 +207,7 @@ function RegisterPage() {
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="register-confirm-password" className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+              <label htmlFor="register-confirm-password" className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                 Confirm Password
               </label>
               <div className="relative">
@@ -219,7 +219,7 @@ function RegisterPage() {
                   placeholder="Confirm your password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="w-full rounded border border-border bg-background py-2 pl-10 pr-4 text-xs text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
+                  className="w-full rounded-[10px] border border-border bg-background py-2.5 pl-10 pr-4 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
                 />
               </div>
             </div>
@@ -252,7 +252,7 @@ function RegisterPage() {
             <button
               type="submit"
               disabled={loading || googleLoading}
-              className="mt-6 w-full inline-flex items-center justify-center gap-2 rounded bg-primary py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/95 disabled:opacity-50 transition-colors cursor-pointer"
+              className="mt-6 w-full inline-flex items-center justify-center gap-2 rounded-full bg-primary py-2.5 text-xs font-semibold text-primary-foreground hover:bg-primary/95 disabled:opacity-50 transition-colors cursor-pointer"
             >
               {loading ? "Creating..." : "Create Account"}
               {!loading && <ArrowRight className="size-4" aria-hidden="true" />}
@@ -262,7 +262,7 @@ function RegisterPage() {
           <div className="mt-8 border-t border-border pt-6 text-center text-xs text-muted-foreground">
             Already have an account?{" "}
             <Link to="/sign-in" className="font-semibold text-primary hover:underline">
-              Sign in
+              Sign in ›
             </Link>
           </div>
         </div>
