@@ -200,7 +200,7 @@ function AdminJobsCreate() {
             <ArrowLeft className="h-5 w-5" />
           </Link>
           <div>
-            <h1 className="text-2xl font-bold font-sans tracking-tight text-foreground flex items-center gap-2.5">
+            <h1 className="text-lg sm:text-xl font-bold font-sans tracking-tight text-foreground flex items-center gap-2.5">
               <PlusCircle className="h-6 w-6 text-[#0a5c38] dark:text-[#3fb68e]" />
               Post New Job / Alert
             </h1>
