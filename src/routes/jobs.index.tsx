@@ -189,6 +189,7 @@ function JobsPage() {
     setCategory("");
     setState("");
     setStatus("");
+    setSortBy("recent");
     setCurrentPage(1);
   };
 
@@ -328,7 +329,7 @@ function JobsPage() {
                   <span className="font-mono text-muted-foreground">
                     Showing <strong className="text-foreground">{jobs.length}</strong> of <strong className="text-foreground">{totalCount}</strong> listings
                   </span>
-                  {(search || agency || category || state || status) && (
+                  {(search || agency || category || state || status || sortBy !== "recent") && (
                     <button
                       onClick={handleClearFilters}
                       className="text-xs font-semibold text-destructive hover:underline cursor-pointer font-mono"
