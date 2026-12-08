@@ -881,10 +881,8 @@ function BroadcastModal({ onClose }: { onClose: () => void }) {
     }
     setSending(true);
     try {
-      const res = await adminApi.sendBroadcast(text.trim(), subject.trim());
-      toast.success(
-        `Broadcast delivered! ${res.total_delivered} total subscribers notified (${res.telegram_recipients_count} Telegram, ${res.email_recipients_count} Email).`
-      );
+      await adminApi.sendBroadcast(text.trim(), subject.trim());
+toast.success("Broadcast posted to the Telegram channel.");
       onClose();
     } catch (err: any) {
       toast.error(err?.message || "Failed to send broadcast.");
@@ -919,7 +917,7 @@ function BroadcastModal({ onClose }: { onClose: () => void }) {
             {/* Left Column: Input Form */}
             <div className="space-y-4">
               <div className="space-y-1">
-                <label className="font-semibold text-muted-foreground block">Email Subject Line (Optional)</label>
+                <label className="font-semibold text-muted-foreground block">Subject / Heading (optional)</label>
                 <input
                   type="text"
                   value={subject}
@@ -957,25 +955,15 @@ function BroadcastModal({ onClose }: { onClose: () => void }) {
                     >
                       Telegram Bot
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setPreviewChannel("email")}
-                      className={cn(
-                        "px-2.5 py-1 rounded-[4px] font-semibold transition-colors cursor-pointer",
-                        previewChannel === "email" ? "bg-[#0e311d] text-primary-foreground" : "text-muted-foreground hover:text-foreground"
-                      )}
-                    >
-                      Email Card
-                    </button>
-                  </div>
+
                 </div>
 
-                {previewChannel === "telegram" ? (
+                
                   /* Telegram Chat Card Preview */
                   <div className="bg-[#17212b] border border-[#242f3d] text-[#f5f5f5] rounded-lg p-4 space-y-3 font-sans shadow-inner text-xs">
                     <div className="flex items-center gap-2 border-b border-[#242f3d] pb-2 text-[11px] text-[#6c7883]">
                       <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
-                      <span className="font-semibold text-[#8799a7]">GovAlert Bot</span>
+                      <span className="font-semibold text-[#8799a7]">GovAlerts Bot</span>
                       <span className="bg-blue-500/20 text-blue-400 text-[10px] px-1.5 py-0.5 rounded font-mono">bot</span>
                     </div>
 
@@ -988,33 +976,11 @@ function BroadcastModal({ onClose }: { onClose: () => void }) {
                       </div>
                       <div className="text-[11px] text-[#6c7883] pt-1">
                         ───────────────<br />
-                        This broadcast will be delivered to active subscribers.
+                        This broadcast will be posted to the RecruitmentAlert Telegram channel.
                       </div>
                     </div>
                   </div>
-                ) : (
-                  /* Email Notification Card Preview */
-                  <div className="bg-background border border-border text-foreground rounded-lg p-4 space-y-3 font-sans shadow-sm text-xs">
-                    <div className="border-b border-border pb-2">
-                      <div className="text-[10px] text-muted-foreground uppercase font-mono">Subject</div>
-                      <div className="font-bold text-foreground text-xs">{subject || "No subject line"}</div>
-                    </div>
-
-                    <div className="space-y-2 py-1">
-                      <div className="text-[#0e311d] dark:text-[#d3ab56] font-bold text-sm">RecruitmentAlert Announcement</div>
-                      <div className="bg-muted/30 border border-border rounded-[6px] p-3 text-muted-foreground whitespace-pre-wrap leading-relaxed text-xs">
-                        {text.trim() || "Type your broadcast message content on the left to see live Email card preview..."}
-                      </div>
-                    </div>
-
-                    <div className="pt-2 border-t border-border flex items-center justify-between text-[11px] text-muted-foreground">
-                      <span>RecruitmentAlert Nigeria</span>
-                      <span className="text-[#0e311d] dark:text-[#d3ab56] font-medium">www.recruitmentalert.com.ng</span>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
+                  
           </div>
 
           <div className="flex items-center justify-end gap-3 pt-3 border-t border-border">
