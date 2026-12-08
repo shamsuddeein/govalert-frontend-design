@@ -3,7 +3,6 @@ import { useState, useMemo, useEffect } from "react";
 import { Nav, Footer } from "../components/layout";
 import { AgencyLogo } from "../components/AgencyLogo";
 import { api, ApiAgency } from "../lib/api";
-import { safeFormatTime } from "../lib/formatDate";
 import { JobsErrorState } from "./index";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
@@ -331,16 +330,13 @@ function AgenciesIndexPage() {
                           </div>
                           <div>
                             <span className="block text-muted-foreground text-[11px]">Vetted Score</span>
-                            <span className="font-semibold text-foreground">{agency.vetted_score}% confidence</span>
+                            <span className="font-semibold text-foreground">{agency.vetted_score}</span>
                           </div>
                         </div>
                       </div>
 
                       {/* Footer */}
-                      <div className="mt-4 sm:mt-6 flex items-center justify-between text-[11px] border-t border-border/40 pt-3 font-sans gap-2 flex-wrap xs:flex-nowrap">
-                        <span className="font-mono text-muted-foreground truncate">
-                          &thinsp;&thinsp;&#8635; Checked {safeFormatTime(agency.last_checked, "Never")}
-                        </span>
+                      <div className="mt-4 sm:mt-6 flex items-center justify-end text-[11px] border-t border-border/40 pt-3 font-sans gap-2 flex-wrap xs:flex-nowrap">
                         <Link
                           to="/agencies/$agencyShort"
                           params={{ agencyShort: agency.slug || agency.acronym }}
