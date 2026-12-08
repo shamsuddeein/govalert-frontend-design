@@ -10,6 +10,7 @@
  */
 
 @theme inline {
+  --breakpoint-xs: 30rem;
   --radius-sm: 4px;
   --radius-md: 6px;
   --radius-lg: 8px;
