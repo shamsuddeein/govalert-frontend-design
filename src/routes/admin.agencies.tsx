@@ -126,15 +126,15 @@ function AdminAgenciesComponent() {
             className="h-[44px] w-full px-3 bg-card border border-border rounded-[6px] text-xs font-medium text-foreground outline-none cursor-pointer focus:border-primary font-sans"
           >
             <option value="">All Categories</option>
-            <option value="SECURITY">Security & Law Enforcement</option>
-            <option value="FINANCE">Finance & Revenue</option>
-            <option value="UTILITIES">Utilities & Energy</option>
-            <option value="HEALTH">Health & Pharma</option>
-            <option value="EDUCATION">Education & Research</option>
-            <option value="TRANSPORT">Transport & Aviation</option>
-            <option value="STATISTICS">Statistics & Data</option>
-            <option value="JUDICIARY">Judiciary & Legal</option>
-            <option value="OTHER">Other</option>
+            <option value="Security and Law Enforcement">Security & Law Enforcement</option>
+            <option value="Finance and Revenue">Finance & Revenue</option>
+            <option value="Energy and Resources">Utilities & Energy</option>
+            <option value="Health">Health & Pharma</option>
+            <option value="Education">Education & Research</option>
+            <option value="Transport and Infrastructure">Transport & Aviation</option>
+            <option value="Statistics & Data">Statistics & Data</option>
+            <option value="Judiciary & Legal">Judiciary & Legal</option>
+            <option value="Other">Other</option>
           </select>
         </div>
       </div>
@@ -438,7 +438,7 @@ function AgencyFormModal({
               <option value="Finance and Revenue">Finance and Revenue</option>
               <option value="Education">Education</option>
               <option value="Health">Health</option>
-              <option value="JUDICIARY">Judiciary & Legal</option>
+              <option value="Judiciary & Legal">Judiciary & Legal</option>
             </select>
           </div>
 
