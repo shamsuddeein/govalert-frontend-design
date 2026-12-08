@@ -180,11 +180,7 @@ function BlogIndexPage() {
                   <div className="space-y-3">
                     <div className="flex items-center justify-between text-xs">
                       <span
-                        className={`text-[11px] font-bold uppercase tracking-[0.08em] ${
-                          isTech
-                            ? "text-purple-700 dark:text-purple-300"
-                            : "text-[#0a5c38] dark:text-[#3fb68e]"
-                        }`}
+                        className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#0a5c38] dark:text-[#3fb68e]"
                       >
                         {categoryTag}
                       </span>
