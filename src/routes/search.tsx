@@ -1,9 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { Nav, Footer } from "../components/layout";
 import { StatusBadge, JobsEmptyState } from "./index";
 import { AgencyLogo } from "../components/AgencyLogo";
-import { api, ApiJob } from "../lib/api";
+import { api, ApiJob, ApiAgency } from "../lib/api";
 
 import { toast } from "sonner";
 import { SeoHead } from "../components/SeoHead";
@@ -57,6 +57,9 @@ function SearchPage() {
   const [category, setCategory] = useState("");
   const [location, setLocation] = useState("");
   const [status, setStatus] = useState("");
+  const [agency, setAgency] = useState("");
+  const [sortBy, setSortBy] = useState("recent");
+  const [agenciesList, setAgenciesList] = useState<ApiAgency[]>([]);
   const [showAdvanced, setShowAdvanced] = useState(true);
 
   const [results, setResults] = useState<DisplayJob[]>([]);
@@ -68,16 +71,21 @@ function SearchPage() {
     const id = setTimeout(() => setDebouncedKeyword(keyword), 400);
     return () => clearTimeout(id);
   }, [keyword]);
+  const acronyms = useMemo(() => Array.from(new Set(agenciesList.map((a) => a.acronym))).sort(), [agenciesList]);
+  useEffect(() => { const loadAgencies = async () => { try { const res = await api.getAgencies(); if (res && res.results) setAgenciesList(res.results); } catch (e) { console.warn("Failed to load agencies", e); } }; loadAgencies(); }, []);
 
   const fetchResults = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await api.getJobs({
+      const res = await api.getPublicJobs({
         search: debouncedKeyword || undefined,
         category: category || undefined,
-        location: location || undefined,
+        state: location || undefined,
         status: status || undefined,
-        page_size: 50,
+        agency: agency || undefined,
+        sortBy,
+        page: 1,
+        pageSize: 50,
       });
 
       if (res && res.results) {
@@ -106,7 +114,7 @@ function SearchPage() {
     } finally {
       setLoading(false);
     }
-  }, [debouncedKeyword, category, location, status]);
+  }, [debouncedKeyword, category, location, status, agency, sortBy]);
 
   useEffect(() => {
     fetchResults();
@@ -124,9 +132,11 @@ function SearchPage() {
     setCategory("");
     setLocation("");
     setStatus("");
+    setAgency("");
+    setSortBy("recent");
   };
 
-  const hasActiveFilters = keyword || category || location || status;
+  const hasActiveFilters = keyword || category || location || status || agency || sortBy !== "recent";
 
   const breadcrumbSchema = {
     "@context": "https://schema.org",
@@ -222,6 +232,7 @@ function SearchPage() {
             {/* Advanced Filters Expandable Grid */}
             {showAdvanced && (
               <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-4 border-t border-border pt-4 mt-1">
+                <div className="flex flex-col gap-1.5"><label className="text-[10px] font-mono font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">Agency</label><select id="search-agency" value={agency} onChange={(e) => setAgency(e.target.value)} className="h-[44px] w-full rounded-[6px] border border-border bg-background px-3 text-xs text-foreground"><option value="" className="bg-card text-foreground">All Agencies</option>{acronyms.map((a) => (<option key={a} value={a} className="bg-card text-foreground">{a}</option>))}</select></div>
                 <div className="flex flex-col gap-1.5">
                   <label className="text-[10px] font-mono font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
                     {/* Briefcase */}
@@ -325,6 +336,7 @@ function SearchPage() {
               matching recruitment{totalCount !== 1 ? "s" : ""} in RecruitmentAlert database
             </p>
           )}
+          <label className="flex items-center gap-2 text-xs text-muted-foreground">Sort:<select value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="border border-border rounded-md px-2 py-1 bg-background text-foreground text-sm"><option value="recent">Newest First ↓</option><option value="oldest">Oldest First</option><option value="alpha">Alphabetical (A-Z)</option><option value="deadline">Nearest Deadline</option></select></label>
         </div>
 
         {/* Results Grid */}
