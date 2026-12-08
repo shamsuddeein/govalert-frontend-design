@@ -556,6 +556,7 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
   }
 
   if (pathname.startsWith("/api/v1/blog/") && method === "GET") {
+    
     const slug = pathname.replace("/api/v1/blog/", "").split("/")[0];
     try {
       const [post] = await db.select().from(blogPosts).where(eq(blogPosts.slug, slug)).limit(1);
@@ -579,6 +580,7 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
         category: p.category || "Scam Prevention",
         author: p.author || "Shamsuddeen Yusuf",
         read_time: p.readTime || "5 min read",
+      published_date: p.publishedDate || p.createdAt || new Date().toISOString(),
         is_published: p.isPublished ?? true,
         created_at: p.createdAt || new Date().toISOString(),
         updated_at: p.updatedAt || p.createdAt || new Date().toISOString(),
@@ -661,6 +663,7 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
       if (body.category !== undefined) updateData.category = body.category;
       if (body.author !== undefined) updateData.author = body.author;
       if (body.read_time !== undefined) updateData.readTime = body.read_time;
+    if (body.published_date !== undefined) updateData.publishedDate = body.published_date;
       if (body.is_published !== undefined) updateData.isPublished = body.is_published;
       updateData.updatedAt = new Date().toISOString();
 
@@ -676,6 +679,7 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
         category: updated.category || "Scam Prevention",
         author: updated.author || "Shamsuddeen Yusuf",
         read_time: updated.readTime || "5 min read",
+      published_date: updated.publishedDate || updated.createdAt || new Date().toISOString(),
         is_published: Boolean(updated.isPublished),
         created_at: updated.createdAt || new Date().toISOString(),
         updated_at: updated.updatedAt || updated.createdAt || new Date().toISOString(),
