@@ -113,12 +113,12 @@ function BlogIndexPage() {
           <BackButton to="/" label="Back to Home" />
         </div>
 
-        <div className="border-b border-border pb-8 space-y-4 text-left">
+        <div className="space-y-4 text-left">
           <div>
-            <span className="text-xs font-bold uppercase tracking-wider text-[#0a5c38] dark:text-[#3fb68e] font-mono">
+            <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground font-sans">
               Knowledge Hub & Developer Guides
             </span>
-            <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-primary mt-1">
+            <h1 className="text-[32px] sm:text-[40px] font-bold tracking-tight text-foreground leading-[1.1] mt-1">
               RecruitmentAlert Blog
             </h1>
           </div>
@@ -130,30 +130,30 @@ function BlogIndexPage() {
           <div className="flex items-center gap-2 pt-4">
             <button
               onClick={() => setActiveCategory("all")}
-              className={`px-4 py-2 text-xs font-bold rounded-[6px] transition-all cursor-pointer ${
+              className={`px-4 py-2 text-xs font-semibold rounded-full transition-all cursor-pointer ${
                 activeCategory === "all"
                   ? "bg-[#0a5c38] dark:bg-[#3fb68e] text-white shadow-xs"
-                  : "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground border border-border"
+                  : "bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground border border-transparent"
               }`}
             >
               All Articles ({posts.length})
             </button>
             <button
               onClick={() => setActiveCategory("recruitment")}
-              className={`px-4 py-2 text-xs font-bold rounded-[6px] transition-all cursor-pointer ${
+              className={`px-4 py-2 text-xs font-semibold rounded-full transition-all cursor-pointer ${
                 activeCategory === "recruitment"
                   ? "bg-[#0a5c38] dark:bg-[#3fb68e] text-white shadow-xs"
-                  : "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground border border-border"
+                  : "bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground border border-transparent"
               }`}
             >
               Recruitment Guides
             </button>
             <button
               onClick={() => setActiveCategory("tech")}
-              className={`px-4 py-2 text-xs font-bold rounded-[6px] transition-all cursor-pointer ${
+              className={`px-4 py-2 text-xs font-semibold rounded-full transition-all cursor-pointer ${
                 activeCategory === "tech"
                   ? "bg-[#0a5c38] dark:bg-[#3fb68e] text-white shadow-xs"
-                  : "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground border border-border"
+                  : "bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground border border-transparent"
               }`}
             >
               Tech Guides
@@ -163,11 +163,11 @@ function BlogIndexPage() {
 
         {/* Articles Grid */}
         {filteredPosts.length === 0 ? (
-          <div className="text-center py-16 bg-card rounded-[8px] border border-border">
+          <div className="text-center py-16 bg-muted/50 dark:bg-muted/20 rounded-[18px]">
             <p className="text-sm text-muted-foreground">No articles found in this category.</p>
           </div>
         ) : (
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-2 items-stretch">
+          <div className="flex flex-col divide-y divide-border border-t border-b border-border">
             {filteredPosts.map((post) => {
               const isTech = (post.category || "").toLowerCase().includes("tech");
               const categoryTag = isTech ? "Tech Guides" : "Recruitment Guides";
@@ -175,44 +175,44 @@ function BlogIndexPage() {
               return (
                 <article
                   key={post.slug}
-                  className="group flex flex-col justify-between rounded-[8px] border border-border bg-card p-6 interactive-card hover:border-[#0a5c38]/50 dark:hover:border-[#3fb68e]/50"
+                  className="group py-6"
                 >
                   <div className="space-y-3">
                     <div className="flex items-center justify-between text-xs">
                       <span
-                        className={`inline-block px-2.5 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider ${
+                        className={`text-[11px] font-bold uppercase tracking-[0.08em] ${
                           isTech
-                            ? "bg-purple-100 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800"
-                            : "bg-[#0a5c38]/10 dark:bg-[#3fb68e]/10 text-[#0a5c38] dark:text-[#3fb68e] border border-[#0a5c38]/20 dark:border-[#3fb68e]/20"
+                            ? "text-purple-700 dark:text-purple-300"
+                            : "text-[#0a5c38] dark:text-[#3fb68e]"
                         }`}
                       >
                         {categoryTag}
                       </span>
-                      <span className="font-mono text-muted-foreground text-[11px]">
+                      <span className="font-sans text-muted-foreground text-[11px]">
                         {post.readTime}
                       </span>
                     </div>
 
-                    <h2 className="text-lg font-bold text-foreground leading-snug group-hover:text-primary transition-colors">
+                    <h2 className="text-xl sm:text-[22px] font-bold text-foreground leading-snug">
                       <Link to="/blog/$slug" params={{ slug: post.slug }}>
                         {post.title}
                       </Link>
                     </h2>
 
-                    <p className="text-xs text-muted-foreground leading-relaxed line-clamp-3">
+                    <p className="text-sm text-muted-foreground leading-relaxed line-clamp-3">
                       {post.excerpt || getExcerpt(post.content || post.body || "", "")}
                     </p>
                   </div>
 
-                  <div className="mt-6 pt-4 border-t border-border/50 flex items-center justify-between text-xs">
-                    <span className="text-muted-foreground font-mono text-[11px]">{post.date}</span>
+                  <div className="mt-4 flex items-center justify-between text-xs">
+                    <span className="text-muted-foreground font-sans text-[11px]">{post.date}</span>
                     <Link
                       to="/blog/$slug"
                       params={{ slug: post.slug }}
                       className="text-[#0a5c38] dark:text-[#3fb68e] font-semibold hover:underline flex items-center gap-1"
                     >
                       <span>Read article</span>
-                      <span>&rarr;</span>
+                      <span aria-hidden="true">›</span>
                     </Link>
                   </div>
                 </article>
@@ -221,10 +221,10 @@ function BlogIndexPage() {
           </div>
         )}
 
-        <div className="pt-4 border-t border-border text-xs text-muted-foreground">
+        <div className="pt-4 text-xs text-muted-foreground">
           Spot a suspicious portal?{" "}
           <Link to="/agencies" className="text-[#0a5c38] dark:text-[#3fb68e] font-semibold hover:underline">
-            See the agency directory &rarr;
+            See the agency directory <span aria-hidden="true">›</span>
           </Link>
         </div>
 
