@@ -2430,6 +2430,28 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
       return jsonResponse({ error: err.message }, 500);
     }
   }
+  // Delete a web user (staff only)
+  if (pathname.match(/^\/api\/v1\/admin\/users\/(\d+)$/) && method === "DELETE") {
+    if (!staff) return jsonResponse({ error: "Forbidden: staff required" }, 403);
+    const userId = parseInt(pathname.match(/^\/api\/v1\/admin\/users\/(\d+)$/)![1], 10);
+    try {
+      const userRes = await client.execute({ sql: "SELECT id, email, is_staff, is_superuser FROM auth_user WHERE id = ?", args: [userId] });
+      if (userRes.rows.length === 0) {
+        return jsonResponse({ error: "User not found" }, 404);
+      }
+      const target = userRes.rows[0] as any;
+      if (target.is_staff === 1 || target.is_staff === true || target.is_superuser === 1 || target.is_superuser === true) {
+        return jsonResponse({ error: "Staff and superuser accounts cannot be deleted" }, 403);
+      }
+      await client.batch([
+        { sql: "DELETE FROM keyword_subscriptions WHERE email = ?", args: [target.email] },
+        { sql: "DELETE FROM auth_user WHERE id = ?", args: [userId] },
+        ]);
+      return jsonResponse({ ok: true, id: userId });
+    } catch (err: any) {
+      return jsonResponse({ error: err.message }, 500);
+    }
+  }
 
   if (pathname.match(/^\/api\/v1\/admin\/portals\/(\d+)\/history/) && method === "GET") {
     const portalId = parseInt(pathname.match(/^\/api\/v1\/admin\/portals\/(\d+)\/history/)![1], 10);
