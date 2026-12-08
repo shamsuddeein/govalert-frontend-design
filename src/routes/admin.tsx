@@ -2,6 +2,7 @@ import { createFileRoute, Outlet, Link, useLocation, useNavigate } from "@tansta
 import { useEffect, useState } from "react";
 import {
   ShieldAlert,
+  ShieldCheck,
   Building2,
   Users,
   LogOut,
