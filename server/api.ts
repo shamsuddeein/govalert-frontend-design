@@ -1896,9 +1896,33 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
         const agencyPortals = allPortals.filter((p) => p.agencyId === agency.id);
         const agencyAlerts = allAlerts.filter((a) => a.agencyId === agency.id);
 
+    // The agency's main portal, selected the same way as the public
+    // agencies endpoint so the admin UI shows the same portal URL.
+    const mainPortal =
+      agencyPortals.find((p) => p.isActive && (p.status?.toLowerCase() === "online" || p.healthStatus?.toLowerCase() === "online"))
+      || agencyPortals.find((p) => p.isActive)
+      || agencyPortals[0];
+
         let officialDomains: string[] = [];
         if (agency.officialDomains) {
-          officialDomains = agency.officialDomains.split(",").map((d) => d.trim()).filter(Boolean);
+                    // Parse the JSON array string first; a plain comma split would leave
+          // fragments such as '["customs.gov.ng"'.
+          const rawDomains = agency.officialDomains.trim();
+          let parsedAsJson = false;
+          if (rawDomains.startsWith("[")) {
+            try {
+              const parsed = JSON.parse(rawDomains);
+              if (Array.isArray(parsed)) {
+                officialDomains = parsed.map((d) => String(d).trim()).filter(Boolean);
+                parsedAsJson = true;
+              }
+            } catch {
+              // fall through to the comma split below
+            }
+          }
+          if (!parsedAsJson) {
+            officialDomains = agency.officialDomains.split(",").map((d) => d.trim()).filter(Boolean);
+          }
         }
 
         return {
@@ -1918,6 +1942,8 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
           subscriber_count: subCounts.get(agency.id) ?? agency.subscriberCount ?? 0,
           total_alerts_sent: agency.totalAlertsSent || 0,
           portal_count: agencyPortals.length,
+          portal_id: mainPortal ? mainPortal.id : null,
+          portal_url: mainPortal ? mainPortal.url : "",
           alert_count: agencyAlerts.length,
           created_at: agency.createdAt || new Date().toISOString(),
           updated_at: agency.updatedAt || new Date().toISOString(),
@@ -1967,8 +1993,16 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
       const updateData: any = {};
       if (body.name !== undefined) updateData.name = body.name;
       if (body.acronym !== undefined) updateData.acronym = body.acronym;
+      if (body.slug !== undefined) updateData.slug = body.slug;
       if (body.category !== undefined) updateData.category = body.category;
       if (body.description !== undefined) updateData.description = body.description;
+      if (body.official_domains !== undefined) {
+        // Keep the stored format as a JSON array string, e.g.
+        // '["customs.gov.ng", "updates.customs.gov.ng"]'.
+        updateData.officialDomains = Array.isArray(body.official_domains)
+          ? JSON.stringify(body.official_domains)
+          : String(body.official_domains);
+      }
       if (body.is_active !== undefined) updateData.isActive = body.is_active;
       if (body.vetted_score !== undefined) updateData.vettedScore = body.vetted_score;
 
@@ -2044,6 +2078,44 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
       }));
 
       return jsonResponse(mapped);
+    } catch (err: any) {
+      return jsonResponse({ error: err.message }, 500);
+    }
+  }
+
+  // PATCH /api/v1/admin/portals/{id}
+  if (pathname.startsWith("/api/v1/admin/portals/") && method === "PATCH") {
+    const segments = pathname.split("/").filter(Boolean);
+    const id = parseInt(segments[segments.length - 1], 10);
+    try {
+      const body = await request.json();
+      const updateData: any = {};
+      if (body.url !== undefined) updateData.url = body.url;
+      if (body.name !== undefined) updateData.name = body.name;
+      if (body.is_active !== undefined) updateData.isActive = body.is_active;
+      if (body.status !== undefined) updateData.status = body.status;
+      if (body.health_status !== undefined) updateData.healthStatus = body.health_status;
+      if (body.check_interval_minutes !== undefined) updateData.checkIntervalMinutes = body.check_interval_minutes;
+      if (body.priority !== undefined) updateData.priority = body.priority;
+      if (Object.keys(updateData).length === 0) {
+        return jsonResponse({ error: "No updatable fields provided" }, 400);
+      }
+      await db.update(portals).set(updateData).where(eq(portals.id, id));
+      const [updated] = await db.select().from(portals).where(eq(portals.id, id)).limit(1);
+      if (!updated) {
+        return jsonResponse({ error: "Portal not found" }, 404);
+      }
+      return jsonResponse({
+        id: updated.id,
+        agency: updated.agencyId,
+        url: updated.url,
+        title: updated.name,
+        is_active: updated.isActive,
+        status: updated.status,
+        health_status: updated.healthStatus,
+        last_checked_at: updated.lastCheckedAt,
+        created_at: updated.createdAt,
+      });
     } catch (err: any) {
       return jsonResponse({ error: err.message }, 500);
     }
