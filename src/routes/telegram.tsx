@@ -31,79 +31,81 @@ function TelegramVerificationPage() {
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans selection:bg-secondary/25">
       <SeoHead
         title="Get Nigerian Government Recruitment Alerts on Telegram — RecruitmentAlert"
-        description="Join the RecruitmentAlert Telegram channel and get verified Nigerian government recruitment alerts."
+        description="Join the RecruitmentAlert Telegram channel and get Nigerian government recruitment alerts, each linked to its official source."
         canonicalUrl="/telegram"
         jsonLd={[breadcrumbSchema]}
       />
       <Nav />
-      <main id="main-content" tabIndex={-1} className="flex-1 mx-auto max-w-[760px] w-full px-4 sm:px-6 py-12 space-y-8 outline-none font-sans">
-        
+      <main id="main-content" tabIndex={-1} className="flex-1 mx-auto max-w-[760px] w-full px-4 sm:px-6 py-12 space-y-10">
         <div>
           <BackButton to="/" label="Back to Home" />
         </div>
-
-        <div className="border-b border-border pb-6 space-y-2 text-left">
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-primary">
+        <div className="space-y-4 text-left">
+          <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground font-sans">
+            Telegram
+          </span>
+          <h1 className="text-[32px] sm:text-[40px] font-bold tracking-tight text-foreground leading-[1.1]">
             Official Telegram Bot Verification
           </h1>
-          <p className="text-sm text-muted-foreground leading-relaxed">
-            Scammers frequently create clone bots on Telegram to impersonate recruitment platforms and demand payment. Follow this checklist to verify you are using the real bot.
+          <p className="text-sm sm:text-base text-muted-foreground leading-relaxed max-w-2xl">
+            Scammers frequently create clone bots on Telegram to impersonate recruitment platforms and demand payments for jobs. Use the official bot details below to confirm that you are interacting with RecruitmentAlert's genuine bot, and never pay anyone for a government job.
           </p>
         </div>
 
-        {/* Verification Card */}
-        <div className="rounded-[8px] border border-[#0a5c38]/40 bg-card p-6 sm:p-8 space-y-6 shadow-sm">
-          <div className="flex items-center gap-4 border-b border-border pb-6">
+        <section className="border-t border-border pt-8 space-y-6">
+          <div className="flex items-center gap-4">
             <div className="p-3 bg-[#0a5c38] text-white rounded-full shrink-0">
               <svg className="size-8 fill-current" viewBox="0 0 24 24">
                 <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69.01-.03.01-.14-.07-.2-.08-.06-.19-.04-.27-.02-.11.02-1.93 1.23-5.46 3.62-.51.35-.98.53-1.39.51-.46-.01-1.33-.26-1.99-.47-.8-.27-1.44-.41-1.39-.87.03-.24.35-.49.97-.75 3.79-1.65 6.32-2.73 7.57-3.26 3.61-1.53 4.36-1.8 4.85-1.8.11 0 .35.03.5.15.13.12.17.27.18.39-.01.08-.01.18-.02.26z" />
               </svg>
             </div>
             <div>
-              <span className="text-xs text-muted-foreground font-mono uppercase font-bold">Official Bot Username</span>
-              <h2 className="text-xl sm:text-2xl font-mono font-bold text-[#0a5c38] dark:text-[#3fb68e]">@govalerts_bot</h2>
+              <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground font-sans">
+                Official Bot Username
+              </span>
+              <h2 className="text-xl sm:text-2xl font-bold text-foreground">@govalerts_bot</h2>
             </div>
           </div>
 
           <div className="space-y-4">
-            <h3 className="text-base font-bold text-foreground">3 Steps to Verify Before Starting:</h3>
-            <ol className="list-decimal pl-5 space-y-3 text-sm text-foreground leading-relaxed">
+            <h3 className="text-base font-bold text-foreground">How to Verify the Official Bot</h3>
+            <ol className="space-y-4 text-sm leading-relaxed text-foreground">
               <li>
-                <strong>Check the Bot's Username Spelling:</strong> The bot is <code>@govalerts_bot</code> — it answers your commands. Ensure the username is exactly <code>@govalerts_bot</code>. Beware of slight variations like <i>@govalert_bot</i>, <i>@govalerts_official_bot</i>, or <i>@govalertsbot</i>.
+                <strong>Check the Bot Username:</strong> The official bot username is @govalerts_bot. Compare it exactly with the bot you are chatting with. Look out for misspellings, underscores, or extra letters in the username, as fake bots often use similar names to deceive you.
               </li>
               <li>
-                <strong>Use the Direct Official Link to the Bot:</strong> Always launch the bot from this verified website URL:
-                <div className="mt-2">
-                  <a
-                    href="https://t.me/govalerts_bot"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0a5c38] hover:bg-[#0f7a4a] text-white dark:bg-[#3fb68e] dark:hover:bg-[#3fb68e]/90 dark:text-[#0c1015] text-xs font-bold rounded-[6px] transition-transform active:scale-[0.98] cursor-pointer shadow-xs"
-                  >
-                    Open Verified Bot (@govalerts_bot) &rarr;
+                <strong>Use the Direct Official Link to the Bot:</strong> Always launch the bot from this official website:
+                <div className="pt-2">
+                  <a href="https://t.me/govalerts_bot" target="_blank" rel="noopener noreferrer" className="font-semibold text-[#0a5c38] dark:text-[#3fb68e] hover:underline">
+                    Open @govalerts_bot ›
                   </a>
                 </div>
               </li>
               <li>
-                Join the channel <a href="https://t.me/RecruitmentAlertch" target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-2">@RecruitmentAlertch</a> — that is where every verified alert is posted. The channel only posts alerts; it does not answer commands. For commands and questions, message the bot @govalerts_bot instead — it will never ask you for money.
+                <strong>Join the Official Channel:</strong> Join the channel. That is where every alert is posted, each linked to its official source. The channel only posts alerts; it does not answer commands. For commands and questions, message the bot @govalerts_bot instead. It will never ask you for money.
+                <div className="pt-3">
+                  <a href="https://t.me/RecruitmentAlertch" target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center h-[44px] px-5 rounded-full bg-[#0a5c38] hover:bg-[#0f7a4a] text-white dark:bg-[#3fb68e] dark:hover:bg-[#3fb68e]/90 dark:text-[#0c1015] text-[13px] font-semibold transition-colors">
+                    Join @RecruitmentAlertch ›
+                  </a>
+                </div>
               </li>
             </ol>
           </div>
+        </section>
 
-          <div className="rounded-[6px] border border-amber-500/30 bg-amber-500/10 p-4 space-y-1">
-            <div className="flex items-center gap-2 text-amber-700 dark:text-amber-400 font-bold text-xs">
-              <svg className="size-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+        <section className="border-t border-border pt-8">
+          <div className="rounded-[18px] bg-muted/50 p-6 space-y-2">
+            <div className="flex items-center gap-2">
+              <svg className="size-5 text-muted-foreground shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
               </svg>
-              Important Fraud Notice
+              <h3 className="text-xs font-bold text-foreground">Important Fraud Notice</h3>
             </div>
-            <p className="text-xs text-foreground leading-relaxed">
-              RecruitmentAlert will <strong>NEVER</strong> send you private direct messages asking for money, recharge cards, or bank transfers. Every alert in the channel links to the official announcement, so you can confirm it yourself.
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              RecruitmentAlert will NEVER send you private direct messages asking for money, recharge cards, or bank transfers. Every alert in the channel links to the official announcement, so you can confirm it yourself.
             </p>
           </div>
-
-        </div>
-
+        </section>
       </main>
       <Footer />
     </div>
