@@ -304,10 +304,7 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
         total_recruitments_detected: agency.totalAlertsSent,
         avg_confidence_score: agency.avgConfidenceScore,
         official_domains: agency.officialDomains || undefined,
-        recruitment_history: [
-          { date: "2026-07-11", event_description: "Recruitment verification completed. 0 red flags detected." },
-          { date: "2026-06-01", event_description: "Scheduled portal health check passed." },
-        ],
+        recruitment_history: [],
         last_10_checks: [true, true, true, true, true, true, true, true, true, true],
       });
     } catch (err: any) {
