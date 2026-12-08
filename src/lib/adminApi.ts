@@ -137,6 +137,8 @@ export interface AdminAgency {
   subscriber_count: number;
   total_alerts_sent: number;
   portal_count: number;
+  portal_url?: string;
+  portal_id?: number | null;
   alert_count: number;
   created_at: string;
   updated_at: string;
