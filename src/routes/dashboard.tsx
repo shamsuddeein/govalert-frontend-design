@@ -178,8 +178,8 @@ function DashboardPage() {
         {/* Banner/Header */}
         <div className="mb-8 sm:mb-10 flex flex-col gap-4 sm:gap-6 md:flex-row md:items-center md:justify-between border-b border-border/40 pb-6 sm:pb-8">
           <div>
-            <h1 className="flex flex-wrap items-center gap-3 text-xl sm:text-2xl font-bold tracking-tight text-primary">Applicant Dashboard{isStaff && (<Link to="/admin" className="rounded-[8px] bg-[#0a5c38] px-3 py-1.5 text-xs font-semibold text-white transition-opacity hover:opacity-90 dark:bg-[#3fb68e] dark:text-zinc-950">Admin</Link>)}</h1>
-            <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
+            <h1 className="flex flex-wrap items-center gap-3 text-3xl sm:text-4xl font-bold tracking-tight text-primary">Applicant Dashboard{isStaff && (<Link to="/admin" className="rounded-full bg-[#0a5c38] px-3 py-1.5 text-xs font-semibold text-white transition-opacity hover:opacity-90 dark:bg-[#3fb68e] dark:text-zinc-950">Admin</Link>)}</h1>
+            <p className="mt-1 text-sm text-muted-foreground leading-relaxed">
               Your saved jobs and account details.
             </p>
           </div>
@@ -191,7 +191,7 @@ function DashboardPage() {
           <aside className="flex flex-row gap-2 overflow-x-auto pb-4 lg:flex-col lg:overflow-visible lg:pb-0 border-b border-border/40 lg:border-b-0 lg:border-r lg:border-border/40 lg:pr-6 no-scrollbar max-w-full">
             <button
               onClick={() => setActiveTab("saved")}
-              className={`flex items-center justify-between rounded-[8px] px-4 py-3 text-xs font-semibold shrink-0 cursor-pointer border transition-colors ${
+              className={`flex items-center justify-between rounded-[18px] px-4 py-3 text-xs font-semibold shrink-0 cursor-pointer border transition-colors ${
                 activeTab === "saved"
                   ? "bg-muted border-[#0a5c38]/40 dark:border-[#3fb68e]/40 text-[#0a5c38] dark:text-[#3fb68e] font-bold border-l-3 border-l-[#0a5c38] dark:border-l-[#3fb68e]"
                   : "text-muted-foreground border-transparent hover:bg-muted hover:text-foreground"
@@ -204,7 +204,7 @@ function DashboardPage() {
                 Saved Jobs
               </span>
               {savedJobs.length > 0 && (
-                <span className="rounded-[4px] bg-muted/60 border border-border px-1.5 py-0.5 text-[10px] font-bold">
+                <span className="rounded-full bg-muted/60 border border-border px-1.5 py-0.5 text-[10px] font-bold">
                   {savedJobs.length}
                 </span>
               )}
@@ -212,7 +212,7 @@ function DashboardPage() {
 
             <button
               onClick={() => setActiveTab("notifications")}
-              className={`flex items-center justify-between rounded-[8px] px-4 py-3 text-xs font-semibold shrink-0 cursor-pointer border transition-colors ${
+              className={`flex items-center justify-between rounded-[18px] px-4 py-3 text-xs font-semibold shrink-0 cursor-pointer border transition-colors ${
                 activeTab === "notifications"
                   ? "bg-muted border-[#0a5c38]/40 dark:border-[#3fb68e]/40 text-[#0a5c38] dark:text-[#3fb68e] font-bold border-l-3 border-l-[#0a5c38] dark:border-l-[#3fb68e]"
                   : "text-muted-foreground border-transparent hover:bg-muted hover:text-foreground"
@@ -231,7 +231,7 @@ function DashboardPage() {
 
             <button
               onClick={() => setActiveTab("profile")}
-              className={`flex items-center rounded-[8px] px-4 py-3 text-xs font-semibold shrink-0 cursor-pointer border transition-colors ${
+              className={`flex items-center rounded-[18px] px-4 py-3 text-xs font-semibold shrink-0 cursor-pointer border transition-colors ${
                 activeTab === "profile"
                   ? "bg-muted border-[#0a5c38]/40 dark:border-[#3fb68e]/40 text-[#0a5c38] dark:text-[#3fb68e] font-bold border-l-3 border-l-[#0a5c38] dark:border-l-[#3fb68e]"
                   : "text-muted-foreground border-transparent hover:bg-muted hover:text-foreground"
@@ -247,7 +247,7 @@ function DashboardPage() {
 
             <button
               onClick={() => setActiveTab("settings")}
-              className={`flex items-center rounded-[8px] px-4 py-3 text-xs font-semibold shrink-0 cursor-pointer border transition-colors ${
+              className={`flex items-center rounded-[18px] px-4 py-3 text-xs font-semibold shrink-0 cursor-pointer border transition-colors ${
                 activeTab === "settings"
                   ? "bg-muted border-[#0a5c38]/40 dark:border-[#3fb68e]/40 text-[#0a5c38] dark:text-[#3fb68e] font-bold border-l-3 border-l-[#0a5c38] dark:border-l-[#3fb68e]"
                   : "text-muted-foreground border-transparent hover:bg-muted hover:text-foreground"
@@ -270,7 +270,7 @@ function DashboardPage() {
               <section className="space-y-6 text-left">
                 <div className="flex items-center justify-between border-b border-border/40 pb-3">
                   <h3 className="text-[16px] font-bold text-primary">Saved Recruitments</h3>
-                  <span className="font-mono text-xs text-muted-foreground uppercase">
+                  <span className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
                     {savedJobs.length} {savedJobs.length === 1 ? "job" : "jobs"} bookmarked
                   </span>
                 </div>
@@ -283,7 +283,7 @@ function DashboardPage() {
                       return (
                         <div
                           key={ref}
-                          className="group flex flex-col justify-between rounded-[8px] border border-border bg-card p-6 shadow-sm interactive-card"
+                          className="group flex flex-col justify-between rounded-[18px] bg-muted/50 p-6 interactive-card"
                         >
                           <div className="space-y-4">
                             <div className="flex items-center justify-between gap-2 min-w-0">
@@ -315,7 +315,7 @@ function DashboardPage() {
                           <div className="mt-6 pt-3 flex items-center justify-between border-t border-border/40">
                             <button
                               onClick={() => handleRemoveSaved(ref)}
-                              className="inline-flex h-[32px] items-center justify-center rounded-[6px] border border-border bg-card px-3 text-xs font-semibold text-muted-foreground hover:text-[#b91c1c] hover:border-[#b91c1c]/40 cursor-pointer"
+                              className="inline-flex h-[32px] items-center justify-center rounded-[10px] border border-border bg-card px-3 text-xs font-semibold text-muted-foreground hover:text-[#b91c1c] hover:border-[#b91c1c]/40 cursor-pointer"
                             >
                               Remove
                             </button>
@@ -332,14 +332,14 @@ function DashboardPage() {
                     })}
                   </div>
                 ) : (
-                  <div className="text-center py-16 border border-dashed border-border rounded-[8px] bg-card">
+                  <div className="text-center py-16 border border-dashed border-border rounded-[18px] bg-muted/50">
                     <h4 className="text-sm font-bold text-primary uppercase tracking-wider">No saved jobs yet</h4>
-                    <p className="mt-2 text-xs text-muted-foreground max-w-xs mx-auto">
+                    <p className="mt-2 text-sm text-muted-foreground max-w-xs mx-auto">
                       Bookmark openings on the Recruitments Feed to keep them here with their deadlines.
                     </p>
                     <Link
                       to="/jobs"
-                      className="mt-6 inline-flex h-[40px] items-center justify-center rounded-[8px] bg-primary px-5 text-xs font-semibold text-primary-foreground hover:bg-[#0a5c38]/95"
+                      className="mt-6 inline-flex h-[40px] items-center justify-center rounded-full bg-primary px-5 text-xs font-semibold text-primary-foreground hover:bg-[#0a5c38]/95"
                     >
                       Browse Recruitments
                     </Link>
@@ -374,10 +374,10 @@ function DashboardPage() {
                         <div
                           key={notif.id}
                           onClick={() => handleNotificationClick(notif)}
-                          className={`relative flex items-start gap-4 rounded-[8px] border p-4 transition-all cursor-pointer ${
+                          className={`relative flex items-start gap-4 rounded-[18px] border p-4 transition-all cursor-pointer ${
                             isUnread
-                              ? "bg-card border-[#0a5c38]/40 dark:border-[#3fb68e]/40 shadow-sm hover:border-[#0a5c38]"
-                              : "bg-card/40 border-border hover:border-border/80"
+                              ? "bg-muted/50 border-[#0a5c38]/40 dark:border-[#3fb68e]/40 hover:border-[#0a5c38]"
+                              : "bg-muted/50 border-border hover:border-border/80"
                           }`}
                         >
                           {isUnread && (
@@ -404,16 +404,16 @@ function DashboardPage() {
                                 {new Date(notif.created_at).toLocaleDateString("en-NG", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
                               </span>
                             </div>
-                            <p className="text-xs text-muted-foreground leading-relaxed">{notif.body}</p>
+                            <p className="text-sm text-muted-foreground leading-relaxed">{notif.body}</p>
                           </div>
                         </div>
                       );
                     })}
                   </div>
                 ) : (
-                  <div className="rounded-[8px] border border-dashed border-border p-12 text-center space-y-2">
+                  <div className="rounded-[18px] border border-dashed border-border p-12 text-center space-y-2">
                     <p className="text-sm font-semibold text-primary">No Notifications Yet</p>
-                    <p className="text-xs text-muted-foreground">Verified alerts are posted on the website and on the Telegram channel. Notifications inside this dashboard are not switched on.</p>
+                    <p className="text-sm text-muted-foreground">Verified alerts are posted on the website and on the Telegram channel. Notifications inside this dashboard are not switched on.</p>
                   </div>
                 )}
               </section>
@@ -421,10 +421,10 @@ function DashboardPage() {
 
             {/* PROFILE SCREEN */}
             {activeTab === "profile" && (
-              <section className="rounded-[8px] border border-border bg-card p-6 shadow-sm space-y-6 text-left">
+              <section className="rounded-[18px] bg-muted/50 p-6 space-y-6 text-left">
                 <div>
                   <h3 className="text-sm font-bold uppercase tracking-wider text-primary">Applicant Profile</h3>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-sm text-muted-foreground">
                     Manage your account details and profile information.
                   </p>
                 </div>
@@ -432,7 +432,7 @@ function DashboardPage() {
                 <form onSubmit={handleSaveProfile} className="space-y-4">
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="flex flex-col gap-1.5">
-                      <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                      <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                         First Name
                       </label>
                       <input
@@ -440,12 +440,12 @@ function DashboardPage() {
                         required
                         value={profileForm.firstName}
                         onChange={(e) => setProfileForm({ ...profileForm, firstName: e.target.value })}
-                        className="rounded-[6px] border border-border bg-background px-3 py-2 text-xs outline-none focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
+                        className="rounded-[10px] border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
                       />
                     </div>
 
                     <div className="flex flex-col gap-1.5">
-                      <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                      <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                         Last Name
                       </label>
                       <input
@@ -453,24 +453,24 @@ function DashboardPage() {
                         required
                         value={profileForm.lastName}
                         onChange={(e) => setProfileForm({ ...profileForm, lastName: e.target.value })}
-                        className="rounded-[6px] border border-border bg-background px-3 py-2 text-xs outline-none focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
+                        className="rounded-[10px] border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
                       />
                     </div>
 
                     <div className="flex flex-col gap-1.5">
-                      <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                      <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                         Email Address
                       </label>
                       <input
                         type="email"
                         disabled
                         value={profileForm.email}
-                        className="rounded-[6px] border border-border bg-muted/50 opacity-70 px-3 py-2 text-xs outline-none cursor-not-allowed"
+                        className="rounded-[10px] border border-border bg-muted/50 opacity-70 px-3 py-2.5 text-sm outline-none cursor-not-allowed"
                       />
                     </div>
 
                     <div className="flex flex-col gap-1.5">
-                      <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                      <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                         Phone Number
                       </label>
                       <input
@@ -478,7 +478,7 @@ function DashboardPage() {
                         placeholder="+234 812 345 6789"
                         value={profileForm.phone}
                         onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })}
-                        className="rounded-[6px] border border-border bg-background px-3 py-2 text-xs outline-none focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
+                        className="rounded-[10px] border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
                       />
                     </div>
                   </div>
@@ -487,7 +487,7 @@ function DashboardPage() {
                     <button
                       type="submit"
                       disabled={savingProfile}
-                      className="inline-flex h-[40px] items-center justify-center rounded-[8px] bg-[#0a5c38] hover:bg-[#0f7a4a] text-white dark:bg-[#3fb68e] dark:hover:bg-[#3fb68e]/90 dark:text-[#0c1015] px-5 text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                      className="inline-flex h-[40px] items-center justify-center rounded-full bg-[#0a5c38] hover:bg-[#0f7a4a] text-white dark:bg-[#3fb68e] dark:hover:bg-[#3fb68e]/90 dark:text-[#0c1015] px-5 text-xs font-semibold disabled:opacity-50 cursor-pointer"
                     >
                       {savingProfile ? "Saving..." : "Save Profile"}
                     </button>
@@ -502,10 +502,10 @@ function DashboardPage() {
                 
 
                 {/* Change Password Card */}
-                <section className="rounded-[8px] border border-border bg-card p-6 shadow-sm space-y-6 text-left">
+                <section className="rounded-[18px] bg-muted/50 p-6 space-y-6 text-left">
                   <div>
                     <h3 className="text-sm font-bold uppercase tracking-wider text-primary">Security & Password</h3>
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-sm text-muted-foreground">
                       Update your account security credentials.
                     </p>
                   </div>
@@ -513,7 +513,7 @@ function DashboardPage() {
                   <form onSubmit={handleChangePassword} className="space-y-4">
                     <div className="grid gap-4 sm:grid-cols-3">
                       <div className="flex flex-col gap-1.5">
-                        <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                        <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                           Current Password
                         </label>
                         <input
@@ -522,12 +522,12 @@ function DashboardPage() {
                           placeholder="••••••••"
                           value={passwordForm.oldPassword}
                           onChange={(e) => setPasswordForm({ ...passwordForm, oldPassword: e.target.value })}
-                          className="rounded-[6px] border border-border bg-background px-3 py-2 text-xs outline-none focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
+                          className="rounded-[10px] border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
                         />
                       </div>
 
                       <div className="flex flex-col gap-1.5">
-                        <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                        <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                           New Password
                         </label>
                         <input
@@ -536,12 +536,12 @@ function DashboardPage() {
                           placeholder="••••••••"
                           value={passwordForm.newPassword}
                           onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
-                          className="rounded-[6px] border border-border bg-background px-3 py-2 text-xs outline-none focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
+                          className="rounded-[10px] border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
                         />
                       </div>
 
                       <div className="flex flex-col gap-1.5">
-                        <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                        <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                           Confirm New Password
                         </label>
                         <input
@@ -550,7 +550,7 @@ function DashboardPage() {
                           placeholder="••••••••"
                           value={passwordForm.confirmPassword}
                           onChange={(e) => setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })}
-                          className="rounded-[6px] border border-border bg-background px-3 py-2 text-xs outline-none focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
+                          className="rounded-[10px] border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
                         />
                       </div>
                     </div>
@@ -559,7 +559,7 @@ function DashboardPage() {
                       <button
                         type="submit"
                         disabled={changingPassword}
-                        className="inline-flex h-[40px] items-center justify-center rounded-[8px] bg-[#0a5c38] hover:bg-[#0f7a4a] text-white dark:bg-[#3fb68e] dark:hover:bg-[#3fb68e]/90 dark:text-[#0c1015] px-5 text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                        className="inline-flex h-[40px] items-center justify-center rounded-full bg-[#0a5c38] hover:bg-[#0f7a4a] text-white dark:bg-[#3fb68e] dark:hover:bg-[#3fb68e]/90 dark:text-[#0c1015] px-5 text-xs font-semibold disabled:opacity-50 cursor-pointer"
                       >
                         {changingPassword ? "Updating..." : "Update Password"}
                       </button>
