@@ -245,10 +245,10 @@ function DashboardPage() {
 
                           <button
               onClick={() => setActiveTab("alerts")}
-                activeTab === "alerts"
+                className={"flex items-center justify-between rounded-[18px] px-4 py-3 text-xs font-semibold shrink-0 cursor-pointer border transition-colors " + (activeTab === "alerts"
                   ? "bg-muted border-[#0a5c38]/40 dark:border-[#3fb68e]/40 text-[#0a5c38] dark:text-[#3fb68e] font-bold border-l-3 border-l-[#0a5c38] dark:border-l-[#3fb68e]"
                   : "text-muted-foreground border-transparent hover:bg-muted hover:text-foreground"
-              }`}
+              )}
             >
               <span className="flex items-center gap-2">
                 <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
