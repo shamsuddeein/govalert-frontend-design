@@ -97,7 +97,7 @@ function VerificationPage() {
             TRUST & VERIFICATION
           </span>
           <h1 className="mt-2 text-[28px] md:text-[36px] font-bold tracking-tight text-foreground">
-            Verification Methodology & FAQ
+            How Every Alert Is Verified
           </h1>
           <p className="mt-3 text-[15px] text-muted-foreground leading-relaxed max-w-[580px] mx-auto">
             How RecruitmentAlert checks every recruitment against the official source before it is posted, and how to spot recruitment scams.
