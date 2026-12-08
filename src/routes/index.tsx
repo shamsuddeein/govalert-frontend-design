@@ -303,20 +303,18 @@ function Hero({
   };
 
   return (
-    <section className="py-10 sm:py-20 bg-muted/30 w-full max-w-full overflow-hidden">
+    <section className="py-10 sm:py-14 bg-background w-full max-w-full overflow-hidden">
       <div className="mx-auto max-w-[1184px] px-4 sm:px-6 w-full min-w-0">
-        <div className="max-w-3xl mx-auto space-y-5 sm:space-y-6 text-center">
-          
-
-          <span className="inline-flex items-center rounded-full border border-border bg-card px-3 py-1 text-[12px] font-semibold text-foreground font-sans">Checked by a person — not a bot</span>
-          <h1 className="text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-foreground leading-[1.15]">
-            Real federal government jobs, <span className="text-[#0a5c38] dark:text-[#3fb68e]">verified one by one</span>
+        <div className="max-w-3xl space-y-5 sm:space-y-6 text-let">
+                    
+         <h1 className="text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-foreground leading-[1.15]">
+            Nigerian government job openings
           </h1>
 
-          <p className="text-[15px] sm:text-[17px] leading-relaxed text-muted-foreground max-w-2xl mx-auto font-sans">
-            Every job here was checked by a person against the official government source. You get the real deadline and the real application link. If we cannot check it, we do not post it.
+          <p className="text-[15px] sm:text-[17px] leading-relaxed text-muted-foreground max-w-2xl font-sans">
+            Current recruitment from federal agencies — with the official application link and the real closing date for every opening.
           </p>         
-          <div className="flex flex-wrap items-center justify-center gap-4 pt-2">
+          <div className="flex flex-wrap items-center gap-4 pt-2">
             <button
               onClick={handleBrowseJobs}
               className="h-[46px] rounded-[8px] bg-[#0a5c38] hover:bg-[#0f7a4a] text-white dark:bg-[#3fb68e] dark:hover:bg-[#3fb68e]/90 dark:text-[#0c1015] px-7 text-sm font-semibold transition-transform active:scale-[0.98] cursor-pointer shadow-sm"
@@ -334,7 +332,7 @@ function Hero({
           </div>
 
           {/* Search bar */}
-          <div className="pt-2 max-w-xl mx-auto">
+          <div className="pt-2 max-w-xl">
             <form
               className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-0 rounded-[8px] sm:border sm:border-border sm:bg-card sm:p-1 focus-within:ring-2 focus-within:ring-[#0a5c38] dark:focus-within:ring-[#3fb68e] transition-shadow w-full"
               onSubmit={handleSubmit}
@@ -366,7 +364,7 @@ function Hero({
             </form>
           </div>
 
-          <div className="flex flex-row items-center sm:justify-center gap-[8px] overflow-x-auto pt-1 pb-1 w-full max-w-full min-w-0 no-scrollbar">
+          <div className="flex flex-row items-center gap-[8px] overflow-x-auto pt-1 pb-1 w-full max-w-full min-w-0 no-scrollbar">
             <span className="shrink-0 text-[12px] font-medium text-muted-foreground font-sans">Popular agencies:</span>
             {["NNPC", "Customs", "EFCC", "Police", "CBN", "NRS", "Immigration"].map((tag) => (
               <button
@@ -418,7 +416,7 @@ function LatestJobs({
       <div className="mx-auto max-w-[1184px] px-4 sm:px-6">
         <div className="mb-6 flex flex-col justify-between gap-3 md:flex-row md:items-end">
           <div>
-            <h2 className="text-xl font-bold tracking-tight text-primary">Latest Verified Job Openings</h2>
+            <h2 className="text-xl font-bold tracking-tight text-primary">Latest Job Openings</h2>
             <p className="mt-1 text-xs text-muted-foreground">
               {hasFilters ? (
                 <span>
@@ -432,7 +430,7 @@ function LatestJobs({
                   )}
                 </span>
               ) : (
-                "Real openings from official government portals — checked by a person before posting."
+                "Official application links and real closing dates."
               )}
             </p>
           </div>
@@ -620,56 +618,16 @@ function LatestJobs({
   );
 }
 
-function FreeWarningBand() {
+function FreeNotice() {
   return (
-    <section className="py-8 sm:py-10 bg-background">
-      <div className="mx-auto max-w-[1184px] px-4 sm:px-6">
-        <div className="rounded-[8px] border border-border bg-card p-6 sm:p-8 text-center space-y-2">
-          <h2 className="text-lg sm:text-xl font-bold text-foreground font-sans">Government recruitment is 100% free</h2>
-          <p className="text-sm sm:text-[15px] text-muted-foreground max-w-2xl mx-auto font-sans">
-            Never pay anyone for a job form, a shortlist, or an application. Real federal government jobs do not ask for payment.
-          </p>
-          <Link to="/blog/$slug" params={{ slug: "not-recruiting-these-agencies-say-they-have-no-open-recruitment-do-not-pay-anyone" }} className="inline-block text-sm font-semibold text-[#0a5c38] dark:text-[#3fb68e] underline underline-offset-4">
-            See the agencies that say they are not recruiting
-          </Link>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function HowVerified() {
-  const steps = [
-    { title: "1. We find the official advert", text: "We start from the government agency's own website or portal — never from blogs or social media posts." },
-    { title: "2. A person checks it", text: "A person reads the advert and confirms the posts, the requirements, and the real closing date." },
-    { title: "3. We post the real link", text: "You apply on the official portal. If we cannot confirm an opening is real, we do not post it." },
-  ];
-  return (
-    <section className="py-8 sm:py-12 bg-muted/30">
-      <div className="mx-auto max-w-[1184px] px-4 sm:px-6">
-        <h2 className="text-xl font-bold tracking-tight text-primary text-center">How every alert is verified</h2>
-        <div className="mt-6 grid gap-4 sm:grid-cols-3">
-          {steps.map((s) => (
-            <div key={s.title} className="rounded-[8px] border border-border bg-card p-6 space-y-2">
-              <h3 className="text-sm font-bold text-foreground font-sans">{s.title}</h3>
-              <p className="text-sm text-muted-foreground font-sans">{s.text}</p>
-            </div>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function TelegramBand() {
-  return (
-    <section className="py-8 sm:py-12 bg-background">
-      <div className="mx-auto max-w-[1184px] px-4 sm:px-6 text-center space-y-3">
-        <h2 className="text-xl font-bold tracking-tight text-primary">Get new openings on Telegram</h2>
-        <p className="text-sm sm:text-[15px] text-muted-foreground max-w-xl mx-auto font-sans">Join the RecruitmentAlert channel and see each verified opening as it is posted.</p>
-        <a href="https://t.me/RecruitmentAlertch" target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center h-[46px] rounded-[8px] bg-[#0a5c38] hover:bg-[#0f7a4a] text-white dark:bg-[#3fb68e] dark:hover:bg-[#3fb68e]/90 dark:text-[#0c1015] px-7 text-sm font-semibold transition-transform active:scale-[0.98] cursor-pointer shadow-sm">
-          Join the Telegram Channel
-        </a>
+    <section className="border-y border-border bg-[#fdf8ec] dark:bg-[#2a2410]">
+      <div className="mx-auto max-w-[1184px] px-4 sm:px-6 py-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <p className="text-[13px] sm:text-sm text-foreground font-sans">
+          <span className="font-bold">Government recruitment is 100% free.</span> Never pay for a job form, a shortlist, or an application.
+        </p>
+        <Link to="/blog/$slug" params={{ slug: "not-recruiting-these-agencies-say-they-have-no-open-recruitment-do-not-pay-anyone" }} className="text-[13px] sm:text-sm font-semibold text-[#0a5c38] dark:text-[#3fb68e] underline underline-offset-4">
+          Agencies that say they are not recruiting
+        </Link>
       </div>
     </section>
   );
@@ -741,12 +699,13 @@ export function Index() {
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans">
       <SeoHead
         title="RecruitmentAlert — Verified Nigerian Government Recruitment Alerts"
-        description="Verified Nigerian government recruitment alerts, checked by a person against the official source before posting. Stop scams and find official job openings."
+        description="Verified Nigerian government recruitment alerts. Stop scams and find official job openings."
         canonicalUrl="/"
       />
       <Nav />
       <main id="main-content" tabIndex={-1} className="flex-1 w-full outline-none">
         <Hero searchQuery={searchQuery} setSearchQuery={setSearchQuery} onTagClick={handleTagClick} />
+        <FreeNotice />
         <LatestJobs
           jobs={filteredJobs}
           loading={loading}
@@ -757,9 +716,6 @@ export function Index() {
           selectedCategory={selectedCategory}
           setSelectedCategory={setSelectedCategory}
         />
-<FreeWarningBand />
-        <HowVerified />
-        <TelegramBand />
 </main>
       <Footer />
     </div>
