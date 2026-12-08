@@ -197,7 +197,7 @@ function AdminAlertsComponent() {
             </div>
             <h3 className="text-lg font-semibold text-foreground font-sans">Queue is clear</h3>
             <p className="text-xs text-muted-foreground max-w-sm mx-auto font-sans">
-              No alerts waiting for review right now. New recruitment detections will appear here automatically.
+              No alerts waiting for review right now. Alerts you post or submit for review will appear here.
             </p>
           </div>
         ) : (
