@@ -957,6 +957,7 @@ toast.success("Broadcast posted to the Telegram channel.");
                     </button>
 
                 </div>
+                </div>
 
                 
                   /* Telegram Chat Card Preview */
@@ -981,6 +982,8 @@ toast.success("Broadcast posted to the Telegram channel.");
                     </div>
                   </div>
                   
+          </div>
+            </div>
           </div>
 
           <div className="flex items-center justify-end gap-3 pt-3 border-t border-border">
