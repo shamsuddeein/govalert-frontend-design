@@ -3,7 +3,8 @@ import { useState, useEffect, useMemo } from "react";
 import { Nav, Footer } from "../components/layout";
 import { blogPosts as fallbackPosts, BlogPost } from "../lib/blogData";
 import { api } from "../lib/api";
-import { safeFormatDateTime } from "../lib/formatDate";
+import { formatBlogDate } from "../lib/formatDate";
+import { formatReadTime } from "../lib/readTime";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 import { Copy, Check } from "lucide-react";
@@ -172,8 +173,8 @@ function BlogPostDetailPage() {
             title: detailRes.title,
             excerpt: detailRes.excerpt || "",
             meta_description: detailRes.meta_description || detailRes.excerpt || "",
-            date: safeFormatDateTime(detailRes.published_date || detailRes.created_at, fallback?.date ?? ""),
-            readTime: detailRes.read_time || (detailRes.reading_time ? `${detailRes.reading_time} min read` : fallback?.readTime ?? ""),
+            date: formatBlogDate(detailRes.publishedDate || detailRes.published_date || detailRes.createdAt || detailRes.created_at, fallback?.date ?? ""),
+            readTime: formatReadTime(detailRes.body || detailRes.content || fallback?.content || ""),
             author: detailRes.author || "Shamsuddeen Yusuf",
             category: detailRes.category || "recruitment",
             category_display: detailRes.category_display || (detailRes.category === "tech" ? "Tech Guides" : "Recruitment Guides"),
@@ -188,8 +189,8 @@ function BlogPostDetailPage() {
             title: p.title,
             excerpt: p.excerpt || "",
             meta_description: p.meta_description,
-            date: safeFormatDateTime(p.published_date || p.created_at, fallbackPosts.find((s) => s.slug === p.slug)?.date ?? ""),
-            readTime: p.read_time || (p.reading_time ? `${p.reading_time} min read` : fallbackPosts.find((s) => s.slug === p.slug)?.readTime ?? ""),
+            date: formatBlogDate(p.publishedDate || p.published_date || p.createdAt || p.created_at, fallbackPosts.find((s) => s.slug === p.slug)?.date ?? ""),
+            readTime: formatReadTime(p.body || p.content || fallbackPosts.find((s) => s.slug === p.slug)?.content || ""),
             author: p.author || "Shamsuddeen Yusuf",
             category: p.category || "recruitment",
             category_display: p.category_display || (p.category === "tech" ? "Tech Guides" : "Recruitment Guides"),
