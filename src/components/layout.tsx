@@ -123,51 +123,49 @@ export function Nav() {
 
   return (
     <>
-      {/* Brand Top Border Indicator (Nigerian Flag Green) */}
-      <div className="h-[3px] w-full bg-[#0a5c38] dark:bg-[#3fb68e]" />
 
-      <nav className="sticky top-0 z-50 border-b border-border bg-background h-[60px]">
+      <nav className="sticky top-0 z-50 border-b border-border/60 bg-background/80 backdrop-blur-md h-[52px]">
         <div className="mx-auto flex h-full max-w-[1184px] items-center justify-between px-4 sm:px-6">
           <div className="flex items-center gap-3 md:gap-8 min-w-0 shrink">
             <Logo />
             <div className="hidden gap-6 md:flex">
               <Link
                 to="/"
-                className="nav-link-underline text-[14px] font-medium text-muted-foreground transition-colors hover:text-primary py-1"
+                className="nav-link-underline text-[13px] font-medium text-muted-foreground transition-colors hover:text-primary py-1"
                 activeProps={{ className: "text-primary font-semibold" }}
               >
                 Home
               </Link>
               <Link
                 to="/jobs"
-                className="nav-link-underline text-[14px] font-medium text-muted-foreground transition-colors hover:text-primary py-1"
+                className="nav-link-underline text-[13px] font-medium text-muted-foreground transition-colors hover:text-primary py-1"
                 activeProps={{ className: "text-primary font-semibold" }}
               >
                 Jobs
               </Link>
-              <Link to="/search" className="nav-link-underline text-[14px] font-medium text-muted-foreground transition-colors hover:text-primary py-1" activeProps={{ className: "text-primary font-semibold" }}>Search</Link>
+              <Link to="/search" className="nav-link-underline text-[13px] font-medium text-muted-foreground transition-colors hover:text-primary py-1" activeProps={{ className: "text-primary font-semibold" }}>Search</Link>
               <Link
                 to="/agencies"
-                className="nav-link-underline text-[14px] font-medium text-muted-foreground transition-colors hover:text-primary py-1"
+                className="nav-link-underline text-[13px] font-medium text-muted-foreground transition-colors hover:text-primary py-1"
                 activeProps={{ className: "text-primary font-semibold" }}
               >
                 Agencies
               </Link>
               <Link
                 to="/verification"
-                className="nav-link-underline text-[14px] font-medium text-muted-foreground transition-colors hover:text-primary py-1"
+                className="nav-link-underline text-[13px] font-medium text-muted-foreground transition-colors hover:text-primary py-1"
                 activeProps={{ className: "text-primary font-semibold" }}
               >
                 Verification
               </Link>
               <Link
                 to="/about"
-                className="nav-link-underline text-[14px] font-medium text-muted-foreground transition-colors hover:text-primary py-1"
+                className="nav-link-underline text-[13px] font-medium text-muted-foreground transition-colors hover:text-primary py-1"
                 activeProps={{ className: "text-primary font-semibold" }}
               >
                 About
               </Link>
-              <Link to="/blog" className="nav-link-underline text-[14px] font-medium text-muted-foreground transition-colors hover:text-primary py-1" activeProps={{ className: "text-primary font-semibold" }}>Blog</Link>
+              <Link to="/blog" className="nav-link-underline text-[13px] font-medium text-muted-foreground transition-colors hover:text-primary py-1" activeProps={{ className: "text-primary font-semibold" }}>Blog</Link>
 </div>
           </div>
 
@@ -223,7 +221,7 @@ export function Nav() {
             {/* Mobile Hamburger Menu Toggle */}
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="inline-flex size-[36px] sm:size-[40px] items-center justify-center rounded-[8px] border border-border md:hidden cursor-pointer shrink-0 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#0a5c38] dark:focus-visible:ring-[#3fb68e]"
+              className="inline-flex size-[36px] sm:size-[40px] items-center justify-center rounded-full border border-transparent md:hidden cursor-pointer shrink-0 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#0a5c38] dark:focus-visible:ring-[#3fb68e]"
               aria-label="Toggle mobile navigation menu"
               aria-expanded={mobileMenuOpen}
               aria-controls="mobile-nav-drawer"
@@ -246,7 +244,7 @@ export function Nav() {
           <div
             id="mobile-nav-drawer"
             aria-label="Mobile Navigation Menu"
-            className="absolute top-[60px] left-0 w-full bg-background border-b border-border z-40 flex flex-col p-6 md:hidden shadow-lg animate-in slide-in-from-top-4 duration-200"
+            className="absolute top-[52px] left-0 w-full bg-background border-b border-border z-40 flex flex-col p-6 md:hidden shadow-lg animate-in slide-in-from-top-4 duration-200"
           >
             {/* Section 1: Navigation */}
             <div className="flex flex-col space-y-1">
@@ -340,7 +338,7 @@ export function Nav() {
             
             {/* Section 4: Legal & Verification Links */}
             <div>
-              <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">
+              <p className="font-sans text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">
                 Legal & Governance
               </p>
               <div className="flex flex-col space-y-1">
@@ -359,23 +357,23 @@ export function Nav() {
 export function Footer() {
   const cols = [
     {
-      heading: "Directory & Audit",
+      heading: "Directory",
       links: [
         { label: "Agency Directory", to: "/agencies" },
-          { label: "Telegram Alerts", to: "https://t.me/RecruitmentAlertch", external: true },
-              ],
+        { label: "Job Openings", to: "/jobs" },
+        { label: "Telegram Alerts", to: "https://t.me/RecruitmentAlertch", external: true },
+      ],
     },
     {
       heading: "Guides & Safety",
       links: [
-        { label: "Scam Prevention Blog", to: "/blog" },
-        { label: "Telegram Verification", to: "/telegram" },
-        { label: "Verification FAQs", to: "/verification" },
-        { label: "Contact Developer", to: "/contact" },
+        { label: "Scam Prevention", to: "/blog" },
+        { label: "Verification", to: "/verification" },
+        { label: "Contact", to: "/contact" },
       ],
     },
     {
-      heading: "Platform & Legal",
+      heading: "About",
       links: [
         { label: "About RecruitmentAlert", to: "/about" },
         { label: "Built by Shamsuddeen Yusuf", to: "/shamsuddeen" },
@@ -386,24 +384,16 @@ export function Footer() {
   ];
 
   return (
-    <footer className="border-t border-gray-200 dark:border-gray-800 bg-[#F9FAFB] dark:bg-[#0F172A] text-foreground py-10 sm:py-16 font-sans">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6">
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-8 pb-6">
-          {/* Brand Logo Column (Span 2) */}
-          <div className="md:col-span-2 space-y-3 sm:space-y-4">
-            <Logo />
-            <p className="text-[13px] sm:text-[14px] text-muted-foreground max-w-sm leading-relaxed font-sans">
-              Independent recruitment alerts for Nigerian job seekers. Every alert is checked by a person against the official source, so you can tell real listings from fake ones.
-            </p>
-          </div>
-
-          {/* Navigation Columns (1 column each for Directory, Guides, Platform) */}
+    <footer className="border-t border-border bg-muted/50 dark:bg-muted/20 font-sans">
+      <div className="mx-auto max-w-[1184px] px-4 sm:px-6 py-10">
+        <p className="max-w-2xl text-xs leading-relaxed text-muted-foreground">
+          RecruitmentAlert is an independent alerts service, not affiliated with the Federal Government of Nigeria. Every opening links to the official application source with its real closing date.
+        </p>
+        <div className="mt-8 grid grid-cols-2 gap-8 md:grid-cols-3">
           {cols.map((c) => (
-            <div key={c.heading} className="md:col-span-1">
-              <h3 className="font-mono text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                {c.heading}
-              </h3>
-              <ul className="mt-3 space-y-2 text-[13px] sm:text-[14px] text-foreground font-sans">
+            <div key={c.heading}>
+              <h3 className="text-xs font-semibold text-foreground">{c.heading}</h3>
+              <ul className="mt-3 space-y-2.5 text-xs text-muted-foreground">
                 {c.links.map((l) => (
                   <li key={l.label}>
                     {l.external ? (
@@ -411,15 +401,12 @@ export function Footer() {
                         href={l.to}
                         target="_blank"
                         rel="noreferrer"
-                        className="transition-colors hover:text-primary inline-flex items-center gap-1 py-1"
+                        className="transition-colors hover:text-foreground hover:underline underline-offset-2"
                       >
                         {l.label}
-                        <svg className="size-3 text-muted-foreground shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-                        </svg>
                       </a>
                     ) : (
-                      <Link to={l.to} className="transition-colors hover:text-primary inline-block py-1">
+                      <Link to={l.to} className="transition-colors hover:text-foreground hover:underline underline-offset-2">
                         {l.label}
                       </Link>
                     )}
@@ -429,13 +416,11 @@ export function Footer() {
             </div>
           ))}
         </div>
-
-        <div className="flex flex-col md:flex-row justify-between items-center mt-6 pt-6 border-t border-gray-200 dark:border-gray-800 gap-4 font-sans">
-          <p className="font-sans text-[11px] text-muted-foreground max-w-xl leading-relaxed">
-            &copy; {new Date().getFullYear()} RecruitmentAlert. Independent alerts service, not affiliated with the Federal Government of Nigeria.
+        <div className="mt-10 border-t border-border pt-5">
+          <p className="text-xs text-muted-foreground">
+            &copy; {new Date().getFullYear()} RecruitmentAlert. All rights reserved.
           </p>
-          
-      </div>
+        </div>
       </div>
     </footer>
   );
