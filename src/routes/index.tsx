@@ -305,7 +305,7 @@ function Hero({
   return (
     <section className="py-10 sm:py-14 bg-background w-full max-w-full overflow-hidden">
       <div className="mx-auto max-w-[1184px] px-4 sm:px-6 w-full min-w-0">
-        <div className="max-w-3xl space-y-5 sm:space-y-6 text-let">
+        <div className="max-w-3xl space-y-5 sm:space-y-6 text-left">
                     
          <h1 className="text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-foreground leading-[1.15]">
             Nigerian government job openings
