@@ -50,6 +50,7 @@ export interface AdminBlogPostRecord {
   category: string;
   author: string;
   read_time: string;
+  published_date?: string;
   is_published: boolean;
   created_at: string;
   updated_at?: string;
@@ -683,6 +684,7 @@ export const adminApi = {
     category?: string;
     author?: string;
     read_time?: string;
+    published_date?: string;
     is_published?: boolean;
   }): Promise<AdminBlogPostRecord> => {
     return adminRequest<AdminBlogPostRecord>("/blog/", {
