@@ -88,7 +88,7 @@ function AdminAgenciesComponent() {
       {/* Top Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border pb-5">
         <div>
-          <h1 className="text-2xl font-bold font-sans tracking-tight text-foreground flex items-center gap-2.5">
+          <h1 className="text-lg sm:text-xl font-bold font-sans tracking-tight text-foreground flex items-center gap-2.5">
             <Building2 className="h-6 w-6 text-primary" />
             Agency Management
           </h1>
