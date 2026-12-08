@@ -99,7 +99,7 @@ function ContactPage() {
                   <option value="scam">Report a Fake Recruitment Portal (Scam Desk)</option>
                   <option value="uptime">Report a Broken Official Link</option>
                   <option value="support">Technical Support & Account Issues</option>
-                  <option value="partnership">Vetting Partnerships & Press inquiries</option>
+                  <option value="partnership">Partnerships & Press</option>
                 </select>
               </div>
 
