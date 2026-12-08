@@ -1155,7 +1155,74 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
     }
   }
 
-  // 8.8 Saved Jobs
+  // 8.7a My Keyword Watchers
+// List the signed-in user's own keyword subscriptions, and remove one.
+if (
+  (pathname === "/api/v1/me/keyword-watchers" ||
+    pathname === "/api/me/keyword-watchers") &&
+  method === "GET"
+) {
+  try {
+    const authUser = await getAuthUser(request);
+    if (!authUser) {
+      return jsonResponse(
+        { detail: "Authentication credentials were not provided." },
+        401,
+      );
+    }
+    const email = String(authUser.email || "").toLowerCase();
+    const rowsRes = await client.execute({
+      sql: "SELECT id, email, query_text, is_active, created_at FROM keyword_subscriptions WHERE email = ? ORDER BY id DESC",
+      args: [email],
+    });
+    const watchers = rowsRes.rows.map((row: any) => ({
+      id: Number(row.id),
+      keyword: String(row.query_text || ""),
+      is_active: Number(row.is_active) === 1,
+      created_at: row.created_at || null,
+    }));
+    return jsonResponse(watchers);
+  } catch (err: any) {
+    console.error("Error in GET /api/v1/me/keyword-watchers:", err);
+    return jsonResponse({ error: err.message }, 500);
+  }
+}
+if (
+  (pathname.startsWith("/api/v1/me/keyword-watchers/") ||
+    pathname.startsWith("/api/me/keyword-watchers/")) &&
+  method === "DELETE"
+) {
+  try {
+    const authUser = await getAuthUser(request);
+    if (!authUser) {
+      return jsonResponse(
+        { detail: "Authentication credentials were not provided." },
+        401,
+      );
+    }
+    const email = String(authUser.email || "").toLowerCase();
+    const id = Number(pathname.split("/").filter(Boolean).pop());
+    if (!id) {
+      return jsonResponse({ detail: "Invalid keyword watcher." }, 400);
+    }
+    const found = await client.execute({
+      sql: "SELECT id FROM keyword_subscriptions WHERE id = ? AND email = ? LIMIT 1",
+      args: [id, email],
+    });
+    if (found.rows.length === 0) {
+      return jsonResponse({ detail: "Keyword watcher not found." }, 404);
+    }
+    await client.execute({
+      sql: "DELETE FROM keyword_subscriptions WHERE id = ? AND email = ?",
+      args: [id, email],
+    });
+    return jsonResponse({ detail: "Keyword alert removed." });
+  } catch (err: any) {
+    console.error("Error in DELETE /api/v1/me/keyword-watchers:", err);
+    return jsonResponse({ error: err.message }, 500);
+  }
+}
+// 8.8 Saved Jobs
   if ((pathname === "/api/v1/me/saved-jobs" || pathname === "/api/me/saved-jobs") && method === "GET") {
     try {
       const authUser = await getAuthUser(request);
