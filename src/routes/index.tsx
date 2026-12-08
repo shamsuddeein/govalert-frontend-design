@@ -1,7 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { Nav, Footer } from "../components/layout";
-import { AgencyLogo } from "../components/AgencyLogo";
 import { agenciesData } from "../lib/agenciesData";
 import { api, ApiJob } from "../lib/api";
 import { OfficialSourceLink } from "../components/OfficialSourceLink";
@@ -312,7 +311,7 @@ function Hero({
           </h1>
 
           <p className="text-base sm:text-lg leading-relaxed text-muted-foreground max-w-2xl font-sans">
-            Current recruitment from federal agencies — with the official application link and the real closing date for every opening.
+            Current recruitment from federal agencies, with the official application link and the real closing date for every opening.
           </p>         
           <div className="flex flex-wrap items-center gap-5 pt-2">
             <button
@@ -403,7 +402,6 @@ function LatestJobs({
   selectedCategory: string | null;
   setSelectedCategory: (c: string | null) => void;
 }) {
-  const [viewMode, setViewMode] = useState<"grid" | "table">("grid");
   const hasFilters = searchQuery !== "" || selectedCategory !== null;
 
   const handleClearFilters = () => {
@@ -437,7 +435,7 @@ function LatestJobs({
           </div>
           
           <div className="flex flex-wrap items-center gap-3">
-            {hasFilters && (
+            {hasFilters && jobs.length > 0 && (
               <button
                 onClick={handleClearFilters}
                 className="text-xs font-medium text-muted-foreground underline decoration-1 underline-offset-4 hover:text-primary cursor-pointer font-sans"
@@ -446,24 +444,6 @@ function LatestJobs({
               </button>
             )}
             
-            <div className="inline-flex rounded-[6px] border border-border p-0.5 bg-muted/20">
-              <button
-                onClick={() => setViewMode("grid")}
-                className={`px-3 py-1 text-xs font-semibold rounded-[4px] cursor-pointer transition-colors font-sans ${
-                  viewMode === "grid" ? "bg-card text-primary shadow-sm" : "text-muted-foreground hover:text-primary"
-                }`}
-              >
-                Grid
-              </button>
-              <button
-                onClick={() => setViewMode("table")}
-                className={`px-3 py-1 text-xs font-semibold rounded-[4px] cursor-pointer transition-colors font-sans ${
-                  viewMode === "table" ? "bg-card text-primary shadow-sm" : "text-muted-foreground hover:text-primary"
-                }`}
-              >
-                Table
-              </button>
-            </div>
 
             <Link
               to="/jobs"
@@ -483,7 +463,6 @@ function LatestJobs({
         ) : error ? (
           <JobsErrorState message={error} onRetry={onRetry} />
         ) : jobs.length > 0 ? (
-          viewMode === "grid" ? (
             <div className="flex flex-col divide-y divide-border border-t border-b border-border">
               {jobs.map((job) => {
                 const agencyDataObj = agenciesData.find((a) => a.short === job.agencyShort || a.name === job.agency);
@@ -530,65 +509,6 @@ function LatestJobs({
                 );
               })}
             </div>
-          ) : (
-            <div className="overflow-x-auto rounded-[8px] border border-border bg-card shadow-sm">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-border bg-muted/10 text-xs font-semibold text-muted-foreground uppercase font-sans">
-                    <th className="p-4">Position</th>
-                    <th className="p-4">Agency</th>
-                    <th className="p-4">Published</th>
-                    <th className="p-4">Deadline</th>
-                    <th className="p-4">Status</th>
-                    <th className="p-4 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border text-xs font-sans">
-                  {jobs.map((job) => {
-                    const agencyDataObj = agenciesData.find((a) => a.short === job.agencyShort);
-                    const portalUrl = agencyDataObj ? agencyDataObj.recruitmentPortal : "#";
-                    const isClosed = job.status === "closed";
-
-                    return (
-                      <tr
-                        key={job.id}
-                        className={`hover:bg-muted/5 transition-colors ${
-                          isClosed ? "opacity-65" : ""
-                        }`}
-                      >
-                        <td className="p-4 font-bold text-primary">
-                          <Link to="/jobs/$jobId" params={{ jobId: job.id }} className="hover:underline">
-                            {job.title}
-                          </Link>
-                        </td>
-                        <td className="p-4">
-                          <div className="flex items-center gap-2">
-                            <AgencyLogo short={job.agencyShort} size={24} />
-                            <span className="text-muted-foreground font-semibold">{job.agencyShort}</span>
-                          </div>
-                        </td>
-                        <td className="p-4 text-foreground/80">{job.detected}</td>
-                        <td className="p-4 text-foreground/80">{job.deadline}</td>
-                        <td className="p-4">
-                          <StatusBadge status={job.status} />
-                        </td>
-                        <td className="p-4 text-right space-x-3">
-                          <OfficialSourceLink url={portalUrl} label="Source" />
-                          <Link
-                            to="/jobs/$jobId"
-                            params={{ jobId: job.id }}
-                            className="text-muted-foreground hover:text-primary font-semibold"
-                          >
-                            Details
-                          </Link>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )
         ) : (
           <JobsEmptyState searchQuery={searchQuery} onClear={hasFilters ? handleClearFilters : undefined} />
         )}
