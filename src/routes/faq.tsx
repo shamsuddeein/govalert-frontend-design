@@ -17,15 +17,15 @@ interface FaqItem {
 const faqList: FaqItem[] = [
   {
     q: "What is RecruitmentAlert?",
-    a: "RecruitmentAlert is an independent alerts service. A person checks every recruitment against the official government website before it is posted here, to protect job seekers from recruitment scams.",
+    a: "RecruitmentAlert is an independent alerts service. Every recruitment is listed only when it appears on the official government website, with its real closing date, to protect job seekers from recruitment scams.",
   },
   {
     q: "How do you verify a portal is authentic?",
-    a: "A person checks the notice against the agency's official website: the domain must be the agency's real official address, the announcement must appear on the official site, and the application link must lead to that official site — never to a page that asks for payment.",
+    a: "The notice must appear on the agency's official website: the domain must be the agency's real official address, the announcement must appear on the official site, and the application link must lead to that official site — never to a page that asks for payment.",
   },
   {
     q: "Is RecruitmentAlert affiliated with the Federal Government?",
-    a: "No. RecruitmentAlert is completely independent. We are not government employees, and we do not influence, represent, or sell employment slots. We function solely as a public utility to assure safety and security in recruitment.",
+    a: "No. RecruitmentAlert is completely independent. We are not government employees, and we do not influence, represent, or sell employment slots. We function solely as a public utility to assure safer access to jobs.",
   },
   {
     q: "Do I pay to apply for listed jobs?",
@@ -33,38 +33,40 @@ const faqList: FaqItem[] = [
   },
   {
     q: "How do I get alerts on Telegram?",
-    a: "Join the RecruitmentAlert channel on Telegram — t.me/RecruitmentAlertch. Every verified alert is posted there and on this website.",
+    a: "Join the RecruitmentAlert channel on Telegram — t.me/RecruitmentAlertch. Every alert is posted there and on this website.",
   },
 ];
 
 function FaqPage() {
   const [openIndex, setOpenIndex] = useState<number | null>(0);
-
   const toggleIndex = (idx: number) => {
     setOpenIndex(openIndex === idx ? null : idx);
   };
-
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans selection:bg-secondary/25">
       <SeoHead
         title="Frequently Asked Questions — RecruitmentAlert"
-        description="Answers about RecruitmentAlert — how each alert is checked, and how to spot recruitment scams."
+        description="Answers about RecruitmentAlert — official sources, closing dates, and how to spot recruitment scams."
         canonicalUrl="/faq"
       />
       <Nav />
-      <main className="mx-auto max-w-[720px] px-6 py-12 font-sans">
-        <div className="mb-6">
+      <main id="main-content" tabIndex={-1} className="flex-1 mx-auto max-w-[1040px] w-full px-4 sm:px-6 py-12 space-y-10 outline-none font-sans">
+        <div>
           <BackButton to="/" label="Back to Home" />
         </div>
-        <div className="mb-10 text-left space-y-2">
-          <h1 className="text-[28px] font-bold tracking-tight text-foreground">
-            Frequently Asked Questions
-          </h1>
-          <p className="mt-2 text-[15px] text-muted-foreground">
-            Get answers on how we check recruitment notices, verify sources, and prevent scams.
+        <div className="space-y-4 text-left">
+          <div>
+            <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground font-sans">
+              FAQ
+            </span>
+            <h1 className="text-[32px] sm:text-[40px] font-bold tracking-tight text-foreground leading-[1.1] mt-1">
+              Frequently Asked Questions
+            </h1>
+          </div>
+          <p className="text-sm sm:text-base text-muted-foreground max-w-2xl leading-relaxed">
+            Get answers on official sources, closing dates, and how to spot recruitment scams.
           </p>
         </div>
-
         <div className="border-t border-border">
           {faqList.map((item, idx) => {
             const isOpen = openIndex === idx;
@@ -72,22 +74,18 @@ function FaqPage() {
               <div key={idx} className="border-b border-border">
                 <button
                   onClick={() => toggleIndex(idx)}
-                  className="flex w-full items-center justify-between py-5 text-left cursor-pointer group"
+                  className="group flex w-full items-center justify-between gap-4 py-6 text-left"
+                  aria-expanded={isOpen}
                 >
-                  <span className="text-[15px] font-semibold text-foreground group-hover:text-[#0a5c38] dark:group-hover:text-[#3fb68e] transition-colors">
+                  <span className="text-base sm:text-lg font-bold tracking-tight text-foreground group-hover:text-[#0a5c38] dark:group-hover:text-[#3fb68e]">
                     {item.q}
                   </span>
-                  {isOpen ? (
-                    <ChevronUp className="size-4 text-muted-foreground shrink-0" />
-                  ) : (
-                    <ChevronDown className="size-4 text-muted-foreground shrink-0" />
-                  )}
+                  <span className="shrink-0 text-muted-foreground">
+                    {isOpen ? <ChevronUp className="size-5" /> : <ChevronDown className="size-5" />}
+                  </span>
                 </button>
-
                 {isOpen && (
-                  <div className="pb-6 text-[15px] text-muted-foreground leading-relaxed">
-                    {item.a}
-                  </div>
+                  <p className="pb-6 text-[15px] sm:text-base text-muted-foreground leading-relaxed max-w-3xl">{item.a}</p>
                 )}
               </div>
             );
