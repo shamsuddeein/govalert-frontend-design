@@ -76,7 +76,7 @@ function AboutPage() {
         <section className="mt-12 border-t pt-10">
           <h2 className="text-2xl font-bold tracking-tight">Who runs it</h2>
           <p className="mt-4 text-base leading-relaxed">
-            RecruitmentAlert operates independently and holds no affiliation with any federal government agency. To read more about the developer behind the platform, visit the <Link to="/shamsuddeen" className="font-medium text-foreground underline decoration-muted-foreground underline-offset-4 hover:text-muted-foreground">Shamsuddeen Yusuf developer profile</Link>.
+            It was started by Shamsuddeen Yusuf, a Nigerian software developer who saw too many job seekers lose money to fake recruitment portals and wanted a cleaner, safer way to find federal government jobs. RecruitmentAlert operates independently and holds no affiliation with any federal government agency. To read more about the developer behind the platform, visit the <Link to="/shamsuddeen" className="font-medium text-foreground underline decoration-muted-foreground underline-offset-4 hover:text-muted-foreground">Shamsuddeen Yusuf developer profile</Link>.
           </p>
           <div className="mt-6 rounded-[18px] bg-muted/50 p-6">
             <p className="text-sm leading-relaxed text-muted-foreground">
