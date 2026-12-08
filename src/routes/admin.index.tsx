@@ -1,18 +1,25 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import {
-  ShieldAlert,
-  Radio,
-  Building2,
-  Globe,
-  Users,
-  Server,
   ArrowRight,
+  BellRing,
+  Building2,
+  FileText,
+  Inbox,
   Loader2,
+  Megaphone,
+  PenLine,
   RefreshCw,
+  ShieldAlert,
+  Users,
 } from "lucide-react";
 import { toast } from "sonner";
-import { adminApi, AdminSystemHealth } from "../lib/adminApi";
+import {
+  adminApi,
+  AdminAlert,
+  AdminAlertStats,
+  AdminUserStats,
+} from "../lib/adminApi";
 import { cn } from "../lib/utils";
 
 export const Route = createFileRoute("/admin/")({
@@ -20,14 +27,31 @@ export const Route = createFileRoute("/admin/")({
 });
 
 function AdminIndexComponent() {
-  const [healthData, setHealthData] = useState<AdminSystemHealth | null>(null);
+  const [userStats, setUserStats] = useState<AdminUserStats | null>(null);
+  const [alertStats, setAlertStats] = useState<AdminAlertStats | null>(null);
+  const [agencyCount, setAgencyCount] = useState<number | null>(null);
+  const [alerts, setAlerts] = useState<AdminAlert[]>([]);
   const [loading, setLoading] = useState(true);
 
   const loadDashboardData = async () => {
     setLoading(true);
     try {
-      const health = await adminApi.getSystemHealth();
-      setHealthData(health);
+      const [stats, alertStatsData, agencies, recentAlerts] =
+        await Promise.all([
+          adminApi.getUserStats(),
+          adminApi.getAlertStats(),
+          adminApi.getAgencies(),
+          adminApi.getAlerts({
+            status: "all",
+            search: "",
+            page: 1,
+            per_page: 5,
+          }),
+        ]);
+      setUserStats(stats);
+      setAlertStats(alertStatsData);
+      setAgencyCount(agencies.length);
+      setAlerts(recentAlerts);
     } catch (e: any) {
       toast.error(e?.message || "Failed to load dashboard statistics.");
     } finally {
@@ -39,30 +63,25 @@ function AdminIndexComponent() {
     loadDashboardData();
   }, []);
 
-  const sys = healthData?.system_status;
-
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <div className="flex flex-col items-center gap-3">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
-          <p className="text-xs font-semibold text-muted-foreground">Loading Admin Command Center...</p>
-        </div>
+      <div className="flex min-h-[400px] items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
       </div>
     );
   }
 
   return (
-    <div className="space-y-8 max-w-7xl mx-auto font-sans antialiased text-foreground">
-      {/* ── 1. DASHBOARD HEADER ────────────────────────────────────────────────────────── */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border pb-5">
+    <div className="space-y-6 font-sans">
+      {/* 1. HEADER */}
+      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
           <h1 className="text-2xl font-bold font-sans tracking-tight flex items-center gap-2.5">
             <ShieldAlert className="h-6 w-6 text-primary" />
-            Admin Command & Operations Center
+            Admin Dashboard
           </h1>
           <p className="text-xs text-muted-foreground mt-1">
-            Real-time platform overview, visitor traffic telemetry, portal scraper dispatch, and alert management.
+            Review, publish and manage verified recruitment alerts.
           </p>
         </div>
 
@@ -78,40 +97,9 @@ function AdminIndexComponent() {
         </div>
       </div>
 
-      
-
-      {/* ── 3. OPERATIONAL METRICS GRID ──────────────────────────────────────────────── */}
+      {/* 2. AUDIENCE & REVIEW METRICS — every figure below comes from the admin API */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6 font-sans">
-        {/* Scraper Telemetry Card */}
-        <div className="bg-card border border-border rounded-[10px] p-5 space-y-4 shadow-sm">
-          <div className="flex items-center justify-between border-b border-border pb-2">
-            <h3 className="font-bold text-sm flex items-center gap-2 text-primary">
-              <Radio className="h-4 w-4 text-amber-500" />
-              Scraper Telemetry & Portals
-            </h3>
-            <span className="text-[10px] font-mono bg-muted text-muted-foreground px-2 py-0.5 rounded font-semibold">
-              41 Portals
-            </span>
-          </div>
-
-          <div className="space-y-3 text-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">Online & Monitored:</span>
-              <span className="font-bold text-[#0a5c38] dark:text-[#3fb68e]">{sys?.agencies_online ?? 41} Portals</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">Scraper Success Rate:</span>
-              <span className="font-bold text-foreground">{sys?.success_rate_today ?? 98.4}%</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">Checks Completed Today:</span>
-              <span className="font-bold text-foreground">{(sys?.total_checks_today ?? 1842).toLocaleString()}</span>
-            </div>
-          </div>
-
-        </div>
-
-        {/* User Base & Subscribers Card */}
+        {/* Subscribers & Audience Card */}
         <div className="bg-card border border-border rounded-[10px] p-5 space-y-4 shadow-sm">
           <div className="flex items-center justify-between border-b border-border pb-2">
             <h3 className="font-bold text-sm flex items-center gap-2 text-primary">
@@ -125,134 +113,262 @@ function AdminIndexComponent() {
 
           <div className="space-y-3 text-xs">
             <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">Telegram Bot Subscribers:</span>
-              <span className="font-bold text-foreground">4,120 Active</span>
+              <span className="text-muted-foreground">Telegram Subscribers:</span>
+              <span className="font-bold text-foreground">
+                {userStats
+                  ? userStats.total_telegram_subscribers.toLocaleString()
+                  : "\u2014"}
+              </span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">Registered Web Users:</span>
-              <span className="font-bold text-foreground">1,850 Active</span>
+              <span className="font-bold text-foreground">
+                {userStats ? userStats.total_web_users.toLocaleString() : "\u2014"}
+              </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">Keyword Search Watchers:</span>
-              <span className="font-bold text-foreground">940 Active</span>
+              <span className="text-muted-foreground">Keyword Watchers:</span>
+              <span className="font-bold text-foreground">
+                {userStats
+                  ? userStats.total_keyword_subscribers.toLocaleString()
+                  : "\u2014"}
+              </span>
             </div>
           </div>
-
-          <Link
-            to="/admin/users"
-            className="flex items-center justify-between w-full p-2.5 bg-muted hover:bg-muted/80 border border-border rounded-[6px] text-xs font-semibold text-primary transition-colors cursor-pointer"
-          >
-            <span>Manage User Subscribers</span>
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
         </div>
 
-        {/* Verification Queue Card */}
+        {/* Agencies Card */}
         <div className="bg-card border border-border rounded-[10px] p-5 space-y-4 shadow-sm">
           <div className="flex items-center justify-between border-b border-border pb-2">
             <h3 className="font-bold text-sm flex items-center gap-2 text-primary">
-              <ShieldAlert className="h-4 w-4 text-amber-500" />
-              Alert Review Queue
+              <Building2 className="h-4 w-4 text-emerald-500" />
+              Agencies
             </h3>
-            <span className="text-[10px] font-mono bg-amber-500/10 text-amber-500 px-2 py-0.5 rounded font-semibold">
-              Human In The Loop
+            <span className="text-[10px] font-mono bg-emerald-500/10 text-emerald-600 px-2 py-0.5 rounded font-semibold">
+              Verified Sources
             </span>
           </div>
 
           <div className="space-y-3 text-xs">
             <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">Pending Review Queue:</span>
-              <span className="font-bold text-amber-500">0 Pending</span>
+              <span className="text-muted-foreground">Agencies:</span>
+              <span className="font-bold text-foreground">
+                {agencyCount !== null ? agencyCount.toLocaleString() : "\u2014"}
+              </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">Changes Detected Today:</span>
-              <span className="font-bold text-foreground">{sys?.changes_detected_today ?? 4} Events</span>
+              <span className="text-muted-foreground">Active Web Users:</span>
+              <span className="font-bold text-foreground">
+                {userStats ? userStats.active_web_users.toLocaleString() : "\u2014"}
+              </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">Average Review Speed:</span>
-              <span className="font-bold text-foreground">2.4 minutes</span>
+              <span className="text-muted-foreground">Active Telegram Subscribers:</span>
+              <span className="font-bold text-foreground">
+                {userStats
+                  ? userStats.active_telegram_subscribers.toLocaleString()
+                  : "\u2014"}
+              </span>
             </div>
           </div>
+        </div>
 
+        {/* Alerts & Review Card */}
+        <div className="bg-card border border-border rounded-[10px] p-5 space-y-4 shadow-sm">
+          <div className="flex items-center justify-between border-b border-border pb-2">
+            <h3 className="font-bold text-sm flex items-center gap-2 text-primary">
+              <BellRing className="h-4 w-4 text-amber-500" />
+              Alerts & Review
+            </h3>
+            <span className="text-[10px] font-mono bg-amber-500/10 text-amber-600 px-2 py-0.5 rounded font-semibold">
+              Review Queue
+            </span>
+          </div>
+
+          <div className="space-y-3 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="text-muted-foreground">Pending Review:</span>
+              <span className="font-bold text-foreground">
+                {alertStats ? alertStats.pending_count.toLocaleString() : "\u2014"}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-muted-foreground">Approved Today:</span>
+              <span className="font-bold text-foreground">
+                {alertStats ? alertStats.approved_today.toLocaleString() : "\u2014"}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-muted-foreground">Rejected Today:</span>
+              <span className="font-bold text-foreground">
+                {alertStats ? alertStats.rejected_today.toLocaleString() : "\u2014"}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 3. QUICK ACTIONS */}
+      <div className="bg-card border border-border rounded-[10px] p-5 shadow-sm">
+        <div className="flex items-center justify-between border-b border-border pb-3 mb-4">
+          <h3 className="font-bold text-sm text-primary">Quick Actions</h3>
+          <span className="text-[10px] font-mono bg-muted text-muted-foreground px-2 py-0.5 rounded font-semibold">
+            Common Tasks
+          </span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <Link
             to="/admin/alerts"
-            className="flex items-center justify-between w-full p-2.5 bg-muted hover:bg-muted/80 border border-border rounded-[6px] text-xs font-semibold text-primary transition-colors cursor-pointer"
+            className="group flex flex-col gap-3 p-4 rounded-[10px] border border-border bg-muted/20 hover:bg-muted/40 hover:border-primary/40 transition-all cursor-pointer"
           >
-            <span>Go to Alert Queue</span>
-            <ArrowRight className="h-3.5 w-3.5" />
+            <div className="flex items-center gap-2">
+              <Inbox className="h-4 w-4 text-primary" />
+              <span className="text-sm font-bold text-foreground">Review Alerts</span>
+            </div>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Review, approve or reject submitted alerts.
+            </p>
+            <span className="text-[11px] font-semibold text-primary flex items-center gap-1">
+              Open Review Queue
+              <ArrowRight className="h-3 w-3 group-hover:translate-x-0.5 transition-transform" />
+            </span>
+          </Link>
+          <Link
+            to="/admin/jobs-create"
+            className="group flex flex-col gap-3 p-4 rounded-[10px] border border-border bg-muted/20 hover:bg-muted/40 hover:border-primary/40 transition-all cursor-pointer"
+          >
+            <div className="flex items-center gap-2">
+              <PenLine className="h-4 w-4 text-primary" />
+              <span className="text-sm font-bold text-foreground">Post New Job</span>
+            </div>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Publish a new verified recruitment alert.
+            </p>
+            <span className="text-[11px] font-semibold text-primary flex items-center gap-1">
+              Create Job
+              <ArrowRight className="h-3 w-3 group-hover:translate-x-0.5 transition-transform" />
+            </span>
+          </Link>
+          <Link
+            to="/admin/alerts"
+            className="group flex flex-col gap-3 p-4 rounded-[10px] border border-border bg-muted/20 hover:bg-muted/40 hover:border-primary/40 transition-all cursor-pointer"
+          >
+            <div className="flex items-center gap-2">
+              <Megaphone className="h-4 w-4 text-primary" />
+              <span className="text-sm font-bold text-foreground">Broadcast</span>
+            </div>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Send a broadcast to subscribers from the alerts page.
+            </p>
+            <span className="text-[11px] font-semibold text-primary flex items-center gap-1">
+              Open Alerts
+              <ArrowRight className="h-3 w-3 group-hover:translate-x-0.5 transition-transform" />
+            </span>
+          </Link>
+          <Link
+            to="/admin/agencies"
+            className="group flex flex-col gap-3 p-4 rounded-[10px] border border-border bg-muted/20 hover:bg-muted/40 hover:border-primary/40 transition-all cursor-pointer"
+          >
+            <div className="flex items-center gap-2">
+              <Building2 className="h-4 w-4 text-primary" />
+              <span className="text-sm font-bold text-foreground">Agencies</span>
+            </div>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              View and manage recruitment agencies.
+            </p>
+            <span className="text-[11px] font-semibold text-primary flex items-center gap-1">
+              Manage Agencies
+              <ArrowRight className="h-3 w-3 group-hover:translate-x-0.5 transition-transform" />
+            </span>
+          </Link>
+          <Link
+            to="/admin/blog"
+            className="group flex flex-col gap-3 p-4 rounded-[10px] border border-border bg-muted/20 hover:bg-muted/40 hover:border-primary/40 transition-all cursor-pointer"
+          >
+            <div className="flex items-center gap-2">
+              <FileText className="h-4 w-4 text-primary" />
+              <span className="text-sm font-bold text-foreground">Blog Posts</span>
+            </div>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Manage blog posts and guides.
+            </p>
+            <span className="text-[11px] font-semibold text-primary flex items-center gap-1">
+              Manage Blog
+              <ArrowRight className="h-3 w-3 group-hover:translate-x-0.5 transition-transform" />
+            </span>
+          </Link>
+          <Link
+            to="/admin/users"
+            className="group flex flex-col gap-3 p-4 rounded-[10px] border border-border bg-muted/20 hover:bg-muted/40 hover:border-primary/40 transition-all cursor-pointer"
+          >
+            <div className="flex items-center gap-2">
+              <Users className="h-4 w-4 text-primary" />
+              <span className="text-sm font-bold text-foreground">Users</span>
+            </div>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              View web, Telegram and keyword subscribers.
+            </p>
+            <span className="text-[11px] font-semibold text-primary flex items-center gap-1">
+              View Users
+              <ArrowRight className="h-3 w-3 group-hover:translate-x-0.5 transition-transform" />
+            </span>
           </Link>
         </div>
       </div>
 
-      {/* ── 4. QUICK OPERATIONS NAVIGATION GRID ──────────────────────────────────────── */}
-      <div className="space-y-3">
-        <div className="border-b border-border pb-2">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-            Quick Operations & Navigation Modules
-          </h2>
+      {/* 4. RECENT ALERTS */}
+      <div className="bg-card border border-border rounded-[10px] p-5 shadow-sm">
+        <div className="flex items-center justify-between border-b border-border pb-3 mb-4">
+          <h3 className="font-bold text-sm text-primary">Recent Alerts</h3>
+          <span className="text-[10px] font-mono bg-muted text-muted-foreground px-2 py-0.5 rounded font-semibold">
+            Latest 5
+          </span>
         </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-
-          <Link
-            to="/admin/alerts"
-            className="p-4 bg-card border border-border hover:border-primary rounded-[10px] space-y-2 transition-all shadow-xs group cursor-pointer"
-          >
-            <div className="flex items-center justify-between">
-              <ShieldAlert className="h-5 w-5 text-primary group-hover:scale-110 transition-transform" />
-              <ArrowRight className="h-4 w-4 text-muted-foreground group-hover:text-primary transition-colors" />
-            </div>
-            <div className="font-bold text-sm text-foreground">Alert Review Queue</div>
-            <p className="text-xs text-muted-foreground">
-              Review, approve, or reject scraped recruitment posts and trigger broadcast dispatches.
+        {alerts.length === 0 ? (
+          <div className="text-center py-8 text-muted-foreground">
+            <p className="text-sm font-medium">No alerts found.</p>
+            <p className="text-xs mt-1">
+              Alerts you post or submit for review will appear here.
             </p>
-          </Link>
-
-
-          <Link
-            to="/admin/agencies"
-            className="p-4 bg-card border border-border hover:border-primary rounded-[10px] space-y-2 transition-all shadow-xs group cursor-pointer"
-          >
-            <div className="flex items-center justify-between">
-              <Building2 className="h-5 w-5 text-blue-500 group-hover:scale-110 transition-transform" />
-              <ArrowRight className="h-4 w-4 text-muted-foreground group-hover:text-primary transition-colors" />
-            </div>
-            <div className="font-bold text-sm text-foreground">Agency Catalog</div>
-            <p className="text-xs text-muted-foreground">
-              Manage 41+ monitored Nigerian Federal Ministries, Departments, and Agencies (MDAs).
-            </p>
-          </Link>
-
-          <Link
-            to="/admin/portals"
-            className="p-4 bg-card border border-border hover:border-primary rounded-[10px] space-y-2 transition-all shadow-xs group cursor-pointer"
-          >
-            <div className="flex items-center justify-between">
-              <Globe className="h-5 w-5 text-purple-500 group-hover:scale-110 transition-transform" />
-              <ArrowRight className="h-4 w-4 text-muted-foreground group-hover:text-primary transition-colors" />
-            </div>
-            <div className="font-bold text-sm text-foreground">Portal Management</div>
-            <p className="text-xs text-muted-foreground">
-              Configure scraping URLs, check interval frequencies, and priority index tiers.
-            </p>
-          </Link>
-
-          <Link
-            to="/admin/users"
-            className="p-4 bg-card border border-border hover:border-primary rounded-[10px] space-y-2 transition-all shadow-xs group cursor-pointer"
-          >
-            <div className="flex items-center justify-between">
-              <Users className="h-5 w-5 text-teal-500 group-hover:scale-110 transition-transform" />
-              <ArrowRight className="h-4 w-4 text-muted-foreground group-hover:text-primary transition-colors" />
-            </div>
-            <div className="font-bold text-sm text-foreground">User Subscriber Accounts</div>
-            <p className="text-xs text-muted-foreground">
-              Manage registered web user accounts, Telegram bot subscribers, and keyword alert watchers.
-            </p>
-          </Link>
-        </div>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {alerts.map((alert) => (
+              <Link
+                key={alert.id}
+                to="/admin/alerts"
+                className="group flex items-center justify-between gap-4 p-3 rounded-[8px] border border-border hover:bg-muted/40 transition-colors"
+              >
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-semibold text-foreground truncate group-hover:text-primary transition-colors">
+                    {alert.title}
+                  </p>
+                  <p className="text-xs text-muted-foreground mt-0.5 truncate">
+                    {alert.agency} • {alert.category}
+                  </p>
+                </div>
+                <div className="flex items-center gap-3 shrink-0">
+                  <span
+                    className={cn(
+                      "text-[10px] font-bold uppercase tracking-wide px-2 py-1 rounded-full",
+                      alert.status === "APPROVED"
+                        ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                        : alert.status === "PENDING"
+                          ? "bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                          : "bg-red-500/10 text-red-600 dark:text-red-400",
+                    )}
+                  >
+                    {alert.status}
+                  </span>
+                  <span className="text-[11px] text-muted-foreground hidden sm:block">
+                    {new Date(alert.created_at).toLocaleDateString()}
+                  </span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
 }
-
