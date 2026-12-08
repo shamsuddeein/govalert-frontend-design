@@ -7,7 +7,6 @@ import {
   CheckCircle,
   XCircle,
   Loader2,
-  X,
   AlertTriangle,
   Globe,
 } from "lucide-react";
@@ -277,7 +276,44 @@ function AdminAgenciesComponent() {
   );
 }
 
-// ─── Agency Form & Detail Modal with Tag Input ──────────────────────────────────
+// ─── Agency Form & Detail Modal ──────────────────────────────────
+
+// The admin API stores official_domains as a JSON array string, e.g.
+// '["customs.gov.ng", "updates.customs.gov.ng"]'. Older responses may
+// carry fragments of that string, so normalize any shape into clean domains.
+function parseOfficialDomains(value: string[] | string | undefined): string[] {
+  const clean = (d: string) => {
+    let s = d.trim();
+    while (s.startsWith("[") || s.startsWith('"')) s = s.slice(1);
+    while (s.endsWith("]") || s.endsWith('"')) s = s.slice(0, -1);
+    return s.trim();
+  };
+  if (Array.isArray(value)) {
+    // Re-join first: a JSON array string split on commas comes back as
+    // fragments like '["customs.gov.ng"' and '"updates.customs.gov.ng"]'.
+    const joined = value.join(",");
+    try {
+      const parsed = JSON.parse(joined);
+      if (Array.isArray(parsed)) return parsed.map((d) => clean(String(d))).filter(Boolean);
+    } catch {
+      // fall through to treating the entries as comma-separated text
+    }
+    return value.flatMap((d) => String(d).split(",")).map(clean).filter(Boolean);
+  }
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (trimmed.startsWith("[")) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) return parsed.map((d) => clean(String(d))).filter(Boolean);
+      } catch {
+        // fall through to the comma split below
+      }
+    }
+    return trimmed.split(",").map(clean).filter(Boolean);
+  }
+  return [];
+}
 
 function AgencyFormModal({
   agency,
@@ -292,34 +328,15 @@ function AgencyFormModal({
 }) {
   const [name, setName] = useState(agency?.name || "");
   const [acronym, setAcronym] = useState(agency?.acronym || "");
-  const [category, setCategory] = useState(agency?.category || "SECURITY");
-  const [domains, setDomains] = useState<string[]>(agency?.official_domains || []);
-  const [domainInput, setDomainInput] = useState("");
+  const [slug, setSlug] = useState(agency?.slug || "");
+  const [category, setCategory] = useState(agency?.category || "Security and Law Enforcement");
+  const [domainsText, setDomainsText] = useState(() => parseOfficialDomains(agency?.official_domains).join(", "));
+  const [portalUrl, setPortalUrl] = useState(agency?.portal_url || "");
   const [logoUrl, setLogoUrl] = useState(agency?.logo_url || "");
   const [vettedScore, setVettedScore] = useState(agency?.vetted_score ?? 85);
   const [description, setDescription] = useState(agency?.description || "");
   const [isActive, setIsActive] = useState(agency?.is_active ?? true);
   const [saving, setSaving] = useState(false);
-
-  // Tag Input Handlers
-  const handleAddDomain = () => {
-    const trimmed = domainInput.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
-    if (trimmed && !domains.includes(trimmed)) {
-      setDomains([...domains, trimmed]);
-      setDomainInput("");
-    }
-  };
-
-  const handleDomainKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter" || e.key === ",") {
-      e.preventDefault();
-      handleAddDomain();
-    }
-  };
-
-  const handleRemoveDomain = (index: number) => {
-    setDomains(domains.filter((_, i) => i !== index));
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -332,8 +349,9 @@ function AgencyFormModal({
     const payload = {
       name: name.trim(),
       acronym: acronym.trim(),
+    slug: slug.trim(),
       category,
-      official_domains: domains,
+      official_domains: parseOfficialDomains(domainsText),
       logo_url: logoUrl.trim(),
       vetted_score: Number(vettedScore),
       description: description.trim(),
@@ -343,6 +361,9 @@ function AgencyFormModal({
     try {
       if (agency) {
         await adminApi.updateAgency(agency.id, payload);
+      if (agency.portal_id != null && portalUrl.trim() !== (agency.portal_url || "")) {
+        await adminApi.updatePortal(agency.portal_id, { url: portalUrl.trim() });
+      }
         toast.success(`Agency '${acronym}' updated successfully.`);
       } else {
         await adminApi.createAgency(payload);
@@ -391,7 +412,18 @@ function AgencyFormModal({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div className="space-y-1">
+      <label className="block font-sans text-muted-foreground font-semibold">Slug</label>
+      <input
+        type="text"
+        value={slug}
+        onChange={(e) => setSlug(e.target.value)}
+        placeholder="ncs"
+        className="w-full px-3 py-2 bg-background border border-border rounded-[6px] text-foreground font-mono focus:outline-none focus:border-primary"
+      />
+    </div>
+
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div className="space-y-1">
             <label className="block font-sans text-muted-foreground font-semibold">Category</label>
             <select
@@ -399,15 +431,14 @@ function AgencyFormModal({
               onChange={(e) => setCategory(e.target.value)}
               className="w-full px-3 py-2 bg-background border border-border rounded-[6px] text-foreground font-sans focus:outline-none focus:border-primary"
             >
-              <option value="SECURITY">Security & Law Enforcement</option>
-              <option value="FINANCE">Finance & Revenue</option>
-              <option value="UTILITIES">Utilities & Energy</option>
-              <option value="HEALTH">Health & Pharma</option>
-              <option value="EDUCATION">Education & Research</option>
-              <option value="TRANSPORT">Transport & Aviation</option>
-              <option value="STATISTICS">Statistics & Data</option>
+              <option value="Security and Law Enforcement">Security and Law Enforcement</option>
+              <option value="Civil Service">Civil Service</option>
+              <option value="Transport and Infrastructure">Transport and Infrastructure</option>
+              <option value="Energy and Resources">Energy and Resources</option>
+              <option value="Finance and Revenue">Finance and Revenue</option>
+              <option value="Education">Education</option>
+              <option value="Health">Health</option>
               <option value="JUDICIARY">Judiciary & Legal</option>
-              <option value="OTHER">Other</option>
             </select>
           </div>
 
@@ -424,43 +455,49 @@ function AgencyFormModal({
           </div>
         </div>
 
-        {/* Official Domains Multi-Tag Input */}
-        <div className="space-y-1.5">
-          <label className="block font-sans text-muted-foreground font-semibold">
-            Official Whitelisted Domains (Tag Input : Press Enter or Comma):
-          </label>
-          <div className="p-2.5 bg-background border border-border rounded-[6px] flex flex-wrap gap-2 items-center min-h-12 font-sans">
-            {domains.map((domain, index) => (
-              <span
-                key={index}
-                className="inline-flex items-center gap-1 bg-muted text-primary border border-border font-mono text-[11px] px-2 py-0.5 rounded-[6px]"
-              >
-                {domain}
-                <button
-                  type="button"
-                  onClick={() => handleRemoveDomain(index)}
-                  className="text-muted-foreground hover:text-destructive cursor-pointer"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </span>
-            ))}
-            <input
-              type="text"
-              value={domainInput}
-              onChange={(e) => setDomainInput(e.target.value)}
-              onKeyDown={handleDomainKeyDown}
-              onBlur={handleAddDomain}
-              placeholder={domains.length === 0 ? "Type domain (e.g. customs.gov.ng) & press Enter..." : "Add another domain..."}
-              className="flex-1 min-w-[200px] bg-transparent text-foreground placeholder:text-muted-foreground focus:outline-none font-mono text-xs"
-            />
-          </div>
-          <p className="text-[10px] text-muted-foreground font-sans">
-            Only links matching these domains will receive the "Official Whitelisted Source" badge.
-          </p>
-        </div>
+        <div className="space-y-1">
+      <label className="block font-sans text-muted-foreground font-semibold">Description</label>
+      <textarea
+        value={description}
+        onChange={(e) => setDescription(e.target.value)}
+        rows={3}
+        placeholder="What this agency does"
+        className="w-full px-3 py-2 bg-background border border-border rounded-[6px] text-foreground focus:outline-none focus:border-primary font-sans"
+      />
+    </div>
 
-        {/* Action Buttons */}
+    {agency && agency.portal_id != null && (
+      <div className="space-y-1">
+        <label className="block font-sans text-muted-foreground font-semibold">Portal URL</label>
+        <input
+          type="url"
+          value={portalUrl}
+          onChange={(e) => setPortalUrl(e.target.value)}
+          placeholder="https://example.gov.ng/"
+          className="w-full px-3 py-2 bg-background border border-border rounded-[6px] text-foreground font-mono focus:outline-none focus:border-primary"
+        />
+        <p className="text-[10px] text-muted-foreground font-sans">
+          Updates the agency main portal in the portals table.
+        </p>
+      </div>
+    )}
+
+
+        <div className="space-y-1">
+      <label className="block font-sans text-muted-foreground font-semibold">Official Domains</label>
+      <input
+        type="text"
+        value={domainsText}
+        onChange={(e) => setDomainsText(e.target.value)}
+        placeholder="customs.gov.ng, updates.customs.gov.ng"
+        className="w-full px-3 py-2 bg-background border border-border rounded-[6px] text-foreground font-mono focus:outline-none focus:border-primary"
+      />
+      <p className="text-[10px] text-muted-foreground font-sans">
+        Comma-separated. Stored as a JSON array string.
+      </p>
+    </div>
+
+    {/* Action Buttons */}
         <div className="pt-3 border-t border-border flex items-center justify-between">
           {agency ? (
             <button
