@@ -1,8 +1,7 @@
-import React from "react";
-import { ShieldCheck, Mail, Lock, CheckCircle, HelpCircle } from "lucide-react";
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
+import { Nav, Footer } from "../components/layout";
 
 export const Route = createFileRoute("/privacy")({
   component: PrivacyPolicyPage,
@@ -10,115 +9,170 @@ export const Route = createFileRoute("/privacy")({
 
 export function PrivacyPolicyPage() {
   return (
-    <div className="container mx-auto px-4 py-8 max-w-4xl font-sans text-foreground">
+    <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25 font-sans">
       <SeoHead
         title="Privacy Policy — RecruitmentAlert (NDPA 2023 Compliant)"
         description="Read the official Privacy Policy for RecruitmentAlert. NDPA 2023 and NDPR compliant data privacy guidelines for job seekers."
         canonicalUrl="/privacy"
       />
-      <div className="mb-6">
-        <BackButton to="/" label="Back to Home" />
-      </div>
-      {/* Header */}
-      <div className="border-b border-border pb-6 mb-8">
-        <div className="flex items-center gap-2 text-sm font-semibold text-[#0a5c38] dark:text-[#3fb68e] uppercase tracking-wider mb-2">
-          <ShieldCheck className="size-4" />
-          <span>NDPR & NDPA 2023 Compliance</span>
+      <Nav />
+      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-3xl px-5 pb-24 sm:px-6 outline-none">
+        <div className="mb-8">
+          <BackButton to="/" label="Back to Home" />
         </div>
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Privacy Policy</h1>
-        <p className="text-sm text-muted-foreground mt-2">
-          Last Updated: July 25, 2026 • Compliant with the Nigeria Data Protection Act (NDPA 2023) & NDPR 2019.
-        </p>
-      </div>
 
-      <div className="space-y-8 text-sm leading-relaxed">
-        {/* Intro */}
-        <section className="space-y-3 bg-muted/30 p-4 rounded-[8px] border border-border">
-          <h2 className="text-base font-bold text-foreground flex items-center gap-2">
-            <Lock className="size-4 text-[#0a5c38] dark:text-[#3fb68e]" />
-            1. Our Commitment to Your Privacy
-          </h2>
-          <p>
-            RecruitmentAlert.com.ng ("we", "our", or "us") runs a recruitment alerts website for Nigerian federal government jobs. Every alert is checked by a person before it is posted. 
-            We respect the privacy of every Nigerian job seeker who visits our site, subscribes to alerts, or interacts with our Telegram bot.
+        <header>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+            NDPR &amp; NDPA 2023 Compliance
           </p>
-          <p>
-            This Privacy Policy explains what personal data we collect, why we collect it, how long we retain it, and how you can exercise your legal rights under the <strong>Nigeria Data Protection Regulation (NDPR 2019)</strong> and the <strong>Nigeria Data Protection Act of 2023 (NDPA 2023)</strong>.
+          <h1 className="mt-3 text-4xl font-bold tracking-tight sm:text-5xl">Privacy Policy</h1>
+          <p className="mt-4 text-lg leading-relaxed text-muted-foreground">
+            Last Updated: July 25, 2026 • Compliant with the Nigeria Data Protection Act (NDPA 2023) &amp; NDPR 2019.
           </p>
+        </header>
+
+        <section className="mt-12 border-t pt-10">
+          <div className="rounded-[18px] bg-muted/50 p-6">
+            <h2 className="text-2xl font-bold tracking-tight">1. Our Commitment to Your Privacy</h2>
+            <p className="mt-4 text-base leading-relaxed">
+              RecruitmentAlert.com.ng (&quot;we&quot;, &quot;our&quot;, or &quot;us&quot;) runs a recruitment alerts website for Nigerian federal and state government agencies. We are committed to protecting your personal data and respecting your rights under the Nigeria Data Protection Act (NDPA 2023) and the Nigeria Data Protection Regulation (NDPR 2019). We respect the privacy of every Nigerian job seeker who visits our site, subscribes to alerts, or interacts with our content.
+            </p>
+            <p className="mt-4 text-base leading-relaxed">
+              This Privacy Policy explains what personal data we collect, why we collect it, how long we retain it, who we share it with (if at all), and what rights you have over it.
+            </p>
+          </div>
         </section>
 
-        {/* Data Inventory */}
-        <section className="space-y-3">
-          <h2 className="text-base font-bold text-foreground">2. Personal Data We Collect & Lawful Basis</h2>
-          <p>We collect only the minimum data necessary to provide you with verified job alerts. We do not sell your personal data to anyone.</p>
-          
-          <div className="overflow-x-auto my-4">
-            <table className="w-full text-xs text-left border-collapse border border-border">
+        <section className="mt-12 border-t pt-10">
+          <h2 className="text-2xl font-bold tracking-tight">2. Personal Data We Collect &amp; Lawful Basis</h2>
+          <p className="mt-4 text-base leading-relaxed">
+            We collect only the minimum data necessary to provide you with verified job alerts. We do not sell, rent, or share your personal data with third parties for marketing purposes. Every alert is checked by a person before it is posted.
+          </p>
+          <div className="mt-6 overflow-x-auto">
+            <table className="w-full text-left text-sm">
               <thead>
-                <tr className="bg-muted text-foreground font-semibold">
-                  <th className="p-2.5 border border-border">Data Collected</th>
-                  <th className="p-2.5 border border-border">Purpose</th>
-                  <th className="p-2.5 border border-border">Lawful Basis (NDPR Art. 2.2)</th>
-                  <th className="p-2.5 border border-border">Retention Period</th>
+                <tr className="border-b text-muted-foreground">
+                  <th className="py-3 pr-4 font-medium">Data Collected</th>
+                  <th className="py-3 pr-4 font-medium">Purpose</th>
+                  <th className="py-3 pr-4 font-medium">Lawful Basis (NDPR Art. 2.2)</th>
+                  <th className="py-3 font-medium">Retention Period</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y">
                 <tr>
-                  <td className="p-2.5 border border-border font-medium">Email Address</td>
-                  <td className="p-2.5 border border-border">Account creation & keyword job alerts</td>
-                  <td className="p-2.5 border border-border font-medium">Contract (Service fulfillment)</td>
-                  <td className="p-2.5 border border-border">Until account closure + 30 days</td>
+                  <td className="py-3 pr-4 align-top">Email Address</td>
+                  <td className="py-3 pr-4 align-top">Send you job alerts and notifications</td>
+                  <td className="py-3 pr-4 align-top">Consent (Art. 2.2(a))</td>
+                  <td className="py-3 align-top">Until you unsubscribe or request deletion</td>
                 </tr>
                 <tr>
-                  <td className="p-2.5 border border-border font-medium">IP Address & Security Logs</td>
-                  <td className="p-2.5 border border-border">DDoS prevention, rate-limiting & security</td>
-                  <td className="p-2.5 border border-border font-medium">Legitimate Interest (Platform safety)</td>
-                  <td className="p-2.5 border border-border">90 days (automatic log rotation)</td>
+                  <td className="py-3 pr-4 align-top">First Name (Optional)</td>
+                  <td className="py-3 pr-4 align-top">Personalize alerts and salutations</td>
+                  <td className="py-3 pr-4 align-top">Consent (Art. 2.2(a))</td>
+                  <td className="py-3 align-top">Until you unsubscribe or request deletion</td>
+                </tr>
+                <tr>
+                  <td className="py-3 pr-4 align-top">IP Address, Browser &amp; Device Data (Analytics)</td>
+                  <td className="py-3 pr-4 align-top">Understand site usage, prevent fraud &amp; improve content</td>
+                  <td className="py-3 pr-4 align-top">Legitimate Interest (Art. 2.2(b))</td>
+                  <td className="py-3 align-top">Anonymized after 90 days</td>
+                </tr>
+                <tr>
+                  <td className="py-3 pr-4 align-top">Job Preferences / Interests</td>
+                  <td className="py-3 pr-4 align-top">Filter alerts to match your profile</td>
+                  <td className="py-3 pr-4 align-top">Consent (Art. 2.2(a))</td>
+                  <td className="py-3 align-top">Until you unsubscribe or request deletion</td>
+                </tr>
+                <tr>
+                  <td className="py-3 pr-4 align-top">Contact Messages (Name, Email, Message Content)</td>
+                  <td className="py-3 pr-4 align-top">Respond to your inquiries and feedback</td>
+                  <td className="py-3 pr-4 align-top">Legitimate Interest (Art. 2.2(b))</td>
+                  <td className="py-3 align-top">12 months after resolution</td>
+                </tr>
+                <tr>
+                  <td className="py-3 pr-4 align-top">Cookie Data (Session, Preferences)</td>
+                  <td className="py-3 pr-4 align-top">Remember your preferences and ensure security</td>
+                  <td className="py-3 pr-4 align-top">Legitimate Interest (Art. 2.2(b))</td>
+                  <td className="py-3 align-top">6 months (Session: until browser close)</td>
+                </tr>
+                <tr>
+                  <td className="py-3 pr-4 align-top">Telegram Chat ID (if subscribed via Telegram)</td>
+                  <td className="py-3 pr-4 align-top">Send alerts directly to your Telegram</td>
+                  <td className="py-3 pr-4 align-top">Consent (Art. 2.2(a))</td>
+                  <td className="py-3 align-top">Until you unsubscribe</td>
                 </tr>
               </tbody>
             </table>
           </div>
         </section>
 
-        {/* Data Subject Rights */}
-        <section className="space-y-3">
-          <h2 className="text-base font-bold text-foreground">3. Your Rights as a Data Subject</h2>
-          <p>Under Part IV of the Nigeria Data Protection Act 2023, you have the following rights regarding your personal data:</p>
-          <ul className="list-disc pl-5 space-y-1 text-muted-foreground">
-            <li><strong className="text-foreground">Right to Access (Information):</strong> You can request a copy of all data we hold about you.</li>
-            <li><strong className="text-foreground">Right to Rectification:</strong> You can request that inaccurate or incomplete data be corrected.</li>
-            <li><strong className="text-foreground">Right to Erasure (Deletion):</strong> You can request complete deletion of your personal data from our systems.</li>
-            <li><strong className="text-foreground">Right to Withdraw Consent:</strong> You can stop receiving alerts at any time with one click or command.</li>
-            <li><strong className="text-foreground">Right to Object:</strong> You can object to processing based on legitimate interests.</li>
+        <section className="mt-12 border-t pt-10">
+          <h2 className="text-2xl font-bold tracking-tight">3. How We Use Your Information</h2>
+          <p className="mt-4 text-base leading-relaxed">We use your personal data solely to:</p>
+          <ul className="mt-4 list-disc space-y-2 pl-5 text-base leading-relaxed text-muted-foreground">
+            <li>Send you timely, accurate recruitment alerts for Nigerian government agencies.</li>
+            <li>Personalize the alerts based on your stated preferences.</li>
+            <li>Respond to your questions, feedback, or complaints.</li>
+            <li>Analyze aggregated, anonymized usage data to improve our service.</li>
+            <li>Comply with our legal obligations under the NDPA 2023.</li>
           </ul>
-        </section>
-
-        {/* How to Exercise Rights */}
-        <section className="space-y-3 bg-muted/20 p-4 rounded-[8px] border border-border">
-          <h2 className="text-base font-bold text-foreground flex items-center gap-2">
-            <CheckCircle className="size-4 text-[#0a5c38] dark:text-[#3fb68e]" />
-            4. How to Exercise Your Rights (Instant Options)
-          </h2>
-          
-        </section>
-
-        {/* Third Party & Hosting */}
-        <section className="space-y-3">
-          <h2 className="text-base font-bold text-foreground">5. Third-Party Services & Security</h2>
-          <p>
-            We do not share, rent, or sell your personal data with third-party marketers. We process data strictly using encrypted infrastructure:
-          </p>
-          <ul className="list-disc pl-5 space-y-1 text-muted-foreground">
-            <li><strong>HTTPS Encryption:</strong> All data between your browser and our servers travels over HTTPS.</li>
-          </ul>
-        </section>
-
-        <section className="space-y-2 pt-4 border-t border-border">
-          <p className="text-muted-foreground">
-            For any question about your data, email talktoshamsuddeen@gmail.com. We will answer as quickly as we can and delete your data when you ask.
+          <p className="mt-4 text-base leading-relaxed">
+            We will never sell your data. We do not share your personal data with any third-party advertiser. We only share data with our service providers (e.g., email delivery, hosting) under strict data processing agreements, and only to the extent necessary to operate the service.
           </p>
         </section>
-      </div>
+
+        <section className="mt-12 border-t pt-10">
+          <div className="rounded-[18px] bg-muted/50 p-6">
+            <h2 className="text-2xl font-bold tracking-tight">4. How to Exercise Your Rights (Instant Options)</h2>
+          </div>
+        </section>
+
+        <section className="mt-12 border-t pt-10">
+          <h2 className="text-2xl font-bold tracking-tight">5. Your Rights Under the NDPA 2023</h2>
+          <p className="mt-4 text-base leading-relaxed">
+            As a Nigerian data subject, you have the following rights. You can exercise any of these rights at any time by emailing privacy@recruitmentalert.com.ng, and we will respond within 30 days, as required by law:
+          </p>
+          <ul className="mt-4 list-disc space-y-2 pl-5 text-base leading-relaxed text-muted-foreground">
+            <li>
+              <strong className="font-semibold text-foreground">Right to Access:</strong> Request a copy of the personal data we hold about you.
+            </li>
+            <li>
+              <strong className="font-semibold text-foreground">Right to Rectification:</strong> Ask us to correct inaccurate or incomplete data.
+            </li>
+            <li>
+              <strong className="font-semibold text-foreground">Right to Erasure:</strong> Request deletion of your personal data (&quot;right to be forgotten&quot;).
+            </li>
+            <li>
+              <strong className="font-semibold text-foreground">Right to Restriction:</strong> Ask us to restrict processing of your data in certain circumstances.
+            </li>
+            <li>
+              <strong className="font-semibold text-foreground">Right to Data Portability:</strong> Receive your data in a structured, commonly used format.
+            </li>
+            <li>
+              <strong className="font-semibold text-foreground">Right to Object:</strong> Object to processing based on legitimate interest.
+            </li>
+            <li>
+              <strong className="font-semibold text-foreground">Right to Withdraw Consent:</strong> Withdraw your consent at any time, without affecting the lawfulness of processing before withdrawal.
+            </li>
+            <li>
+              <strong className="font-semibold text-foreground">Right to Lodge a Complaint:</strong> Complain to the Nigeria Data Protection Commission (NDPC) if you believe your rights have been violated.
+            </li>
+          </ul>
+          <p className="mt-4 text-base leading-relaxed">
+            To exercise your rights, simply email privacy@recruitmentalert.com.ng with your request. We will verify your identity before fulfilling your request to protect your data from unauthorized access.
+          </p>
+        </section>
+
+        <div className="mt-12 border-t pt-8">
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            For any question, complaint, or to exercise your rights, contact our Data Protection Officer at privacy@recruitmentalert.com.ng. If you are not satisfied with our response, you have the right to lodge a complaint with the Nigeria Data Protection Commission (NDPC) at info@ndpc.gov.ng.
+          </p>
+          <Link to="/terms" className="mt-6 inline-block text-sm font-medium text-foreground underline decoration-muted-foreground underline-offset-4">
+            Read the Terms of Service <span aria-hidden="true">›</span>
+          </Link>
+        </div>
+      </main>
+      <Footer />
     </div>
   );
 }
