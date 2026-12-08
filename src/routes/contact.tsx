@@ -21,7 +21,6 @@ function ContactPage() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const isScam = inquiryType === "scam";
-
     const subjectLine = isScam ? "Scam report: " + subject : "RecruitmentAlert enquiry";
     const body = ["Name: " + name, "Email: " + email, "", message].join(String.fromCharCode(10));
     window.location.href = "mailto:talktoshamsuddeen@gmail.com?subject=" + encodeURIComponent(subjectLine) + "&body=" + encodeURIComponent(body);
@@ -29,160 +28,146 @@ function ContactPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col justify-between selection:bg-secondary/25">
+    <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans selection:bg-secondary/25">
       <SeoHead
         title="Contact RecruitmentAlert — Report Fake Portals & Support"
         description="Contact RecruitmentAlert to report a fake job portal or ask about a recruitment notice."
         canonicalUrl="/contact"
       />
       <Nav />
-      <main className="flex-1 mx-auto max-w-5xl w-full px-6 py-12">
-        <div className="mb-4">
+      <main id="main-content" tabIndex={-1} className="flex-1 mx-auto max-w-[1040px] w-full px-4 sm:px-6 py-12 space-y-10 outline-none">
+        <div>
           <BackButton to="/" label="Back to Home" />
         </div>
-        <div className="mb-10">
-          <h1 className="text-3xl font-bold tracking-tight text-primary md:text-4xl font-semibold">
-            Contact & Scam Desk
-          </h1>
-          <p className="mt-2 text-sm text-muted-foreground">
+        <div className="space-y-4 text-left">
+          <div>
+            <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground font-sans">
+              Contact
+            </span>
+            <h1 className="text-[32px] sm:text-[40px] font-bold tracking-tight text-foreground leading-[1.1] mt-1">
+              Contact & Scam Desk
+            </h1>
+          </div>
+          <p className="text-sm sm:text-base text-muted-foreground max-w-2xl leading-relaxed">
             Report a fake recruitment portal, tell us about a broken official link, or request general
             information.
           </p>
         </div>
 
-        <div className="grid gap-8 lg:grid-cols-[1.8fr_1fr]">
+        <div className="grid gap-8 border-t border-border pt-10 lg:grid-cols-[1.8fr_1fr]">
           {/* Contact Form */}
-          <div className="rounded border border-border bg-card p-6 md:p-8 shadow-sm">
-            <h2 className="text-sm font-bold tracking-tight mb-6 flex items-center gap-2 text-primary">
-              <MessageSquare className="size-4" />
+          <div className="bg-muted/50 dark:bg-muted/20 rounded-[18px] p-6 sm:p-8">
+            <h2 className="text-xl font-bold tracking-tight mb-6 flex items-center gap-2">
+              <MessageSquare className="size-5 text-muted-foreground" />
               Inquiry & Reporting Details
             </h2>
-
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
                   <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Your Name</label>
                   <input
                     type="text"
-                    required
-                    placeholder="Your full name"
+                    placeholder="e.g. Aisha Bello"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    className="rounded border border-border bg-background px-3 py-2 text-xs outline-none focus:border-primary"
+                    className="h-11 w-full rounded-[10px] border border-border bg-background px-3.5 py-2 text-xs focus:border-primary focus:outline-none"
                   />
                 </div>
-
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                    Email Address
-                  </label>
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Your Email</label>
                   <input
                     type="email"
-                    required
-                    placeholder="name@example.com"
+                    placeholder="you@example.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="rounded border border-border bg-background px-3 py-2 text-xs outline-none focus:border-primary"
+                    className="h-11 w-full rounded-[10px] border border-border bg-background px-3.5 py-2 text-xs focus:border-primary focus:outline-none"
                   />
                 </div>
               </div>
-
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                  Inquiry Department
-                </label>
-                <select
-                  value={inquiryType}
-                  onChange={(e) => setInquiryType(e.target.value)}
-                  className="rounded border border-border bg-background px-3 py-2 text-xs outline-none focus:border-primary"
-                >
-                  <option value="scam">Report a Fake Recruitment Portal (Scam Desk)</option>
-                  <option value="uptime">Report a Broken Official Link</option>
-                  <option value="support">Technical Support & Account Issues</option>
-                  <option value="partnership">Partnerships & Press</option>
-                </select>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Inquiry Type</label>
+                  <select
+                    value={inquiryType}
+                    onChange={(e) => setInquiryType(e.target.value)}
+                    className="h-11 w-full rounded-[10px] border border-border bg-background px-3.5 py-2 text-xs focus:border-primary focus:outline-none"
+                  >
+                    <option value="scam">Report a Scam / Fake Portal</option>
+                    <option value="general">General Enquiry</option>
+                    <option value="partnership">Partnerships & Press</option>
+                    <option value="correction">Report Incorrect Job Info</option>
+                  </select>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Subject</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Fake FRSC recruitment site"
+                    value={subject}
+                    onChange={(e) => setSubject(e.target.value)}
+                    className="h-11 w-full rounded-[10px] border border-border bg-background px-3.5 py-2 text-xs focus:border-primary focus:outline-none"
+                  />
+                </div>
               </div>
-
               <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                  Subject / Portal URL
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder={
-                    inquiryType === "scam"
-                      ? "e.g., Suspicious Portal URL: http://nnpc-recruitment-portal.xyz"
-                      : "e.g., Account sync issue"
-                  }
-                  value={subject}
-                  onChange={(e) => setSubject(e.target.value)}
-                  className="rounded border border-border bg-background px-3 py-2 text-xs outline-none focus:border-primary"
-                />
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                  Description / Message
-                </label>
+                <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Your Message</label>
                 <textarea
-                  required
-                  rows={5}
-                  placeholder="Tell us what you saw — where the link appeared and what it asked you to do."
+                  rows={7}
+                  placeholder="Include links, phone numbers or screenshots URLs if possible..."
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
-                  className="rounded border border-border bg-background px-3 py-2 text-xs outline-none focus:border-primary resize-none"
+                  className="min-h-[140px] w-full resize-none rounded-[10px] border border-border bg-background px-3.5 py-3 text-xs leading-relaxed focus:border-primary focus:outline-none"
                 />
               </div>
-
               <div className="pt-2 flex justify-end">
                 <button
                   type="submit"
-                  
-                  className="inline-flex items-center gap-2 rounded bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/95 disabled:opacity-50 transition-colors cursor-pointer"
+                  className="inline-flex h-[44px] items-center gap-2 rounded-full bg-[#0a5c38] px-5 text-[13px] font-semibold text-white shadow-xs transition-colors hover:bg-[#084d2f] dark:bg-[#3fb68e] dark:hover:bg-[#359e7c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a5c38] disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
                 >
                   <Send className="size-3.5" />
                   Send Report
                 </button>
               </div>
-            {mailed && (
-    <p className="mt-4 rounded border border-border bg-card px-3 py-2 text-xs text-muted-foreground">
-      Your email app is opening with your report ready — press Send there and it comes straight to us. If nothing opens, email us at <a href="mailto:talktoshamsuddeen@gmail.com" className="font-semibold underline">talktoshamsuddeen@gmail.com</a>.
-    </p>
-  )}
-  </form>
+              {mailed && (
+                <p className="mt-4 bg-muted/50 dark:bg-muted/20 rounded-[18px] px-5 py-4 text-sm text-muted-foreground">
+                  Your email app is opening with your report ready — press Send there and it comes straight
+                  to us. If nothing opens, email us at{" "}
+                  <a href="mailto:talktoshamsuddeen@gmail.com" className="font-semibold text-foreground underline">
+                    talktoshamsuddeen@gmail.com
+                  </a>
+                  .
+                </p>
+              )}
+            </form>
           </div>
-
-          {/* Sidebar Info */}
           <div className="space-y-6">
-            <section className="rounded border border-border bg-card p-6 shadow-sm">
-              <h3 className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-4">
+            <section className="bg-muted/50 dark:bg-muted/20 rounded-[18px] p-6">
+              <h3 className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground font-sans mb-4">
+                <AlertTriangle className="size-4 text-warning inline-block mr-2 align-[-2px]" />
                 Anti-Scam Operations
               </h3>
-              <p className="text-xs text-muted-foreground leading-relaxed">
-                If you encounter a WhatsApp broadcast, Facebook post, or SMS directing you to a
-                non-government website (like .xyz, .site, .org, or .info) for public sector
-                recruitment, please submit the link.
+              <p className="text-sm text-muted-foreground leading-relaxed">
+                If you have paid money to anyone claiming to offer a government job, please report it to the
+                Police and the EFCC. Do not pay for job applications — legitimate government recruitment is
+                free.
               </p>
-              <div className="mt-4 flex items-center gap-2 text-xs font-semibold text-primary">
-                <AlertTriangle className="size-4 text-warning" />
-                <span>We read every report and check the link against the official source.</span>
-              </div>
+              <p className="text-sm text-muted-foreground leading-relaxed mt-4">
+                Reports help others avoid portals that do not match the official source.
+              </p>
             </section>
-
-            <section className="rounded border border-border bg-card p-6 shadow-sm space-y-4 font-sans">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-1">
-                Direct Contact
-              </h3>
-              <div className="space-y-3 text-xs text-muted-foreground">
-                <div className="flex items-center gap-2">
-                  <Mail className="size-4 text-primary shrink-0" />
-                  <a href="mailto:talktoshamsuddeen@gmail.com" className="font-semibold text-foreground hover:underline">talktoshamsuddeen@gmail.com</a>
-                </div>
-                <div className="flex items-center gap-2">
-                  <MapPin className="size-4 text-primary shrink-0" />
-                  <span>Kaduna, Nigeria (Shamsuddeen Yusuf)</span>
-                </div>
+            <section className="bg-muted/50 dark:bg-muted/20 rounded-[18px] p-6">
+              <h3 className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground font-sans mb-4">Direct Contact</h3>
+              <div className="space-y-3 text-sm text-muted-foreground">
+                <p className="flex items-center gap-2">
+                  <Mail className="size-4 text-muted-foreground shrink-0" />
+                  <a href="mailto:talktoshamsuddeen@gmail.com" className="font-medium text-foreground hover:underline">
+                    talktoshamsuddeen@gmail.com
+                  </a>
+                </p>
+                <p className="flex items-center gap-2">
+                  <MapPin className="size-4 text-muted-foreground shrink-0" />
+                  Kaduna, Nigeria
+                </p>
               </div>
             </section>
           </div>
