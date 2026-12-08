@@ -7,7 +7,7 @@ import { api, ApiJobDetail, isAuthenticated } from "../lib/api";
 import { toast } from "sonner";
 import { OfficialSourceLink } from "../components/OfficialSourceLink";
 import { SeoHead } from "../components/SeoHead";
-import { ArrowLeft, Bookmark, Check } from "lucide-react";
+import { Bookmark, Check } from "lucide-react";
 
 function renderFormattedDescription(rawText: string | undefined | null) {
   if (!rawText || !rawText.trim()) {
@@ -121,7 +121,7 @@ function JobDetailPage() {
         <Nav />
         <main className="flex-1 mx-auto max-w-[1184px] w-full px-6 py-10 space-y-8">
           <div className="h-4 w-48 bg-muted rounded animate-pulse" />
-          <div className="rounded-[8px] border border-border bg-card p-8 animate-pulse space-y-6">
+          <div className="rounded-[18px] bg-muted/50 dark:bg-muted/20 p-8 animate-pulse space-y-6">
             <div className="flex justify-between items-start">
               <div className="flex items-center gap-4">
                 <div className="size-12 rounded-full bg-muted" />
@@ -151,7 +151,7 @@ function JobDetailPage() {
             </svg>
           </div>
           <div>
-            <h3 className="text-lg font-bold text-primary">Listing Not Found</h3>
+            <h3 className="text-[22px] font-bold tracking-tight text-foreground">Listing Not Found</h3>
             <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
               {error || "The recruitment notice you are looking for is unavailable or has been removed."}
             </p>
@@ -167,7 +167,7 @@ function JobDetailPage() {
               to="/jobs"
               className="flex-1 inline-flex items-center justify-center border border-border bg-card rounded-[6px] px-4 py-2 text-xs font-semibold text-foreground hover:bg-muted transition-colors font-sans"
             >
-              Back to All Jobs
+              <span aria-hidden="true">‹</span> Back to All Jobs
             </Link>
           </div>
         </main>
@@ -193,8 +193,8 @@ function JobDetailPage() {
 
   const breadcrumbText = `${job.agency_acronym || "MDA"} — ${shortTitleSnippet}`;
 
-  const pageTitle = `${job.title} (${job.agency_acronym || 'MDA'}). Verified Recruitment 2026 | RecruitmentAlert`;
-  const pageDescription = `Verified recruitment notice: ${job.title} by ${job.agency_name} (${job.agency_acronym}). Checked by a person against the official source. Application deadline (${job.deadline || 'Pending'}), and the official application link.`;
+  const pageTitle = `${job.title} (${job.agency_acronym || 'MDA'}) | RecruitmentAlert`;
+  const pageDescription = `Recruitment notice: ${job.title} by ${job.agency_name} (${job.agency_acronym}). Official application link and the real closing date (${job.deadline || 'Pending'}).`;
 
   const jobPostingSchema = {
     "@context": "https://schema.org",
@@ -270,7 +270,7 @@ function JobDetailPage() {
 
         {/* Improved Breadcrumb: HOME -> JOBS -> Agency - Short Title */}
         <div className="mb-6 font-mono text-[11px] uppercase tracking-wide text-muted-foreground truncate">
-          <Link to="/" className="hover:text-primary">HOME</Link> → <Link to="/jobs" className="hover:text-primary">JOBS</Link> → <span className="text-foreground font-semibold">{breadcrumbText}</span>
+          <Link to="/" className="hover:text-primary">HOME</Link> › <Link to="/jobs" className="hover:text-primary">JOBS</Link> › <span className="text-foreground font-semibold">{breadcrumbText}</span>
         </div>
 
         {/* Status Badge */}
@@ -296,27 +296,27 @@ function JobDetailPage() {
         {/* Top Metadata Row */}
         <div className="mt-6 sm:mt-8 grid grid-cols-1 xs:grid-cols-2 gap-y-4 sm:gap-y-6 gap-x-4 text-[13px] sm:grid-cols-3">
           <div>
-            <div className="font-mono text-[11px] uppercase text-muted-foreground">Deadline</div>
+            <div className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Deadline</div>
             <div className="mt-1 font-medium">{job.deadline || "Pending"}</div>
           </div>
           <div>
-            <div className="font-mono text-[11px] uppercase text-muted-foreground">Official source</div>
+            <div className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Official source</div>
             <OfficialSourceLink url={job.official_url} label={`${job.agency_acronym} Portal`} />
           </div>
           <div>
-            <div className="font-mono text-[11px] uppercase text-muted-foreground">Category</div>
+            <div className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Category</div>
             <div className="mt-1 font-medium">{job.category}</div>
           </div>
           <div>
-            <div className="font-mono text-[11px] uppercase text-muted-foreground">Location</div>
+            <div className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Location</div>
             <div className="mt-1 font-medium">{job.location_state}</div>
           </div>
           <div>
-            <div className="font-mono text-[11px] uppercase text-muted-foreground">Positions</div>
+            <div className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Positions</div>
             <div className="mt-1 font-medium">{job.positions || "Multiple"}</div>
           </div>
           <div>
-            <div className="font-mono text-[11px] uppercase text-muted-foreground">Published</div>
+            <div className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Published</div>
             <div className="mt-1 font-medium">{safeFormatDate(job.published_at)}</div>
           </div>
         </div>
@@ -325,7 +325,7 @@ function JobDetailPage() {
 
         {/* VERIFICATION SECTION */}
         <section>
-          <h2 className="text-[17px] font-semibold text-foreground">Verification</h2>
+          <h2 className="text-[22px] font-bold tracking-tight text-foreground">Verification</h2>
           
 
 
@@ -341,7 +341,7 @@ function JobDetailPage() {
 
         {/* RECRUITMENT DETAILS SECTION */}
         <section>
-          <h2 className="text-[17px] font-semibold text-foreground">Recruitment Details</h2>
+          <h2 className="text-[22px] font-bold tracking-tight text-foreground">Recruitment Details</h2>
           {renderFormattedDescription(job.description)}
           
           {job.requirements && job.requirements.length > 0 && (
@@ -357,7 +357,7 @@ function JobDetailPage() {
           
           {/* Action Buttons Row */}
           <div className="mt-8 flex flex-col gap-2">
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
               {/* Task 1: Closed Recruitment Handling */}
               {isClosed ? (
                 <button
@@ -399,17 +399,17 @@ function JobDetailPage() {
                 <svg className="size-[16px] fill-current shrink-0" viewBox="0 0 24 24">
                   <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69.01-.03.01-.14-.07-.2-.08-.06-.19-.04-.27-.02-.11.02-1.93 1.23-5.46 3.62-.51.35-.98.53-1.39.51-.46-.01-1.33-.26-1.99-.47-.8-.27-1.44-.41-1.39-.87.03-.24.35-.49.97-.75 3.79-1.65 6.32-2.73 7.57-3.26 3.61-1.53 4.36-1.8 4.85-1.8.11 0 .35.03.5.15.13.12.17.27.18.39-.01.08-.01.18-.02.26z" />
                 </svg>
-                <span>Get Alerts on Telegram</span>
+                <span>Get Alerts on Telegram</span> <span aria-hidden="true">›</span>
               </a>
 
               {/* Save Job (Remains active) */}
               <button
                 onClick={handleToggleSave}
                 disabled={saving}
-                className={`inline-flex h-[44px] w-full sm:w-auto items-center justify-center gap-2 rounded-[6px] border px-[20px] text-[14px] font-semibold transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-2 text-[14px] font-semibold transition-colors cursor-pointer ${
                   isSaved
-                    ? "bg-[#15803D]/10 border-[#15803D] text-[#15803D]"
-                    : "border-border bg-card text-foreground hover:bg-muted"
+                    ? "text-[#0a5c38] dark:text-[#3fb68e]"
+                    : "text-foreground hover:text-[#0a5c38] dark:hover:text-[#3fb68e]"
                 }`}
               >
                 {isSaved ? (
@@ -439,10 +439,10 @@ function JobDetailPage() {
 
         {/* PORTAL STATUS SECTION */}
         <section>
-          <h2 className="text-[17px] font-semibold text-foreground">Portal Status</h2>
-          <div className="mt-6 rounded-[8px] border border-border bg-card p-6">
+          <h2 className="text-[22px] font-bold tracking-tight text-foreground">Portal Status</h2>
+          <div className="mt-6 border-t border-border pt-6">
             <div className="flex items-center gap-3">
-              <span className="inline-flex items-center rounded bg-muted px-2 py-1 text-[11px] font-semibold font-mono uppercase tracking-wider text-foreground">
+              <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground font-sans">
                 {job.agency_acronym}
               </span>
               <span className={`flex items-center gap-1.5 text-[13px] font-medium ${
@@ -467,7 +467,7 @@ function JobDetailPage() {
                 params={{ agencyShort: job.agency_acronym || job.agency_slug || "" }}
                 className="text-[13px] font-semibold text-[#0a5c38] dark:text-[#3fb68e] hover:underline"
               >
-                View full agency profile →
+                View full agency profile <span aria-hidden="true">›</span>
               </Link>
             </div>
           </div>
@@ -478,21 +478,21 @@ function JobDetailPage() {
         {/* RELATED RECRUITMENTS */}
         {job.related_jobs && job.related_jobs.length > 0 && (
           <section>
-            <h2 className="text-[17px] font-semibold text-foreground">Other verified recruitments</h2>
+            <h2 className="text-[22px] font-bold tracking-tight text-foreground">Other recruitments</h2>
             <div className="mt-6 flex overflow-x-auto pb-4 gap-5 md:grid md:grid-cols-2 md:overflow-visible">
               {job.related_jobs.map((simJob) => (
                 <Link
                   key={simJob.ref}
                   to="/jobs/$jobId"
                   params={{ jobId: simJob.ref }}
-                  className="interactive-card min-w-[280px] rounded-[8px] border border-border bg-card p-[24px] cursor-pointer flex flex-col justify-between"
+                  className="group py-5 flex flex-col justify-between"
                 >
                   <div>
                     <div className="flex items-center justify-between mb-4">
-                      <div className="font-mono text-[11px] text-muted-foreground uppercase">REF: {simJob.ref}</div>
+                      <div className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">REF: {simJob.ref}</div>
                       <StatusBadge status={(simJob.status === "new_opening" ? "new" : simJob.status) as Status} />
                     </div>
-                    <h3 className="text-[17px] font-semibold text-foreground leading-snug">
+                    <h3 className="text-[17px] font-bold text-foreground leading-snug">
                       {simJob.title}
                     </h3>
                     <div className="mt-2 text-[13px] font-medium text-[#0a5c38] dark:text-[#3fb68e]">
