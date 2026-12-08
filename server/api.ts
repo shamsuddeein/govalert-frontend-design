@@ -1790,8 +1790,8 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
           content_excerpt, trust_score, ai_classification, ai_confidence,
           ai_red_flags, status, is_verified, verified_at, recipients_count,
           sent_at, report_count, created_at, updated_at, agency_id, portal_id,
-          decision_source
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
+          decision_source, admin_notes
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
         args: [
           body.event_type || "RECRUITMENT_OPEN",
           body.title,
@@ -1815,6 +1815,7 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
           agencyId,
           body.portal_id || null,
           "MANUAL_ADMIN",
+          String(body.admin_notes || ""),
         ],
       });
 
@@ -1966,7 +1967,7 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
       const slug = String(body.slug || acronym.toLowerCase()).trim();
       const category = String(body.category || "OTHER").trim();
       const description = String(body.description || "").trim();
-      const officialDomains = Array.isArray(body.official_domains) ? body.official_domains.join(",") : String(body.official_domains || "");
+      const officialDomains = Array.isArray(body.official_domains) ? JSON.stringify(body.official_domains) : JSON.stringify(String(body.official_domains || "").split(",").map((d) => d.trim()).filter(Boolean));
 
       const [created] = await db
         .insert(agencies)
@@ -1978,6 +1979,16 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
           description,
           officialDomains,
           isActive: true,
+          // Live tables have no column defaults, so supply every NOT NULL column.
+          logoUrl: String(body.logo_url || ""),
+          subscriberCount: 0,
+          totalAlertsSent: 0,
+          avgConfidenceScore: 90,
+          falsePositives: 0,
+          scamDomainsBlocked: 0,
+          vettedScore: 100,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
         })
         .returning();
 
