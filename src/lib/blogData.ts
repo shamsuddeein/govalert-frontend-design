@@ -368,7 +368,7 @@ Before applying or sharing any recruitment link on social media:
     meta_description: "The master verified directory of official Nigerian federal agency recruitment portals. Bookmark this page to avoid fake job sites.",
     content: `One of the most effective ways to protect yourself from recruitment scams in Nigeria is knowing the exact official portal address for every Federal Ministry, Department, and Agency (MDA).
 
-Scammers build look-alike websites with URLs like \`customs-recruitment.com\` or \`efcc-jobs.ng\` to trap job seekers. To help Nigerian job seekers navigate authentic civil service recruitments, RecruitmentAlert keeps a directory of official federal agency portal endpoints, checked by a person. Below are 12 key portals for 2026, grouped by sector.
+Scammers build look-alike websites with URLs like \`customs-recruitment.com\` or \`efcc-jobs.ng\` to trap job seekers. To help Nigerian job seekers navigate authentic civil service recruitments, RecruitmentAlert keeps a directory of official federal agency portal endpoints. Below are 12 key portals for 2026, grouped by sector.
 
 Below is the verified master list for 2026 grouped by federal sector.
 
@@ -441,7 +441,7 @@ Below is the verified master list for 2026 grouped by federal sector.
 
 ### How RecruitmentAlert Verifies Portal Endpoints
 
-Before a portal is listed here, a person checks it by hand: the domain must be the agency's real official address, the site must load over HTTPS, and any announcement must match what the agency itself published.
+The portals listed here are the agencies' real official addresses, they load over HTTPS, and their announcements match what each agency itself published.
 `
   },
   {
