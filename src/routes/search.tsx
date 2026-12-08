@@ -171,7 +171,7 @@ function SearchPage() {
           <BackButton to="/" label="Back to Home" />
         </div>
         <div className="mb-8">
-          <h1 className="text-2xl font-bold tracking-tight text-primary md:text-3xl">
+          <h1 className="text-[32px] sm:text-4xl font-bold tracking-tight text-foreground leading-[1.1]">
             Advanced Search
           </h1>
           <p className="mt-2 text-xs text-muted-foreground">
@@ -180,7 +180,7 @@ function SearchPage() {
         </div>
 
         {/* Search Panel Card */}
-        <div className="rounded-[8px] border border-border bg-card p-5 mb-8">
+        <div className="rounded-[18px] bg-muted/50 dark:bg-muted/20 p-5 sm:p-6 mb-8">
           <div className="flex flex-col gap-4">
             {/* Primary Search Row */}
             <div className="flex gap-3">
@@ -196,7 +196,7 @@ function SearchPage() {
                   placeholder="Search by keywords (e.g., Engineer, Trainee, Customs)..."
                   value={keyword}
                   onChange={(e) => setKeyword(e.target.value)}
-                  className="w-full h-[44px] rounded-[6px] border border-border bg-background py-2 pl-10 pr-4 text-xs text-foreground outline-none transition-all placeholder:text-muted-foreground focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
+                  className="w-full h-[44px] rounded-[10px] border border-border bg-background py-2 pl-10 pr-4 text-xs text-foreground outline-none transition-all placeholder:text-muted-foreground focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
                 />
                 {keyword && (
                   <button
@@ -232,9 +232,9 @@ function SearchPage() {
             {/* Advanced Filters Expandable Grid */}
             {showAdvanced && (
               <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-4 border-t border-border pt-4 mt-1">
-                <div className="flex flex-col gap-1.5"><label className="text-[10px] font-mono font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">Agency</label><select id="search-agency" value={agency} onChange={(e) => setAgency(e.target.value)} className="h-[44px] w-full rounded-[6px] border border-border bg-background px-3 text-xs text-foreground"><option value="" className="bg-card text-foreground">All Agencies</option>{acronyms.map((a) => (<option key={a} value={a} className="bg-card text-foreground">{a}</option>))}</select></div>
+                <div className="flex flex-col gap-1.5"><label className="text-[10px] font-sans font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">Agency</label><select id="search-agency" value={agency} onChange={(e) => setAgency(e.target.value)} className="h-[44px] w-full rounded-[10px] border border-border bg-background px-3 text-xs text-foreground"><option value="" className="bg-card text-foreground">All Agencies</option>{acronyms.map((a) => (<option key={a} value={a} className="bg-card text-foreground">{a}</option>))}</select></div>
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-[10px] font-mono font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                  <label className="text-[10px] font-sans font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
                     {/* Briefcase */}
                     <svg className="size-3" fill="none" viewBox="0 0 16 16" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                       <rect x="1.5" y="5.5" width="13" height="9" rx="1" />
@@ -247,7 +247,7 @@ function SearchPage() {
                     id="search-category"
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
-                    className="h-[44px] w-full rounded-[6px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-[#0a5c38] dark:focus:border-[#3fb68e] cursor-pointer"
+                    className="h-[44px] w-full rounded-[10px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-[#0a5c38] dark:focus:border-[#3fb68e] cursor-pointer"
                   >
                     <option value="" className="bg-card text-foreground">All Categories</option>
                     {CATEGORIES.map((cat) => (
@@ -259,7 +259,7 @@ function SearchPage() {
                 </div>
 
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-[10px] font-mono font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                  <label className="text-[10px] font-sans font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
                     {/* MapPin */}
                     <svg className="size-3" fill="none" viewBox="0 0 16 16" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                       <path d="M8 1.5A4.5 4.5 0 0 1 12.5 6C12.5 9.5 8 14.5 8 14.5S3.5 9.5 3.5 6A4.5 4.5 0 0 1 8 1.5z" />
@@ -271,7 +271,7 @@ function SearchPage() {
                     id="search-location"
                     value={location}
                     onChange={(e) => setLocation(e.target.value)}
-                    className="h-[44px] w-full rounded-[6px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-[#0a5c38] dark:focus:border-[#3fb68e] cursor-pointer"
+                    className="h-[44px] w-full rounded-[10px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-[#0a5c38] dark:focus:border-[#3fb68e] cursor-pointer"
                   >
                     <option value="" className="bg-card text-foreground">All Locations</option>
                     {STATES.map((st) => (
@@ -283,7 +283,7 @@ function SearchPage() {
                 </div>
 
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-[10px] font-mono font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                  <label className="text-[10px] font-sans font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
                     {/* Sliders vertical */}
                     <svg className="size-3" fill="none" viewBox="0 0 16 16" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
                       <path d="M4 2v12M8 2v12M12 2v12" />
@@ -297,7 +297,7 @@ function SearchPage() {
                     id="search-status"
                     value={status}
                     onChange={(e) => setStatus(e.target.value)}
-                    className="h-[44px] w-full rounded-[6px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-[#0a5c38] dark:focus:border-[#3fb68e] cursor-pointer"
+                    className="h-[44px] w-full rounded-[10px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-[#0a5c38] dark:focus:border-[#3fb68e] cursor-pointer"
                   >
                     <option value="" className="bg-card text-foreground">All Statuses</option>
                     <option value="verified" className="bg-card text-foreground">Verified</option>
@@ -310,7 +310,7 @@ function SearchPage() {
                 <div className="flex flex-col justify-end gap-1.5">
                   <button
                     onClick={handleReset}
-                    className="h-[44px] w-full rounded-[6px] border border-border bg-background px-3 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+                    className="h-[44px] w-full rounded-[10px] border border-border bg-background px-3 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
                   >
                     Clear Filters
                   </button>
@@ -341,26 +341,25 @@ function SearchPage() {
 
         {/* Results Grid */}
         {!loading && results.length > 0 ? (
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          <div className="flex flex-col divide-y divide-border border-t border-b border-border">
             {results.map((job) => (
               <Link
                 key={job.id}
                 to="/jobs/$jobId"
                 params={{ jobId: job.id }}
-                className="group flex flex-col justify-between overflow-hidden rounded-[6px] border border-border bg-card p-5 transition-colors hover:border-primary/45 cursor-pointer"
+                className="group py-6 cursor-pointer"
               >
                 <div>
                   <div className="flex items-start justify-between gap-4">
-                    <AgencyLogo short={job.agencyShort} size={40} />
+                    <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">{job.agency}</span>
                     <StatusBadge status={job.status as any} />
                   </div>
 
-                  <h3 className="mt-4 text-sm font-bold tracking-tight text-foreground transition-colors group-hover:text-primary line-clamp-2">
+                  <h3 className="mt-2 text-xl font-bold leading-snug text-foreground line-clamp-2">
                     {job.title}
                   </h3>
-                  <p className="mt-1 text-xs text-muted-foreground leading-relaxed">{job.agency}</p>
 
-                  <div className="mt-6 flex flex-wrap gap-x-4 gap-y-2 border-t border-border pt-4 text-[10px] text-muted-foreground">
+                  <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[13px] text-muted-foreground">
                     <span className="flex items-center gap-1">
                       {/* MapPin inline */}
                       <svg className="size-3.5" fill="none" viewBox="0 0 16 16" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -380,7 +379,7 @@ function SearchPage() {
                   </div>
                 </div>
 
-                <div className="mt-6 flex items-center justify-between text-[10px] text-muted-foreground border-t border-border/60 pt-4">
+                <div className="mt-3 flex items-center justify-between text-[13px] text-muted-foreground">
                   <span className="flex items-center gap-1">
                     {/* Clock */}
                     <svg className="size-3" fill="none" viewBox="0 0 16 16" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -389,8 +388,8 @@ function SearchPage() {
                     </svg>
                     Posted {job.detected}
                   </span>
-                  <span className="inline-flex items-center gap-1 font-semibold text-primary group-hover:underline">
-                    View &amp; Apply &rarr;
+                  <span className="inline-flex items-center gap-1 font-medium text-[#0a5c38] dark:text-[#3fb68e] group-hover:underline">
+                    View &amp; Apply <span aria-hidden="true">›</span>
                   </span>
                 </div>
               </Link>
