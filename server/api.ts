@@ -305,7 +305,7 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
         avg_confidence_score: agency.avgConfidenceScore,
         official_domains: agency.officialDomains || undefined,
         recruitment_history: [],
-        last_10_checks: [true, true, true, true, true, true, true, true, true, true],
+        last_10_checks: [],
       });
     } catch (err: any) {
       return jsonResponse({ error: err.message }, 500);
@@ -463,7 +463,7 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
           agency_name: row.agencyName || "Federal Agency",
           agency_acronym: row.agencyAcronym || "MDA",
           confidence_score: row.trustScore,
-          ai_classification: row.aiClassification || "REAL",
+          ai_classification: row.aiClassification || "UNCERTAIN",
           ai_confidence: row.aiConfidence ?? null,
           ai_red_flags: redFlags,
           confidence_factors: factors,
@@ -498,40 +498,7 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
     }
   }
 
-  // ─── 4. Public System Status & Live Feed ────────────────────────────────────
-  if (pathname === "/api/v1/status/live-feed" && method === "GET") {
-    try {
-      const recentPortals = await db
-        .select({
-          id: portals.id,
-          name: portals.name,
-          status: portals.status,
-          responseTimeMs: portals.responseTimeMs,
-          lastCheckedAt: portals.lastCheckedAt,
-          agencyName: agencies.name,
-          agencyAcronym: agencies.acronym,
-        })
-        .from(portals)
-        .leftJoin(agencies, eq(portals.agencyId, agencies.id))
-        .orderBy(desc(portals.lastCheckedAt))
-        .limit(10);
-
-      const items = recentPortals.map((p) => ({
-        id: p.id,
-        agency_acronym: p.agencyAcronym || "MDA",
-        agency_name: p.agencyName || p.name,
-        status: p.status,
-        response_time_ms: p.responseTimeMs || 145,
-        checked_at: p.lastCheckedAt || new Date().toISOString(),
-        message: p.status === "online" ? "Portal responsive and verified" : "Portal health check in progress",
-      }));
-
-      return jsonResponse({ results: items, count: items.length });
-    } catch (err: any) {
-      return jsonResponse({ error: err.message }, 500);
-    }
-  }
-
+  
   // ─── 5. Audit Log ──────────────────────────────────────────────────────────
   if (pathname === "/api/v1/audit-log" && method === "GET") {
     try {
@@ -820,7 +787,7 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
       if (!email || !email.includes("@")) {
         return jsonResponse({ email: ["Please enter a valid email address."] }, 400);
       }
-      if (!password || password.length < 6) {
+      if (!password || password.length < 8) {
         return jsonResponse({ password: ["Password must be at least 8 characters long."] }, 400);
       }
 
@@ -1548,7 +1515,7 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
         trust_score: a.trustScore,
         trust_score_overridden_by: null,
         trust_score_overridden_at: null,
-        ai_classification: a.aiClassification || "REAL",
+        ai_classification: a.aiClassification || "UNCERTAIN",
         ai_confidence: a.aiConfidence ?? null,
         ai_red_flags: a.aiRedFlags ? JSON.parse(a.aiRedFlags) : [],
         status: a.status,
@@ -1652,7 +1619,7 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
         trust_score: a.trustScore,
         trust_score_overridden_by: null,
         trust_score_overridden_at: null,
-        ai_classification: a.aiClassification || "REAL",
+        ai_classification: a.aiClassification || "UNCERTAIN",
         ai_confidence: a.aiConfidence ?? null,
         ai_red_flags: a.aiRedFlags ? JSON.parse(a.aiRedFlags) : [],
         status: a.status,
@@ -1731,7 +1698,7 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
         trust_score: a.trustScore,
         trust_score_overridden_by: null,
         trust_score_overridden_at: null,
-        ai_classification: a.aiClassification || "REAL",
+        ai_classification: a.aiClassification || "UNCERTAIN",
         ai_confidence: a.aiConfidence ?? null,
         ai_red_flags: a.aiRedFlags ? JSON.parse(a.aiRedFlags) : [],
         status: a.status,
@@ -1801,8 +1768,8 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
           body.source_url || "https://gov.ng",
           body.content_excerpt || body.title,
           body.trust_score,
-          "REAL",
-          0.95,
+          "MANUAL",
+          0,
           "[]",
           status,
           isVerified ? 1 : 0,
