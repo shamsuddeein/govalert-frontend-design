@@ -171,8 +171,8 @@ function AdminBlogManagementComponent() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-5">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-foreground flex items-center gap-2">
-            <FileText className="size-5 text-[#0a5c38] dark:text-[#3fb68e]" />
+          <h1 className="text-lg sm:text-xl font-bold font-sans tracking-tight text-foreground flex items-center gap-2.5">
+            <FileText className="h-6 w-6 text-[#0a5c38] dark:text-[#3fb68e]" />
             Scam Awareness Blog Posts
           </h1>
           <p className="text-xs text-muted-foreground mt-0.5">
