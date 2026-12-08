@@ -151,12 +151,10 @@ function AdminLayout() {
           <div>
             {/* Logo & Admin Badge Header */}
             <div className="hidden md:flex flex-col gap-2 px-5 py-4 border-b border-border dark:border-white/10">
-              <div className="flex items-center justify-between">
-                <Logo />
-                <span className="text-[10px] uppercase font-bold tracking-wider bg-[#0e311d] text-white dark:bg-[#d3ab56] dark:text-[#0e311d] border border-[#0e311d] dark:border-[#d3ab56] px-2 py-0.5 rounded-[6px] font-sans">
-                  Admin
-                </span>
-              </div>
+              <Logo />
+              <span className="self-start text-[10px] uppercase font-bold tracking-wider bg-[#0e311d] text-white dark:bg-[#d3ab56] dark:text-[#0e311d] border border-[#0e311d] dark:border-[#d3ab56] px-2 py-0.5 rounded-[6px] font-sans">
+                Admin
+              </span>
             </div>
 
             {/* Navigation */}
@@ -254,3 +252,4 @@ function AdminLayout() {
     </div>
   );
 }
+
