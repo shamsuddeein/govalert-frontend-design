@@ -82,7 +82,7 @@ function TelegramVerificationPage() {
                 </div>
               </li>
               <li>
-                <strong>Join the Official Channel:</strong> Join the channel. That is where every alert is posted, each linked to its official source. The channel only posts alerts; it does not answer commands. For commands and questions, message the bot @govalerts_bot instead. It will never ask you for money.
+                <strong>Join the Official Channel:</strong> Join the channel. That is where every alert is posted, each linked to its official source. The channel only posts alerts and does not reply to messages. For questions, use the Contact page on this website. RecruitmentAlert will never ask you for money.
                 <div className="pt-3">
                   <a href="https://t.me/RecruitmentAlertch" target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center h-[44px] px-5 rounded-full bg-[#0a5c38] hover:bg-[#0f7a4a] text-white dark:bg-[#3fb68e] dark:hover:bg-[#3fb68e]/90 dark:text-[#0c1015] text-[13px] font-semibold transition-colors">
                     Join @RecruitmentAlertch ›

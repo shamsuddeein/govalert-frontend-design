@@ -108,7 +108,7 @@ function VerificationPage() {
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
             Verification
           </p>
-          <h1 className="mt-3 text-4xl font-bold tracking-tight sm:text-5xl">
+          <h1 className="mt-3 text-[32px] sm:text-[40px] font-bold tracking-tight text-foreground leading-[1.1]">
             How Every Alert Is Verified
           </h1>
           <p className="mt-4 text-lg leading-relaxed text-muted-foreground">

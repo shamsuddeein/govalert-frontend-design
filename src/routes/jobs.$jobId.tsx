@@ -332,7 +332,7 @@ function JobDetailPage() {
           <div className="mt-6 flex flex-col gap-1">
             <div className="flex gap-2 text-[12px] min-w-0">
               <span className="text-muted-foreground shrink-0 font-sans">Source URL:</span>
-              {job.source_url ? <a href={job.source_url} target="_blank" rel="noreferrer" className="font-sans text-[#0a5c38] dark:text-[#3fb68e] hover:underline break-all truncate">{job.source_url}</a> : <span className="font-sans text-muted-foreground">Not available</span>}
+              {job.source_url ? <a href={job.source_url} target="_blank" rel="noreferrer" className="font-sans text-[#0a5c38] dark:text-[#3fb68e] hover:underline break-all">{job.source_url}</a> : <span className="font-sans text-muted-foreground">Not available</span>}
             </div>
           </div>
         </section>
