@@ -159,13 +159,13 @@ function JobDetailPage() {
           <div className="flex flex-col sm:flex-row gap-3 pt-2">
             <button
               onClick={fetchJobDetails}
-              className="flex-1 px-4 py-2 text-xs font-semibold text-white bg-[#0a5c38] dark:bg-[#3fb68e] dark:text-[#0c1015] rounded-[6px] hover:opacity-90 transition-opacity cursor-pointer font-sans shadow-sm"
+              className="flex-1 px-4 py-2 text-xs font-semibold text-white bg-[#0a5c38] dark:bg-[#3fb68e] dark:text-[#0c1015] rounded-full hover:opacity-90 transition-opacity cursor-pointer font-sans shadow-sm"
             >
               Try Again
             </button>
             <Link
               to="/jobs"
-              className="flex-1 inline-flex items-center justify-center border border-border bg-card rounded-[6px] px-4 py-2 text-xs font-semibold text-foreground hover:bg-muted transition-colors font-sans"
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-[#0a5c38] dark:text-[#3fb68e] hover:underline font-sans"
             >
               <span aria-hidden="true">‹</span> Back to All Jobs
             </Link>
@@ -261,15 +261,15 @@ function JobDetailPage() {
           <button
             type="button"
             onClick={handleGoBack}
-            className="w-full sm:w-auto inline-flex items-center justify-start gap-1.5 py-1 text-xs text-muted-foreground hover:text-foreground font-semibold font-mono hover:underline cursor-pointer group transition-colors select-none"
+            className="w-full sm:w-auto inline-flex items-center justify-start gap-1.5 py-1 text-xs text-muted-foreground hover:text-foreground font-semibold font-sans hover:underline cursor-pointer group transition-colors select-none"
           >
-            <ArrowLeft className="size-3.5 group-hover:-translate-x-0.5 transition-transform text-[#0a5c38] dark:text-[#3fb68e]" />
+            <span aria-hidden="true">‹</span>
             <span>Back to Jobs</span>
           </button>
         </div>
 
         {/* Improved Breadcrumb: HOME -> JOBS -> Agency - Short Title */}
-        <div className="mb-6 font-mono text-[11px] uppercase tracking-wide text-muted-foreground truncate">
+        <div className="mb-6 font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground truncate">
           <Link to="/" className="hover:text-primary">HOME</Link> › <Link to="/jobs" className="hover:text-primary">JOBS</Link> › <span className="text-foreground font-semibold">{breadcrumbText}</span>
         </div>
 
@@ -279,14 +279,14 @@ function JobDetailPage() {
         </div>
 
         {/* Heading & Agency */}
-        <h1 className="text-[22px] sm:text-[28px] font-bold leading-tight tracking-tight text-foreground">
+        <h1 className="text-[32px] sm:text-[40px] font-bold leading-[1.1] tracking-tight text-foreground">
           {job.title}
         </h1>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
           <Link
             to="/agencies/$agencyShort"
             params={{ agencyShort: job.agency_acronym || job.agency_slug || "" }}
-            className="text-[15px] sm:text-[16px] font-semibold text-[#0a5c38] dark:text-[#3fb68e] hover:underline"
+            className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#0a5c38] dark:text-[#3fb68e] hover:underline"
           >
             {job.agency_name}
           </Link>
@@ -331,8 +331,8 @@ function JobDetailPage() {
 
           <div className="mt-6 flex flex-col gap-1">
             <div className="flex gap-2 text-[12px] min-w-0">
-              <span className="text-muted-foreground shrink-0 font-mono">Source URL:</span>
-              {job.source_url ? <a href={job.source_url} target="_blank" rel="noreferrer" className="font-mono text-[#0a5c38] dark:text-[#3fb68e] hover:underline break-all truncate">{job.source_url}</a> : <span className="font-mono text-muted-foreground">Not available</span>}
+              <span className="text-muted-foreground shrink-0 font-sans">Source URL:</span>
+              {job.source_url ? <a href={job.source_url} target="_blank" rel="noreferrer" className="font-sans text-[#0a5c38] dark:text-[#3fb68e] hover:underline break-all truncate">{job.source_url}</a> : <span className="font-sans text-muted-foreground">Not available</span>}
             </div>
           </div>
         </section>
@@ -362,7 +362,7 @@ function JobDetailPage() {
               {isClosed ? (
                 <button
                   disabled
-                  className="inline-flex h-[44px] w-full sm:w-auto items-center justify-center rounded-[6px] bg-muted text-muted-foreground px-[20px] text-[14px] font-semibold border border-border cursor-not-allowed pointer-events-none select-none opacity-75"
+                  className="inline-flex h-[44px] w-full sm:w-auto items-center justify-center rounded-full bg-muted text-muted-foreground px-[20px] text-[14px] font-semibold border border-border cursor-not-allowed pointer-events-none select-none opacity-75"
                 >
                   <span>Registration Closed</span>
                 </button>
@@ -370,7 +370,7 @@ function JobDetailPage() {
                 <button
                   disabled
                   title="Official direct portal URL is not provided in source notice"
-                  className="inline-flex h-[44px] w-full sm:w-auto items-center justify-center gap-2 rounded-[6px] bg-muted text-muted-foreground px-[20px] text-[14px] font-semibold opacity-70 cursor-not-allowed border border-border font-sans"
+                  className="inline-flex h-[44px] w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-muted text-muted-foreground px-[20px] text-[14px] font-semibold opacity-70 cursor-not-allowed border border-border font-sans"
                 >
                   <span>No Direct Application Link Available</span>
                 </button>
@@ -379,7 +379,7 @@ function JobDetailPage() {
                   href={job.official_url.trim()}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex h-[44px] w-full sm:w-auto items-center justify-center gap-2 rounded-[6px] bg-[#15803D] hover:bg-[#15803D]/90 text-[#FFFFFF] px-[20px] text-[14px] font-semibold transition-colors cursor-pointer"
+                  className="inline-flex h-[44px] w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-[#15803D] hover:bg-[#15803D]/90 text-[#FFFFFF] px-[20px] text-[14px] font-semibold transition-colors cursor-pointer"
                 >
                   <span>Apply on Official Portal</span>
                   <svg className="size-4 shrink-0" fill="none" viewBox="0 0 16 16" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -394,7 +394,7 @@ function JobDetailPage() {
                 href="https://t.me/RecruitmentAlertch"
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex h-[44px] w-full sm:w-auto items-center justify-center gap-2 rounded-[6px] border border-[#15803D] text-[#15803D] hover:bg-[#15803D]/10 bg-transparent px-[20px] text-[14px] font-semibold transition-colors cursor-pointer font-sans"
+                className="inline-flex items-center gap-2 text-[14px] font-semibold text-[#0a5c38] dark:text-[#3fb68e] hover:underline transition-colors cursor-pointer font-sans"
               >
                 <svg className="size-[16px] fill-current shrink-0" viewBox="0 0 24 24">
                   <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69.01-.03.01-.14-.07-.2-.08-.06-.19-.04-.27-.02-.11.02-1.93 1.23-5.46 3.62-.51.35-.98.53-1.39.51-.46-.01-1.33-.26-1.99-.47-.8-.27-1.44-.41-1.39-.87.03-.24.35-.49.97-.75 3.79-1.65 6.32-2.73 7.57-3.26 3.61-1.53 4.36-1.8 4.85-1.8.11 0 .35.03.5.15.13.12.17.27.18.39-.01.08-.01.18-.02.26z" />
@@ -479,7 +479,7 @@ function JobDetailPage() {
         {job.related_jobs && job.related_jobs.length > 0 && (
           <section>
             <h2 className="text-[22px] font-bold tracking-tight text-foreground">Other recruitments</h2>
-            <div className="mt-6 flex overflow-x-auto pb-4 gap-5 md:grid md:grid-cols-2 md:overflow-visible">
+            <div className="mt-6 flex flex-col divide-y divide-border border-t border-b border-border">
               {job.related_jobs.map((simJob) => (
                 <Link
                   key={simJob.ref}
