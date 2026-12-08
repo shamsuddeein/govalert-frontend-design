@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import { db, client, agencies, portals, alerts, blogPosts, auditLogs, keywordSubscriptions, snapshots, recruitmentEvents } from "../db/index";
 import { eq, desc, asc, like, and, sql, or } from "drizzle-orm";
-import { bot, broadcastAlert } from "./telegram";
+import { bot, broadcastAlert , broadcastMessage} from "./telegram";
 
 function formatRef(id: number): string {
   return `${id.toString().padStart(4, "0")}-GA`;
@@ -2452,26 +2452,31 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
   if (pathname === "/api/v1/admin/broadcast" && method === "POST") {
     try {
       const body = await request.json();
-      const text = body.text || "";
-      const subject = body.subject || "RecruitmentAlert Update";
+          const text = body.text || body.message || "";
+          const subject = body.subject || "";
+          if (!text.trim()) {
+            return jsonResponse({ error: "Broadcast message text is required."}, 400);
+          }
 
-      if (bot && text) {
-        await broadcastAlert({
-          title: subject,
-          agency_name: "RecruitmentAlert Official",
-          positions: "General Announcement",
-          official_url: "https://www.recruitmentalert.com.ng",
-          trust_score: 100,
-          deadline: "Notice",
-          confidence_factors: [],
-        }).catch((e) => console.warn("Telegram broadcast notice:", e));
+          if (!bot || !process.env.TELEGRAM_CHANNEL_ID) {
+            return jsonResponse(
+              { error: "Telegram broadcast is not configured: TELEGRAM_BOT_TOKEN or TELEGRAM_CHANNEL_ID is missing."},
+              503,
+          );
+          }
+      try {
+        await broadcastMessage(subject, text);
+      } catch (e: any) {
+        console.error("Telegram broadcast failed:", e);
+        return jsonResponse({ error: "Failed to post broadcast to the Telegram channel."}, 502);
       }
 
       return jsonResponse({
-        status: "success",
-        telegram_recipients_count: 512,
-        email_recipients_count: 86,
-        total_delivered: 598,
+              status: "success",
+        channel_posted: true,
+        telegram_recipients_count: 1,
+        email_recipients_count: 0,
+        total_delivered: 1,
       });
     } catch (err: any) {
       return jsonResponse({ error: err.message }, 500);
