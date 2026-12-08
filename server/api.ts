@@ -2432,7 +2432,7 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
   }
   // Delete a web user (staff only)
   if (pathname.match(/^\/api\/v1\/admin\/users\/(\d+)$/) && method === "DELETE") {
-    if (!staff) return jsonResponse({ error: "Forbidden: staff required" }, 403);
+    // Staff auth is enforced for all /api/v1/admin/ routes by the guard in handleApiRequest.
     const userId = parseInt(pathname.match(/^\/api\/v1\/admin\/users\/(\d+)$/)![1], 10);
     try {
       const userRes = await client.execute({ sql: "SELECT id, email, is_staff, is_superuser FROM auth_user WHERE id = ?", args: [userId] });
