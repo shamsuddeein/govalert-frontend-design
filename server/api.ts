@@ -821,7 +821,7 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
         return jsonResponse({ email: ["Please enter a valid email address."] }, 400);
       }
       if (!password || password.length < 6) {
-        return jsonResponse({ password: ["Password must be at least 6 characters long."] }, 400);
+        return jsonResponse({ password: ["Password must be at least 8 characters long."] }, 400);
       }
 
       const existing = await client.execute({
@@ -1142,7 +1142,7 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
 
   // 8.7 Change Password
   if (
-    (pathname === "/api/auth/password/change" || pathname === "/api/v1/auth/password/change") &&
+    (pathname === "/api/auth/password/change" || pathname === "/api/v1/auth/password/change" || pathname === "/api/v1/auth/change-password") &&
     method === "POST"
   ) {
     try {
@@ -1157,8 +1157,8 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
       if (!oldPassword || !newPassword) {
         return jsonResponse({ detail: "Both old and new passwords are required." }, 400);
       }
-      if (newPassword.length < 6) {
-        return jsonResponse({ detail: "New password must be at least 6 characters long." }, 400);
+      if (newPassword.length < 8) {
+        return jsonResponse({ detail: "New password must be at least 8 characters long." }, 400);
       }
 
       const userRes = await client.execute({
