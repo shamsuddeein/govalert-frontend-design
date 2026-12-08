@@ -108,13 +108,13 @@ function AgencyProfilePage() {
           <div className="flex gap-4 w-full">
             <button
               onClick={fetchAgencyData}
-              className="flex-1 px-4 py-2 text-sm font-semibold text-white bg-[#0a5c38] dark:bg-[#3fb68e] rounded-[6px] hover:opacity-90 cursor-pointer"
+              className="flex-1 px-4 py-2 text-sm font-semibold text-white bg-[#0a5c38] dark:bg-[#3fb68e] rounded-full hover:opacity-90 cursor-pointer"
             >
               Retry
             </button>
             <Link
               to="/agencies"
-              className="flex-1 inline-flex items-center justify-center border border-border rounded-[6px] px-4 py-2 text-sm font-semibold hover:bg-muted"
+              className="flex-1 inline-flex items-center justify-center border border-border rounded-full px-4 py-2 text-sm font-semibold hover:bg-muted"
             >
               Back to Directory
             </Link>
@@ -188,13 +188,13 @@ function AgencyProfilePage() {
           <BackButton to="/agencies" label="Back to MDA Directory" />
         </div>
         {/* Breadcrumb */}
-        <div className="mb-6 font-mono-ui text-[11px] uppercase tracking-wide text-muted-foreground">
+        <div className="mb-6 font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
           <Link to="/" className="hover:text-primary">Home</Link> → <Link to="/agencies" className="hover:text-primary">Agencies</Link> → {agency.acronym}
         </div>
 
         {/* Agency Header */}
         <div className="flex items-center gap-4">
-          <span className="inline-flex items-center justify-center rounded bg-muted border border-border px-3 py-1 text-[18px] font-bold text-foreground font-sans">
+          <span className="inline-flex items-center justify-center rounded-full bg-muted/60 px-3.5 py-1.5 text-[15px] font-bold text-foreground font-sans">
             {agency.acronym}
           </span>
           <span className={`flex items-center gap-1.5 text-[14px] font-medium ${
@@ -212,7 +212,7 @@ function AgencyProfilePage() {
           </span>
         </div>
 
-        <h1 className="mt-4 text-[22px] sm:text-[28px] font-bold leading-tight tracking-tight text-foreground">
+        <h1 className="mt-4 text-[28px] sm:text-4xl font-bold leading-[1.1] tracking-tight text-foreground">
           {agency.name}
         </h1>
         <p className="mt-2 text-[14px] sm:text-[15px] leading-relaxed text-muted-foreground max-w-[600px]">
@@ -240,34 +240,34 @@ function AgencyProfilePage() {
 
         {/* ACTIVE RECRUITMENTS */}
         <section>
-          <h2 className="text-[17px] font-semibold text-foreground">Active Recruitments</h2>
+          <h2 className="text-[22px] font-bold tracking-tight text-foreground">Active Recruitments</h2>
           {activeJobs.length > 0 ? (
-            <div className="mt-6 space-y-4">
+            <div className="mt-2 flex flex-col divide-y divide-border border-t border-b border-border">
               {activeJobs.map((job) => (
                 <Link
                   key={job.id}
                   to="/jobs/$jobId"
                   params={{ jobId: job.id }}
-                  className="interactive-card flex flex-col justify-between rounded-[8px] border border-border bg-card p-4 sm:p-[24px] cursor-pointer md:flex-row md:items-center"
+                  className="group flex flex-col justify-between py-6 cursor-pointer md:flex-row md:items-center"
                 >
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between mb-4 md:mb-2 md:justify-start md:gap-4 min-w-0">
-                      <div className="font-mono-ui text-[11px] text-muted-foreground uppercase truncate">REF: {job.id}</div>
+                      <div className="font-sans text-[11px] text-muted-foreground uppercase truncate">REF: {job.id}</div>
                       <StatusBadge status={job.status} />
                     </div>
                     <h3 className="text-[17px] font-semibold text-foreground leading-snug">
                       {job.title}
                     </h3>
                   </div>
-                  <div className="mt-4 shrink-0 border-t border-border pt-4 md:mt-0 md:border-0 md:pt-0 md:pl-6 md:text-right">
-                    <div className="font-mono-ui text-[11px] uppercase tracking-wide text-muted-foreground">Deadline</div>
+                  <div className="mt-3 shrink-0 md:mt-0 md:pl-6 md:text-right">
+                    <div className="font-sans text-[11px] uppercase tracking-wide text-muted-foreground">Deadline</div>
                     <div className="mt-1 text-[13px] font-medium">{job.deadline}</div>
                   </div>
                 </Link>
               ))}
             </div>
           ) : (
-            <div className="mt-6 flex flex-col items-center justify-center rounded-[8px] border border-border bg-card p-12 text-center">
+            <div className="mt-6 flex flex-col items-center justify-center rounded-[18px] bg-muted/50 dark:bg-muted/20 p-12 text-center">
               <svg className="size-[48px] text-muted-foreground mb-4" fill="none" stroke="currentColor" strokeWidth="1" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
               </svg>
@@ -277,7 +277,7 @@ function AgencyProfilePage() {
                 href="https://t.me/RecruitmentAlertch"
                 target="_blank"
                 rel="noreferrer"
-                className="mt-6 inline-flex h-[44px] w-full sm:w-auto items-center justify-center rounded-[8px] border border-[#0a5c38] dark:border-[#3fb68e] bg-transparent px-[20px] text-[14px] font-semibold text-[#0a5c38] dark:text-[#3fb68e] hover:bg-[#0a5c38]/5 dark:hover:bg-[#3fb68e]/10 cursor-pointer"
+                className="mt-6 inline-flex h-[44px] w-full sm:w-auto items-center justify-center rounded-full border border-[#0a5c38] dark:border-[#3fb68e] bg-transparent px-[20px] text-[14px] font-semibold text-[#0a5c38] dark:text-[#3fb68e] hover:bg-[#0a5c38]/5 dark:hover:bg-[#3fb68e]/10 cursor-pointer"
               >
                 Get alerts on Telegram
               </a>
