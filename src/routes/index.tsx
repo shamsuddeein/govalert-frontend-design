@@ -69,9 +69,9 @@ export function KeywordSubscriptionForm({ queryText }: { queryText: string }) {
     }
     setSubmitting(true);
     try {
-      const res = await api.subscribeKeyword(email.trim(), queryText.trim() || "all openings");
-      setConfirmedMessage(res.detail || `You'll be notified at ${email} when a match appears.`);
-      toast.success("Keyword subscription active!");
+      await api.subscribeKeyword(email.trim(), queryText.trim() || "all openings");
+      setConfirmedMessage("Your email has been saved. Email alerts have not started yet — alerts are meanwhile posted on the Telegram channel.");
+      toast.success("Email saved — email alerts have not started yet.");
     } catch (err: any) {
       setErrorMsg(err.message || "Failed to create subscription. Please try again.");
     } finally {
@@ -86,7 +86,7 @@ export function KeywordSubscriptionForm({ queryText }: { queryText: string }) {
           <svg className="size-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12c0 4.97-4.03 9-9 9s-9-4.03-9-9 4.03-9 9 9 9 4.03 9 9z" />
           </svg>
-          Subscription Active
+          Email saved
         </div>
         <p className="text-xs text-foreground font-medium leading-relaxed">
           {confirmedMessage}
@@ -100,6 +100,7 @@ export function KeywordSubscriptionForm({ queryText }: { queryText: string }) {
       <p className="text-xs font-semibold text-foreground text-center sm:text-left">
         Leave your email and we will tell you when email alerts start.
       </p>
+      <p className="text-xs text-muted-foreground text-center sm:text-left">Email alerts have not started yet — your email is saved for launch. To remove it, contact us via the Contact page.</p>
 
       <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row items-stretch gap-2">
         <input
