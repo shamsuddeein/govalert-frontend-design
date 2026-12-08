@@ -1,3 +1,5 @@
+import { formatReadTime, readTimeMinutes } from "./readTime";
+
 export interface BlogPost {
   id?: number;
   slug: string;
@@ -47,7 +49,7 @@ Our architecture consists of four main building blocks:
 1. **Bot Creation:** Obtaining an API Access Token from Telegram's BotFather.
 2. **Database Model:** Storing subscriber chat IDs and preference states in PostgreSQL.
 3. **Webhook Handler View:** A Django REST endpoint receiving incoming Telegram webhook JSON updates.
-4. **Broadcasting Engine:** A Python utility that iterates over active subscribers and broadcasts real-time alert messages via HTTP POST requests to Telegram's Bot API.
+4. **Channel Posting:** A Python utility that posts each verified alert once to the RecruitmentAlert Telegram channel via HTTP POST requests to Telegram's Bot API, so channel members see new alerts as they are published.
 
 ---
 
@@ -124,7 +126,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
 import requests
-from .models import TelegramSubscriber
+CHANNEL_CHAT_ID = os.getenv("TELEGRAM_CHANNEL_CHAT_ID", "@RecruitmentAlertch")
 
 logger = logging.getLogger(__name__)
 BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
@@ -161,8 +163,8 @@ class TelegramWebhookView(APIView):
 
             welcome_msg = (
                 f"Hello {first_name}! Welcome to RecruitmentAlert.\\n\\n"
-                "You are now subscribed to receive instant alerts whenever "
-                "official Nigerian federal government recruitment portals open."
+                "New verified alerts are posted to our Telegram channel, "
+                "@RecruitmentAlertch. Join the channel to see new alerts as they are published."
             )
             self.send_telegram_message(chat_id, welcome_msg)
 
@@ -218,24 +220,21 @@ Response verification:
 
 ---
 
-### Step 5: Broadcasting Real-Time Notifications
+### Step 5: Posting Alerts to the RecruitmentAlert Channel
 
-When a new verified recruitment opening is created in Django, call this broadcasting service function to deliver alerts to all active subscribers.
+When a new verified recruitment opening is created in Django, post it once to the RecruitmentAlert Telegram channel. The GovAlerts bot is a helper that sends the channel post, it does not send alerts to individual subscribers, and channel members see the new alert as soon as it is published. The bot must be an admin of the channel to post there.
 
 \`\`\`python
 # apps/bot/services.py
 import os
 import requests
 import logging
-from .models import TelegramSubscriber
+CHANNEL_CHAT_ID = os.getenv("TELEGRAM_CHANNEL_CHAT_ID", "@RecruitmentAlertch")
 
 logger = logging.getLogger(__name__)
 BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 
-def broadcast_recruitment_alert(job_title: str, agency_name: str, portal_url: str):
-    subscribers = TelegramSubscriber.objects.filter(is_active=True)
-    success_count = 0
-    failure_count = 0
+def post_recruitment_alert_to_channel(job_title: str, agency_name: str, portal_url: str):
 
     message_text = (
         f"🚨 **VERIFIED RECRUITMENT ALERT**\\n\\n"
@@ -247,28 +246,21 @@ def broadcast_recruitment_alert(job_title: str, agency_name: str, portal_url: st
 
     api_url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
 
-    for sub in subscribers:
-        payload = {
-            "chat_id": sub.chat_id,
-            "text": message_text,
-            "parse_mode": "Markdown",
-            "disable_web_page_preview": True,
-        }
-        try:
-            res = requests.post(api_url, json=payload, timeout=5)
-            if res.status_code == 200:
-                success_count += 1
-            elif res.status_code == 403:
-                sub.is_active = False
-                sub.save()
-                failure_count += 1
-            else:
-                failure_count += 1
-        except Exception as err:
-            logger.error(f"Error broadcasting to {sub.chat_id}: {err}")
-            failure_count += 1
-
-    return {"success": success_count, "failed": failure_count}
+    payload = {
+        "chat_id": CHANNEL_CHAT_ID,
+        "text": message_text,
+        "parse_mode": "Markdown",
+        "disable_web_page_preview": True,
+    }
+    try:
+        res = requests.post(api_url, json=payload, timeout=5)
+        if res.status_code == 200:
+            return {"success": True}
+        logger.error(f"Failed to post alert to channel: {res.status_code}")
+        return {"success": False}
+    except Exception as err:
+        logger.error(f"Error posting alert to channel: {err}")
+        return {"success": False}
 \`\`\`
 
 ---
@@ -297,7 +289,7 @@ At RecruitmentAlert, we check official Nigerian government portals by hand befor
 ---
 
 ### 1. The Website URL Does Not End in .nnpcgroup.com
-This is the single most important rule. Official NNPC recruitment notices are published strictly on their verified enterprise domain: **https://www.nnpcgroup.com** or dedicated subdomains like **careers.nnpcgroup.com**.
+This is the single most important rule. Official NNPC recruitment notices are published strictly on their verified enterprise domain: [https://www.nnpcgroup.com](https://www.nnpcgroup.com) or dedicated subdomains like **careers.nnpcgroup.com**.
 
 Scammers create fake websites using similar-sounding domain names like:
 - \`nnpcrecruitment2026-portal.online\`
@@ -385,27 +377,27 @@ Below is the verified master list for 2026 grouped by federal sector.
 ### Security, Armed Forces & Law Enforcement MDAs
 
 1. **Nigerian Police Force (NPF)**
-   - Official Portal: **https://www.policerecruitment.gov.ng**
+   - Official Portal: [https://www.policerecruitment.gov.ng](https://www.policerecruitment.gov.ng)
    - Sector: Defense & Law Enforcement
    - Key Information: Annual constable and cadet officer recruitment. Recruitment is completely free.
 
 2. **Economic and Financial Crimes Commission (EFCC)**
-   - Official Portal: **https://www.efcc.gov.ng**
+   - Official Portal: [https://www.efcc.gov.ng](https://www.efcc.gov.ng)
    - Sector: Anti-Corruption & Intelligence
    - Key Information: Detective Superintendent and Inspectorate Cadre intake notices are published on the main domain.
 
 3. **Nigeria Customs Service (NCS)**
-   - Official Portal: **https://customs.gov.ng**
+   - Official Portal: [https://customs.gov.ng](https://customs.gov.ng)
    - Sector: Revenue & Border Security
    - Key Information: Support Superintendent and Inspectorate cadres. Always confirm on \`customs.gov.ng\`.
 
 4. **Nigeria Immigration Service (NIS) / CDCFIB**
-   - Official Portal: **https://cdcfib.career**
+   - Official Portal: [https://cdcfib.career](https://cdcfib.career)
    - Sector: Civil Defence, Correctional, Fire & Immigration Services Board
    - Key Information: Joint recruitment portal for NIS, NSCDC, NCoS, and Federal Fire Service.
 
 5. **National Drug Law Enforcement Agency (NDLEA)**
-   - Official Portal: **https://www.ndlea.gov.ng**
+   - Official Portal: [https://www.ndlea.gov.ng](https://www.ndlea.gov.ng)
    - Sector: Narcotics & Law Enforcement
 
 ---
@@ -413,16 +405,16 @@ Below is the verified master list for 2026 grouped by federal sector.
 ### Federal Ministries & Civil Service Commission
 
 6. **Federal Civil Service Commission (FCSC)**
-   - Official Portal: **https://fcsc.gov.ng**
+   - Official Portal: [https://fcsc.gov.ng](https://fcsc.gov.ng)
    - Sector: Federal Civil Service Administration
    - Key Information: Manages core recruitment into Federal Ministries (Education, Health, Works, Water Resources).
 
 7. **Teachers' Registration Council of Nigeria (TRCN)**
-   - Official Portal: **https://trcn.gov.ng**
+   - Official Portal: [https://trcn.gov.ng](https://trcn.gov.ng)
    - Sector: Professional Education Vetting
 
 8. **Universal Basic Education Commission (UBEC)**
-   - Official Portal: **https://ubec.gov.ng**
+   - Official Portal: [https://ubec.gov.ng](https://ubec.gov.ng)
    - Sector: Basic Education Development
 
 ---
@@ -430,19 +422,19 @@ Below is the verified master list for 2026 grouped by federal sector.
 ### Financial, Revenue & Energy Institutions
 
 9. **Nigerian National Petroleum Company Limited (NNPC)**
-   - Official Portal: **https://www.nnpcgroup.com**
+   - Official Portal: [https://www.nnpcgroup.com](https://www.nnpcgroup.com)
    - Sector: Energy & Oil
 
 10. **Federal Inland Revenue Service (FIRS)**
-    - Official Portal: **https://www.firs.gov.ng**
+    - Official Portal: [https://www.firs.gov.ng](https://www.firs.gov.ng)
     - Sector: Federal Tax & Revenue
 
 11. **Central Bank of Nigeria (CBN)**
-    - Official Portal: **https://www.cbn.gov.ng**
+    - Official Portal: [https://www.cbn.gov.ng](https://www.cbn.gov.ng)
     - Sector: Banking & Financial Regulation
 
 12. **Nigerian Ports Authority (NPA)**
-    - Official Portal: **https://nigerianports.gov.ng**
+    - Official Portal: [https://nigerianports.gov.ng](https://nigerianports.gov.ng)
     - Sector: Maritime Infrastructure
 
 ---
@@ -511,3 +503,11 @@ They will never contact you via private WhatsApp messages, personal Gmail addres
 `
   }
 ];
+
+// Read time is derived from each article's body text with one formula
+// (word count ÷ 200, rounded up, minimum 1 minute) so the same article
+// always shows the same read time wherever it appears.
+for (const post of blogPosts) {
+  post.readTime = formatReadTime(post.content);
+  post.reading_time = readTimeMinutes(post.content);
+}
