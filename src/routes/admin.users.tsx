@@ -54,6 +54,7 @@ function AdminUsersComponent() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   // Filters
   const [search, setSearch] = useState("");
@@ -101,6 +102,21 @@ function AdminUsersComponent() {
       toast.error(err?.message || `Failed to update status for '${user.display_name}'.`);
     } finally {
       setTogglingId(null);
+    }
+  };
+  const handleDelete = async (user: AdminUserRecord) => {
+    if (!window.confirm(`Delete user '${user.display_name}' (${user.email})? This will permanently delete the account and any keyword subscriptions for this user.`)) {
+      return;
+    }
+    setDeletingId(user.id);
+    try {
+      await adminApi.deleteUser(user.raw_id);
+      toast.success(`User '${user.display_name}' has been deleted.`);
+      loadData();
+    } catch (err: any) {
+      toast.error(err?.data?.error || err?.message || `Failed to delete user '${user.display_name}'.`);
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -384,6 +400,15 @@ function AdminUsersComponent() {
                             </>
                           )}
                         </button>
+                        {isWeb && (
+                      <button
+                        onClick={() => handleDelete(u)}
+                        disabled={deletingId === u.id}
+                        className="ml-1 px-2.5 py-1 rounded-[4px] text-[11px] font-semibold transition-all border cursor-pointer inline-flex items-center gap-1 bg-destructive/10 text-destructive border-destructive/30 hover:bg-destructive/20"
+                    >
+                        {deletingId === u.id ? <Loader2 className="h-3 w-3 animate-spin" /> : "Delete"}
+                      </button>
+                      )}
                       </td>
                     </tr>
                   );
