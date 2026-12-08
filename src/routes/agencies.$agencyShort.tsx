@@ -225,7 +225,7 @@ function AgencyProfilePage() {
             <span className="text-muted-foreground w-24 shrink-0">Portal Status:</span>
             <span className="font-medium text-foreground truncate">{portalStatusLabel}</span>
           </div>
-          <div>
+        </div>
 
         {/* Official Portal Link */}
         <div className="mt-6">
