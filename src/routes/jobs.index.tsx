@@ -216,7 +216,7 @@ function JobsPage() {
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25 font-sans">
       <SeoHead
         title="Federal Government Job Openings Nigeria 2026 — RecruitmentAlert"
-        description="Browse verified Nigerian federal government recruitment openings, each checked by a person against the official source before posting."
+        description="Browse Nigerian federal government recruitment openings. Every opening shows its official application link and its real closing date."
         canonicalUrl="/jobs"
         jsonLd={[breadcrumbSchema]}
       />
@@ -235,13 +235,13 @@ function JobsPage() {
               <span className="pulsing-dot absolute inline-flex h-full w-full rounded-full bg-[#0a5c38] dark:bg-[#3fb68e] opacity-75"></span>
               <span className="relative inline-flex rounded-full h-2 w-2 bg-[#0a5c38] dark:bg-[#3fb68e]"></span>
             </span>
-            <span>Checked Against Official Sources</span>
+            <span>Federal Recruitments</span>
           </div>
           <h1 className="text-[32px] sm:text-4xl font-bold tracking-tight text-foreground leading-[1.1]">
             Federal Recruitments Feed
           </h1>
           <p className="text-xs sm:text-sm text-muted-foreground max-w-2xl font-sans leading-relaxed">
-            Job postings checked by a person against the official source before they appear here. Filter by agency, sector category, or application status.
+            Every opening shows its official application link and its real closing date. Filter by agency, sector category, or application status.
           </p>
         </div>
 
@@ -329,7 +329,7 @@ function JobsPage() {
                   <span className="font-mono text-muted-foreground">
                     Showing <strong className="text-foreground">{jobs.length}</strong> of <strong className="text-foreground">{totalCount}</strong> listings
                   </span>
-                  {(search || agency || category || state || status || sortBy !== "recent") && (
+                  {jobs.length > 0 && (search || agency || category || state || status || sortBy !== "recent") && (
                     <button
                       onClick={handleClearFilters}
                       className="text-xs font-semibold text-destructive hover:underline cursor-pointer font-mono"
