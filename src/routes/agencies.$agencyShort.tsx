@@ -225,17 +225,7 @@ function AgencyProfilePage() {
             <span className="text-muted-foreground w-24 shrink-0">Portal Status:</span>
             <span className="font-medium text-foreground truncate">{portalStatusLabel}</span>
           </div>
-          <div className="flex gap-2 min-w-0">
-            <span className="text-muted-foreground w-24 shrink-0">Total Campaigns:</span>
-            <span className="font-medium text-foreground truncate">{agency.total_recruitments_detected ?? 0} recruitments</span>
-          </div>
-          <div className="flex gap-2 min-w-0">
-            <span className="text-muted-foreground w-24 shrink-0">Last Verified:</span>
-            <span className="font-medium text-foreground truncate">
-              {agency.last_update ? safeFormatDate(agency.last_update, "24 July 2026") : "24 July 2026"}
-            </span>
-          </div>
-        </div>
+          <div>
 
         {/* Official Portal Link */}
         <div className="mt-6">
@@ -284,12 +274,12 @@ function AgencyProfilePage() {
               <h3 className="text-[17px] font-semibold text-foreground">No open recruitment posted for this agency right now</h3>
               <p className="mt-4 text-[14px] text-muted-foreground">No active recruitment is currently available from this source.</p>
               <a
-                href="https://t.me/govalerts_bot"
+                href="https://t.me/RecruitmentAlertch"
                 target="_blank"
                 rel="noreferrer"
                 className="mt-6 inline-flex h-[44px] w-full sm:w-auto items-center justify-center rounded-[8px] border border-[#0a5c38] dark:border-[#3fb68e] bg-transparent px-[20px] text-[14px] font-semibold text-[#0a5c38] dark:text-[#3fb68e] hover:bg-[#0a5c38]/5 dark:hover:bg-[#3fb68e]/10 cursor-pointer"
               >
-                Subscribe to alerts for this agency
+                Get alerts on Telegram
               </a>
             </div>
           )}
@@ -297,57 +287,6 @@ function AgencyProfilePage() {
 
         <Divider />
 
-        {/* RECRUITMENT HISTORY */}
-        <section>
-          <h2 className="text-[17px] font-semibold text-foreground">Recruitment History</h2>
-          {agency.recruitment_history && agency.recruitment_history.length > 0 ? (
-            <div className="mt-6 space-y-3">
-              {agency.recruitment_history.map((hist, idx) => {
-                return (
-                  <div key={idx} className="flex gap-4">
-                    <div className="w-[85px] shrink-0 font-mono-ui text-[11px] text-muted-foreground pt-0.5">
-                      {safeFormatDate(hist.date)}
-                    </div>
-                    <div className="relative pb-4 pl-4 border-l border-border/60">
-                      <div style={{
-                        position: 'absolute',
-                        left: -4.5,
-                        top: 6,
-                        width: 8,
-                        height: 8,
-                        borderRadius: '50%',
-                        background: idx === 0 ? '#0a5c38' : 'rgba(107,114,128,0.5)',
-                        flexShrink: 0,
-                      }} />
-                      <div className="text-[14px] text-foreground">{hist.event_description}</div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <p className="text-sm text-muted-foreground mt-4">No historical campaigns recorded.</p>
-          )}
-        </section>
-
-        <Divider />
-
-        
-
-        {/* VERIFICATION TRACK RECORD */}
-        <section>
-          <h2 className="text-[17px] font-semibold text-foreground">Verification Track Record</h2>
-          <div className="mt-6 grid grid-cols-1 gap-y-4 sm:grid-cols-2 text-[14px]">
-            <div className="flex gap-2">
-              <span className="text-muted-foreground w-48 shrink-0">Recruitment alerts posted for this agency:</span>
-              <span className="font-semibold text-foreground">{agency.total_recruitments_detected ?? 0}</span>
-            </div>
-            <div className="flex gap-2">
-              <span className="text-muted-foreground w-48 shrink-0">Scam domains blocked:</span>
-              <span className="font-semibold text-foreground">{agency.scam_domains_blocked ?? 0}</span>
-            </div>
-          </div>
-        </section>
       </main>
       <Footer />
     </div>
