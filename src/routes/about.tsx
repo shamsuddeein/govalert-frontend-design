@@ -3,9 +3,11 @@ import { Nav, Footer } from "../components/layout";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 
+
 export const Route = createFileRoute("/about")({
   component: AboutPage,
 });
+
 
 function AboutPage() {
   const breadcrumbSchema = {
@@ -27,54 +29,71 @@ function AboutPage() {
     ]
   };
 
+
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25 font-sans">
       <SeoHead
         title="About RecruitmentAlert — How Each Alert Is Checked"
-        description="Learn about RecruitmentAlert — how each alert is checked by a person before it is posted, and about its founder, Shamsuddeen Yusuf."
+        description="Learn about RecruitmentAlert — how each alert is traced to its official source and closing date before it is posted, and about its founder, Shamsuddeen Yusuf."
         canonicalUrl="/about"
         jsonLd={[breadcrumbSchema]}
       />
       <Nav />
-      <main id="main-content" tabIndex={-1} className="mx-auto max-w-[760px] px-4 sm:px-6 py-12 outline-none font-sans">
-        <div className="mb-6">
+      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-3xl px-5 pb-24 sm:px-6 outline-none">
+        <div className="mb-8">
           <BackButton to="/" label="Back to Home" />
         </div>
-        <div className="mb-10 text-left space-y-3 border-b border-border pb-8">
-          <h1 className="text-3xl font-extrabold tracking-tight text-primary md:text-[34px] leading-tight">
+
+        <header>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+            About
+          </p>
+          <h1 className="mt-3 text-4xl font-bold tracking-tight sm:text-5xl">
             About RecruitmentAlert
           </h1>
-          <p className="text-[16px] text-muted-foreground leading-relaxed font-sans">
-            An independent alerts service. We check Nigerian government recruitment notices against the official source, then post only the ones that are real.
+          <p className="mt-4 text-lg leading-relaxed text-muted-foreground">
+            An independent alerts service. Each Nigerian government recruitment notice is traced to its official source, and only the ones that are real are posted.
           </p>
-        </div>
+        </header>
 
-        <article className="prose dark:prose-invert max-w-none space-y-6 text-[15px] sm:text-[16px] leading-[1.75] text-foreground font-sans">
-
-          <p>
-            RecruitmentAlert is run by a person, not a machine. When a federal ministry, department or agency announces a recruitment, we check the notice on the official government website, confirm the deadline and the real application link, and only then post the alert here.
+        <section className="mt-12 border-t pt-10">
+          <h2 className="text-2xl font-bold tracking-tight">What we do</h2>
+          <p className="mt-4 text-base leading-relaxed">
+            When a federal ministry, department or agency announces a recruitment, the notice is traced to the official government website, the closing date and the real application link are confirmed, and only then is the alert posted here.
           </p>
+        </section>
 
-          <p>
-            Unverified websites frequently copy official government logos, fabricate deadline dates, and charge job applicants fees for form submissions or pin access. Official federal government recruitment in Nigeria requires no payment at any stage of the application process. We compare every notice against the official agency website, so you can see whether a recruitment is real before you spend time or money on it.
+        <section className="mt-12 border-t pt-10">
+          <h2 className="text-2xl font-bold tracking-tight">Why it matters</h2>
+          <p className="mt-4 text-base leading-relaxed">
+            Unverified websites frequently copy official government logos, fabricate deadline dates, and charge job applicants fees for form submissions or pin access. Official federal government recruitment in Nigeria requires no payment at any stage of the application process. Every notice is compared against the official agency website, so you can see whether a recruitment is real before you spend time or money on it.
           </p>
-
-          <p>
-            When we post an alert, we link straight to the official announcement so you can confirm it yourself. Nothing here is posted on a rumour.
+          <p className="mt-4 text-base leading-relaxed">
+            Each alert links straight to the official announcement so you can confirm it yourself. Nothing here is posted on a rumour.
           </p>
+        </section>
 
-          <p>
-            RecruitmentAlert operates independently and holds no affiliation with any federal government agency. To read more about the developer behind the platform, visit the <Link to="/shamsuddeen" className="text-[#0a5c38] dark:text-[#3fb68e] font-semibold underline">Shamsuddeen Yusuf developer profile</Link>. For technical inquiries or portal reporting, email <a href="mailto:talktoshamsuddeen@gmail.com" className="text-[#0a5c38] dark:text-[#3fb68e] font-semibold underline">talktoshamsuddeen@gmail.com</a>.
+        <section className="mt-12 border-t pt-10">
+          <h2 className="text-2xl font-bold tracking-tight">Who runs it</h2>
+          <p className="mt-4 text-base leading-relaxed">
+            RecruitmentAlert operates independently and holds no affiliation with any federal government agency. To read more about the developer behind the platform, visit the <Link to="/shamsuddeen" className="font-medium text-foreground underline decoration-muted-foreground underline-offset-4 hover:text-muted-foreground">Shamsuddeen Yusuf developer profile</Link>.
           </p>
+          <div className="mt-6 rounded-[18px] bg-muted/50 p-6">
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              For technical inquiries or portal reporting, email{" "}
+              <a href="mailto:talktoshamsuddeen@gmail.com" className="font-medium text-foreground underline decoration-muted-foreground underline-offset-4 hover:text-muted-foreground">
+                talktoshamsuddeen@gmail.com
+              </a>
+              .
+            </p>
+          </div>
+        </section>
 
-        </article>
-
-        <div className="mt-12 border-t border-border pt-8 flex flex-wrap items-center justify-between gap-4 text-xs font-semibold">
-          <Link to="/" className="text-[#0a5c38] dark:text-[#3fb68e] hover:underline">
-            See the latest verified alerts &rarr;
+        <div className="mt-12 border-t pt-8">
+          <Link to="/" className="text-sm font-medium text-foreground hover:underline">
+            See the latest verified alerts <span aria-hidden="true">›</span>
           </Link>
         </div>
-
       </main>
       <Footer />
     </div>
