@@ -107,6 +107,11 @@ function AdminLayout() {
       to: "/admin/users",
       icon: Users,
     },
+    {
+      label: "Security",
+      to: "/admin/security",
+      icon: ShieldCheck,
+    },
   ];
 
   return (
