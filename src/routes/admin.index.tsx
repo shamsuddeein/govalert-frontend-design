@@ -51,7 +51,7 @@ function AdminIndexComponent() {
       setUserStats(stats);
       setAlertStats(alertStatsData);
       setAgencyCount(agencies.length);
-      setAlerts(recentAlerts);
+      setAlerts(recentAlerts.results || []);
     } catch (e: any) {
       toast.error(e?.message || "Failed to load dashboard statistics.");
     } finally {
