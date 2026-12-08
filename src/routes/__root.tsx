@@ -97,7 +97,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       {
         name: "description",
         content:
-          "RecruitmentAlert posts Nigerian government recruitment alerts that a person has checked against the official source first. No rumours, no fake portals, no fees.",
+          "Nigerian government recruitment alerts with the official application link and the real closing date for every opening. No rumours, no fake portals, no fees.",
       },
       { name: "robots", content: "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" },
       { name: "author", content: "RecruitmentAlert" },
@@ -109,16 +109,17 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       {
         property: "og:description",
         content:
-          "RecruitmentAlert posts Nigerian government recruitment alerts that a person has checked against the official source first. No rumours, no fake portals, no fees.",
+          "Nigerian government recruitment alerts with the official application link and the real closing date for every opening. No rumours, no fake portals, no fees.",
       },
       { property: "og:type", content: "website" },
+      { property: "og:site_name", content: "RecruitmentAlert" },
       { property: "og:url", content: "https://www.recruitmentalert.com.ng" },
-      { property: "og:image", content: "https://www.recruitmentalert.com.ng/favicon.svg" },
+      { property: "og:image", content: "https://www.recruitmentalert.com.ng/icon-512x512.png" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:site", content: "@RecruitmentAlertNG" },
       { name: "twitter:title", content: "RecruitmentAlert — Verified Nigerian Government Recruitment Alerts" },
-      { name: "twitter:description", content: "RecruitmentAlert posts Nigerian government recruitment alerts that a person has checked against the official source first. No rumours, no fake portals, no fees." },
-      { name: "twitter:image", content: "https://www.recruitmentalert.com.ng/favicon.svg" },
+      { name: "twitter:description", content: "Nigerian government recruitment alerts with the official application link and the real closing date for every opening. No rumours, no fake portals, no fees." },
+      { name: "twitter:image", content: "https://www.recruitmentalert.com.ng/icon-512x512.png" },
       { name: "theme-color", content: "#0a5c38" },
       { name: "mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
@@ -182,9 +183,7 @@ function RootComponent() {
       window.addEventListener("load", () => {
         navigator.serviceWorker
           .register("/service-worker.js", { scope: "/" })
-          .then((reg) => {
-            console.log("PWA Service Worker registered with scope:", reg.scope);
-          })
+          .then(() => {})
           .catch((err) => {
             console.warn("PWA Service Worker registration failed:", err);
           });
@@ -201,3 +200,4 @@ function RootComponent() {
     </QueryClientProvider>
   );
 }
+
