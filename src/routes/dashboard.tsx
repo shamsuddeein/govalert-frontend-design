@@ -5,7 +5,7 @@ import { BackButton } from "../components/BackButton";
 import { Nav, Footer } from "../components/layout";
 import { StatusBadge, type Status } from "./index";
 import { toast } from "sonner";
-import { isAuthenticated, api, type ApiWebNotification } from "../lib/api"; import { getAdminUser } from "../lib/adminApi";
+import { isAuthenticated, api, type ApiWebNotification, type ApiKeywordWatcher } from "../lib/api"; import { getAdminUser } from "../lib/adminApi";
 
 export const Route = createFileRoute("/dashboard")({
   component: DashboardPage,
@@ -14,10 +14,12 @@ export const Route = createFileRoute("/dashboard")({
 function DashboardPage() {
   const navigate = useNavigate(); const adminUser = getAdminUser(); const isStaff = Boolean(adminUser?.is_staff || adminUser?.is_superuser);
 
-  const [activeTab, setActiveTab] = useState<"saved" | "notifications" | "profile" | "settings">(
+  const [activeTab, setActiveTab] = useState<"saved" | "notifications" | "alerts" | "profile" | "settings">(
     "saved"
   );
   const [savedJobs, setSavedJobs] = useState<any[]>([]);
+  const [keywordWatchers, setKeywordWatchers] = useState<ApiKeywordWatcher[]>([]);
+  const [removingWatcherId, setRemovingWatcherId] = useState<number | null>(null);
   const [loadingJobs, setLoadingJobs] = useState(true);
   const [authChecked, setAuthChecked] = useState(false);
   const [notifications, setNotifications] = useState<ApiWebNotification[]>([]);
@@ -53,10 +55,10 @@ function DashboardPage() {
     setLoadingProfile(true);
 
     try {
-      const [profileRes, jobsRes, notifRes] = await Promise.all([
+      const [profileRes, jobsRes, notifRes, watchersRes] = await Promise.all([
         api.getMe(),
         api.getSavedJobs(),
-        api.getNotifications(),
+        api.getNotifications(), api.getMyKeywordWatchers(),
       ]);
 
       if (profileRes) {
@@ -69,7 +71,7 @@ function DashboardPage() {
       }
 
       if (jobsRes) {
-        setSavedJobs(jobsRes);
+        setSavedJobs(jobsRes); setKeywordWatchers(watchersRes || []);
       }
 
       if (notifRes) {
@@ -101,6 +103,18 @@ function DashboardPage() {
       toast.success("Job removed from saved list");
     } else {
       toast.error("Failed to remove saved job.");
+    }
+  };
+
+    const handleRemoveWatcher = async (id: number) => {
+    setRemovingWatcherId(id);
+    const ok = await api.deleteMyKeywordWatcher(id);
+    setRemovingWatcherId(null);
+    if (ok) {
+      setKeywordWatchers((prev) => prev.filter((w) => w.id !== id));
+      toast.success("Keyword alert removed.");
+    } else {
+      toast.error("Could not remove that keyword alert. Please try again.");
     }
   };
 
@@ -229,6 +243,25 @@ function DashboardPage() {
               )}
             </button>
 
+                          <button
+              onClick={() => setActiveTab("alerts")}
+                activeTab === "alerts"
+                  ? "bg-muted border-[#0a5c38]/40 dark:border-[#3fb68e]/40 text-[#0a5c38] dark:text-[#3fb68e] font-bold border-l-3 border-l-[#0a5c38] dark:border-l-[#3fb68e]"
+                  : "text-muted-foreground border-transparent hover:bg-muted hover:text-foreground"
+              }`}
+            >
+              <span className="flex items-center gap-2">
+                <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                </svg>
+                Keyword Alerts
+              </span>
+              {keywordWatchers.length > 0 && (
+                <span className="rounded-full bg-muted/60 border border-border px-1.5 py-0.5 text-[10px] font-bold">
+                  {keywordWatchers.length}
+                </span>
+              )}
+            </button>
             <button
               onClick={() => setActiveTab("profile")}
               className={`flex items-center rounded-[18px] px-4 py-3 text-xs font-semibold shrink-0 cursor-pointer border transition-colors ${
@@ -348,7 +381,59 @@ function DashboardPage() {
               </section>
             )}
 
-            {/* NOTIFICATIONS SCREEN */}
+                    {/* KEYWORD ALERTS SCREEN */}
+        {activeTab === "alerts" && (
+          <section className="space-y-6 text-left">
+            <div className="flex items-center justify-between border-b border-border/40 pb-3">
+              <h3 className="text-[16px] font-bold text-primary">
+                Keyword Alerts {keywordWatchers.length > 0 && <span className="ml-2 text-xs px-2 py-0.5 rounded-full bg-[#0a5c38]/10 dark:bg-[#3fb68e]/10 text-[#0a5c38] dark:text-[#3fb68e] font-semibold">{keywordWatchers.length} {keywordWatchers.length === 1 ? "keyword" : "keywords"}</span>}
+              </h3>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              Email alerts have not started. New verified alerts are posted on Telegram meanwhile.
+            </p>
+            {keywordWatchers.length > 0 ? (
+              <div className="space-y-3">
+                {keywordWatchers.map((w) => (
+                  <div
+                    key={w.id}
+                    className="flex items-center justify-between gap-4 rounded-[18px] border border-border bg-muted/50 p-4"
+                  >
+                    <div className="space-y-1">
+                      <p className="text-sm font-bold text-primary">{w.keyword}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {w.is_active ? "Active" : "Inactive"}
+                        {w.created_at ? " · Since " + new Date(w.created_at).toLocaleDateString() : ""}
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => handleRemoveWatcher(w.id)}
+                      disabled={removingWatcherId === w.id}
+                      className="inline-flex h-[32px] shrink-0 items-center justify-center rounded-[10px] border border-border bg-card px-3 text-xs font-semibold text-muted-foreground hover:text-[#b91c1c] disabled:opacity-50 cursor-pointer"
+                    >
+                      {removingWatcherId === w.id ? "Removing…" : "Remove"}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="text-center py-16 border border-dashed border-border rounded-[18px] bg-muted/50">
+                <h4 className="text-sm font-bold text-primary uppercase tracking-wider">No keyword alerts yet</h4>
+                <p className="mt-2 text-sm text-muted-foreground max-w-xs mx-auto">
+                  Use Notify Me on a search to get alerted when a verified alert matches a keyword.
+                </p>
+                <Link
+                  to="/search"
+                  className="mt-6 inline-flex h-[40px] items-center justify-center rounded-full bg-primary px-5 text-xs font-semibold text-primary-foreground hover:bg-[#0a5c38]/95"
+                >
+                  Search Recruitments
+                </Link>
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* NOTIFICATIONS SCREEN */}
             {activeTab === "notifications" && (
               <section className="space-y-6 text-left">
                 <div className="flex items-center justify-between border-b border-border/40 pb-3">
