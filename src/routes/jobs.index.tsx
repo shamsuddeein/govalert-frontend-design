@@ -237,7 +237,7 @@ function JobsPage() {
             </span>
             <span>Checked Against Official Sources</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-primary md:text-[32px] leading-tight">
+          <h1 className="text-[32px] sm:text-4xl font-bold tracking-tight text-foreground leading-[1.1]">
             Federal Recruitments Feed
           </h1>
           <p className="text-xs sm:text-sm text-muted-foreground max-w-2xl font-sans leading-relaxed">
@@ -246,7 +246,7 @@ function JobsPage() {
         </div>
 
         {/* Search & Filter Controls Panel */}
-        <div className="mb-8 rounded-[8px] border border-border bg-card p-4 sm:p-6 space-y-4 shadow-xs">
+        <div className="mb-8 rounded-[18px] bg-muted/50 dark:bg-muted/20 p-4 sm:p-6 space-y-4">
           <div className="flex flex-col sm:flex-row gap-3">
             <div className="relative flex-1">
               <svg className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -355,7 +355,7 @@ function JobsPage() {
 
               {/* Job Listings Grid */}
               {jobs.length > 0 ? (
-                <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                <div className="flex flex-col divide-y divide-border border-t border-b border-border">
                   {jobs.map((job) => {
                     const portalUrl = job.officialUrl || "";
                     const isClosed = job.status === "closed";
@@ -363,57 +363,34 @@ function JobsPage() {
                     return (
                       <div
                         key={job.id}
-                        className={`group flex flex-col justify-between rounded-[8px] border border-border bg-card p-4 sm:p-6 interactive-card ${
-                          isClosed ? "opacity-65 bg-muted/5" : ""
-                        }`}
+                        className={`group py-6 ${isClosed ? "opacity-65" : ""}`}
                       >
-                        <div className="space-y-4">
-                          <div className="flex items-center justify-between gap-2 min-w-0">
-                            <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                              <AgencyLogo short={job.agencyShort} size={32} className="shrink-0" />
-                              <span className="font-semibold text-xs text-muted-foreground truncate min-w-0">
-                                {job.agencyShort || job.agency}
-                              </span>
-                            </div>
+                        <div>
+                          <div className="flex items-start justify-between gap-3 min-w-0">
+                            <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground truncate min-w-0">
+                              {job.agency}
+                            </span>
                             <StatusBadge status={job.status} />
                           </div>
 
-                          <div>
-                            <h3 className="text-[16px] sm:text-[18px] font-semibold leading-snug text-foreground">
-                              {job.title}
-                            </h3>
-                            <p className="mt-1 text-[13px] font-medium text-[#0a5c38] dark:text-[#3fb68e] hover:underline">
-                              <Link to="/agencies/$agencyShort" params={{ agencyShort: job.agencyShort || job.agency || "NNPC" }}>
-                                {job.agency}
-                              </Link>
-                            </p>
-                          </div>
+                          <h3 className="mt-2 text-xl sm:text-[22px] font-bold leading-snug text-foreground">
+                            {job.title}
+                          </h3>
 
-                          <div className="border-t border-border pt-4 grid grid-cols-1 xs:grid-cols-2 gap-x-4 gap-y-2 text-[13px]">
-                            <div>
-                              <span className="block text-muted-foreground text-[12px]">Deadline</span>
-                              <span className="font-medium text-foreground">{job.deadline}</span>
-                            </div>
-                            <div>
-                              <span className="block text-muted-foreground text-[12px]">Positions</span>
-                              <span className="font-medium text-foreground">{job.positions || "Multiple"}</span>
-                            </div>
-                            <div>
-                              <span className="block text-muted-foreground text-[12px]">Published</span>
-                              <span className="font-medium text-foreground">{job.detected}</span>
-                            </div>
-                            <div>
-                              <span className="block text-muted-foreground text-[12px]">Verification</span>
-                              <OfficialSourceLink url={portalUrl} />
-                            </div>
-                          </div>
+                          <p className="mt-2 text-[13px] text-muted-foreground font-sans">
+                            Deadline: <span className="font-medium text-foreground">{job.deadline}</span>
+                            {" · "}
+                            Published {job.detected}
+                            {" · "}
+                            <OfficialSourceLink url={portalUrl} agencyShort={job.agencyShort || job.agency} label="Official source" />
+                          </p>
                         </div>
 
-                        <div className="mt-6 pt-3 flex items-center justify-between gap-3 border-t border-border/40">
+                        <div className="mt-4 flex items-center justify-between gap-3">
                           <button
                             onClick={(e) => handleToggleBookmark(job.id, e)}
                             aria-label={`${savedRefMap[job.id] ? "Unsave" : "Save"} ${job.title}`}
-                            className={`inline-flex items-center gap-1.5 h-[44px] px-3 rounded-[6px] text-[13px] font-semibold transition-colors cursor-pointer font-sans shrink-0 ${
+                            className={`inline-flex items-center gap-1.5 h-[44px] px-3 rounded-full text-[13px] font-semibold transition-colors cursor-pointer font-sans shrink-0 ${
                               savedRefMap[job.id]
                                 ? "bg-[#0a5c38]/10 text-[#0a5c38] dark:bg-[#3fb68e]/15 dark:text-[#3fb68e]"
                                 : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
@@ -436,9 +413,9 @@ function JobsPage() {
                             to="/jobs/$jobId"
                             params={{ jobId: job.id }}
                             aria-label={`View details for ${job.title} (${job.agencyShort})`}
-                            className="inline-flex items-center justify-center h-[44px] px-4 rounded-[6px] bg-[#0a5c38]/10 text-[#0a5c38] dark:bg-[#3fb68e]/15 dark:text-[#3fb68e] hover:bg-[#0a5c38] hover:text-white dark:hover:bg-[#3fb68e] dark:hover:text-[#0c1015] text-[13px] font-semibold transition-colors font-sans"
+                            className="inline-flex items-center justify-center h-[44px] px-4 rounded-full border border-[#0a5c38] text-[#0a5c38] dark:border-[#3fb68e] dark:text-[#3fb68e] hover:bg-[#0a5c38] hover:text-white dark:hover:bg-[#3fb68e] dark:hover:text-[#0c1015] text-[13px] font-semibold transition-colors font-sans"
                           >
-                            View details &rarr;
+                            View details <span aria-hidden="true">›</span>
                           </Link>
                         </div>
                       </div>
@@ -457,7 +434,7 @@ function JobsPage() {
                   <button
                     disabled={currentPage === 1}
                     onClick={() => handlePageChange(Math.max(currentPage - 1, 1))}
-                    className="inline-flex h-[42px] w-full sm:w-auto px-5 items-center justify-center rounded-[6px] border border-border bg-card text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-40 disabled:pointer-events-none cursor-pointer transition-colors shadow-2xs"
+                    className="inline-flex h-[42px] w-full sm:w-auto px-5 items-center justify-center rounded-full border border-border bg-card text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-40 disabled:pointer-events-none cursor-pointer transition-colors shadow-2xs"
                   >
                     ← Previous
                   </button>
@@ -489,7 +466,7 @@ function JobsPage() {
                   <button
                     disabled={currentPage === totalPages}
                     onClick={() => handlePageChange(Math.min(currentPage + 1, totalPages))}
-                    className="inline-flex h-[42px] w-full sm:w-auto px-5 items-center justify-center rounded-[6px] border border-border bg-card text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-40 disabled:pointer-events-none cursor-pointer transition-colors shadow-2xs"
+                    className="inline-flex h-[42px] w-full sm:w-auto px-5 items-center justify-center rounded-full border border-border bg-card text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-40 disabled:pointer-events-none cursor-pointer transition-colors shadow-2xs"
                   >
                     Next →
                   </button>
