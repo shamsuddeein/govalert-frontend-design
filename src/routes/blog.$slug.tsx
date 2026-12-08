@@ -174,6 +174,7 @@ function BlogPostDetailPage() {
             excerpt: detailRes.excerpt || "",
             meta_description: detailRes.meta_description || detailRes.excerpt || "",
             date: formatBlogDate(detailRes.publishedDate || detailRes.published_date || detailRes.createdAt || detailRes.created_at, fallback?.date ?? ""),
+            published_date: detailRes.publishedDate || detailRes.published_date || detailRes.createdAt || detailRes.created_at || fallback?.published_date,
             readTime: formatReadTime(detailRes.body || detailRes.content || fallback?.content || ""),
             author: detailRes.author || "Shamsuddeen Yusuf",
             category: detailRes.category || "recruitment",
@@ -232,7 +233,7 @@ function BlogPostDetailPage() {
     "@type": "BlogPosting",
     "headline": post?.title ?? "",
     "description": post?.meta_description || post?.excerpt,
-    "datePublished": post?.published_date || "2026-07-24T00:00:00Z",
+    "datePublished": post?.published_date || undefined,
     "author": {
       "@type": "Person",
       "name": "Shamsuddeen Yusuf",
@@ -276,6 +277,7 @@ if (loading) return (<div className="min-h-screen bg-background text-foreground 
         title={`${post.title} — RecruitmentAlert`}
         description={post.meta_description || post.excerpt}
         canonicalUrl={`/blog/${post?.slug}`}
+        ogType="article"
         jsonLd={[blogArticleSchema, breadcrumbSchema]}
       />
       <Nav />
@@ -294,11 +296,7 @@ if (loading) return (<div className="min-h-screen bg-background text-foreground 
         <div className="space-y-4 pb-2 text-left max-w-[680px] mx-auto">
           <div className="flex flex-wrap items-center gap-3 text-xs font-sans text-muted-foreground">
             <span
-              className={`font-bold uppercase tracking-[0.08em] text-[11px] ${
-                isTechCategory
-                  ? "text-purple-700 dark:text-purple-300"
-                  : "text-[#0a5c38] dark:text-[#3fb68e]"
-              }`}
+              className="font-bold uppercase tracking-[0.08em] text-[11px] text-[#0a5c38] dark:text-[#3fb68e]"
             >
               {categoryDisplay}
             </span>
