@@ -61,7 +61,7 @@ function ShamsuddeenProfilePage() {
           </p>
 
           <p>
-            His stack is Python, Django, Django REST Framework, APScheduler, Celery, PostgreSQL, React, TanStack Router, and Telegram Bot API.
+            His stack is Python, Django, Django REST Framework, PostgreSQL, React, TanStack Router, and Telegram Bot API.
           </p>
 
           <p>
