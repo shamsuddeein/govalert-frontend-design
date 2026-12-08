@@ -1,31 +1,24 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-
 import { Nav, Footer } from "../components/layout";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 
-
-export const Route = createFileRoute("/verification/")({
+export const Route = createFileRoute("/verification")({
   component: VerificationPage,
 });
 
-interface FaqItem {
-  q: string;
-  a: string;
-}
-
-const faqList: FaqItem[] = [
+const faqList = [
   {
     q: "What is RecruitmentAlert Verification?",
-    a: "RecruitmentAlert is an independent alerts service. A person checks every recruitment against the official government website before it is posted here, to protect job seekers from recruitment scams.",
+    a: "RecruitmentAlert is an independent alerts service. Every recruitment is traced to the official government website and its closing date before it is posted here, to protect job seekers from recruitment scams.",
   },
   {
     q: "How do you verify a portal is authentic?",
-    a: "We use a multi-phase audit process: (1) Domain analysis, checking that the portal operates on a registered, secure .gov.ng domain; (2) SSL examination, confirming valid corporate certificates; (3) Cross-referencing announcement details against national gazette and verified MDA releases.",
+    a: "Each portal is checked for a registered, secure .gov.ng domain and valid certificates, and announcement details are cross-referenced against the national gazette and verified MDA releases.",
   },
   {
     q: "Is RecruitmentAlert affiliated with the Federal Government?",
-    a: "No. RecruitmentAlert is completely independent. We are not government employees, and we do not sell employment slots. We function solely as a public utility to assure safety and security in recruitment.",
+    a: "No. RecruitmentAlert is completely independent. We are not government employees, and we do not sell employment slots. We function solely as a public utility to assure safety and security in recruitment processes.",
   },
   {
     q: "Do I pay to apply for listed jobs?",
@@ -37,50 +30,68 @@ const faqList: FaqItem[] = [
   },
 ];
 
+const stages = [
+  {
+    n: 1,
+    label: "Stage 1",
+    title: "Notice Found",
+    body: "Each alert starts from the agency's own official announcement.",
+  },
+  {
+    n: 2,
+    label: "Stage 2",
+    title: "Details Checked",
+    body: "The official portal is checked for the positions, the closing date, and the real application link.",
+  },
+  {
+    n: 3,
+    label: "Stage 3",
+    title: "Official Source Verified",
+    body: "The address is the agency's real official website, not a look-alike built to collect fees.",
+  },
+  {
+    n: 4,
+    label: "Stage 4",
+    title: "Published",
+    body: "The alert is posted here and on the Telegram channel, with a link straight to the official announcement.",
+  },
+];
+
 function VerificationPage() {
-  
-
-  const stages = [
-    { n: "1", label: "Stage 1", title: "Notice Found", body: "We start from the agency's own official announcement." },
-    { n: "2", label: "Stage 2", title: "Details Checked", body: "We open the official portal ourselves and confirm the positions, the deadline, and the real application link." },
-    { n: "3", label: "Stage 3", title: "Official Source Verified", body: "We confirm the address is the agency's real official website, not a look-alike built to collect fees." },
-    { n: "4", label: "Stage 4", title: "Published", body: "The alert is posted here and on the Telegram channel, with a link straight to the official announcement." },
-  ];
-
   const faqSchema = {
     "@context": "https://schema.org",
     "@type": "FAQPage",
-    "mainEntity": faqList.map((item) => ({
+    mainEntity: faqList.map((f) => ({
       "@type": "Question",
-      "name": item.q,
-      "acceptedAnswer": {
+      name: f.q,
+      acceptedAnswer: {
         "@type": "Answer",
-        "text": item.a
-      }
-    }))
+        text: f.a,
+      },
+    })),
   };
 
   const breadcrumbSchema = {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
-    "itemListElement": [
+    itemListElement: [
       {
         "@type": "ListItem",
-        "position": 1,
-        "name": "Home",
-        "item": "https://www.recruitmentalert.com.ng"
+        position: 1,
+        name: "Home",
+        item: "https://www.recruitmentalert.com.ng",
       },
       {
         "@type": "ListItem",
-        "position": 2,
-        "name": "Verification Methodology",
-        "item": "https://www.recruitmentalert.com.ng/verification"
-      }
-    ]
+        position: 2,
+        name: "Verification Methodology",
+        item: "https://www.recruitmentalert.com.ng/verification",
+      },
+    ],
   };
 
   return (
-    <div className="min-h-screen bg-background text-foreground font-sans">
+    <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25 font-sans">
       <SeoHead
         title="How RecruitmentAlert Verifies Nigerian Government Recruitment — Trust and Methodology"
         description="How RecruitmentAlert checks every recruitment notice against the official source before posting it, and how to spot recruitment scams."
@@ -88,46 +99,52 @@ function VerificationPage() {
         jsonLd={[faqSchema, breadcrumbSchema]}
       />
       <Nav />
-      <main className="mx-auto max-w-[800px] w-full px-6 py-16">
-        <div className="mb-6">
+      <main className="mx-auto w-full max-w-3xl px-5 pb-24 sm:px-6">
+        <div className="mb-8">
           <BackButton to="/" label="Back to Home" />
         </div>
-        <div className="text-center mb-12">
-          <span className="font-mono text-xs font-bold uppercase tracking-widest text-[#0a5c38] dark:text-[#3fb68e]">
-            TRUST & VERIFICATION
-          </span>
-          <h1 className="mt-2 text-[28px] md:text-[36px] font-bold tracking-tight text-foreground">
+
+        <header>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+            Verification
+          </p>
+          <h1 className="mt-3 text-4xl font-bold tracking-tight sm:text-5xl">
             How Every Alert Is Verified
           </h1>
-          <p className="mt-3 text-[15px] text-muted-foreground leading-relaxed max-w-[580px] mx-auto">
+          <p className="mt-4 text-lg leading-relaxed text-muted-foreground">
             How RecruitmentAlert checks every recruitment against the official source before it is posted, and how to spot recruitment scams.
           </p>
-        </div>
+        </header>
 
-        {/* Verification Pipeline */}
-        <div className="mb-16 border border-border bg-card rounded-[8px] p-6 md:p-8">
-          <h2 className="text-[18px] font-bold text-foreground mb-6">4-Stage Verification Pipeline</h2>
-          <div className="grid gap-6 md:grid-cols-2">
+        <section className="mt-12 border-t pt-10">
+          <h2 className="text-2xl font-bold tracking-tight">How it works</h2>
+          <ol className="mt-8 divide-y">
             {stages.map((s) => (
-              <div key={s.n} className="flex items-start gap-4">
-                <div className="size-8 rounded-full border-2 border-[#0a5c38] dark:border-[#3fb68e] bg-card flex items-center justify-center font-sans text-xs font-bold text-[#0a5c38] dark:text-[#3fb68e] shrink-0">
-                  {s.n}
-                </div>
+              <li key={s.n} className="flex gap-6 py-8 first:pt-0">
+                <span className="text-sm font-medium text-muted-foreground">
+                  {String(s.n).padStart(2, "0")}
+                </span>
                 <div>
-                  <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#0a5c38] dark:text-[#3fb68e]">
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
                     {s.label}
-                  </span>
-                  <h3 className="text-[14px] font-bold text-foreground">{s.title}</h3>
-                  <p className="mt-1 text-[12px] text-muted-foreground leading-relaxed">{s.body}</p>
+                  </p>
+                  <h3 className="mt-2 text-lg font-bold tracking-tight">{s.title}</h3>
+                  <p className="mt-2 text-base leading-relaxed text-muted-foreground">{s.body}</p>
                 </div>
-              </div>
+              </li>
             ))}
-          </div>
-        </div>
+          </ol>
+        </section>
 
-        
-          <p className="text-[14px] text-muted-foreground leading-relaxed">Have more questions? See the <Link to="/faq" className="font-semibold text-[#0a5c38] dark:text-[#3fb68e] underline hover:opacity-80">Frequently Asked Questions</Link>.</p>
-          
+        <div className="mt-12 border-t pt-8">
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            Have more questions? See the{" "}
+            <Link to="/faq" className="font-medium text-foreground underline decoration-muted-foreground underline-offset-4 hover:text-muted-foreground">
+              Frequently Asked Questions
+            </Link>
+            .
+          </p>
+        </div>
       </main>
       <Footer />
     </div>
