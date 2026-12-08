@@ -73,6 +73,13 @@ export interface ApiJob {
 }
 export type ApiJobDetail = ApiJob;
 
+export interface ApiKeywordWatcher {
+  id: number;
+  keyword: string;
+  is_active: boolean;
+  created_at: string | null;
+}
+
 export interface ApiJobVerification {
   ref: string;
   title: string;
@@ -481,6 +488,26 @@ export const api = {
 
   removeSavedJob: async (ref: string): Promise<boolean> => {
     return api.unsaveJob(ref);
+  },
+
+  // Keyword Alerts (Notify Me)
+  getMyKeywordWatchers: async (): Promise<ApiKeywordWatcher[]> => {
+    const res = await request<any[]>("/me/keyword-watchers/");
+    if (!Array.isArray(res)) return [];
+    return res
+      .map((w) => ({
+        id: Number(w?.id),
+        keyword: String(w?.keyword || ""),
+        is_active: w?.is_active !== false,
+        created_at: w?.created_at || null,
+      }))
+      .filter((w) => w.id > 0 && w.keyword !== "");
+  },
+  deleteMyKeywordWatcher: async (id: number): Promise<boolean> => {
+    const res = await request<{ detail: string }>(`/me/keyword-watchers/${id}/`, {
+      method: "DELETE",
+    });
+    return Boolean(res);
   },
 
   // System status
