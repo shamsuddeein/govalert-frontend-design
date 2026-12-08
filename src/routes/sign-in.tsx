@@ -70,7 +70,7 @@ function SignInPage() {
       />
       <Nav />
       <main className="flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-6 sm:py-12 md:py-16">
-        <div className="w-full max-w-md rounded-[8px] border border-border bg-card p-5 sm:p-8 shadow-sm relative flex flex-col items-center">
+        <div className="w-full max-w-md rounded-[18px] bg-muted/50 p-5 sm:p-8 relative flex flex-col items-center">
           <div className="self-start mb-4">
             <BackButton to="/" label="Back to Home" />
           </div>
@@ -81,33 +81,33 @@ function SignInPage() {
           </div>
 
           <div className="text-center w-full mb-6">
-            <h1 className="text-xl font-bold tracking-tight text-primary">Sign in to RecruitmentAlert</h1>
-            <p className="mt-1.5 text-xs text-muted-foreground">
+            <h1 className="text-3xl font-bold tracking-tight text-primary">Sign in to RecruitmentAlert</h1>
+            <p className="mt-1.5 text-sm text-muted-foreground">
               Save jobs and keep their deadlines in one place.
             </p>
           </div>
 
           <form onSubmit={handleSubmit} className="w-full space-y-4">
             <div className="flex flex-col gap-1.5">
-              <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Email</label>
+              <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Email</label>
               <input
                 type="email"
                 required
                 placeholder="name@example.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full rounded border border-border bg-background py-2 px-3 text-xs text-foreground outline-none placeholder:text-muted-foreground focus:border-primary transition-all"
+                className="w-full rounded-[10px] border border-border bg-background py-2.5 px-3 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary transition-all"
               />
             </div>
 
             <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between">
-                <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Password</label>
+                <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Password</label>
                 <Link
                   to="/forgot-password"
                   className="text-xs text-[#0a5c38] dark:text-[#3fb68e] hover:underline font-medium"
                 >
-                  Forgot password?
+                  Forgot password? ›
                 </Link>
               </div>
               <div className="relative">
@@ -117,7 +117,7 @@ function SignInPage() {
                   placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full rounded border border-border bg-background py-2 pl-3 pr-10 text-xs text-foreground outline-none placeholder:text-muted-foreground focus:border-primary transition-all"
+                  className="w-full rounded-[10px] border border-border bg-background py-2.5 pl-3 pr-10 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary transition-all"
                 />
                 <button
                   type="button"
@@ -132,13 +132,13 @@ function SignInPage() {
             <button
               type="submit"
               disabled={loading || googleLoading}
-              className="w-full h-10 inline-flex items-center justify-center rounded bg-[#0a5c38] dark:bg-[#3fb68e] text-xs font-bold text-white hover:opacity-90 disabled:opacity-50 transition-all cursor-pointer"
+              className="w-full h-10 inline-flex items-center justify-center rounded-full bg-[#0a5c38] dark:bg-[#3fb68e] text-xs font-bold text-white hover:opacity-90 disabled:opacity-50 transition-all cursor-pointer"
             >
               {loading ? "Verifying..." : "Sign in"}
             </button>
 
             {authError && (
-              <div className="rounded border border-red-200 bg-red-50 dark:bg-red-950/30 dark:border-red-900 px-3 py-2 text-xs text-red-700 dark:text-red-400 text-center">
+              <div className="rounded-[10px] border border-red-200 bg-red-50 dark:bg-red-950/30 dark:border-red-900 px-3 py-2 text-xs text-red-700 dark:text-red-400 text-center">
                 {authError}
               </div>
             )}
@@ -152,7 +152,7 @@ function SignInPage() {
           <div className="mt-8 text-center text-[13px] text-muted-foreground">
             No account?{" "}
             <Link to="/register" className="font-semibold text-[#0a5c38] dark:text-[#3fb68e] hover:underline">
-              Create one
+              Create one ›
             </Link>
           </div>
         </div>
