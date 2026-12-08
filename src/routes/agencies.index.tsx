@@ -148,14 +148,14 @@ function AgenciesIndexPage() {
         </div>
         {/* Header */}
         <div className="mb-10 text-left space-y-2">
-          <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#0a5c38] dark:text-[#3fb68e] font-mono">
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground font-sans">
             <span className="relative flex h-2 w-2">
               <span className="pulsing-dot absolute inline-flex h-full w-full rounded-full bg-[#0a5c38] dark:bg-[#3fb68e] opacity-75"></span>
               <span className="relative inline-flex rounded-full h-2 w-2 bg-[#0a5c38] dark:bg-[#3fb68e]"></span>
             </span>
             <span>{agencies.length} Federal Agencies</span>
           </div>
-          <h1 className="text-3xl font-bold tracking-tight text-primary md:text-[32px] leading-tight">
+          <h1 className="text-[32px] sm:text-4xl font-bold tracking-tight text-foreground leading-[1.1]">
             Federal MDAs & Portal Directories
           </h1>
           <p className="text-[15px] text-muted-foreground">
@@ -164,7 +164,7 @@ function AgenciesIndexPage() {
         </div>
 
         {/* Search & Filter Toolbar */}
-        <div className="mb-8 rounded-[8px] border border-border bg-card p-5 space-y-4">
+        <div className="mb-8 rounded-[18px] bg-muted/50 dark:bg-muted/20 p-5 sm:p-6 space-y-4">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             {/* Search input */}
             <div className="relative">
@@ -173,7 +173,7 @@ function AgenciesIndexPage() {
                 placeholder="Search by MDA name or acronym..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="h-[44px] w-full rounded-[6px] border border-border bg-background px-3 text-[14px] text-foreground outline-none placeholder:text-muted-foreground focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
+                className="h-[44px] w-full rounded-[10px] border border-border bg-background px-3 text-[14px] text-foreground outline-none placeholder:text-muted-foreground focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
               />
             </div>
 
@@ -182,7 +182,7 @@ function AgenciesIndexPage() {
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
-                className="h-[44px] w-full rounded-[6px] border border-border bg-background px-3 text-[14px] text-foreground outline-none focus:border-[#0a5c38] dark:focus:border-[#3fb68e] cursor-pointer"
+                className="h-[44px] w-full rounded-[10px] border border-border bg-background px-3 text-[14px] text-foreground outline-none focus:border-[#0a5c38] dark:focus:border-[#3fb68e] cursor-pointer"
               >
                 <option value="" className="bg-card text-foreground">All Categories ▾</option>
                 {categories.map((c) => (
@@ -198,7 +198,7 @@ function AgenciesIndexPage() {
               <select
                 value={status}
                 onChange={(e) => setSearchStatus(e.target.value)}
-                className="h-[44px] w-full rounded-[6px] border border-border bg-background px-3 text-[14px] text-foreground outline-none focus:border-[#0a5c38] dark:focus:border-[#3fb68e] cursor-pointer"
+                className="h-[44px] w-full rounded-[10px] border border-border bg-background px-3 text-[14px] text-foreground outline-none focus:border-[#0a5c38] dark:focus:border-[#3fb68e] cursor-pointer"
               >
                 <option value="" className="bg-card text-foreground">All Portal Statuses ▾</option>
                 <option value="online" className="bg-card text-foreground">Online</option>
@@ -212,7 +212,7 @@ function AgenciesIndexPage() {
           {(search || status || category) && (
             <div className="flex items-center justify-between border-t border-border pt-4">
               <div className="flex flex-wrap gap-2">
-                <span className="text-[10px] text-muted-foreground self-center uppercase font-bold font-mono">Active filters:</span>
+                <span className="text-[10px] text-muted-foreground self-center uppercase font-bold font-sans">Active filters:</span>
                 {search && (
                   <span className="inline-flex items-center gap-1 rounded-[4px] bg-[#0a5c38]/10 text-[#0a5c38] dark:bg-[#3fb68e]/10 dark:text-[#3fb68e] px-2 py-0.5 text-xs font-semibold">
                     Search: {search}
@@ -268,13 +268,13 @@ function AgenciesIndexPage() {
             {/* Results count */}
             <div className="mb-6 border-b border-border/40 pb-3 font-sans">
               <p className="text-[13px] text-muted-foreground">
-                <span className="font-semibold text-foreground font-mono">{filteredAgencies.length}</span> registered Federal MDAs
+                <span className="font-semibold text-foreground font-sans">{filteredAgencies.length}</span> registered Federal MDAs
               </p>
             </div>
 
             {/* Grid Layout of Agencies */}
             {filteredAgencies.length > 0 ? (
-              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+              <div className="flex flex-col divide-y divide-border border-t border-b border-border">
                 {filteredAgencies.map((agency) => {
                   const normStatus = (agency.status || "").toLowerCase();
                   const isOnline = normStatus === "online";
@@ -283,14 +283,14 @@ function AgenciesIndexPage() {
                   return (
                     <div
                       key={agency.acronym}
-                      className="group flex flex-col justify-between overflow-hidden rounded-[8px] border border-border bg-card p-4 sm:p-5 interactive-card"
+                      className="group py-6"
                     >
                       <div className="space-y-3 sm:space-y-4">
                         {/* Top Row: Acronym + Status Badge */}
-                        <div className="flex items-center justify-between border-b border-border/40 pb-3 gap-2 min-w-0">
+                        <div className="flex items-center justify-between gap-2 min-w-0">
                           <div className="flex items-center gap-2 min-w-0 flex-1">
                             <AgencyLogo short={agency.acronym} url={agency.portal_url} size={32} className="shrink-0" />
-                            <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-muted-foreground truncate min-w-0">
+                            <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground truncate min-w-0">
                               {agency.acronym}
                             </span>
                           </div>
@@ -312,7 +312,7 @@ function AgenciesIndexPage() {
 
                         {/* Agency Info */}
                         <div>
-                          <h3 className="text-[15px] sm:text-[16px] font-semibold text-foreground transition-colors group-hover:text-primary font-sans leading-snug">
+                          <h3 className="text-lg sm:text-xl font-bold text-foreground font-sans leading-snug">
                             {agency.name}
                           </h3>
                           {agency.description && agency.description.trim().length > 0 && (
@@ -323,26 +323,17 @@ function AgenciesIndexPage() {
                         </div>
 
                         {/* Metrics details */}
-                        <div className="grid grid-cols-1 xs:grid-cols-2 gap-x-3 gap-y-2 border-t border-border pt-3 text-[12px] font-sans">
-                          <div>
-                            <span className="block text-muted-foreground text-[11px]">Active recruitments</span>
-                            <span className="font-semibold text-foreground">{agency.jobs_available} active openings</span>
-                          </div>
-                          <div>
-                            <span className="block text-muted-foreground text-[11px]">Vetted Score</span>
-                            <span className="font-semibold text-foreground">{agency.vetted_score}</span>
-                          </div>
-                        </div>
+                        <p className="text-[13px] text-muted-foreground font-sans">                          {agency.jobs_available} active openings · Vetted score {agency.vetted_score}                        </p>
                       </div>
 
                       {/* Footer */}
-                      <div className="mt-4 sm:mt-6 flex items-center justify-end text-[11px] border-t border-border/40 pt-3 font-sans gap-2 flex-wrap xs:flex-nowrap">
+                      <div className="mt-3 flex items-center justify-end text-[13px] font-sans">
                         <Link
                           to="/agencies/$agencyShort"
                           params={{ agencyShort: agency.slug || agency.acronym }}
-                          className="font-semibold text-[#0a5c38] dark:text-[#3fb68e] hover:underline font-sans shrink-0 h-[36px] px-2 flex items-center justify-center rounded-[4px] bg-[#0a5c38]/10 dark:bg-[#3fb68e]/15 sm:bg-transparent sm:dark:bg-transparent sm:h-auto sm:px-0"
+                          className="font-medium text-[#0a5c38] dark:text-[#3fb68e] hover:underline underline-offset-4 font-sans shrink-0 flex items-center"
                         >
-                          View profile &rarr;
+                          View profile <span aria-hidden="true">›</span>
                         </Link>
                       </div>
                     </div>
@@ -350,7 +341,7 @@ function AgenciesIndexPage() {
                 })}
               </div>
             ) : (
-              <div className="flex flex-col items-center justify-center p-6 sm:p-10 text-center bg-card border border-border rounded-[8px] space-y-5 my-6 font-sans"><p className="text-xs sm:text-sm text-muted-foreground font-sans leading-relaxed max-w-md">The directory is being prepared. Agency addresses will appear here soon.</p></div>
+              <div className="flex flex-col items-center justify-center p-6 sm:p-10 text-center bg-muted/50 dark:bg-muted/20 rounded-[18px] space-y-5 my-6 font-sans"><p className="text-xs sm:text-sm text-muted-foreground font-sans leading-relaxed max-w-md">The directory is being prepared. Agency addresses will appear here soon.</p></div>
             )}
           </>
         )}
