@@ -303,21 +303,21 @@ function Hero({
   };
 
   return (
-    <section className="py-10 sm:py-14 bg-background w-full max-w-full overflow-hidden">
+    <section className="py-14 sm:py-20 bg-background w-full max-w-full overflow-hidden">
       <div className="mx-auto max-w-[1184px] px-4 sm:px-6 w-full min-w-0">
         <div className="max-w-3xl space-y-5 sm:space-y-6 text-left">
                     
-         <h1 className="text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-foreground leading-[1.15]">
+         <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight text-foreground leading-[1.08]">
             Nigerian government job openings
           </h1>
 
-          <p className="text-[15px] sm:text-[17px] leading-relaxed text-muted-foreground max-w-2xl font-sans">
+          <p className="text-base sm:text-lg leading-relaxed text-muted-foreground max-w-2xl font-sans">
             Current recruitment from federal agencies — with the official application link and the real closing date for every opening.
           </p>         
-          <div className="flex flex-wrap items-center gap-4 pt-2">
+          <div className="flex flex-wrap items-center gap-5 pt-2">
             <button
               onClick={handleBrowseJobs}
-              className="h-[46px] rounded-[8px] bg-[#0a5c38] hover:bg-[#0f7a4a] text-white dark:bg-[#3fb68e] dark:hover:bg-[#3fb68e]/90 dark:text-[#0c1015] px-7 text-sm font-semibold transition-transform active:scale-[0.98] cursor-pointer shadow-sm"
+              className="h-[46px] rounded-full bg-[#0a5c38] hover:bg-[#0f7a4a] text-white dark:bg-[#3fb68e] dark:hover:bg-[#3fb68e]/90 dark:text-[#0c1015] px-7 text-[15px] font-medium transition-transform active:scale-[0.98] cursor-pointer"
             >
               Browse Openings
             </button>
@@ -325,19 +325,19 @@ function Hero({
               href="https://t.me/RecruitmentAlertch"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center justify-center h-[46px] rounded-[8px] border border-[#0a5c38] text-[#0a5c38] hover:bg-[#0a5c38]/5 dark:border-[#3fb68e] dark:text-[#3fb68e] dark:hover:bg-[#3fb68e]/10 px-7 text-sm font-semibold transition-transform active:scale-[0.98] cursor-pointer"
+              className="inline-flex items-center gap-1 text-[15px] font-medium text-[#0a5c38] dark:text-[#3fb68e] hover:underline underline-offset-4 cursor-pointer"
             >
-              Get Telegram Alerts
+              Get Telegram alerts <span aria-hidden="true">›</span>
             </a>
           </div>
 
           {/* Search bar */}
           <div className="pt-2 max-w-xl">
             <form
-              className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-0 rounded-[8px] sm:border sm:border-border sm:bg-card sm:p-1 focus-within:ring-2 focus-within:ring-[#0a5c38] dark:focus-within:ring-[#3fb68e] transition-shadow w-full"
+              className="flex items-center gap-2 rounded-full border border-border/50 bg-muted/40 dark:bg-muted/20 p-1.5 focus-within:ring-2 focus-within:ring-[#0a5c38] dark:focus-within:ring-[#3fb68e] transition-shadow w-full"
               onSubmit={handleSubmit}
             >
-              <div className="relative w-full sm:flex-1 rounded-[8px] border sm:border-none border-border bg-card sm:bg-transparent">
+              <div className="relative flex-1">
                 <svg
                   className="pointer-events-none absolute left-[12px] top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"
                   fill="none"
@@ -357,7 +357,7 @@ function Hero({
               </div>
               <button
                 type="submit"
-                className="w-full sm:w-auto h-[44px] sm:h-[40px] px-6 rounded-[6px] bg-[#0a5c38] hover:bg-[#0f7a4a] text-white dark:bg-[#3fb68e] dark:hover:bg-[#3fb68e]/90 dark:text-[#0c1015] text-xs font-semibold cursor-pointer transition-colors shrink-0 flex items-center justify-center font-sans"
+                className="h-[38px] px-5 rounded-full bg-[#0a5c38] hover:bg-[#0f7a4a] text-white dark:bg-[#3fb68e] dark:hover:bg-[#3fb68e]/90 dark:text-[#0c1015] text-xs font-semibold cursor-pointer transition-colors shrink-0 flex items-center justify-center font-sans"
               >
                 Search
               </button>
@@ -365,13 +365,13 @@ function Hero({
           </div>
 
           <div className="flex flex-row items-center gap-[8px] overflow-x-auto pt-1 pb-1 w-full max-w-full min-w-0 no-scrollbar">
-            <span className="shrink-0 text-[12px] font-medium text-muted-foreground font-sans">Popular agencies:</span>
+            
             {["NNPC", "Customs", "EFCC", "Police", "CBN", "NRS", "Immigration"].map((tag) => (
               <button
                 key={tag}
                 type="button"
                 onClick={() => onTagClick(tag)}
-                className="shrink-0 bg-muted/60 text-foreground hover:bg-muted text-[12px] font-medium rounded-[6px] px-[12px] py-[10px] min-h-[44px] min-w-[44px] inline-flex items-center justify-center transition-colors cursor-pointer border border-border font-sans"
+                className="shrink-0 bg-muted/50 text-foreground hover:bg-muted text-[13px] rounded-full px-3.5 py-2 inline-flex items-center justify-center transition-colors cursor-pointer border border-transparent font-sans"
               >
                 {tag}
               </button>
@@ -416,8 +416,9 @@ function LatestJobs({
       <div className="mx-auto max-w-[1184px] px-4 sm:px-6">
         <div className="mb-6 flex flex-col justify-between gap-3 md:flex-row md:items-end">
           <div>
-            <h2 className="text-xl font-bold tracking-tight text-primary">Latest Job Openings</h2>
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Latest</p>
+            <h2 className="mt-1 text-[28px] sm:text-[32px] font-bold tracking-tight text-foreground">Job Openings</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
               {hasFilters ? (
                 <span>
                   Showing {jobs.length} results for{" "}
@@ -483,7 +484,7 @@ function LatestJobs({
           <JobsErrorState message={error} onRetry={onRetry} />
         ) : jobs.length > 0 ? (
           viewMode === "grid" ? (
-            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3 items-start">
+            <div className="flex flex-col divide-y divide-border border-t border-b border-border">
               {jobs.map((job) => {
                 const agencyDataObj = agenciesData.find((a) => a.short === job.agencyShort || a.name === job.agency);
                 const portalUrl = job.officialUrl || (agencyDataObj ? agencyDataObj.recruitmentPortal : undefined);
@@ -492,59 +493,37 @@ function LatestJobs({
                 return (
                   <div
                     key={job.id}
-                    className={`group flex flex-col justify-between rounded-[8px] border border-border bg-card p-5 sm:p-6 interactive-card ${
-                      isClosed ? "opacity-65 bg-muted/5" : ""
+                    className={`group py-6 ${
+                      isClosed ? "opacity-65" : ""
                     }`}
                   >
-                    <div className="space-y-4">
-                      <div className="flex items-center justify-between gap-2 min-w-0">
-                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                          <AgencyLogo short={job.agencyShort} size={32} className="shrink-0" />
-                          <span className="font-semibold text-xs text-muted-foreground truncate min-w-0">
-                            {job.agencyShort || job.agency}
-                          </span>
-                        </div>
+                    <div>
+                      <div className="flex items-start justify-between gap-3 min-w-0">
+                        <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground truncate min-w-0">
+                          {job.agency}
+                        </span>
                         <StatusBadge status={job.status} />
                       </div>
 
-                      <div>
-                        <h3 className="text-[16px] sm:text-[18px] font-semibold leading-snug text-foreground">
-                          {job.title}
-                        </h3>
-                        <p className="mt-1 text-[13px] font-medium text-[#0a5c38] dark:text-[#3fb68e] hover:underline">
-                          <Link to="/agencies/$agencyShort" params={{ agencyShort: job.agencyShort || job.agency || "NNPC" }}>
-                            {job.agency}
-                          </Link>
-                        </p>
-                      </div>
+                      <h3 className="mt-2 text-xl sm:text-[22px] font-bold leading-snug text-foreground">
+                        {job.title}
+                      </h3>
 
-                      <div className="border-t border-border pt-4 grid grid-cols-1 xs:grid-cols-2 gap-x-4 gap-y-2 text-[13px]">
-                        <div>
-                          <span className="block text-muted-foreground text-[12px]">Deadline</span>
-                          <span className="font-medium text-foreground">{job.deadline}</span>
-                        </div>
-                        <div>
-                          <span className="block text-muted-foreground text-[12px]">Positions</span>
-                          <span className="font-medium text-foreground">{job.positions || "Multiple"}</span>
-                        </div>
-                        <div>
-                          <span className="block text-muted-foreground text-[12px]">Published</span>
-                          <span className="font-medium text-foreground">{job.detected}</span>
-                        </div>
-                        <div>
-                          <span className="block text-muted-foreground text-[12px]">Verification</span>
-                          <OfficialSourceLink url={portalUrl} agencyShort={job.agencyShort || job.agency} />
-                        </div>
-                      </div>
+                      <p className="mt-2 text-[13px] text-muted-foreground font-sans">
+                        Deadline: <span className="font-medium text-foreground">{job.deadline}</span>
+                        {" · "}
+                        Published {job.detected}
+                        {" · "}
+                        <OfficialSourceLink url={portalUrl} agencyShort={job.agencyShort || job.agency} label="Official source" />
+                      </p>
                     </div>
-
-                    <div className="mt-6 pt-3 flex justify-end">
+                    <div className="mt-3">
                       <Link
                         to="/jobs/$jobId"
                         params={{ jobId: job.id }}
-                        className="text-[13px] text-[#0a5c38] dark:text-[#3fb68e] hover:underline font-semibold"
+                        className="text-sm font-medium text-[#0a5c38] dark:text-[#3fb68e] hover:underline underline-offset-4"
                       >
-                        View details &rarr;
+                        View details <span aria-hidden="true">›</span>
                       </Link>
                     </div>
                   </div>
@@ -574,7 +553,7 @@ function LatestJobs({
                       <tr
                         key={job.id}
                         className={`hover:bg-muted/5 transition-colors ${
-                          isClosed ? "opacity-65 bg-muted/5" : ""
+                          isClosed ? "opacity-65" : ""
                         }`}
                       >
                         <td className="p-4 font-bold text-primary">
@@ -620,14 +599,17 @@ function LatestJobs({
 
 function FreeNotice() {
   return (
-    <section className="border-y border-border bg-[#fdf8ec] dark:bg-[#2a2410]">
-      <div className="mx-auto max-w-[1184px] px-4 sm:px-6 py-3 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <p className="text-[13px] sm:text-sm text-foreground font-sans">
-          <span className="font-bold">Government recruitment is 100% free.</span> Never pay for a job form, a shortlist, or an application.
-        </p>
-        <Link to="/blog/$slug" params={{ slug: "not-recruiting-these-agencies-say-they-have-no-open-recruitment-do-not-pay-anyone" }} className="text-[13px] sm:text-sm font-semibold text-[#0a5c38] dark:text-[#3fb68e] underline underline-offset-4">
-          Agencies that say they are not recruiting
-        </Link>
+    <section className="bg-background">
+      <div className="mx-auto max-w-[1184px] px-4 sm:px-6 pb-2">
+        <div className="rounded-[18px] bg-muted/50 dark:bg-muted/20 px-5 py-5 sm:px-6">
+          <p className="text-sm sm:text-[15px] leading-relaxed text-foreground font-sans">
+            <span className="font-bold">Government recruitment is 100% free.</span>{" "}
+            <span className="text-muted-foreground">Never pay for a job form, a shortlist, or an application.</span>
+          </p>
+          <Link to="/blog/$slug" params={{ slug: "not-recruiting-these-agencies-say-they-have-no-open-recruitment-do-not-pay-anyone" }} className="mt-2 inline-block text-sm font-medium text-[#0a5c38] dark:text-[#3fb68e] hover:underline underline-offset-4">
+            Agencies that say they are not recruiting <span aria-hidden="true">›</span>
+          </Link>
+        </div>
       </div>
     </section>
   );
