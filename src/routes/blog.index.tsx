@@ -3,7 +3,8 @@ import { useState, useEffect, useMemo } from "react";
 import { Nav, Footer } from "../components/layout";
 import { blogPosts as fallbackPosts, BlogPost } from "../lib/blogData";
 import { api } from "../lib/api";
-import { safeFormatDateTime } from "../lib/formatDate";
+import { formatBlogDate } from "../lib/formatDate";
+import { formatReadTime, readTimeMinutes } from "../lib/readTime";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 
@@ -48,9 +49,9 @@ function BlogIndexPage() {
             slug: p.slug,
             title: p.title,
             excerpt: p.excerpt || getExcerpt(p.body || p.content || "", ""),
-            date: safeFormatDateTime(p.published_date || p.created_at, fallbackPosts.find((s) => s.slug === p.slug)?.date ?? ""),
-            readTime: p.read_time || (p.reading_time ? `${p.reading_time} min read` : fallbackPosts.find((s) => s.slug === p.slug)?.readTime ?? ""),
-            reading_time: p.reading_time || 5,
+            date: formatBlogDate(p.publishedDate || p.published_date || p.createdAt || p.created_at, fallbackPosts.find((s) => s.slug === p.slug)?.date ?? ""),
+            readTime: formatReadTime(p.body || p.content || fallbackPosts.find((s) => s.slug === p.slug)?.content || ""),
+            reading_time: readTimeMinutes(p.body || p.content || fallbackPosts.find((s) => s.slug === p.slug)?.content || ""),
             author: p.author || "Shamsuddeen Yusuf",
             category: (p.category || "recruitment").toLowerCase().includes("tech") ? "tech" : "recruitment",
             category_display: (p.category || "").toLowerCase().includes("tech") ? "Tech Guides" : "Recruitment Guides",
