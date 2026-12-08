@@ -128,7 +128,7 @@ function VerificationPage() {
         
           <p className="text-[14px] text-muted-foreground leading-relaxed">Have more questions? See the <Link to="/faq" className="font-semibold text-[#0a5c38] dark:text-[#3fb68e] underline hover:opacity-80">Frequently Asked Questions</Link>.</p>
           
-        main>
+      </main>
       <Footer />
     </div>
   );
