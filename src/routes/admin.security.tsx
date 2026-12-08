@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { KeyRound, ShieldCheck } from "lucide-react";
-import { getAdminAccessToken, getAdminUser } from "../../lib/adminApi";
+import { getAdminAccessToken, getAdminUser } from "../lib/adminApi";
 
 export const Route = createFileRoute("/admin/security")({
   component: AdminSecurityPage,
