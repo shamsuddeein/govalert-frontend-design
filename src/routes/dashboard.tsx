@@ -5,14 +5,14 @@ import { BackButton } from "../components/BackButton";
 import { Nav, Footer } from "../components/layout";
 import { StatusBadge, type Status } from "./index";
 import { toast } from "sonner";
-import { isAuthenticated, api, type ApiWebNotification } from "../lib/api";
+import { isAuthenticated, api, type ApiWebNotification } from "../lib/api"; import { getAdminUser } from "../lib/adminApi";
 
 export const Route = createFileRoute("/dashboard")({
   component: DashboardPage,
 });
 
 function DashboardPage() {
-  const navigate = useNavigate();
+  const navigate = useNavigate(); const adminUser = getAdminUser(); const isStaff = Boolean(adminUser?.is_staff || adminUser?.is_superuser);
 
   const [activeTab, setActiveTab] = useState<"saved" | "notifications" | "profile" | "settings">(
     "saved"
@@ -168,7 +168,7 @@ function DashboardPage() {
         {/* Banner/Header */}
         <div className="mb-8 sm:mb-10 flex flex-col gap-4 sm:gap-6 md:flex-row md:items-center md:justify-between border-b border-border/40 pb-6 sm:pb-8">
           <div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-primary">Applicant Dashboard</h1>
+            <h1 className="flex flex-wrap items-center gap-3 text-xl sm:text-2xl font-bold tracking-tight text-primary">Applicant Dashboard{isStaff && (<Link to="/admin" className="rounded-[8px] bg-[#0a5c38] px-3 py-1.5 text-xs font-semibold text-white transition-opacity hover:opacity-90 dark:bg-[#3fb68e] dark:text-zinc-950">Admin</Link>)}</h1>
             <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
               Your saved jobs and account details.
             </p>
