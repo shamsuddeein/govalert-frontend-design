@@ -2258,10 +2258,10 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
       const totalWeb = webUsers.length;
       const activeWeb = webUsers.filter((u) => Boolean(u.is_active)).length;
 
-      const oneDayAgo = Date.now() - 24 * 3600 * 1000;
+      const lagosDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos", year: "numeric", month: "2-digit", day: "2-digit" }); const todayInLagos = lagosDay.format(new Date());
       const newWebToday = webUsers.filter((u) => {
         if (!u.date_joined) return false;
-        return new Date(u.date_joined).getTime() >= oneDayAgo;
+        return lagosDay.format(new Date(u.date_joined)) === todayInLagos;
       }).length;
 
       const totalTg = tgUsers.length;
