@@ -22,7 +22,7 @@ function ContactPage() {
     e.preventDefault();
     const isScam = inquiryType === "scam";
     const subjectLine = isScam ? "Scam report: " + subject : "RecruitmentAlert enquiry";
-    const body = ["Name: " + name, "Email: " + email, "", message].join(String.fromCharCode(10));
+    const body = ["Name: " + name, "Email: " + email, "", message].join("\n");
     window.location.href = "mailto:talktoshamsuddeen@gmail.com?subject=" + encodeURIComponent(subjectLine) + "&body=" + encodeURIComponent(body);
     setMailed(true);
   };
@@ -67,9 +67,10 @@ function ContactPage() {
                   <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Your Name</label>
                   <input
                     type="text"
-                    placeholder="e.g. Aisha Bello"
+                    placeholder="Your full name"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
+                    required
                     className="h-11 w-full rounded-[10px] border border-border bg-background px-3.5 py-2 text-xs focus:border-primary focus:outline-none"
                   />
                 </div>
@@ -77,46 +78,49 @@ function ContactPage() {
                   <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Your Email</label>
                   <input
                     type="email"
-                    placeholder="you@example.com"
+                    placeholder="name@example.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
+                    required
                     className="h-11 w-full rounded-[10px] border border-border bg-background px-3.5 py-2 text-xs focus:border-primary focus:outline-none"
                   />
                 </div>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Inquiry Type</label>
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Inquiry Department</label>
                   <select
                     value={inquiryType}
                     onChange={(e) => setInquiryType(e.target.value)}
                     className="h-11 w-full rounded-[10px] border border-border bg-background px-3.5 py-2 text-xs focus:border-primary focus:outline-none"
                   >
-                    <option value="scam">Report a Scam / Fake Portal</option>
-                    <option value="general">General Enquiry</option>
+                    <option value="scam">Report a Fake Recruitment Portal (Scam Desk)</option>
+                    <option value="uptime">Report a Broken Official Link</option>
+                    <option value="support">Technical Support & Account Issues</option>
                     <option value="partnership">Partnerships & Press</option>
-                    <option value="correction">Report Incorrect Job Info</option>
                   </select>
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Subject</label>
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Subject / Portal URL</label>
                   <input
                     type="text"
-                    placeholder="e.g. Fake FRSC recruitment site"
+                    placeholder={inquiryType === "scam" ? "e.g., Suspicious Portal URL: http://nnpc-recruitment-portal.xyz" : "e.g., Account sync issue"}
                     value={subject}
                     onChange={(e) => setSubject(e.target.value)}
+                    required
                     className="h-11 w-full rounded-[10px] border border-border bg-background px-3.5 py-2 text-xs focus:border-primary focus:outline-none"
                   />
                 </div>
               </div>
               <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Your Message</label>
+                <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Description / Message</label>
                 <textarea
-                  rows={7}
-                  placeholder="Include links, phone numbers or screenshots URLs if possible..."
+                  rows={5}
+                  placeholder="Tell us what you saw — where the link appeared and what it asked you to do."
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
-                  className="min-h-[140px] w-full resize-none rounded-[10px] border border-border bg-background px-3.5 py-3 text-xs leading-relaxed focus:border-primary focus:outline-none"
+                  required
+                  className="w-full resize-none rounded-[10px] border border-border bg-background px-3.5 py-3 text-xs leading-relaxed focus:border-primary focus:outline-none"
                 />
               </div>
               <div className="pt-2 flex justify-end">
@@ -131,11 +135,7 @@ function ContactPage() {
               {mailed && (
                 <p className="mt-4 bg-muted/50 dark:bg-muted/20 rounded-[18px] px-5 py-4 text-sm text-muted-foreground">
                   Your email app is opening with your report ready — press Send there and it comes straight
-                  to us. If nothing opens, email us at{" "}
-                  <a href="mailto:talktoshamsuddeen@gmail.com" className="font-semibold text-foreground underline">
-                    talktoshamsuddeen@gmail.com
-                  </a>
-                  .
+                  to us. If nothing opens, email us at talktoshamsuddeen@gmail.com.
                 </p>
               )}
             </form>
@@ -147,9 +147,9 @@ function ContactPage() {
                 Anti-Scam Operations
               </h3>
               <p className="text-sm text-muted-foreground leading-relaxed">
-                If you have paid money to anyone claiming to offer a government job, please report it to the
-                Police and the EFCC. Do not pay for job applications — legitimate government recruitment is
-                free.
+                If you encounter a WhatsApp broadcast, Facebook post, or SMS directing you to a
+                non-government website (like .xyz, .site, .org, or .info) for public sector recruitment,
+                please submit the link.
               </p>
               <p className="text-sm text-muted-foreground leading-relaxed mt-4">
                 Reports help others avoid portals that do not match the official source.
@@ -166,7 +166,7 @@ function ContactPage() {
                 </p>
                 <p className="flex items-center gap-2">
                   <MapPin className="size-4 text-muted-foreground shrink-0" />
-                  Kaduna, Nigeria
+                  Kaduna, Nigeria (Shamsuddeen Yusuf)
                 </p>
               </div>
             </section>
