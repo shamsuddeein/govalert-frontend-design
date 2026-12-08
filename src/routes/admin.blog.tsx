@@ -19,6 +19,15 @@ export const Route = createFileRoute("/admin/blog")({
   component: AdminBlogManagementComponent,
 });
 
+// Converts a stored publish timestamp to the YYYY-MM-DD value a date input needs.
+function toDateInputValue(val?: string): string {
+  if (!val) return "";
+  const d = new Date(val);
+  if (isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+}
+
 function AdminBlogManagementComponent() {
   const [posts, setPosts] = useState<AdminBlogPostRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -35,6 +44,7 @@ function AdminBlogManagementComponent() {
   const [formCategory, setFormCategory] = useState("Scam Prevention");
   const [formAuthor, setFormAuthor] = useState("Shamsuddeen Yusuf");
   const [formReadTime, setFormReadTime] = useState("5 min read");
+  const [formPublishDate, setFormPublishDate] = useState("");
   const [formIsPublished, setFormIsPublished] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
@@ -66,6 +76,7 @@ function AdminBlogManagementComponent() {
     setFormCategory("Scam Prevention");
     setFormAuthor("Shamsuddeen Yusuf");
     setFormReadTime("5 min read");
+  setFormPublishDate(toDateInputValue(new Date().toISOString()));
     setFormIsPublished(true);
     setIsModalOpen(true);
   };
@@ -79,6 +90,7 @@ function AdminBlogManagementComponent() {
     setFormCategory(post.category);
     setFormAuthor(post.author);
     setFormReadTime(post.read_time);
+  setFormPublishDate(toDateInputValue(post.published_date || post.created_at));
     setFormIsPublished(post.is_published);
     setIsModalOpen(true);
   };
@@ -103,6 +115,7 @@ function AdminBlogManagementComponent() {
           category: formCategory.trim(),
           author: formAuthor.trim(),
           read_time: formReadTime.trim(),
+      published_date: formPublishDate ? formPublishDate + "T12:00:00.000Z" : undefined,
           is_published: formIsPublished,
         });
         setSuccessMessage("Blog post updated successfully!");
@@ -115,6 +128,7 @@ function AdminBlogManagementComponent() {
           category: formCategory.trim(),
           author: formAuthor.trim(),
           read_time: formReadTime.trim(),
+      published_date: formPublishDate ? formPublishDate + "T12:00:00.000Z" : undefined,
           is_published: formIsPublished,
         });
         setSuccessMessage("New blog post created successfully!");
@@ -362,7 +376,16 @@ function AdminBlogManagementComponent() {
               </div>
 
               <div className="space-y-1">
-                <label className="font-semibold text-foreground uppercase tracking-wider font-mono">Short Excerpt</label>
+                <label className="font-semibold text-foreground uppercase tracking-wider font-mono">Publish Date</label>
+      <input
+        type="date"
+        value={formPublishDate}
+        onChange={(e) => setFormPublishDate(e.target.value)}
+        className="w-full p-2.5 bg-background border border-border rounded-[6px] text-xs text-foreground focus:outline-none focus:border-primary font-sans"
+      />
+    </div>
+    <div className="space-y-1">
+      <label className="font-semibold text-foreground uppercase tracking-wider font-mono">Short Excerpt</label>
                 <textarea
                   rows={2}
                   value={formExcerpt}
