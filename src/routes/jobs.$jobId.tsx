@@ -556,44 +556,6 @@ function JobDetailPage() {
 
         <Divider />
 
-        {/* PORTAL STATUS SECTION */}
-        <section>
-          <h2 className="text-[22px] font-bold tracking-tight text-foreground">Portal Status</h2>
-          <div className="mt-6 border-t border-border pt-6">
-            <div className="flex items-center gap-3">
-              <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground font-sans">
-                {job.agency_acronym}
-              </span>
-              <span className={`flex items-center gap-1.5 text-[13px] font-medium ${
-                job.portal_status === "online" ? "text-[#0a5c38] dark:text-[#3fb68e]" : job.portal_status === "maintenance" ? "text-[#b45309]" : job.portal_status === "offline" ? "text-[#b91c1c]" : "text-muted-foreground"
-              }`}>
-                <span style={{
-                  width: 8,
-                  height: 8,
-                  borderRadius: '50%',
-                  background: 'currentColor',
-                  display: 'inline-block',
-                  flexShrink: 0,
-                }} />
-                {job.portal_status === "online" ? "Online" : job.portal_status === "maintenance" ? "Maintenance" : job.portal_status === "offline" ? "Offline" : "Unknown"}
-              </span>
-            </div>
-            
-            
-            <div className="mt-6">
-              <Link
-                to="/agencies/$agencyShort"
-                params={{ agencyShort: job.agency_acronym || job.agency_slug || "" }}
-                className="text-[13px] font-semibold text-[#0a5c38] dark:text-[#3fb68e] hover:underline"
-              >
-                View full agency profile <span aria-hidden="true">›</span>
-              </Link>
-            </div>
-          </div>
-        </section>
-
-        <Divider />
-
         {/* RELATED RECRUITMENTS */}
         {job.related_jobs && job.related_jobs.length > 0 && (
           <section>
