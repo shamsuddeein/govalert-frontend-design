@@ -251,15 +251,7 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
           description: agency.description || "Official Nigerian government institution.",
           category: agency.category,
           portal_url: mainPortal ? mainPortal.url : "",
-          status: normalizePortalStatus(mainPortal),
-          last_checked: mainPortal?.lastCheckedAt || agency.updatedAt,
-          response_time_ms: mainPortal?.responseTimeMs || 120,
           jobs_available: activeJobs,
-          vetted_score: agency.vettedScore ?? null,
-          monitoring_interval_minutes: mainPortal?.checkIntervalMinutes,
-          uptime_percent: mainPortal?.uptimePercentage,
-          total_recruitments_detected: agency.totalAlertsSent,
-          avg_confidence_score: agency.avgConfidenceScore,
           official_domains: agency.officialDomains || undefined,
         };
       });
@@ -296,18 +288,9 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
         description: agency.description || "Official Nigerian government institution.",
         category: agency.category,
         portal_url: mainPortal ? mainPortal.url : "",
-        status: normalizePortalStatus(mainPortal),
-        last_checked: mainPortal?.lastCheckedAt || agency.updatedAt,
-        response_time_ms: mainPortal?.responseTimeMs || 120,
         jobs_available: activeJobs.length,
-        vetted_score: agency.vettedScore ?? null,
-        monitoring_interval_minutes: mainPortal?.checkIntervalMinutes,
-        uptime_percent: mainPortal?.uptimePercentage,
-        total_recruitments_detected: agency.totalAlertsSent,
-        avg_confidence_score: agency.avgConfidenceScore,
         official_domains: agency.officialDomains || undefined,
         recruitment_history: [],
-        last_10_checks: [],
       });
     } catch (err: any) {
       return jsonResponse({ error: err.message }, 500);

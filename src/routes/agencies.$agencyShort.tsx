@@ -126,10 +126,6 @@ function AgencyProfilePage() {
     );
   }
 
-  const normStatus = (agency.status || "").toLowerCase();
-  const isOnline = normStatus === "online";
-  const isMaintenance = normStatus === "maintenance" || normStatus === "captcha";
-  const portalStatusLabel = isOnline ? "Online" : isMaintenance ? "Maintenance" : normStatus === "offline" ? "Offline" : "Unknown";
   const portalUrlDisplay = agency.portal_url ? agency.portal_url.replace(/^https?:\/\//, "") : "";
 
   
@@ -196,19 +192,6 @@ function AgencyProfilePage() {
         {/* Agency Header */}
         <div className="flex items-center gap-4">
           <AgencyCrest name={agency.name} acronym={agency.acronym} logoUrl={agency.logo_url} size={48} />
-          <span className={`flex items-center gap-1.5 text-[14px] font-medium ${
-            isOnline ? "text-[#0a5c38] dark:text-[#3fb68e]" : isMaintenance ? "text-[#b45309]" : normStatus === "offline" ? "text-[#b91c1c]" : "text-muted-foreground"
-          }`}>
-            <span style={{
-              width: 8,
-              height: 8,
-              borderRadius: '50%',
-              background: 'currentColor',
-              display: 'inline-block',
-              flexShrink: 0,
-            }} />
-            {portalStatusLabel}
-          </span>
         </div>
 
         <h1 className="mt-4 text-[clamp(1.5rem,5.5vw,2.25rem)] font-bold leading-[1.12] tracking-tight text-foreground break-words">
@@ -217,14 +200,6 @@ function AgencyProfilePage() {
         <p className="mt-2 text-[14px] sm:text-[15px] leading-relaxed text-muted-foreground max-w-[600px]">
           {agencyDescription}
         </p>
-
-        {/* Status Row */}
-        <div className="mt-6 sm:mt-8 grid grid-cols-1 xs:grid-cols-2 gap-y-3 sm:gap-y-4 gap-x-4 text-[13px] sm:text-[14px] md:grid-cols-3">
-          <div className="flex gap-2 min-w-0">
-            <span className="text-muted-foreground w-24 shrink-0">Portal Status:</span>
-            <span className="font-medium text-foreground truncate">{portalStatusLabel}</span>
-          </div>
-        </div>
 
         {/* Official Portal Link */}
         <div className="mt-6">

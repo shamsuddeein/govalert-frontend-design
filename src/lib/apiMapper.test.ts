@@ -22,8 +22,8 @@ describe("API trust-data mappers", () => {
     expect(job?.status).toBe("unknown");
     expect(job?.confidence_score).toBeUndefined();
     expect(job?.portal_status).toBe("unknown");
-    expect(agency?.status).toBe("unknown");
-    expect(agency?.vetted_score).toBeNull();
+    expect(agency).not.toHaveProperty("status");
+    expect(agency).not.toHaveProperty("vetted_score");
     expect(verification?.ai_classification).toBe("UNCERTAIN");
     expect(verification?.confidence_score).toBeNull();
     expect(verification?.is_verified).toBeNull();

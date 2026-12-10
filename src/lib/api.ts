@@ -18,23 +18,8 @@ export interface ApiAgency {
   description: string;
   category: string;
   portal_url: string;
-  status: "online" | "offline" | "maintenance" | "unknown";
-  last_checked: string | null;
-  response_time_ms: number | null;
   jobs_available: number;
-  vetted_score: number | null;
-  monitoring_interval_minutes?: number;
-  uptime_percent?: number;
-  total_recruitments_detected?: number;
-  last_update?: string | null;
   recruitment_history?: Array<{ date: string; event_description: string }>;
-  last_10_checks?: boolean[];
-  total_checks?: number;
-  last_offline_at?: string | null;
-  last_offline_duration_minutes?: number | null;
-  avg_confidence_score?: number;
-  false_positives?: number;
-  scam_domains_blocked?: number;
   official_domains?: string;
   logo_url?: string;
 }
@@ -289,22 +274,8 @@ export function validateAndSanitizeAgency(data: any): ApiAgency | null {
     description: String(data.description || "No agency description is available from the source."),
     category: String(data.category || "Not available"),
     portal_url: typeof data.portal_url === "string" ? data.portal_url.trim() : typeof data.portalUrl === "string" ? data.portalUrl.trim() : "",
-    status: (["online", "offline", "maintenance"].includes(data.status) ? data.status : "unknown") as ApiAgency["status"],
-    last_checked: data.last_checked ? String(data.last_checked) : null,
-    response_time_ms: typeof data.response_time_ms === "number" ? data.response_time_ms : null,
     jobs_available: typeof data.jobs_available === "number" ? data.jobs_available : 0,
-    vetted_score: typeof data.vetted_score === "number" ? data.vetted_score : null,
-    monitoring_interval_minutes: typeof data.monitoring_interval_minutes === "number" ? data.monitoring_interval_minutes : undefined,
-    uptime_percent: typeof data.uptime_percent === "number" ? data.uptime_percent : undefined,
-    total_recruitments_detected: typeof data.total_recruitments_detected === "number" ? data.total_recruitments_detected : 0,
-    last_update: data.last_update ? String(data.last_update) : null,
     recruitment_history: Array.isArray(data.recruitment_history) ? data.recruitment_history : [],
-    last_10_checks: Array.isArray(data.last_10_checks) ? data.last_10_checks : [],
-    last_offline_at: data.last_offline_at ? String(data.last_offline_at) : null,
-    last_offline_duration_minutes: typeof data.last_offline_duration_minutes === "number" ? data.last_offline_duration_minutes : null,
-    avg_confidence_score: typeof data.avg_confidence_score === "number" ? data.avg_confidence_score : undefined,
-    false_positives: typeof data.false_positives === "number" ? data.false_positives : 0,
-    scam_domains_blocked: typeof data.scam_domains_blocked === "number" ? data.scam_domains_blocked : 0,
     official_domains: data.official_domains ? String(data.official_domains) : undefined,
     logo_url: typeof data.logo_url === "string" ? data.logo_url.trim() : "",
   };
