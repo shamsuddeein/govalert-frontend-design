@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { Nav, Footer } from "../components/layout";
-import { Share2, CheckCircle2, AlertTriangle, XCircle, Check, ExternalLink } from "lucide-react";
+import { Share2, CheckCircle2, AlertTriangle, ExternalLink } from "lucide-react";
 import { BackButton } from "../components/BackButton";
 import { toast } from "sonner";
 import { api, ApiJobVerification } from "../lib/api";
@@ -111,17 +111,13 @@ function VerificationReportPage() {
 
         {/* Verification Status Badge */}
         <div className="mb-4">
-          {report.ai_classification === "REAL" ? (
+          {report.is_verified ? (
             <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-[6px] bg-[#0a5c38]/10 dark:bg-[#3fb68e]/10 text-[#0a5c38] dark:text-[#3fb68e] text-[12px] font-bold uppercase tracking-wide">
-              <CheckCircle2 className="size-4" /> AUTHENTIC SOURCE. Confirmed Federal MDA Portal
-            </span>
-          ) : report.ai_classification === "FAKE" ? (
-            <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-[6px] bg-red-100 dark:bg-red-950/30 text-red-700 dark:text-red-400 text-[12px] font-bold uppercase tracking-wide">
-              <XCircle className="size-4" /> UNVERIFIED. Suspected fraudulent listing
+              <CheckCircle2 className="size-4" /> Checked against the official source
             </span>
           ) : (
             <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-[6px] bg-amber-100 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400 text-[12px] font-bold uppercase tracking-wide">
-              <AlertTriangle className="size-4" /> UNDER REVIEW. Verification in progress
+              <AlertTriangle className="size-4" /> Not yet checked against the official source
             </span>
           )}
         </div>
@@ -130,7 +126,7 @@ function VerificationReportPage() {
           Verification Report
         </h1>
         <div className="mt-1 font-mono text-[13px] text-muted-foreground">
-          {report.agency_acronym} — {report.job_title}
+          {report.agency_acronym} — {report.title}
         </div>
 
         {/* Verification Overview */}
@@ -147,49 +143,7 @@ function VerificationReportPage() {
               </span>
             </div>
           </div>
-
-          {/* Security Anomalies */}
-          {report.ai_red_flags && report.ai_red_flags.length > 0 && (
-            <div className="mt-4 pt-4 border-t border-border">
-              <span className="inline-flex items-center gap-1.5 text-[12px] font-bold text-red-600 dark:text-red-400 uppercase tracking-wide">
-                <AlertTriangle className="size-3.5" aria-hidden />
-                Security Anomalies Flagged
-              </span>
-              <ul className="mt-2 space-y-1">
-                {report.ai_red_flags.map((flag, i) => (
-                  <li key={i} className="text-[13px] text-red-700 dark:text-red-400 flex items-start gap-2">
-                    <XCircle className="size-3.5 mt-0.5 shrink-0" />
-                    {flag}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
         </div>
-
-        <Divider />
-
-        {/* Verification Breakdown */}
-        <section>
-          <h2 className="text-[17px] font-semibold text-foreground">Verification Breakdown</h2>
-          
-
-          {report.confidence_factors.length > 0 ? <div className="mt-6">
-            <div className="text-[15px] text-muted-foreground">Based on:</div>
-            <ul className="mt-3 space-y-2 text-[14px]">
-              {report.confidence_factors.map((factor, idx) => (
-                <li key={idx} className="flex gap-2">
-                  {factor.passed ? (
-                    <Check className="size-4 mt-0.5 shrink-0 text-[#0a5c38] dark:text-[#3fb68e]" aria-hidden />
-                  ) : (
-                    <AlertTriangle className="size-4 mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
-                  )}
-                  <span>{factor.label}</span>
-                </li>
-              ))}
-            </ul>
-          </div> : <p className="mt-6 text-sm text-muted-foreground">No verification factors are available.</p>}
-        </section>
 
         <Divider />
 

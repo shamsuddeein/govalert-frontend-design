@@ -38,17 +38,9 @@ export interface ApiJob {
   category: string;
   location_state: string;
   official_url: string;
-  confidence_score?: number;
-  confidence_factors?: Array<{ label: string; passed: boolean }>;
   source_url?: string;
-  last_monitored?: string | null;
-  detection_timeline?: Array<{ time: string; event: string }>;
   description?: string;
   requirements?: string[];
-  portal_status?: "online" | "offline" | "maintenance" | "unknown";
-  portal_last_checked?: string | null;
-  portal_response_dots?: number;
-  portal_uptime_percent?: number;
   related_jobs?: Array<{
     ref: string;
     title: string;
@@ -72,14 +64,7 @@ export interface ApiJobVerification {
   title: string;
   agency_name: string;
   agency_acronym: string;
-  confidence_score: number | null;
-  ai_classification: "REAL" | "FAKE" | "UNCERTAIN";
-  ai_confidence: number | null;
-  ai_red_flags: string[];
-  confidence_factors: Array<{ label: string; passed: boolean }>;
-  detection_timeline: Array<{ time: string; event: string }>;
   source_url: string;
-  last_monitored: string | null;
   is_verified: boolean | null;
 }
 
@@ -244,19 +229,9 @@ export function validateAndSanitizeJob(data: any): ApiJob | null {
     category: String(data.category || "Not available"),
     location_state: String(data.location_state || data.state || "Not available"),
     official_url: typeof data.official_url === "string" ? data.official_url.trim() : typeof data.officialUrl === "string" ? data.officialUrl.trim() : "",
-    confidence_score: typeof data.confidence_score === "number" ? data.confidence_score : undefined,
-    confidence_factors: Array.isArray(data.confidence_factors) ? data.confidence_factors : [],
     source_url: String(data.source_url || data.official_url || ""),
-    last_monitored: data.last_monitored ? String(data.last_monitored) : null,
-    detection_timeline: Array.isArray(data.detection_timeline) ? data.detection_timeline : [],
     description: data.description ? String(data.description) : undefined,
     requirements: Array.isArray(data.requirements) ? data.requirements : [],
-    portal_status: (["online", "offline", "maintenance"].includes(data.portal_status)
-      ? data.portal_status
-      : "unknown") as ApiJob["portal_status"],
-    portal_last_checked: data.portal_last_checked ? String(data.portal_last_checked) : null,
-    portal_response_dots: typeof data.portal_response_dots === "number" ? data.portal_response_dots : undefined,
-    portal_uptime_percent: typeof data.portal_uptime_percent === "number" ? data.portal_uptime_percent : undefined,
     related_jobs: Array.isArray(data.related_jobs) ? data.related_jobs : [],
   };
 }
@@ -313,16 +288,7 @@ export function validateAndSanitizeVerification(data: any, fallbackRef = ""): Ap
     title: String(data.title || "Recruitment details unavailable"),
     agency_name: String(data.agency_name || "Agency unavailable"),
     agency_acronym: String(data.agency_acronym || "Unknown"),
-    confidence_score: typeof data.confidence_score === "number" ? data.confidence_score : null,
-    ai_classification: (["REAL", "FAKE", "UNCERTAIN"].includes(data.ai_classification)
-      ? data.ai_classification
-      : "UNCERTAIN") as ApiJobVerification["ai_classification"],
-    ai_confidence: typeof data.ai_confidence === "number" ? data.ai_confidence : null,
-    ai_red_flags: Array.isArray(data.ai_red_flags) ? data.ai_red_flags : [],
-    confidence_factors: Array.isArray(data.confidence_factors) ? data.confidence_factors : [],
-    detection_timeline: Array.isArray(data.detection_timeline) ? data.detection_timeline : [],
     source_url: String(data.source_url || ""),
-    last_monitored: data.last_monitored ? String(data.last_monitored) : null,
     is_verified: typeof data.is_verified === "boolean" ? data.is_verified : null,
   };
 }

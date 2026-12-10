@@ -386,15 +386,6 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
         category: row.agencyCategory || "General",
         location_state: "Federal",
         official_url: row.sourceUrl,
-        confidence_score: row.trustScore,
-        confidence_factors: [
-          { label: "Official Government Portal", passed: true },
-          { label: "Zero Application Fees", passed: true },
-          { label: "Vetted Institutional Domain", passed: true },
-        ],
-        portal_status: row.portalStatus || "online",
-        portal_last_checked: row.portalLastChecked,
-        portal_uptime_percent: row.portalUptime,
       }));
 
       return jsonResponse({ results, count: results.length });
@@ -448,33 +439,12 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
       if (!row) return jsonResponse({ detail: "Job not found" }, 404);
 
       if (isVerification) {
-        let factors = [
-          { label: "Verified .gov.ng Top-Level Domain", passed: true },
-          { label: "Zero Application Fees Required", passed: true },
-          { label: "Official Submission Portal Match", passed: true },
-          { label: "Confirmed by Agency Circular", passed: true },
-        ];
-        if (row.confidenceFactors) {
-          try { factors = JSON.parse(row.confidenceFactors); } catch {}
-        }
-
-        let redFlags: string[] = [];
-        if (row.aiRedFlags) {
-          try { redFlags = JSON.parse(row.aiRedFlags); } catch {}
-        }
-
         return jsonResponse({
           ref: formatRef(row.id),
           title: row.title,
           agency_name: row.agencyName || "Federal Agency",
           agency_acronym: row.agencyAcronym || "MDA",
-          confidence_score: row.trustScore,
-          ai_classification: row.aiClassification || "UNCERTAIN",
-          ai_confidence: row.aiConfidence ?? null,
-          ai_red_flags: redFlags,
-          confidence_factors: factors,
           source_url: row.sourceUrl,
-          last_monitored: row.portalLastChecked,
           is_verified: true,
         });
       }
@@ -494,11 +464,7 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
         category: row.agencyCategory || "General",
         location_state: "Federal",
         official_url: row.sourceUrl,
-        confidence_score: row.trustScore,
         requirements: row.requirements ? row.requirements.split("\n") : ["Valid National Identification Number (NIN)", "Educational and professional certifications"],
-        portal_status: row.portalStatus || "online",
-        portal_last_checked: row.portalLastChecked,
-        portal_uptime_percent: row.portalUptime,
       });
     } catch (err: any) {
       return jsonResponse({ error: err.message }, 500);

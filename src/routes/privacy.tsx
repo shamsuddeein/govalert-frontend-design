@@ -101,13 +101,7 @@ export function PrivacyPolicyPage() {
         </section>
 
         <section className="mt-12 border-t pt-10">
-          <div className="rounded-[18px] bg-muted/50 p-6">
-            <h2 className="text-2xl font-bold tracking-tight">4. How to Exercise Your Rights (Instant Options)</h2>
-          </div>
-        </section>
-
-        <section className="mt-12 border-t pt-10">
-          <h2 className="text-2xl font-bold tracking-tight">5. Third-Party Services &amp; Security</h2>
+          <h2 className="text-2xl font-bold tracking-tight">4. Third-Party Services &amp; Security</h2>
           <p className="mt-4 text-base leading-relaxed">
             We do not share, rent, or sell your personal data with third-party marketers. We process data strictly using encrypted infrastructure:
           </p>
