@@ -115,7 +115,55 @@ function newPortalValues(agencyName: string, url: string, agencyId: number) {
   };
 }
 
-const JWT_SECRET = process.env.JWT_SECRET || "";
+const JWT_SECRET = process.env.JWT_SECRET;
+
+// Fail closed: without a strong JWT_SECRET from the environment, tokens are
+// neither signed nor verified. There is deliberately no fallback value.
+function requireJwtSecret(): string {
+  if (!JWT_SECRET || JWT_SECRET.length < 32) {
+    throw new Error("JWT_SECRET environment variable is not set or is too short (minimum 32 characters)");
+  }
+  return JWT_SECRET;
+}
+
+// In-memory login throttle: at most 10 failed attempts per IP+username in
+// 15 minutes. Serverless state is per-instance, so this is a speed bump
+// against credential stuffing, not a hard wall.
+const LOGIN_MAX_FAILURES = 10;
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const loginFailures = new Map<string, number[]>();
+
+function loginThrottleKey(request: Request, username: string): string {
+  const forwarded = request.headers.get("x-forwarded-for") || "";
+  const ip =
+    forwarded.split(",")[0].trim() ||
+    request.headers.get("x-real-ip") ||
+    request.headers.get("cf-connecting-ip") ||
+    "unknown";
+  return `${ip}|${username}`;
+}
+
+function pruneLoginFailures(key: string, now: number): number[] {
+  const recent = (loginFailures.get(key) || []).filter((t) => now - t < LOGIN_WINDOW_MS);
+  if (recent.length > 0) loginFailures.set(key, recent);
+  else loginFailures.delete(key);
+  return recent;
+}
+
+function isLoginThrottled(key: string): boolean {
+  return pruneLoginFailures(key, Date.now()).length >= LOGIN_MAX_FAILURES;
+}
+
+function recordLoginFailure(key: string): void {
+  const now = Date.now();
+  const recent = pruneLoginFailures(key, now);
+  recent.push(now);
+  loginFailures.set(key, recent);
+  // Bound memory: drop stale keys if the map grows unexpectedly.
+  if (loginFailures.size > 10000) {
+    for (const k of loginFailures.keys()) pruneLoginFailures(k, now);
+  }
+}
 
 interface TokenPayload {
   userId: number;
@@ -181,7 +229,7 @@ function generateTokens(user: { id: number; email: string; username: string; is_
     const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
     const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
     const signature = crypto
-      .createHmac("sha256", JWT_SECRET)
+      .createHmac("sha256", requireJwtSecret())
       .update(`${header}.${body}`)
       .digest("base64url");
     return `${header}.${body}.${signature}`;
@@ -200,14 +248,14 @@ function verifyToken(token: string, expectedType?: "access" | "refresh"): TokenP
     if (parts.length !== 3) return null;
     const [header, body, sig] = parts;
     const expectedSig = crypto
-      .createHmac("sha256", JWT_SECRET)
+      .createHmac("sha256", requireJwtSecret())
       .update(`${header}.${body}`)
       .digest("base64url");
     if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig))) {
       return null;
     }
     const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf-8")) as TokenPayload;
-    if (payload.exp && payload.exp < Math.floor(Date.now() / 1000)) {
+    if (typeof payload.exp !== "number" || payload.exp < Math.floor(Date.now() / 1000)) {
       return null;
     }
     if (expectedType && payload.type !== expectedType) {
@@ -754,6 +802,11 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         return jsonResponse({ detail: "Please provide both email/username and password." }, 400);
       }
 
+      const throttleKey = loginThrottleKey(request, rawUser);
+      if (isLoginThrottled(throttleKey)) {
+        return jsonResponse({ detail: "Too many failed login attempts. Please try again later." }, 429);
+      }
+
       // Query auth_user by email or username
       const userRes = await client.execute({
         sql: "SELECT * FROM auth_user WHERE LOWER(email) = ? OR LOWER(username) = ? LIMIT 1",
@@ -772,6 +825,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       }
 
       if (!authenticated || !user) {
+        recordLoginFailure(throttleKey);
         return jsonResponse({ detail: "No active account found with the given credentials" }, 401);
       }
 
@@ -800,6 +854,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         categories = [];
       }
 
+      loginFailures.delete(throttleKey);
       const tokens = generateTokens(user);
       return jsonResponse({
         access: tokens.access,
@@ -924,6 +979,9 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       const user = userRes.rows[0];
       if (!user) {
         return jsonResponse({ detail: "User not found." }, 401);
+      }
+      if ((user as any).is_active === 0) {
+        return jsonResponse({ detail: "This account has been deactivated." }, 403);
       }
       const newTokens = generateTokens(user as any);
       return jsonResponse({

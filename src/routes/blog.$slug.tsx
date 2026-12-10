@@ -170,11 +170,22 @@ function renderMarkdownContent(content: string) {
   };
 
   const formatInline = (text: string) => {
-    return text
+    // Escape stored content first so it can never inject markup; the
+    // markdown substitutions below then add back only our own tags.
+    const escaped = text
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+    return escaped
       .replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>")
       .replace(/\*(.*?)\*/g, "<em>$1</em>")
       .replace(/`([^`]+)`/g, "<code class='bg-muted px-1.5 py-0.5 rounded text-[13px] font-mono border border-border break-words'>$1</code>")
-      .replace(/\[(.*?)\]\((.*?)\)/g, "<a href='$2' class='text-[#0a5c38] dark:text-[#3fb68e] font-semibold underline hover:opacity-80'>$1</a>");
+      .replace(/\[(.*?)\]\((.*?)\)/g, (_match, label: string, href: string) => {
+        const safeHref = /^(https?:\/\/|mailto:|\/|#)/i.test(href.trim()) ? href.trim() : "#";
+        return `<a href='${safeHref}' class='text-[#0a5c38] dark:text-[#3fb68e] font-semibold underline hover:opacity-80'>${label}</a>`;
+      });
   };
 
   while ((match = codeBlockRegex.exec(content)) !== null) {
