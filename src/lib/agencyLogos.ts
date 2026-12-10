@@ -69,6 +69,7 @@ const LOCAL_LOGO_SLUGS = new Set([
   "trcn",
   "ubec",
   "uduth",
+  "unizik",
 ]);
 
 // White wordmarks on transparency: invisible on a white tile, so
