@@ -333,7 +333,7 @@ function JobDetailPage() {
         </div>
 
         {/* Improved Breadcrumb: HOME -> JOBS -> Agency - Short Title */}
-        <div className="mb-6 font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground truncate">
+        <div className="mb-6 font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground break-words leading-relaxed">
           <Link to="/" className="hover:text-primary">HOME</Link> › <Link to="/jobs" className="hover:text-primary">JOBS</Link> › <span className="text-foreground font-semibold">{breadcrumbText}</span>
         </div>
 
@@ -343,14 +343,14 @@ function JobDetailPage() {
         </div>
 
         {/* Heading & Agency */}
-        <h1 className="text-[32px] sm:text-[40px] font-bold leading-[1.1] tracking-tight text-foreground">
+        <h1 className="text-[clamp(1.625rem,6vw,2.5rem)] font-bold leading-[1.12] tracking-tight text-foreground break-words">
           {job.title}
         </h1>
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 min-w-0">
           <Link
             to="/agencies/$agencyShort"
             params={{ agencyShort: job.agency_acronym || job.agency_slug || "" }}
-            className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#0a5c38] dark:text-[#3fb68e] hover:underline"
+            className="min-w-0 max-w-full break-words text-[11px] font-bold uppercase tracking-[0.08em] sm:tracking-[0.14em] text-[#0a5c38] dark:text-[#3fb68e] hover:underline"
           >
             {job.agency_name}
           </Link>

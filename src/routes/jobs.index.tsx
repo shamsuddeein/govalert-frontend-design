@@ -237,7 +237,7 @@ function JobsPage() {
             </span>
             <span>Federal Recruitments</span>
           </div>
-          <h1 className="text-[32px] sm:text-4xl font-bold tracking-tight text-foreground leading-[1.1]">
+          <h1 className="text-[clamp(1.625rem,6vw,2.25rem)] font-bold tracking-tight text-foreground leading-[1.12] break-words">
             Federal Recruitments Feed
           </h1>
           <p className="text-xs sm:text-sm text-muted-foreground max-w-2xl font-sans leading-relaxed">

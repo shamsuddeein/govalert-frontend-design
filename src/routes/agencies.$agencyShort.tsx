@@ -212,7 +212,7 @@ function AgencyProfilePage() {
           </span>
         </div>
 
-        <h1 className="mt-4 text-[28px] sm:text-4xl font-bold leading-[1.1] tracking-tight text-foreground">
+        <h1 className="mt-4 text-[clamp(1.5rem,5.5vw,2.25rem)] font-bold leading-[1.12] tracking-tight text-foreground break-words">
           {agency.name}
         </h1>
         <p className="mt-2 text-[14px] sm:text-[15px] leading-relaxed text-muted-foreground max-w-[600px]">

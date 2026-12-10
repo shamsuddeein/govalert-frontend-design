@@ -209,6 +209,9 @@ img, svg, video, canvas {
     font-family: var(--font-sans);
     letter-spacing: -0.02em;
     font-weight: 700;
+    /* Long official titles must wrap inside their container, never
+       overflow or clip at the edges on narrow screens. */
+    overflow-wrap: break-word;
   }
 }
 

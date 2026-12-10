@@ -306,7 +306,7 @@ if (loading) return (<div className="min-h-screen bg-background text-foreground 
             <span>By Shamsuddeen Yusuf</span>
           </div>
 
-          <h1 className="text-[28px] sm:text-[40px] font-bold tracking-tight text-foreground leading-[1.12] font-sans">
+          <h1 className="text-[clamp(1.5rem,5.5vw,2.5rem)] font-bold tracking-tight text-foreground leading-[1.12] font-sans break-words">
             {post.title}
           </h1>
           {post.excerpt && (
