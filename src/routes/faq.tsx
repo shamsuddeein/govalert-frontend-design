@@ -36,6 +36,26 @@ const faqList: FaqItem[] = [
     q: "How do I get alerts on Telegram?",
     a: "Join the RecruitmentAlert channel on Telegram — t.me/RecruitmentAlertch. Every alert is posted there and on this website.",
   },
+  {
+    q: "Where do I actually apply?",
+    a: "On the official source linked from each listing. RecruitmentAlert summarises the opening and links to the official announcement or portal — we do not collect applications ourselves. Some recruitments are paper-only; the listing says so plainly when that is the case.",
+  },
+  {
+    q: "How do closing dates work on this site?",
+    a: "Each listing shows the real closing date from the official advert, counted from the advert's own publication date — never from the day we republished it. The full advert deadline wording stays on the job page so you can check it against the official source.",
+  },
+  {
+    q: "What does a closed listing mean?",
+    a: "The application window has ended. Closed listings stay visible for reference, clearly marked Closed, with no apply button — so an expired opening is never presented as still open.",
+  },
+  {
+    q: "Someone asked me to pay for a form or a slot. What should I do?",
+    a: "Do not pay. Government recruitment is free — never pay for a job form, a shortlist, or an application. Report the link through our contact page so others can be warned.",
+  },
+  {
+    q: "How do I contact RecruitmentAlert or report a scam link?",
+    a: "Use the contact page, or email contact@recruitmentalert.com.ng. Send the suspicious link and what it asked you to do.",
+  },
 ];
 
 function FaqPage() {

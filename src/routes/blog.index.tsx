@@ -216,7 +216,7 @@ function BlogIndexPage() {
             <p className="text-sm text-muted-foreground">No articles found in this category.</p>
           </div>
         ) : (
-          <div className="flex flex-col divide-y divide-border border-t border-b border-border">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
             {filteredPosts.map((post) => {
               const isTech = (post.category || "").toLowerCase().includes("tech");
               const categoryTag = isTech ? "Tech Guides" : "Recruitment Guides";
@@ -224,9 +224,9 @@ function BlogIndexPage() {
               return (
                 <article
                   key={post.slug}
-                  className="group py-6"
+                  className="group flex min-w-0 flex-col"
                 >
-                  <div className="mb-5">
+                  <div className="mb-4">
                     <BlogCover coverImage={post.cover_image || blogCoverUrl(post.slug)} categoryDisplay={categoryTag} variant="index" title={post.title} />
                   </div>
                   <div className="space-y-3">
@@ -247,12 +247,12 @@ function BlogIndexPage() {
                       </Link>
                     </h2>
 
-                    <p className="text-sm text-muted-foreground leading-relaxed line-clamp-3">
+                    <p className="text-sm text-muted-foreground leading-relaxed line-clamp-2">
                       {post.excerpt || getExcerpt(post.content || post.body || "", "")}
                     </p>
                   </div>
 
-                  <div className="mt-4 flex items-center justify-between text-xs">
+                  <div className="mt-auto flex items-center justify-between pt-4 text-xs">
                     <span className="text-muted-foreground font-sans text-[11px]">{post.date}</span>
                     <Link
                       to="/blog/$slug"

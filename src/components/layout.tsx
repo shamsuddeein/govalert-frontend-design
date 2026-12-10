@@ -351,8 +351,7 @@ export function Footer() {
       links: [
         { label: "Agency Directory", to: "/agencies" },
         { label: "Job Openings", to: "/jobs" },
-        { label: "Telegram", to: "/telegram" },
-        { label: "Telegram Alerts", to: "https://t.me/RecruitmentAlertch", external: true },
+        { label: "Telegram Alerts", to: "/telegram" },
       ],
     },
     {
@@ -413,7 +412,7 @@ export function Footer() {
         </div>
         <div className="mt-10 border-t border-border pt-5">
           <p className="text-xs text-muted-foreground">
-            &copy;{" "}{new Date().getFullYear()}{" "}RecruitmentAlert. All rights reserved.
+            {"© " + new Date().getFullYear() + " RecruitmentAlert. All rights reserved."}
           </p>
         </div>
       </div>

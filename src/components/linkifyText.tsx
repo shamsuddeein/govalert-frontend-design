@@ -24,7 +24,18 @@ export function linkifyText(text: string, keyPrefix = "link"): React.ReactNode[]
     // a short label; the href always keeps the full address. When the
     // words just before the link name the form, use that as the label.
     let display = raw;
-    if (!isEmail && raw.length > 34) {
+    const portalLabels: Record<string, string> = {
+      "nohlagos.gov.ng": "Open NOH application portal ›",
+      "recruitassess.com.ng": "Open Federal Polytechnic Ede portal ›",
+      "asceta.edu.ng": "Open ASCETA recruitment portal ›",
+    };
+    if (!isEmail) {
+      try {
+        const host = new URL(href).hostname.replace(/^www\./, "");
+        if (portalLabels[host]) display = portalLabels[host];
+      } catch { /* keep raw */ }
+    }
+    if (!isEmail && display === raw && raw.length > 34) {
       const before = text.slice(Math.max(0, start - 80), start);
       if (/non-teaching[^.]*$/i.test(before)) {
         display = "Open non-teaching application form ›";

@@ -9,7 +9,7 @@
  * 4. Web Push API: Receives and displays instant recruitment alerts.
  */
 
-const VERSION = "v2.0.0";
+const VERSION = "v2.1.0";
 const STATIC_CACHE = `govalert-static-${VERSION}`;
 const PAGE_CACHE = `govalert-pages-${VERSION}`;
 const OFFLINE_CACHE = `govalert-offline-${VERSION}`;

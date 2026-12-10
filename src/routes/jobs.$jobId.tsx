@@ -13,7 +13,7 @@ import { jobCover } from "../lib/jobCovers";
 import { Bookmark, Check } from "lucide-react";
 import { ShareButtons } from "../components/ShareButtons";
 import { linkifyText } from "../components/linkifyText";
-import { structuredJobDescriptions } from "../lib/jobStructuredContent";
+import { structuredJobDescriptions, jobPositionSummaries } from "../lib/jobStructuredContent";
 
 // Inline **bold** plus linkify (labelled form links stay labelled).
 function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
@@ -98,7 +98,7 @@ function renderFormattedDescription(rawText: string | undefined | null) {
       flushList();
       flushCallout();
       elements.push(
-        <h4 key={`h4-${key++}`} className="pt-2 text-[15px] font-bold tracking-tight text-foreground">
+        <h4 key={`h4-${key++}`} className="pt-3 text-[16px] font-bold tracking-tight text-foreground">
           {renderInline(line.slice(4), `desc-h4-${key}`)}
         </h4>,
       );
@@ -106,7 +106,7 @@ function renderFormattedDescription(rawText: string | undefined | null) {
       flushList();
       flushCallout();
       elements.push(
-        <h3 key={`h3-${key++}`} className="pt-3 text-[17px] font-bold tracking-tight text-foreground">
+        <h3 key={`h3-${key++}`} className="pt-4 text-[20px] font-bold tracking-tight text-foreground">
           {renderInline(line.slice(3), `desc-h3-${key}`)}
         </h3>,
       );
@@ -245,6 +245,7 @@ function deriveRelatedJobs(rows: any[], currentRef: string): RelatedJob[] {
       (j) =>
         j!.ref !== currentRef &&
         j!.status !== "closed" &&
+        !(j!.closing_date && j!.closing_date < new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date())) &&
         !j!.title.toLowerCase().includes("closed") &&
         !j!.deadline.toLowerCase().includes("closed"),
     )
@@ -463,14 +464,8 @@ function JobDetailPage() {
 
   const displayStatus = (isClosed ? "closed" : job.status === "new_opening" ? "new" : job.status) as Status;
 
-  // Breadcrumb short title: e.g. "INEC — Registration Closed" or "NPF — Police Constable Intake"
-  const shortTitleSnippet = isClosed
-    ? "Registration Closed"
-    : job.title.length > 32
-      ? `${job.title.slice(0, 32)}...`
-      : job.title;
-
-  const breadcrumbText = `${job.agency_acronym || "MDA"} — ${shortTitleSnippet}`;
+  // Breadcrumb: short agency name only — never a mid-word title slice.
+  const breadcrumbText = job.agency_acronym || job.agency_name || "MDA";
 
   const pageTitle = `${job.title} (${job.agency_acronym || 'MDA'}) | RecruitmentAlert`;
   const pageDescription = `Recruitment notice: ${job.title} by ${job.agency_name} (${job.agency_acronym}). Official application link and the real closing date (${job.deadline || 'Pending'}).`;
@@ -656,7 +651,7 @@ function JobDetailPage() {
           </div>
           <div>
             <div className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Positions</div>
-            <div className="mt-1 font-medium">{positionItems.length >= 2 ? "Listed below" : job.positions || "Multiple"}</div>
+            <div className="mt-1 font-medium">{jobPositionSummaries[job.ref] || (positionItems.length >= 2 ? `${positionItems.length} roles listed below` : (job.positions && job.positions.length <= 60 ? job.positions : "See positions below"))}</div>
           </div>
           <div>
             <div className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Published</div>
@@ -668,7 +663,7 @@ function JobDetailPage() {
         <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
           {isClosed ? (
             <button disabled className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center rounded-full bg-muted px-6 text-[15px] font-semibold text-muted-foreground border border-border cursor-not-allowed select-none opacity-75">
-              <span>Registration Closed</span>
+              <span>Applications closed</span>
             </button>
           ) : !job.official_url || job.official_url.trim() === "" || job.official_url.trim() === "#" ? (
             <button disabled title="Official direct portal URL is not provided in source notice" className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center rounded-full bg-muted px-6 text-[15px] font-semibold text-muted-foreground border border-border cursor-not-allowed opacity-70">
@@ -804,7 +799,7 @@ function JobDetailPage() {
                   disabled
                   className="inline-flex h-[44px] w-full sm:w-auto items-center justify-center rounded-full bg-muted text-muted-foreground px-[20px] text-[14px] font-semibold border border-border cursor-not-allowed pointer-events-none select-none opacity-75"
                 >
-                  <span>Registration Closed</span>
+                  <span>Applications closed</span>
                 </button>
               ) : !job.official_url || job.official_url.trim() === "" || job.official_url.trim() === "#" ? (
                 <button

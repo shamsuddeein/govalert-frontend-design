@@ -22,7 +22,7 @@ interface Props {
  * 2.6x the height) so wide wordmarks stay legible instead of being
  * crushed into a square.
  */
-export function AgencyLogo({ short, size = 40, className = "", rounded = "rounded-[6px]" }: Props) {
+export function AgencyLogo({ short, size = 40, className = "", rounded = "rounded-[6px]", uniform = false }: Props & { uniform?: boolean }) {
   const [failed, setFailed] = useState(false);
   const src = localAgencyLogoUrl(short);
   const altText = `${short} official logo`;
@@ -37,6 +37,24 @@ export function AgencyLogo({ short, size = 40, className = "", rounded = "rounde
         style={{ width: size, height: size, fontSize: Math.max(10, Math.round(size * 0.3)) }}
       >
         {short.slice(0, 4).toUpperCase()}
+      </span>
+    );
+  }
+
+  if (uniform) {
+    // Homepage crest panel: every tile the same size on the same
+    // white background. White wordmarks (dark-chip logos) render as
+    // a dark silhouette so they stay visible on the uniform tile.
+    return (
+      <span className={`flex h-16 w-full items-center justify-center overflow-hidden rounded-[12px] border border-border bg-white p-2 ${className}`}>
+        <img
+          src={src}
+          alt={altText}
+          loading="lazy"
+          decoding="async"
+          onError={() => setFailed(true)}
+          className={`max-h-full max-w-full object-contain ${darkChip ? "brightness-0 opacity-80" : ""}`}
+        />
       </span>
     );
   }

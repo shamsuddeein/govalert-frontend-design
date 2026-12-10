@@ -4,7 +4,7 @@ import { Nav, Footer } from "../components/layout";
 import { agenciesData } from "../lib/agenciesData";
 import { api, ApiJob, validateAndSanitizeJob } from "../lib/api";
 import { fetchJobsListForSsr, fetchAgenciesListForSsr } from "../lib/ssr-data";
-import { safeFormatDate, closingLabel } from "../lib/formatDate";
+import { safeFormatDate, closingLabel, isJobClosed } from "../lib/formatDate";
 import { AgencyLogo } from "../components/AgencyLogo";
 import { OfficialSourceLink } from "../components/OfficialSourceLink";
 import { SeoHead } from "../components/SeoHead";
@@ -441,7 +441,7 @@ function Hero({
               ["FRSC", "FRSC", "frsc"], ["NSCDC", "NSCDC", "nscdc"], ["Army", "Army", "army"], ["Navy", "Navy", "navy"],
             ].map(([short, label, slug]) => (
               <Link key={short} to="/agencies/$agencyShort" params={{ agencyShort: slug }} className="flex flex-col items-center gap-1.5 text-center group" aria-label={`${label} agency page`}>
-                <AgencyLogo short={short} size={52} />
+                <AgencyLogo short={short} size={52} uniform />
                 <span className="text-[11px] font-medium text-muted-foreground group-hover:text-foreground transition-colors">{label}</span>
               </Link>
             ))}
@@ -544,7 +544,7 @@ function LatestJobs({
               {visibleJobs.map((job) => {
                 const agencyDataObj = agenciesData.find((a) => a.short === job.agencyShort || a.name === job.agency);
                 const portalUrl = job.officialUrl || (agencyDataObj ? agencyDataObj.recruitmentPortal : undefined);
-                const isClosed = job.status === "closed";
+                const isClosed = isJobClosed(job.status, job.closingDate);
 
                 return (
                   <div
@@ -560,7 +560,7 @@ function LatestJobs({
                           <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground truncate min-w-0">
                             {job.agency}
                           </span>
-                          <StatusBadge status={job.status} />
+                          <StatusBadge status={isClosed ? "closed" : job.status} />
                         </div>
 
                         <h3 className="mt-3 text-xl sm:text-[22px] font-bold leading-snug text-foreground">
@@ -609,7 +609,7 @@ function LatestJobs({
 // hardcoded. A stat that cannot be derived is omitted, not estimated.
 function LiveStats({ jobs, agencyCount, loading }: { jobs: Job[]; agencyCount: number | null; loading: boolean }) {
   if (loading || jobs.length === 0) return null;
-  const open = jobs.filter((j) => j.status !== "closed").length;
+  const open = jobs.filter((j) => !isJobClosed(j.status, j.closingDate)).length;
   const stats: Array<[string, string]> = [
     [String(open), open === 1 ? "Open listing" : "Open listings"],
     ...(agencyCount !== null ? [[String(agencyCount), "Agencies in directory"] as [string, string]] : []),
@@ -636,7 +636,7 @@ function LiveStats({ jobs, agencyCount, loading }: { jobs: Job[]; agencyCount: n
 // Latest and on /jobs with their honest deadline wording.
 function ClosingSoon({ jobs, loading }: { jobs: Job[]; loading: boolean }) {
   const soon = jobs
-    .filter((j) => j.status !== "closed" && j.closingDate)
+    .filter((j) => !isJobClosed(j.status, j.closingDate) && j.closingDate)
     .sort((a, b) => String(a.closingDate).localeCompare(String(b.closingDate)))
     .slice(0, 3);
   if (loading || soon.length === 0) return null;
