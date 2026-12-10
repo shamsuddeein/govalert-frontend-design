@@ -15,7 +15,7 @@ import {
 // a hotlinked guess.
 //
 // The box is fixed-height and widens for banner-shaped logos (up to
-// 1.8x the height) so wide wordmarks stay legible. White wordmarks
+// 2.6x the height) so wide wordmarks stay legible. White wordmarks
 // sit on a dark emerald chip.
 
 function isClearbitLogoUrl(url: string): boolean {
@@ -48,7 +48,7 @@ export function AgencyCrest({
     return (
       <span
         className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-[10px] border border-border p-1 ${darkChip ? "bg-[#0a5c38]" : "bg-white"}`}
-        style={{ height: size, minWidth: size, maxWidth: Math.round(size * 1.8) }}
+        style={{ height: size, minWidth: size, maxWidth: Math.round(size * 2.6) }}
       >
         <img
           src={url}

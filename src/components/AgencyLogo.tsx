@@ -19,7 +19,7 @@ interface Props {
  * third-party favicon service, never a hotlinked guess.
  *
  * The box is fixed-height and widens for banner-shaped logos (up to
- * 1.8x the height) so wide wordmarks stay legible instead of being
+ * 2.6x the height) so wide wordmarks stay legible instead of being
  * crushed into a square.
  */
 export function AgencyLogo({ short, size = 40, className = "", rounded = "rounded-[6px]" }: Props) {
@@ -44,7 +44,7 @@ export function AgencyLogo({ short, size = 40, className = "", rounded = "rounde
   return (
     <span
       className={`inline-flex shrink-0 items-center justify-center overflow-hidden border border-border p-1 ${darkChip ? "bg-[#0a5c38]" : "bg-white"} ${rounded} ${className}`}
-      style={{ height: size, minWidth: size, maxWidth: Math.round(size * 1.8) }}
+      style={{ height: size, minWidth: size, maxWidth: Math.round(size * 2.6) }}
     >
       <img
         src={src}
