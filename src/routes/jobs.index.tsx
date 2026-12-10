@@ -3,18 +3,63 @@ import { useState, useMemo, useEffect } from "react";
 import { Nav, Footer } from "../components/layout";
 import { AgencyLogo } from "../components/AgencyLogo";
 import { StatusBadge, JobCardSkeleton, JobsEmptyState, JobsErrorState, type Job, type Status } from "./index";
-import { api, ApiAgency, isAuthenticated } from "../lib/api";
+import { api, ApiAgency, ApiJob, isAuthenticated, validateAndSanitizeJob } from "../lib/api";
+import { fetchJobsListForSsr } from "../lib/ssr-data";
+import { safeFormatDate } from "../lib/formatDate";
 
 import { toast } from "sonner";
 import { OfficialSourceLink } from "../components/OfficialSourceLink";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 
+// One mapping from an API job row to the listing shape, shared by the
+// server loader and the client fetch so both render identical rows.
+function mapListJob(item: ApiJob): Job {
+  return {
+    id: item.ref,
+    title: item.title,
+    agency: item.agency_name,
+    agencyShort: item.agency_acronym,
+    category: item.category,
+    detected: safeFormatDate(item.published_at),
+    status: (item.status === "new_opening" ? "new" : item.status) as Status,
+    deadline: item.deadline,
+    positions: item.positions,
+    state: item.location_state,
+    locationState: item.location_state,
+    createdAt: item.published_at || "",
+    officialUrl: item.official_url,
+  };
+}
+
 export const Route = createFileRoute("/jobs/")({
+  // Load the full listings on the server (newest first, as the API
+  // returns them) so the first HTML already carries every alert card
+  // instead of skeletons. A loader miss returns nulls and the page
+  // falls back to its existing client fetch; filters, search and sort
+  // keep working on the client exactly as before.
+  loader: async () => {
+    let initialJobs: Job[] | null = null;
+    let initialCount: number | null = null;
+    try {
+      const data = await fetchJobsListForSsr();
+      if (data && Array.isArray(data.results)) {
+        initialJobs = data.results
+          .map((raw: any) => validateAndSanitizeJob(raw))
+          .filter((j: ApiJob | null): j is ApiJob => j !== null)
+          .map(mapListJob);
+        initialCount = typeof data.count === "number" ? data.count : initialJobs.length;
+      }
+    } catch {
+      // The client fetch below is the fallback; never block the page.
+    }
+    return { initialJobs, initialCount };
+  },
   component: JobsPage,
 });
 
 function JobsPage() {
+  const { initialJobs, initialCount } = Route.useLoaderData();
   const [search, setSearch] = useState("");
   const [agency, setAgency] = useState("");
   const [category, setCategory] = useState("");
@@ -36,11 +81,11 @@ function JobsPage() {
   // Responsive PAGE_SIZE: 12 on desktop, 8 on mobile
   const PAGE_SIZE = isMobile ? 8 : 12;
 
-  const [jobs, setJobs] = useState<Job[]>([]);
-  const [totalCount, setTotalCount] = useState(0);
+  const [jobs, setJobs] = useState<Job[]>(initialJobs ?? []);
+  const [totalCount, setTotalCount] = useState(initialCount ?? 0);
   const [savedRefMap, setSavedRefMap] = useState<Record<string, boolean>>({});
   const [agenciesList, setAgenciesList] = useState<ApiAgency[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(initialJobs === null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -110,21 +155,7 @@ function JobsPage() {
       });
 
       if (res && res.results) {
-        const mapped: Job[] = res.results.map((item) => ({
-          id: item.ref,
-          title: item.title,
-          agency: item.agency_name,
-          agencyShort: item.agency_acronym,
-          category: item.category,
-          detected: item.detected_time,
-          status: (item.status === "new_opening" ? "new" : item.status) as Status,
-          deadline: item.deadline,
-          positions: item.positions,
-          locationState: item.location_state,
-          officialUrl: item.official_url,
-          trustScore: item.trust_score,
-        }));
-        setJobs(mapped);
+        setJobs(res.results.map(mapListJob));
         setTotalCount(res.count);
       } else {
         setError("Failed to fetch recruitment listings.");
@@ -138,7 +169,15 @@ function JobsPage() {
   };
 
   useEffect(() => {
+    // With loader data in hand and untouched filters, the listings on
+    // screen are already the server's — refetching would only flash
+    // skeletons over them. Any filter/search/sort/page change fetches
+    // exactly as before.
+    const isDefaultView =
+      !search && !agency && !category && !state && !status && sortBy === "recent" && currentPage === 1;
+    if (initialJobs !== null && isDefaultView) return;
     fetchJobs();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search, agency, category, state, status, sortBy, currentPage, PAGE_SIZE]);
 
   // Reset to page 1 whenever filters change

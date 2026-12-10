@@ -2,15 +2,54 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { Nav, Footer } from "../components/layout";
 import { agenciesData } from "../lib/agenciesData";
-import { api, ApiJob } from "../lib/api";
+import { api, ApiJob, validateAndSanitizeJob } from "../lib/api";
+import { fetchJobsListForSsr } from "../lib/ssr-data";
 import { safeFormatDate } from "../lib/formatDate";
 import { OfficialSourceLink } from "../components/OfficialSourceLink";
 import { SeoHead } from "../components/SeoHead";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/")({
+  // Load the listings on the server so the first HTML already carries
+  // the two newest job cards (title, agency, real deadline wording,
+  // published date, link) instead of skeleton placeholders. A loader
+  // miss returns null and the page falls back to its client fetch.
+  loader: async () => {
+    let initialJobs: Job[] | null = null;
+    try {
+      const data = await fetchJobsListForSsr();
+      if (data && Array.isArray(data.results)) {
+        initialJobs = data.results
+          .map((raw: any) => validateAndSanitizeJob(raw))
+          .filter((j: ApiJob | null): j is ApiJob => j !== null)
+          .map(mapApiJobToJob);
+      }
+    } catch {
+      // The client fetch below is the fallback; never block the page.
+    }
+    return { initialJobs };
+  },
   component: Index,
 });
+
+// One mapping from an API job row to the card shape, shared by the
+// server loader and the client fetch so both render identical cards.
+export function mapApiJobToJob(j: ApiJob): Job {
+  return {
+    id: j.ref || (j as any).id,
+    agency: j.agency_name,
+    agencyShort: j.agency_acronym,
+    title: j.title,
+    deadline: j.deadline || "Not available",
+    status: j.status as Status,
+    detected: safeFormatDate(j.published_at),
+    category: j.category || "General",
+    state: "Active",
+    createdAt: j.published_at || "",
+    positions: "Multiple",
+    officialUrl: j.source_url,
+  };
+}
 
 export type Status = "verified" | "urgent" | "new" | "closed" | "warning" | "unknown";
 
@@ -27,6 +66,7 @@ export interface Job {
   createdAt: string;
   positions?: string;
   officialUrl?: string;
+  locationState?: string;
 }
 
 // ─── UI Helper Skeletons & Components ─────────────────────────────────────────
@@ -542,8 +582,9 @@ function FreeNotice() {
 }
 
 export function Index() {
-  const [jobs, setJobs] = useState<Job[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { initialJobs } = Route.useLoaderData();
+  const [jobs, setJobs] = useState<Job[]>(initialJobs ?? []);
+  const [loading, setLoading] = useState(initialJobs === null);
   const [error, setError] = useState<string | null>(null);
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -555,22 +596,7 @@ export function Index() {
     try {
           const jobsRes = await api.getJobs();
       if (jobsRes && jobsRes.results) {
-        setJobs(
-          jobsRes.results.map((j: ApiJob) => ({
-            id: j.ref || (j as any).id,
-            agency: j.agency_name,
-            agencyShort: j.agency_acronym,
-            title: j.title,
-            deadline: j.deadline || "Not available",
-            status: j.status as Status,
-            detected: safeFormatDate(j.published_at),
-            category: j.category || "General",
-            state: "Active",
-            createdAt: j.published_at || "",
-            positions: "Multiple",
-            officialUrl: j.source_url,
-          }))
-        );
+        setJobs(jobsRes.results.map(mapApiJobToJob));
       }
     }
       catch (err: any) {
@@ -581,7 +607,11 @@ export function Index() {
   };
 
   useEffect(() => {
+    // The loader already supplied the listings; the client fetch only
+    // runs as a fallback (and for Retry after an error).
+    if (initialJobs !== null) return;
     loadData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleTagClick = (tag: string) => {
