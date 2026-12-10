@@ -3,9 +3,11 @@ import { useState, useEffect } from "react";
 import { Nav, Footer, Divider } from "../components/layout";
 import { StatusBadge, type Status } from "./index";
 import { safeFormatDate, safeFormatDateTime } from "../lib/formatDate";
-import { api, ApiJobDetail, isAuthenticated } from "../lib/api";
+import { api, ApiJobDetail, isAuthenticated, validateAndSanitizeJob } from "../lib/api";
+import { fetchJobDetailForSsr } from "../lib/ssr-data";
 import { toast } from "sonner";
 import { OfficialSourceLink } from "../components/OfficialSourceLink";
+import { AgencyCrest } from "../components/AgencyCrest";
 import { SeoHead } from "../components/SeoHead";
 import { Bookmark, Check } from "lucide-react";
 
@@ -96,14 +98,27 @@ function splitRequirementLines(requirements: string[] | undefined | null): strin
 }
 
 export const Route = createFileRoute("/jobs/$jobId")({
+  // Load the alert on the server so the first HTML already carries the
+  // page content, the SeoHead tags and the JobPosting JSON-LD. A loader
+  // miss (or failure) returns null and the component falls back to its
+  // original client-side fetch, so behaviour never regresses.
+  loader: async ({ params }) => {
+    try {
+      const raw = await fetchJobDetailForSsr({ data: { ref: params.jobId } });
+      return { initialJob: raw ? validateAndSanitizeJob(raw) : null };
+    } catch {
+      return { initialJob: null };
+    }
+  },
   component: JobDetailPage,
 });
 
 function JobDetailPage() {
   const { jobId } = Route.useParams();
+  const { initialJob } = Route.useLoaderData();
   const router = useRouter();
-  const [job, setJob] = useState<ApiJobDetail | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [job, setJob] = useState<ApiJobDetail | null>(initialJob);
+  const [loading, setLoading] = useState(!initialJob);
   const [error, setError] = useState<string | null>(null);
   const [isSaved, setIsSaved] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -168,12 +183,31 @@ function JobDetailPage() {
     setSaving(false);
   };
 
+  // When the loader already supplied the job, the only thing left to
+  // resolve on the client is the signed-in saved state.
+  const checkSavedState = async (target: ApiJobDetail) => {
+    if (!isAuthenticated()) return;
+    try {
+      const savedJobs = await api.getSavedJobs();
+      if (savedJobs && savedJobs.some((j: any) => j.ref === target.ref || j.id === target.id)) {
+        setIsSaved(true);
+      }
+    } catch {
+      // Saved state is a nicety; never block the page on it.
+    }
+  };
+
   useEffect(() => {
     if (typeof window !== "undefined") {
       const currentViews = parseInt(sessionStorage.getItem("listing_views_count") || "0", 10);
       sessionStorage.setItem("listing_views_count", (currentViews + 1).toString());
     }
-    fetchJobDetails();
+    if (initialJob) {
+      void checkSavedState(initialJob);
+    } else {
+      fetchJobDetails();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jobId]);
 
   if (loading) {
@@ -333,7 +367,7 @@ function JobDetailPage() {
         </div>
 
         {/* Improved Breadcrumb: HOME -> JOBS -> Agency - Short Title */}
-        <div className="mb-6 font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground truncate">
+        <div className="mb-6 font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground break-words leading-relaxed">
           <Link to="/" className="hover:text-primary">HOME</Link> › <Link to="/jobs" className="hover:text-primary">JOBS</Link> › <span className="text-foreground font-semibold">{breadcrumbText}</span>
         </div>
 
@@ -343,14 +377,15 @@ function JobDetailPage() {
         </div>
 
         {/* Heading & Agency */}
-        <h1 className="text-[32px] sm:text-[40px] font-bold leading-[1.1] tracking-tight text-foreground">
+        <h1 className="text-[clamp(1.625rem,6vw,2.5rem)] font-bold leading-[1.12] tracking-tight text-foreground break-words">
           {job.title}
         </h1>
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="mt-3 flex flex-wrap items-center gap-3 min-w-0">
+          <AgencyCrest name={job.agency_name} acronym={job.agency_acronym} logoUrl={job.agency_logo_url} size={40} />
           <Link
             to="/agencies/$agencyShort"
             params={{ agencyShort: job.agency_acronym || job.agency_slug || "" }}
-            className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#0a5c38] dark:text-[#3fb68e] hover:underline"
+            className="min-w-0 max-w-full break-words text-[11px] font-bold uppercase tracking-[0.08em] sm:tracking-[0.14em] text-[#0a5c38] dark:text-[#3fb68e] hover:underline"
           >
             {job.agency_name}
           </Link>

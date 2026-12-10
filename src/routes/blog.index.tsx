@@ -7,6 +7,7 @@ import { formatBlogDate } from "../lib/formatDate";
 import { formatReadTime, readTimeMinutes } from "../lib/readTime";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
+import { BlogCover } from "../components/BlogCover";
 
 export const Route = createFileRoute("/blog/")({
   component: BlogIndexPage,
@@ -57,6 +58,7 @@ function BlogIndexPage() {
             category_display: (p.category || "").toLowerCase().includes("tech") ? "Tech Guides" : "Recruitment Guides",
             content: p.body || p.content || "",
             meta_description: p.meta_description,
+            cover_image: p.coverImage || p.cover_image || undefined,
           }));
           setPosts(mapped);
         }
@@ -177,6 +179,9 @@ function BlogIndexPage() {
                   key={post.slug}
                   className="group py-6"
                 >
+                  <div className="mb-5">
+                    <BlogCover coverImage={post.cover_image} categoryDisplay={categoryTag} variant="index" />
+                  </div>
                   <div className="space-y-3">
                     <div className="flex items-center justify-between text-xs">
                       <span

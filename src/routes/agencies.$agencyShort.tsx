@@ -6,6 +6,7 @@ import { api, ApiAgency } from "../lib/api";
 import { safeFormatDate, safeFormatDateTime } from "../lib/formatDate";
 
 import { OfficialSourceLink } from "../components/OfficialSourceLink";
+import { AgencyCrest } from "../components/AgencyCrest";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 
@@ -194,9 +195,7 @@ function AgencyProfilePage() {
 
         {/* Agency Header */}
         <div className="flex items-center gap-4">
-          <span className="inline-flex items-center justify-center rounded-full bg-muted/60 px-3.5 py-1.5 text-[15px] font-bold text-foreground font-sans">
-            {agency.acronym}
-          </span>
+          <AgencyCrest name={agency.name} acronym={agency.acronym} logoUrl={agency.logo_url} size={48} />
           <span className={`flex items-center gap-1.5 text-[14px] font-medium ${
             isOnline ? "text-[#0a5c38] dark:text-[#3fb68e]" : isMaintenance ? "text-[#b45309]" : normStatus === "offline" ? "text-[#b91c1c]" : "text-muted-foreground"
           }`}>
@@ -212,7 +211,7 @@ function AgencyProfilePage() {
           </span>
         </div>
 
-        <h1 className="mt-4 text-[28px] sm:text-4xl font-bold leading-[1.1] tracking-tight text-foreground">
+        <h1 className="mt-4 text-[clamp(1.5rem,5.5vw,2.25rem)] font-bold leading-[1.12] tracking-tight text-foreground break-words">
           {agency.name}
         </h1>
         <p className="mt-2 text-[14px] sm:text-[15px] leading-relaxed text-muted-foreground max-w-[600px]">
