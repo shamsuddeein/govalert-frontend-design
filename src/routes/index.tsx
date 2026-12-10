@@ -427,11 +427,11 @@ function Hero({
           <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Federal agencies</p>
           <div className="mt-5 grid grid-cols-4 gap-x-3 gap-y-5">
             {[
-              ["NNPC", "NNPC"], ["NCS", "Customs"], ["EFCC", "EFCC"], ["NPF", "Police"],
-              ["CBN", "CBN"], ["NIS", "Immigration"], ["INEC", "INEC"], ["JAMB", "JAMB"],
-              ["FRSC", "FRSC"], ["NSCDC", "NSCDC"], ["Army", "Army"], ["Navy", "Navy"],
-            ].map(([short, label]) => (
-              <Link key={short} to="/agencies" className="flex flex-col items-center gap-1.5 text-center group" aria-label={`${label} in the agency directory`}>
+              ["NNPC", "NNPC", "nnpc"], ["NCS", "Customs", "ncs"], ["EFCC", "EFCC", "efcc"], ["NPF", "Police", "npf"],
+              ["CBN", "CBN", "cbn"], ["NIS", "Immigration", "nis"], ["INEC", "INEC", "inec"], ["JAMB", "JAMB", "jamb"],
+              ["FRSC", "FRSC", "frsc"], ["NSCDC", "NSCDC", "nscdc"], ["Army", "Army", "army"], ["Navy", "Navy", "navy"],
+            ].map(([short, label, slug]) => (
+              <Link key={short} to="/agencies/$agencyShort" params={{ agencyShort: slug }} className="flex flex-col items-center gap-1.5 text-center group" aria-label={`${label} agency page`}>
                 <AgencyLogo short={short} size={44} />
                 <span className="text-[11px] font-medium text-muted-foreground group-hover:text-foreground transition-colors">{label}</span>
               </Link>

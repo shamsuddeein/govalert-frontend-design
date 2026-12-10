@@ -13,6 +13,7 @@ import { BlogCover } from "../components/BlogCover";
 import { blogCoverUrl } from "../lib/blogCovers";
 import { Copy, Check } from "lucide-react";
 import { toast } from "sonner";
+import { ShareButtons } from "../components/ShareButtons";
 
 export const Route = createFileRoute("/blog/$slug")({
   // Same SSR treatment as the job page: hand the article its data before
@@ -64,12 +65,14 @@ export const Route = createFileRoute("/blog/$slug")({
 function CodeBlock({ code, language }: { code: string; language: string }) {
   const [copied, setCopied] = useState(false);
 
-  const handleCopy = () => {
-    if (typeof navigator !== "undefined" && navigator.clipboard) {
-      navigator.clipboard.writeText(code);
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(code);
       setCopied(true);
       toast.success("Code copied to clipboard!");
       setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error("Could not copy the code.");
     }
   };
 
@@ -507,13 +510,17 @@ if (loading) return (<div className="min-h-screen bg-background text-foreground 
         {/* Cover — real cover image when the post has one, else the
             branded emerald band (see BlogCover). */}
         <div className="max-w-[680px] mx-auto mt-8">
-          <BlogCover coverImage={post.cover_image || blogCoverUrl(post.slug)} categoryDisplay={categoryDisplay} variant="article" />
+          <BlogCover coverImage={post.cover_image || blogCoverUrl(post.slug)} categoryDisplay={categoryDisplay} variant="article" title={post.title} />
         </div>
 
         {/* Article Body - max 680px, font 17px, line height 1.7 */}
         <article className="py-8 font-sans max-w-[680px] mx-auto text-[17px] leading-[1.7]">
           {renderMarkdownContent(post.content || post.body || "")}
         </article>
+
+        <div className="max-w-[680px] mx-auto">
+          <ShareButtons title={post.title} path={`/blog/${post.slug}`} />
+        </div>
 
         {/* Author Bio Card */}
         <div className="mt-12 max-w-[680px] mx-auto rounded-[18px] bg-muted/50 dark:bg-muted/20 p-6 space-y-3">

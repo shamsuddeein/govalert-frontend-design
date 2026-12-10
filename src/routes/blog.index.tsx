@@ -9,8 +9,26 @@ import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 import { BlogCover } from "../components/BlogCover";
 import { blogCoverUrl } from "../lib/blogCovers";
+import { fetchBlogListForSsr } from "../lib/ssr-data";
+import { BLOG_SLUG_REDIRECTS } from "../lib/permanent-redirects";
 
 export const Route = createFileRoute("/blog/")({
+  // Server-render the real article list (same treatment as /jobs):
+  // without this the served HTML only carried the four static
+  // fallback posts, so newer articles were missing from the index
+  // for crawlers and no-JS readers until the client fetch landed.
+  loader: async () => {
+    let initialPosts: BlogPost[] | null = null;
+    try {
+      const data = await fetchBlogListForSsr();
+      if (data && Array.isArray(data.results) && data.results.length > 0) {
+        initialPosts = mergePosts(mapApiPosts(data.results));
+      }
+    } catch {
+      // Client fetch below is the fallback; never block the page.
+    }
+    return { initialPosts };
+  },
   component: BlogIndexPage,
 });
 
@@ -36,8 +54,51 @@ export function getExcerpt(text: string, fallbackExcerpt: string): string {
   return clean.slice(0, 160) + "...";
 }
 
+// One mapping from an API blog row to the card shape, shared by the
+// server loader and the client fetch. Duplicate-slug rows are folded
+// onto their canonical slug (see permanent-redirects), and static
+// fallback articles the API list does not carry are merged in, so
+// the index lists every article exactly once under its real URL.
+function mapApiPosts(results: any[]): BlogPost[] {
+  return results.map((p: any) => {
+    const slug = BLOG_SLUG_REDIRECTS[p.slug] ?? p.slug;
+    const fb = fallbackPosts.find((s) => s.slug === slug);
+    return {
+      id: p.id,
+      slug,
+      title: fb?.title ?? p.title,
+      excerpt: fb?.excerpt ?? p.excerpt ?? getExcerpt(p.body || p.content || "", ""),
+      date: fb?.date ?? formatBlogDate(p.publishedDate || p.published_date || p.createdAt || p.created_at, ""),
+      published_date: fb?.published_date ?? p.publishedDate ?? p.published_date ?? p.createdAt ?? p.created_at,
+      readTime: formatReadTime(fb?.content || p.body || p.content || ""),
+      author: p.author || "Shamsuddeen Yusuf",
+      category: (p.category || fb?.category || "recruitment").toLowerCase().includes("tech") ? "tech" : "recruitment",
+      category_display: (p.category || fb?.category || "").toLowerCase().includes("tech") ? "Tech Guides" : "Recruitment Guides",
+      content: fb?.content || p.body || p.content || "",
+      meta_description: p.meta_description,
+      cover_image: p.coverImage || p.cover_image || undefined,
+    };
+  });
+}
+
+function mergePosts(apiPosts: BlogPost[]): BlogPost[] {
+  const seen = new Set<string>();
+  const merged: BlogPost[] = [];
+  for (const post of [...apiPosts, ...fallbackPosts]) {
+    if (seen.has(post.slug)) continue;
+    seen.add(post.slug);
+    merged.push(post);
+  }
+  return merged.sort((a, b) => {
+    const ta = Date.parse(a.published_date || a.created_at || "");
+    const tb = Date.parse(b.published_date || b.created_at || "");
+    return (Number.isNaN(tb) ? 0 : tb) - (Number.isNaN(ta) ? 0 : ta);
+  });
+}
+
 function BlogIndexPage() {
-  const [posts, setPosts] = useState<BlogPost[]>(fallbackPosts);
+  const { initialPosts } = Route.useLoaderData();
+  const [posts, setPosts] = useState<BlogPost[]>(initialPosts ?? fallbackPosts);
   const [loading, setLoading] = useState(true);
   const [activeCategory, setActiveCategory] = useState<CategoryFilter>("all");
 
@@ -46,21 +107,7 @@ function BlogIndexPage() {
       try {
         const res = await api.getBlogPosts();
         if (res && res.results && res.results.length > 0) {
-          const mapped: BlogPost[] = res.results.map((p: any) => ({
-            id: p.id,
-            slug: p.slug,
-            title: p.title,
-            excerpt: p.excerpt || getExcerpt(p.body || p.content || "", ""),
-            date: formatBlogDate(p.publishedDate || p.published_date || p.createdAt || p.created_at, fallbackPosts.find((s) => s.slug === p.slug)?.date ?? ""),
-            readTime: formatReadTime(p.body || p.content || fallbackPosts.find((s) => s.slug === p.slug)?.content || ""),
-            author: p.author || "Shamsuddeen Yusuf",
-            category: (p.category || "recruitment").toLowerCase().includes("tech") ? "tech" : "recruitment",
-            category_display: (p.category || "").toLowerCase().includes("tech") ? "Tech Guides" : "Recruitment Guides",
-            content: p.body || p.content || "",
-            meta_description: p.meta_description,
-            cover_image: p.coverImage || p.cover_image || undefined,
-          }));
-          setPosts(mapped);
+          setPosts(mergePosts(mapApiPosts(res.results)));
         }
       } catch (e) {
         // Fallback to static articles
@@ -180,7 +227,7 @@ function BlogIndexPage() {
                   className="group py-6"
                 >
                   <div className="mb-5">
-                    <BlogCover coverImage={post.cover_image || blogCoverUrl(post.slug)} categoryDisplay={categoryTag} variant="index" />
+                    <BlogCover coverImage={post.cover_image || blogCoverUrl(post.slug)} categoryDisplay={categoryTag} variant="index" title={post.title} />
                   </div>
                   <div className="space-y-3">
                     <div className="flex items-center justify-between text-xs">

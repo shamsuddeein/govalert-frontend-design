@@ -288,7 +288,7 @@ function AgencyProfilePage() {
               <a
                 href="https://t.me/RecruitmentAlertch"
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="mt-6 inline-flex h-[44px] w-full sm:w-auto items-center justify-center rounded-full border border-[#0a5c38] dark:border-[#3fb68e] bg-transparent px-[20px] text-[14px] font-semibold text-[#0a5c38] dark:text-[#3fb68e] hover:bg-[#0a5c38]/5 dark:hover:bg-[#3fb68e]/10 cursor-pointer"
               >
                 Get alerts on Telegram

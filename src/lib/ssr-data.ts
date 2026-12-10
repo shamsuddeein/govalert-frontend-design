@@ -75,3 +75,9 @@ export const fetchAgenciesListForSsr = createServerFn({ method: "GET" }).handler
     return callApi(`/api/v1/agencies`);
   },
 );
+
+export const fetchBlogListForSsr = createServerFn({ method: "GET" }).handler(
+  async () => {
+    return callApi(`/api/v1/blog/`);
+  },
+);

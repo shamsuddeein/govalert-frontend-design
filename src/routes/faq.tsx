@@ -4,6 +4,7 @@ import { Nav, Footer } from "../components/layout";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
+import { linkifyText } from "../components/linkifyText";
 
 export const Route = createFileRoute("/faq")({
   component: FaqPage,
@@ -97,9 +98,7 @@ function FaqPage() {
                     {isOpen ? <ChevronUp className="size-5" /> : <ChevronDown className="size-5" />}
                   </span>
                 </button>
-                {isOpen && (
-                  <p className="pb-6 text-[15px] sm:text-base text-muted-foreground leading-relaxed max-w-3xl">{item.a}</p>
-                )}
+                <p hidden={!isOpen} className="pb-6 text-[15px] sm:text-base text-muted-foreground leading-relaxed max-w-3xl">{linkifyText(item.a, `faq-${idx}`)}</p>
               </div>
             );
           })}
