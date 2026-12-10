@@ -3,7 +3,8 @@ import { useState, useEffect } from "react";
 import { Nav, Footer, Divider } from "../components/layout";
 import { StatusBadge, type Status } from "./index";
 import { safeFormatDate, safeFormatDateTime } from "../lib/formatDate";
-import { api, ApiJobDetail, isAuthenticated } from "../lib/api";
+import { api, ApiJobDetail, isAuthenticated, validateAndSanitizeJob } from "../lib/api";
+import { fetchJobDetailForSsr } from "../lib/ssr-data";
 import { toast } from "sonner";
 import { OfficialSourceLink } from "../components/OfficialSourceLink";
 import { SeoHead } from "../components/SeoHead";
@@ -96,14 +97,27 @@ function splitRequirementLines(requirements: string[] | undefined | null): strin
 }
 
 export const Route = createFileRoute("/jobs/$jobId")({
+  // Load the alert on the server so the first HTML already carries the
+  // page content, the SeoHead tags and the JobPosting JSON-LD. A loader
+  // miss (or failure) returns null and the component falls back to its
+  // original client-side fetch, so behaviour never regresses.
+  loader: async ({ params }) => {
+    try {
+      const raw = await fetchJobDetailForSsr({ data: { ref: params.jobId } });
+      return { initialJob: raw ? validateAndSanitizeJob(raw) : null };
+    } catch {
+      return { initialJob: null };
+    }
+  },
   component: JobDetailPage,
 });
 
 function JobDetailPage() {
   const { jobId } = Route.useParams();
+  const { initialJob } = Route.useLoaderData();
   const router = useRouter();
-  const [job, setJob] = useState<ApiJobDetail | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [job, setJob] = useState<ApiJobDetail | null>(initialJob);
+  const [loading, setLoading] = useState(!initialJob);
   const [error, setError] = useState<string | null>(null);
   const [isSaved, setIsSaved] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -168,12 +182,31 @@ function JobDetailPage() {
     setSaving(false);
   };
 
+  // When the loader already supplied the job, the only thing left to
+  // resolve on the client is the signed-in saved state.
+  const checkSavedState = async (target: ApiJobDetail) => {
+    if (!isAuthenticated()) return;
+    try {
+      const savedJobs = await api.getSavedJobs();
+      if (savedJobs && savedJobs.some((j: any) => j.ref === target.ref || j.id === target.id)) {
+        setIsSaved(true);
+      }
+    } catch {
+      // Saved state is a nicety; never block the page on it.
+    }
+  };
+
   useEffect(() => {
     if (typeof window !== "undefined") {
       const currentViews = parseInt(sessionStorage.getItem("listing_views_count") || "0", 10);
       sessionStorage.setItem("listing_views_count", (currentViews + 1).toString());
     }
-    fetchJobDetails();
+    if (initialJob) {
+      void checkSavedState(initialJob);
+    } else {
+      fetchJobDetails();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jobId]);
 
   if (loading) {

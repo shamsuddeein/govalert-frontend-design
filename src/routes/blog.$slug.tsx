@@ -3,6 +3,7 @@ import { useState, useEffect, useMemo } from "react";
 import { Nav, Footer } from "../components/layout";
 import { blogPosts as fallbackPosts, BlogPost } from "../lib/blogData";
 import { api } from "../lib/api";
+import { fetchBlogPostForSsr } from "../lib/ssr-data";
 import { formatBlogDate } from "../lib/formatDate";
 import { formatReadTime } from "../lib/readTime";
 import { SeoHead } from "../components/SeoHead";
@@ -11,6 +12,35 @@ import { Copy, Check } from "lucide-react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/blog/$slug")({
+  // Same SSR treatment as the job page: hand the article its data before
+  // first render so the served HTML carries the content and SeoHead tags.
+  // The API returns drizzle rows (camelCase keys). A miss returns null
+  // and the page keeps its static-fallback + client-fetch behaviour.
+  loader: async ({ params }) => {
+    try {
+      const raw = await fetchBlogPostForSsr({ data: { slug: params.slug } });
+      if (!raw || !raw.title) return { initialPost: null };
+      const fb = fallbackPosts.find((p) => p.slug === params.slug);
+      const initialPost: BlogPost = {
+        id: raw.id,
+        slug: raw.slug || params.slug,
+        title: raw.title,
+        excerpt: raw.excerpt || "",
+        meta_description: raw.metaDescription || raw.meta_description || raw.excerpt || "",
+        date: formatBlogDate(raw.publishedDate || raw.published_date || raw.createdAt || raw.created_at, fb?.date ?? ""),
+        published_date: raw.publishedDate || raw.published_date || raw.createdAt || raw.created_at || fb?.published_date,
+        readTime: formatReadTime(raw.body || raw.content || fb?.content || ""),
+        author: raw.author || "Shamsuddeen Yusuf",
+        category: raw.category || "recruitment",
+        category_display: raw.category_display || (raw.category === "tech" ? "Tech Guides" : "Recruitment Guides"),
+        content: raw.body || raw.content || "",
+        cover_image: raw.coverImage || raw.cover_image || undefined,
+      };
+      return { initialPost };
+    } catch {
+      return { initialPost: null };
+    }
+  },
   component: BlogPostDetailPage,
 });
 
@@ -155,7 +185,8 @@ function renderMarkdownContent(content: string) {
 function BlogPostDetailPage() {
   const { slug } = Route.useParams();
   const fallback = fallbackPosts.find((p) => p.slug === slug);
-  const [post, setPost] = useState<BlogPost | null>(fallback ?? null); const [loading, setLoading] = useState(!fallback);
+  const { initialPost } = Route.useLoaderData();
+  const [post, setPost] = useState<BlogPost | null>(initialPost ?? fallback ?? null); const [loading, setLoading] = useState(!(initialPost ?? fallback));
   const [allPosts, setAllPosts] = useState<BlogPost[]>(fallbackPosts);
 
   useEffect(() => {
