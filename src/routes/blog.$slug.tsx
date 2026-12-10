@@ -419,11 +419,18 @@ function BlogPostDetailPage() {
     "description": post?.meta_description || post?.excerpt,
     "datePublished": post?.published_date || undefined,
     "dateModified": post?.updated_at || post?.published_date || undefined,
-    // The article cover when one exists, otherwise the site's og-share
-    // image — the same image the og:image tag carries.
+    // The article cover when one exists (DB cover_image first, then the
+    // generated-cover registry — the same resolution the og:image tag
+    // uses), otherwise the site's og-share image.
     "image": post?.cover_image
       ? (post.cover_image.startsWith("http") ? post.cover_image : `https://www.recruitmentalert.com.ng${post.cover_image}`)
-      : "https://www.recruitmentalert.com.ng/og-share.png",
+      : (post?.slug && blogCoverUrl(post.slug)
+          ? `https://www.recruitmentalert.com.ng${blogCoverUrl(post.slug)}`
+          : "https://www.recruitmentalert.com.ng/og-share.png"),
+    "mainEntityOfPage": {
+      "@type": "WebPage",
+      "@id": `https://www.recruitmentalert.com.ng/blog/${post?.slug}`
+    },
     "author": {
       "@type": "Person",
       "name": "Shamsuddeen Yusuf",
