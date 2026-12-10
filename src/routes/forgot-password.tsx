@@ -27,7 +27,7 @@ function ForgotPasswordPage() {
             <div className="mx-auto grid size-10 place-items-center rounded-[10px] bg-muted/50 text-primary">
               <ShieldCheck className="size-5" />
             </div>
-            <h1 className="mt-4 text-3xl font-bold tracking-tight text-primary">Reset password</h1>
+            <h1 className="mt-4 text-3xl font-bold tracking-tight text-foreground">Reset password</h1>
             <p className="mt-1.5 text-sm text-muted-foreground">
               Resetting your password by email is not switched on yet.
             </p>

@@ -106,7 +106,7 @@ function VerificationReportPage() {
         </div>
         {/* Breadcrumb */}
         <div className="mb-6 font-mono text-[11px] uppercase tracking-wide text-muted-foreground">
-          <Link to="/" className="hover:text-primary">Home</Link> → <Link to="/jobs" className="hover:text-primary">Jobs</Link> → <Link to="/jobs/$jobId" params={{ jobId: report.ref }} className="hover:text-primary">{report.agency_acronym || 'Job Details'}</Link> → Verification Report
+          <Link to="/" className="hover:text-primary">Home</Link> › <Link to="/jobs" className="hover:text-primary">Jobs</Link> › <Link to="/jobs/$jobId" params={{ jobId: report.ref }} className="hover:text-primary">{report.agency_acronym || 'Job Details'}</Link> › Verification Report
         </div>
 
         {/* Verification Status Badge */}

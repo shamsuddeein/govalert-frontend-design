@@ -14,7 +14,9 @@ export function safeFormatDate(val: string | null | undefined, fallback: string 
   const d = new Date(val);
   if (isNaN(d.getTime())) return val;
   try {
-    return d.toLocaleDateString();
+    // "10 Dec 2026" — day first, named month. The locale default
+    // rendered "12/10/2026", which Nigerian readers parse as 12 Oct.
+    return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
   } catch {
     return val;
   }
@@ -25,7 +27,7 @@ export function safeFormatDateTime(val: string | null | undefined, fallback: str
   const d = new Date(val);
   if (isNaN(d.getTime())) return val;
   try {
-    return d.toLocaleString();
+    return d.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
   } catch {
     return val;
   }
@@ -43,4 +45,22 @@ export function formatBlogDate(val: string | null | undefined, fallback: string 
   } catch {
     return val;
   }
+}
+
+// Short form of a verbatim advert deadline for listing rows. Only
+// shortens wording the advert itself gave — never computes a
+// calendar date the advert did not state. The full verbatim text
+// stays on the job detail page.
+export function shortDeadline(val: string | null | undefined): string {
+  const text = (val || "").trim();
+  if (!text) return "Not stated";
+  const weeks = text.match(/\((\d+)\)\s*weeks?/i) || text.match(/\b(\d+)\s*weeks?\s+from/i);
+  if (weeks) return `${weeks[1]} weeks after publication`;
+  const months = text.match(/\((\d+)\)\s*months?/i) || text.match(/\b(\d+)\s*months?\s+from/i);
+  if (months) return `${months[1]} months after publication`;
+  const dmy = text.match(/\b(\d{1,2})\s+(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{4})\b/i);
+  if (dmy) return `${Number(dmy[1])} ${dmy[2].slice(0, 3)} ${dmy[3]}`;
+  const mdy = text.match(/\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2}),?\s+(\d{4})\b/i);
+  if (mdy) return `${Number(mdy[2])} ${mdy[1].slice(0, 3)} ${mdy[3]}`;
+  return text;
 }

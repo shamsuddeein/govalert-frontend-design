@@ -86,7 +86,7 @@ function RegisterPage() {
       />
       <Nav />
       <main id="main-content" tabIndex={-1} className="flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-6 sm:py-12 md:py-16 outline-none">
-        <div className="w-full max-w-md rounded-[18px] bg-muted/50 p-5 sm:p-8 relative">
+        <div className="w-full max-w-md rounded-[18px] bg-white dark:bg-white/[0.04] border border-border p-5 sm:p-8 relative">
           <div className="mb-4">
             <BackButton to="/" label="Back to Home" />
           </div>
@@ -96,7 +96,7 @@ function RegisterPage() {
                 RecruitmentAlert
               </span>
             </div>
-            <h1 className="text-3xl font-bold tracking-tight text-primary">Create an account</h1>
+            <h1 className="text-3xl font-bold tracking-tight text-foreground">Create an account</h1>
             <p className="mt-1.5 text-sm text-muted-foreground">
               Save jobs, keep their deadlines in one place, and follow new verified openings.
             </p>

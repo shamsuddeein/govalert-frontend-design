@@ -25,7 +25,7 @@ export function TermsOfServicePage() {
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
             Legal Agreement
           </p>
-          <h1 className="mt-3 text-4xl font-bold tracking-tight sm:text-5xl">Terms of Service</h1>
+          <h1 className="mt-3 text-[clamp(2rem,6vw,2.75rem)] font-bold tracking-tight text-foreground leading-[1.08]">Terms of Service</h1>
           <p className="mt-4 text-lg leading-relaxed text-muted-foreground">
             Last Updated: July 25, 2026 • Terms governing the use of RecruitmentAlert.com.ng.
           </p>

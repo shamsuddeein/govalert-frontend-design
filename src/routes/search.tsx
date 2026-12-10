@@ -8,6 +8,7 @@ import { api, ApiJob, ApiAgency } from "../lib/api";
 import { toast } from "sonner";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
+import { safeFormatDate, shortDeadline } from "../lib/formatDate";
 
 export const Route = createFileRoute("/search")({
   component: SearchPage,
@@ -96,9 +97,7 @@ function SearchPage() {
           title: j.title,
           deadline: j.deadline || "Pending",
           status: j.status === "new_opening" ? "new" : j.status,
-          detected: j.published_at
-            ? new Date(j.published_at).toLocaleDateString()
-            : "Unknown",
+          detected: j.published_at ? safeFormatDate(j.published_at) : "Unknown",
           category: j.category,
           state: j.location_state,
         }));
@@ -172,7 +171,7 @@ function SearchPage() {
           <BackButton to="/" label="Back to Home" />
         </div>
         <div className="mb-8">
-          <h1 className="text-[32px] sm:text-4xl font-bold tracking-tight text-foreground leading-[1.1]">
+          <h1 className="text-[clamp(2rem,6vw,2.75rem)] font-bold tracking-tight text-foreground leading-[1.08]">
             Advanced Search
           </h1>
           <p className="mt-2 text-xs text-muted-foreground">
@@ -375,7 +374,7 @@ function SearchPage() {
                         <rect x="1.5" y="2.5" width="13" height="12" rx="1" />
                         <path d="M1.5 6.5h13M5 1v3M11 1v3" />
                       </svg>
-                      Deadline: {job.deadline}
+                      Closes <span className="font-semibold text-foreground">{shortDeadline(job.deadline)}</span>
                     </span>
                   </div>
                 </div>

@@ -2,7 +2,7 @@ import { createFileRoute, Link, notFound, useRouter } from "@tanstack/react-rout
 import { useState, useEffect } from "react";
 import { Nav, Footer, Divider } from "../components/layout";
 import { StatusBadge, type Status } from "./index";
-import { safeFormatDate, safeFormatDateTime } from "../lib/formatDate";
+import { safeFormatDate, safeFormatDateTime, shortDeadline } from "../lib/formatDate";
 import { api, ApiJobDetail, isAuthenticated, validateAndSanitizeJob } from "../lib/api";
 import { fetchJobDetailForSsr, fetchJobsListForSsr } from "../lib/ssr-data";
 import { toast } from "sonner";
@@ -646,7 +646,7 @@ function JobDetailPage() {
                     <p className="mt-1.5 text-[13px] text-muted-foreground font-sans">
                       {related.agency_name}
                       {" · "}
-                      Deadline: <span className="font-medium text-foreground">{related.deadline}</span>
+                      Closes <span className="font-semibold text-foreground">{shortDeadline(related.deadline)}</span>
                     </p>
                   </Link>
                 ))}

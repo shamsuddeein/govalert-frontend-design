@@ -4,7 +4,7 @@ import { Nav, Footer } from "../components/layout";
 import { StatusBadge, JobsEmptyState, type Status } from "./index";
 import { api, ApiAgency, validateAndSanitizeAgency } from "../lib/api";
 import { fetchAgencyDetailForSsr, fetchAgencyJobsForSsr } from "../lib/ssr-data";
-import { safeFormatDate, safeFormatDateTime } from "../lib/formatDate";
+import { safeFormatDate, safeFormatDateTime, shortDeadline } from "../lib/formatDate";
 
 import { OfficialSourceLink } from "../components/OfficialSourceLink";
 import { AgencyCrest } from "../components/AgencyCrest";
@@ -224,7 +224,7 @@ function AgencyProfilePage() {
         </div>
         {/* Breadcrumb */}
         <div className="mb-6 font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-          <Link to="/" className="hover:text-primary">Home</Link> → <Link to="/agencies" className="hover:text-primary">Agencies</Link> → {agency.acronym}
+          <Link to="/" className="hover:text-primary">Home</Link> › <Link to="/agencies" className="hover:text-primary">Agencies</Link> › {agency.acronym}
         </div>
 
         {/* Agency Header */}
@@ -232,7 +232,7 @@ function AgencyProfilePage() {
           <AgencyCrest name={agency.name} acronym={agency.acronym} logoUrl={agency.logo_url} size={48} />
         </div>
 
-        <h1 className="mt-4 text-[clamp(1.5rem,5.5vw,2.25rem)] font-bold leading-[1.12] tracking-tight text-foreground break-words">
+        <h1 className="mt-4 text-[clamp(1.75rem,6vw,2.5rem)] font-bold leading-[1.08] tracking-tight text-foreground break-words">
           {agency.name}
         </h1>
         <p className="mt-2 text-[14px] sm:text-[15px] leading-relaxed text-muted-foreground max-w-[600px]">
@@ -273,7 +273,7 @@ function AgencyProfilePage() {
                   </div>
                   <div className="mt-3 shrink-0 md:mt-0 md:pl-6 md:text-right">
                     <div className="font-sans text-[11px] uppercase tracking-wide text-muted-foreground">Deadline</div>
-                    <div className="mt-1 text-[13px] font-medium">{job.deadline}</div>
+                    <div className="mt-1 text-[15px] font-bold tracking-tight text-foreground">{shortDeadline(job.deadline)}</div>
                   </div>
                 </Link>
               ))}

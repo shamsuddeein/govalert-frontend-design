@@ -136,7 +136,7 @@ function AgenciesIndexPage() {
             </span>
             <span>{agencies.length} Federal Agencies</span>
           </div>
-          <h1 className="text-[32px] sm:text-4xl font-bold tracking-tight text-foreground leading-[1.1]">
+          <h1 className="text-[clamp(2rem,6vw,2.75rem)] font-bold tracking-tight text-foreground leading-[1.08]">
             Federal MDAs & Portal Directories
           </h1>
           <p className="text-[15px] text-muted-foreground">
@@ -154,7 +154,7 @@ function AgenciesIndexPage() {
                 placeholder="Search by MDA name or acronym..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="h-[44px] w-full rounded-[10px] border border-border bg-background px-3 text-[14px] text-foreground outline-none placeholder:text-muted-foreground focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
+                className="h-[44px] w-full rounded-full border border-transparent bg-[#f5f5f7] dark:bg-white/[0.08] px-5 text-[14px] text-foreground outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-[#0a5c38] dark:focus:ring-[#3fb68e]"
               />
             </div>
 
@@ -163,7 +163,7 @@ function AgenciesIndexPage() {
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
-                className="h-[44px] w-full rounded-[10px] border border-border bg-background px-3 text-[14px] text-foreground outline-none focus:border-[#0a5c38] dark:focus:border-[#3fb68e] cursor-pointer"
+                className="h-[44px] w-full rounded-full border border-border bg-white dark:bg-transparent px-5 text-[14px] text-foreground outline-none focus:ring-2 focus:ring-[#0a5c38] dark:focus:ring-[#3fb68e] cursor-pointer"
               >
                 <option value="" className="bg-card text-foreground">All Categories ▾</option>
                 {categories.map((c) => (
