@@ -115,7 +115,16 @@ function newPortalValues(agencyName: string, url: string, agencyId: number) {
   };
 }
 
-const JWT_SECRET = process.env.JWT_SECRET || "";
+const JWT_SECRET = process.env.JWT_SECRET;
+
+// Fail closed: without a strong JWT_SECRET from the environment, tokens are
+// neither signed nor verified. There is deliberately no fallback value.
+function requireJwtSecret(): string {
+  if (!JWT_SECRET || JWT_SECRET.length < 32) {
+    throw new Error("JWT_SECRET environment variable is not set or is too short (minimum 32 characters)");
+  }
+  return JWT_SECRET;
+}
 
 interface TokenPayload {
   userId: number;
@@ -181,7 +190,7 @@ function generateTokens(user: { id: number; email: string; username: string; is_
     const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
     const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
     const signature = crypto
-      .createHmac("sha256", JWT_SECRET)
+      .createHmac("sha256", requireJwtSecret())
       .update(`${header}.${body}`)
       .digest("base64url");
     return `${header}.${body}.${signature}`;
@@ -200,7 +209,7 @@ function verifyToken(token: string, expectedType?: "access" | "refresh"): TokenP
     if (parts.length !== 3) return null;
     const [header, body, sig] = parts;
     const expectedSig = crypto
-      .createHmac("sha256", JWT_SECRET)
+      .createHmac("sha256", requireJwtSecret())
       .update(`${header}.${body}`)
       .digest("base64url");
     if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig))) {
