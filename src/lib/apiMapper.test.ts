@@ -20,12 +20,19 @@ describe("API trust-data mappers", () => {
     const verification = validateAndSanitizeVerification({ ref: "101" });
 
     expect(job?.status).toBe("unknown");
-    expect(job?.confidence_score).toBeUndefined();
-    expect(job?.portal_status).toBe("unknown");
+    expect(job).not.toHaveProperty("confidence_score");
+    expect(job).not.toHaveProperty("confidence_factors");
+    expect(job).not.toHaveProperty("portal_status");
+    expect(job).not.toHaveProperty("portal_last_checked");
+    expect(job).not.toHaveProperty("portal_uptime_percent");
     expect(agency).not.toHaveProperty("status");
     expect(agency).not.toHaveProperty("vetted_score");
-    expect(verification?.ai_classification).toBe("UNCERTAIN");
-    expect(verification?.confidence_score).toBeNull();
+    expect(verification).not.toHaveProperty("ai_classification");
+    expect(verification).not.toHaveProperty("ai_confidence");
+    expect(verification).not.toHaveProperty("ai_red_flags");
+    expect(verification).not.toHaveProperty("confidence_score");
+    expect(verification).not.toHaveProperty("confidence_factors");
+    expect(verification).not.toHaveProperty("last_monitored");
     expect(verification?.is_verified).toBeNull();
   });
 });
