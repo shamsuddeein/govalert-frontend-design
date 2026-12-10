@@ -80,6 +80,18 @@ img, svg, video, canvas {
   height: auto;
 }
 
+/* Mobile overflow guard (2026-12-10): form controls must be allowed to
+   shrink inside flex/grid rows, and headings must wrap instead of
+   forcing the page wider than the phone screen. */
+input, select, textarea {
+  min-width: 0;
+  max-width: 100%;
+}
+
+h1, h2, h3 {
+  overflow-wrap: break-word;
+}
+
 :root {
   --radius: 8px;
   

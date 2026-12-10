@@ -378,7 +378,7 @@ export function Footer() {
   return (
     <footer className="bg-[#f5f5f7] dark:bg-white/[0.04] font-sans">
       <div className="mx-auto max-w-[1184px] px-4 sm:px-6 py-12">
-        <div className="grid grid-cols-2 gap-8 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
+        <div className="grid grid-cols-2 gap-8 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]">
           <div className="col-span-2 md:col-span-1">
             <Logo />
             <p className="mt-4 max-w-xs text-xs leading-relaxed text-muted-foreground">

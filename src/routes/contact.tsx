@@ -60,7 +60,7 @@ function ContactPage() {
           </p>
         </div>
 
-        <div className="grid gap-8 border-t border-border pt-10 lg:grid-cols-[1.8fr_1fr]">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-8 border-t border-border pt-10 lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
           {/* Contact Form */}
           <div className="bg-muted/50 dark:bg-muted/20 rounded-[18px] p-6 sm:p-8">
             <h2 className="text-xl font-bold tracking-tight mb-6 flex items-center gap-2">
@@ -68,7 +68,7 @@ function ContactPage() {
               Inquiry & Reporting Details
             </h2>
             <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
                   <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Your Name</label>
                   <input
@@ -92,7 +92,7 @@ function ContactPage() {
                   />
                 </div>
               </div>
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
                   <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Inquiry Department</label>
                   <select

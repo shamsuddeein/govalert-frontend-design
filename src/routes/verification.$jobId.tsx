@@ -102,7 +102,7 @@ function VerificationReportPage() {
   return (
     <div className="min-h-screen bg-background text-foreground">
       <Nav />
-      <main className="mx-auto max-w-[720px] px-6 py-12 font-sans">
+      <main className="mx-auto w-full max-w-[720px] px-4 sm:px-6 py-12 font-sans">
         <div className="mb-4">
           <BackButton to="/jobs/$jobId" params={{ jobId: report.ref }} label="Back to Job Details" />
         </div>

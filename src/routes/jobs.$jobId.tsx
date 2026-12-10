@@ -271,7 +271,7 @@ function JobDetailPage() {
     return (
       <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans">
         <Nav />
-        <main className="flex-1 mx-auto max-w-[1184px] w-full px-6 py-10 space-y-8">
+        <main className="flex-1 mx-auto max-w-[1184px] w-full px-4 sm:px-6 py-10 space-y-8">
           <div className="h-4 w-48 bg-muted rounded animate-pulse" />
           <div className="rounded-[18px] bg-muted/50 dark:bg-muted/20 p-8 animate-pulse space-y-6">
             <div className="flex justify-between items-start">
@@ -296,7 +296,7 @@ function JobDetailPage() {
     return (
       <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans">
         <Nav />
-        <main className="flex-1 mx-auto max-w-[500px] w-full px-6 py-16 text-center space-y-6">
+        <main className="flex-1 mx-auto max-w-[500px] w-full px-4 sm:px-6 py-16 text-center space-y-6">
           <div className="mx-auto grid size-12 place-items-center rounded-full bg-destructive/10 text-destructive">
             <svg className="size-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
