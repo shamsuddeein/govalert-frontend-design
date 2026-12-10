@@ -513,6 +513,28 @@ function JobDetailPage() {
           </div>
         </div>
 
+        {/* Primary action near the deadline — repeated after the details below */}
+        <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+          {isClosed ? (
+            <button disabled className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center rounded-full bg-muted px-6 text-[15px] font-semibold text-muted-foreground border border-border cursor-not-allowed select-none opacity-75">
+              <span>Registration Closed</span>
+            </button>
+          ) : !job.official_url || job.official_url.trim() === "" || job.official_url.trim() === "#" ? (
+            <button disabled title="Official direct portal URL is not provided in source notice" className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center rounded-full bg-muted px-6 text-[15px] font-semibold text-muted-foreground border border-border cursor-not-allowed opacity-70">
+              <span>No Direct Application Link Available</span>
+            </button>
+          ) : (
+            <a href={job.official_url.trim()} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-[#0a5c38] px-6 text-[15px] font-semibold text-white transition-colors hover:bg-[#084d2f] dark:bg-[#3fb68e] dark:text-[#06231a] dark:hover:bg-[#359e7c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a5c38]">
+              <span>Apply on official site</span>
+              <span aria-hidden="true">›</span>
+            </a>
+          )}
+          <a href="https://t.me/RecruitmentAlertch" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-full border border-border bg-muted/50 px-6 text-[15px] font-semibold text-foreground transition-colors hover:bg-muted dark:bg-muted/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a5c38]">
+            <span>Get Alerts on Telegram</span>
+            <span aria-hidden="true">›</span>
+          </a>
+        </div>
+
         <Divider />
 
         {/* VERIFICATION SECTION */}
@@ -523,8 +545,13 @@ function JobDetailPage() {
 
           <div className="mt-6 flex flex-col gap-1">
             <div className="flex gap-2 text-[12px] min-w-0">
-              <span className="text-muted-foreground shrink-0 font-sans">Source URL:</span>
-              {job.source_url ? <a href={job.source_url} target="_blank" rel="noopener noreferrer" className="font-sans text-[#0a5c38] dark:text-[#3fb68e] hover:underline break-all">{job.source_url}</a> : <span className="font-sans text-muted-foreground">Not available</span>}
+              <span className="text-muted-foreground shrink-0 font-sans">Official source:</span>
+              {job.source_url ? (
+                <a href={job.source_url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-border bg-muted/50 px-5 text-[13px] font-semibold text-foreground transition-colors hover:bg-muted dark:bg-muted/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a5c38]">
+                  <span>Open official source</span>
+                  <span aria-hidden="true">›</span>
+                </a>
+              ) : <span className="font-sans text-muted-foreground">Not available</span>}
             </div>
           </div>
         </section>

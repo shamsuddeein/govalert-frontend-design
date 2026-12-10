@@ -138,16 +138,18 @@ function VerificationPage() {
 
         <div className="mt-12 border-t pt-8">
           <p className="text-sm leading-relaxed text-muted-foreground">
-            Get every verified alert on Telegram:{" "}
-            <a href="https://t.me/RecruitmentAlertch" target="_blank" rel="noopener noreferrer" className="font-medium text-foreground underline decoration-muted-foreground underline-offset-4 hover:text-muted-foreground">
-              t.me/RecruitmentAlertch
-            </a>
-            . Have more questions? See the{" "}
-            <Link to="/faq" className="font-medium text-foreground underline decoration-muted-foreground underline-offset-4 hover:text-muted-foreground">
-              Frequently Asked Questions
-            </Link>
-            .
+            Get every verified alert on Telegram, or read the frequently asked questions.
           </p>
+          <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+            <a href="https://t.me/RecruitmentAlertch" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-[#0a5c38] px-6 text-[15px] font-semibold text-white transition-colors hover:bg-[#084d2f] dark:bg-[#3fb68e] dark:text-[#06231a] dark:hover:bg-[#359e7c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a5c38]">
+              <span>Join Telegram channel</span>
+              <span aria-hidden="true">›</span>
+            </a>
+            <Link to="/faq" className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-full border border-border bg-muted/50 px-6 text-[15px] font-semibold text-foreground transition-colors hover:bg-muted dark:bg-muted/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a5c38]">
+              <span>Frequently Asked Questions</span>
+              <span aria-hidden="true">›</span>
+            </Link>
+          </div>
         </div>
       </main>
       <Footer />

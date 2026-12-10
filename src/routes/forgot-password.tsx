@@ -34,10 +34,13 @@ function ForgotPasswordPage() {
           </div>
 
           <p className="text-sm text-muted-foreground leading-relaxed">
-            No email has been sent — this service is not running yet. If you are locked out of your account, email{" "}
-            <a href="mailto:contact@recruitmentalert.com.ng" className="font-semibold text-[#0a5c38] dark:text-[#3fb68e] hover:underline">contact@recruitmentalert.com.ng</a>{" "}
-            from the address you registered with, and we will help you get back in.
+            No email has been sent — this service is not running yet. If you are locked out of your account, email us from the address you registered with, and we will help you get back in.
           </p>
+          <a href="mailto:contact@recruitmentalert.com.ng" className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-[#0a5c38] px-6 text-[15px] font-semibold text-white transition-colors hover:bg-[#084d2f] dark:bg-[#3fb68e] dark:text-[#06231a] dark:hover:bg-[#359e7c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a5c38] mt-5">
+            <span>Email us</span>
+            <span aria-hidden="true">›</span>
+          </a>
+          <p className="mt-2 text-center text-[13px] text-muted-foreground">contact@recruitmentalert.com.ng</p>
 
           <div className="mt-8 border-t border-border pt-6 text-center text-sm">
             <Link
