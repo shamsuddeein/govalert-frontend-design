@@ -114,9 +114,12 @@ export function PrivacyPolicyPage() {
 
         <div className="mt-12 border-t pt-8">
           <p className="text-sm leading-relaxed text-muted-foreground">
-            For any question about your data, email{" "}
-            <a href="mailto:contact@recruitmentalert.com.ng" className="font-medium text-foreground underline decoration-muted-foreground underline-offset-4 hover:text-[#0a5c38] dark:hover:text-[#3fb68e]">contact@recruitmentalert.com.ng</a>. We will answer as quickly as we can and delete your data when you ask.
+            For any question about your data, email us at contact@recruitmentalert.com.ng. We will answer as quickly as we can and delete your data when you ask.
           </p>
+          <a href="mailto:contact@recruitmentalert.com.ng" className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-full border border-border bg-muted/50 px-6 text-[15px] font-semibold text-foreground transition-colors hover:bg-muted dark:bg-muted/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a5c38] mt-4">
+            <span>Email us</span>
+            <span aria-hidden="true">›</span>
+          </a>
           <Link to="/terms" className="mt-6 inline-block text-sm font-medium text-foreground underline decoration-muted-foreground underline-offset-4">
             Read the Terms of Service <span aria-hidden="true">›</span>
           </Link>

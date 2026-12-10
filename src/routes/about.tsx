@@ -80,18 +80,19 @@ function AboutPage() {
           </p>
           <div className="mt-6 rounded-[18px] bg-muted/50 p-6">
             <p className="text-sm leading-relaxed text-muted-foreground">
-              For technical inquiries or portal reporting, email{" "}
-              <a href="mailto:contact@recruitmentalert.com.ng" className="font-medium text-foreground underline decoration-muted-foreground underline-offset-4 hover:text-muted-foreground">
-                contact@recruitmentalert.com.ng
-              </a>
-              .
+              For technical inquiries or portal reporting, email us at contact@recruitmentalert.com.ng.
             </p>
+            <a href="mailto:contact@recruitmentalert.com.ng" className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-full border border-border bg-muted/50 px-6 text-[15px] font-semibold text-foreground transition-colors hover:bg-muted dark:bg-muted/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a5c38] mt-4">
+              <span>Email us</span>
+              <span aria-hidden="true">›</span>
+            </a>
           </div>
         </section>
 
         <div className="mt-12 border-t pt-8">
-          <Link to="/" className="text-sm font-medium text-foreground hover:underline">
-            See the latest verified alerts <span aria-hidden="true">›</span>
+          <Link to="/jobs" className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-[#0a5c38] px-6 text-[15px] font-semibold text-white transition-colors hover:bg-[#084d2f] dark:bg-[#3fb68e] dark:text-[#06231a] dark:hover:bg-[#359e7c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a5c38]">
+            <span>See the latest verified alerts</span>
+            <span aria-hidden="true">›</span>
           </Link>
         </div>
       </main>

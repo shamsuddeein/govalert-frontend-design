@@ -166,12 +166,14 @@ function ContactPage() {
             <section className="bg-muted/50 dark:bg-muted/20 rounded-[18px] p-6">
               <h3 className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground font-sans mb-4">Direct Contact</h3>
               <div className="space-y-3 text-sm text-muted-foreground">
-                <p className="flex items-center gap-2">
-                  <Mail className="size-4 text-muted-foreground shrink-0" />
-                  <a href="mailto:contact@recruitmentalert.com.ng" className="font-medium text-foreground hover:underline">
-                    contact@recruitmentalert.com.ng
+                <div>
+                  <a href="mailto:contact@recruitmentalert.com.ng" className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-full border border-border bg-muted/50 px-6 text-[15px] font-semibold text-foreground transition-colors hover:bg-muted dark:bg-muted/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a5c38]">
+                    <Mail className="size-4 shrink-0" />
+                    <span>Email us</span>
+                    <span aria-hidden="true">›</span>
                   </a>
-                </p>
+                  <p className="mt-2 text-[13px]">contact@recruitmentalert.com.ng</p>
+                </div>
                 <p className="flex items-center gap-2">
                   <MapPin className="size-4 text-muted-foreground shrink-0" />
                   Kaduna, Nigeria (Shamsuddeen Yusuf)
