@@ -7,7 +7,17 @@ import { useState } from "react";
 // calm emerald monogram tile carrying the agency acronym — so the day a
 // real crest URL is added, it drops in with no redesign. A broken image
 // URL also falls back to the monogram instead of a torn-image icon.
-// Never a stock photo, never a hotlinked guess.
+// Never a stock photo, never a hotlinked guess. Stored URLs hosted on
+// logo.clearbit.com count as unset: Clearbit is a third-party logo
+// service this site does not control, so its URLs are never rendered.
+
+function isClearbitLogoUrl(url: string): boolean {
+  try {
+    return new URL(url).hostname.toLowerCase() === "logo.clearbit.com";
+  } catch {
+    return false;
+  }
+}
 export function AgencyCrest({
   name,
   acronym,
@@ -21,7 +31,8 @@ export function AgencyCrest({
 }) {
   const [failed, setFailed] = useState(false);
   const initials = (acronym || name || "?").trim().slice(0, 4).toUpperCase();
-  const url = (logoUrl || "").trim();
+  const rawUrl = (logoUrl || "").trim();
+  const url = isClearbitLogoUrl(rawUrl) ? "" : rawUrl;
 
   if (url && !failed) {
     return (

@@ -41,6 +41,24 @@ function normalizePortalStatus(p?: { status?: string | null; healthStatus?: stri
   return (p.consecutiveFailures || 0) === 0 ? "online" : "offline";
 }
 
+// Agency crests: a stored logo_url pointing at logo.clearbit.com is
+// treated as unset on the public surface. Clearbit is a third-party logo
+// service this site does not control, so a stored Clearbit URL must not
+// become a hotlinked crest; the client falls back to the emerald
+// monogram instead. Any other stored URL (self-hosted or official) is
+// passed through unchanged. Admin responses are not affected.
+function publicAgencyLogoUrl(logoUrl?: string | null): string {
+  const url = (logoUrl || "").trim();
+  if (!url) return "";
+  try {
+    if (new URL(url).hostname.toLowerCase() === "logo.clearbit.com") return "";
+  } catch {
+    // Not a parseable URL - pass it through and let the client fall back
+    // to the monogram if the image fails to load.
+  }
+  return url;
+}
+
 const JWT_SECRET = process.env.JWT_SECRET || "";
 
 interface TokenPayload {
@@ -247,19 +265,11 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
           name: agency.name,
           acronym: agency.acronym,
           slug: agency.slug,
-          logo_url: agency.logoUrl || "",
+          logo_url: publicAgencyLogoUrl(agency.logoUrl),
           description: agency.description || "Official Nigerian government institution.",
           category: agency.category,
           portal_url: mainPortal ? mainPortal.url : "",
-          status: normalizePortalStatus(mainPortal),
-          last_checked: mainPortal?.lastCheckedAt || agency.updatedAt,
-          response_time_ms: mainPortal?.responseTimeMs || 120,
           jobs_available: activeJobs,
-          vetted_score: agency.vettedScore ?? null,
-          monitoring_interval_minutes: mainPortal?.checkIntervalMinutes,
-          uptime_percent: mainPortal?.uptimePercentage,
-          total_recruitments_detected: agency.totalAlertsSent,
-          avg_confidence_score: agency.avgConfidenceScore,
           official_domains: agency.officialDomains || undefined,
         };
       });
@@ -292,22 +302,13 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
         name: agency.name,
         acronym: agency.acronym,
         slug: agency.slug,
-        logo_url: agency.logoUrl || "",
+        logo_url: publicAgencyLogoUrl(agency.logoUrl),
         description: agency.description || "Official Nigerian government institution.",
         category: agency.category,
         portal_url: mainPortal ? mainPortal.url : "",
-        status: normalizePortalStatus(mainPortal),
-        last_checked: mainPortal?.lastCheckedAt || agency.updatedAt,
-        response_time_ms: mainPortal?.responseTimeMs || 120,
         jobs_available: activeJobs.length,
-        vetted_score: agency.vettedScore ?? null,
-        monitoring_interval_minutes: mainPortal?.checkIntervalMinutes,
-        uptime_percent: mainPortal?.uptimePercentage,
-        total_recruitments_detected: agency.totalAlertsSent,
-        avg_confidence_score: agency.avgConfidenceScore,
         official_domains: agency.officialDomains || undefined,
         recruitment_history: [],
-        last_10_checks: [],
       });
     } catch (err: any) {
       return jsonResponse({ error: err.message }, 500);

@@ -11,47 +11,8 @@ export const Route = createFileRoute("/agencies/")({
   component: AgenciesIndexPage,
 });
 
-function VettedArc({ score }: { score: number }) {
-  const radius = 10;
-  const stroke = 2.5;
-  const normalizedRadius = radius - stroke * 2;
-  const circumference = normalizedRadius * 2 * Math.PI;
-  const strokeDashoffset = circumference - (score / 100) * circumference;
-
-  return (
-    <div className="relative flex items-center gap-1.5">
-      <svg className="size-5 transform -rotate-90">
-        <circle
-          className="text-border"
-          strokeWidth={stroke}
-          fill="transparent"
-          r={normalizedRadius}
-          cx={radius}
-          cy={radius}
-        />
-        <circle
-          className="text-[#0a5c38] dark:text-[#3fb68e]"
-          strokeWidth={stroke}
-          strokeDasharray={circumference + " " + circumference}
-          style={{ strokeDashoffset }}
-          strokeLinecap="round"
-          stroke="currentColor"
-          fill="transparent"
-          r={normalizedRadius}
-          cx={radius}
-          cy={radius}
-        />
-      </svg>
-      <span className="text-[12px] font-semibold text-muted-foreground uppercase tracking-wider">
-        Vetted {score}%
-      </span>
-    </div>
-  );
-}
-
 function AgenciesIndexPage() {
   const [search, setSearch] = useState("");
-  const [status, setSearchStatus] = useState("");
   const [category, setCategory] = useState("");
 
   const [agencies, setAgencies] = useState<ApiAgency[]>([]);
@@ -97,20 +58,15 @@ function AgenciesIndexPage() {
       );
     }
 
-    if (status) {
-      result = result.filter((a) => a.status === status);
-    }
-
     if (category) {
       result = result.filter((a) => a.category === category);
     }
 
     return result;
-  }, [search, status, category, agencies]);
+  }, [search, category, agencies]);
 
   const handleClearFilters = () => {
     setSearch("");
-    setSearchStatus("");
     setCategory("");
   };
 
@@ -165,7 +121,7 @@ function AgenciesIndexPage() {
 
         {/* Search & Filter Toolbar */}
         <div className="mb-8 rounded-[18px] bg-muted/50 dark:bg-muted/20 p-5 sm:p-6 space-y-4">
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {/* Search input */}
             <div className="relative">
               <input
@@ -193,23 +149,10 @@ function AgenciesIndexPage() {
               </select>
             </div>
 
-            {/* Status Filter */}
-            <div>
-              <select
-                value={status}
-                onChange={(e) => setSearchStatus(e.target.value)}
-                className="h-[44px] w-full rounded-[10px] border border-border bg-background px-3 text-[14px] text-foreground outline-none focus:border-[#0a5c38] dark:focus:border-[#3fb68e] cursor-pointer"
-              >
-                <option value="" className="bg-card text-foreground">All Portal Statuses ▾</option>
-                <option value="online" className="bg-card text-foreground">Online</option>
-                <option value="maintenance" className="bg-card text-foreground">Maintenance</option>
-                <option value="offline" className="bg-card text-foreground">Offline</option>
-              </select>
-            </div>
           </div>
 
           {/* Active Filters Clear Button */}
-          {(search || status || category) && (
+          {(search || category) && (
             <div className="flex items-center justify-between border-t border-border pt-4">
               <div className="flex flex-wrap gap-2">
                 <span className="text-[10px] text-muted-foreground self-center uppercase font-bold font-sans">Active filters:</span>
@@ -221,11 +164,6 @@ function AgenciesIndexPage() {
                 {category && (
                   <span className="inline-flex items-center gap-1 rounded-[4px] bg-[#0a5c38]/10 text-[#0a5c38] dark:bg-[#3fb68e]/10 dark:text-[#3fb68e] px-2 py-0.5 text-xs font-semibold">
                     Category: {category}
-                  </span>
-                )}
-                {status && (
-                  <span className="inline-flex items-center gap-1 rounded-[4px] bg-[#0a5c38]/10 text-[#0a5c38] dark:bg-[#3fb68e]/10 dark:text-[#3fb68e] px-2 py-0.5 text-xs font-semibold">
-                    Portal: {status}
                   </span>
                 )}
               </div>
@@ -270,45 +208,24 @@ function AgenciesIndexPage() {
               <p className="text-[13px] text-muted-foreground">
                 <span className="font-semibold text-foreground font-sans">{filteredAgencies.length}</span> registered Federal MDAs
               </p>
-              <p className="mt-1 text-xs text-muted-foreground font-sans">
-                Portal status shows whether the agency's official portal was reachable at the last check: Online, Maintenance, or Offline.
-              </p>
             </div>
 
             {/* Grid Layout of Agencies */}
             {filteredAgencies.length > 0 ? (
               <div className="flex flex-col divide-y divide-border border-t border-b border-border">
                 {filteredAgencies.map((agency) => {
-                  const normStatus = (agency.status || "").toLowerCase();
-                  const isOnline = normStatus === "online";
-                  const isMaintenance = normStatus === "maintenance" || normStatus === "captcha";
-
                   return (
                     <div
                       key={agency.acronym}
                       className="group py-6"
                     >
                       <div className="space-y-3 sm:space-y-4">
-                        {/* Top Row: Acronym + Status Badge */}
+                        {/* Top Row: Acronym */}
                         <div className="flex items-center justify-between gap-2 min-w-0">
                           <div className="flex items-center gap-2 min-w-0 flex-1">
                             <AgencyLogo short={agency.acronym} url={agency.portal_url} size={40} className="shrink-0" />
                             <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground truncate min-w-0">
                               {agency.acronym}
-                            </span>
-                          </div>
-                          
-                          <div className="flex items-center gap-1.5 text-[12px] font-medium font-sans shrink-0 min-w-0" title={isOnline ? "Online" : isMaintenance ? "Maintenance" : "Offline"}>
-                            <span style={{
-                              width: 6,
-                              height: 6,
-                              borderRadius: '50%',
-                              background: isOnline ? '#0a5c38' : isMaintenance ? '#b45309' : '#b91c1c',
-                              flexShrink: 0,
-                              display: 'inline-block',
-                            }} />
-                            <span className="text-foreground font-semibold truncate max-w-[100px] xs:max-w-none">
-                              {isOnline ? "Online" : isMaintenance ? "Maintenance" : "Offline"}
                             </span>
                           </div>
                         </div>
@@ -326,7 +243,7 @@ function AgenciesIndexPage() {
                         </div>
 
                         {/* Metrics details */}
-                        <p className="text-[13px] text-muted-foreground font-sans">                          {agency.jobs_available} active openings · Vetted score {agency.vetted_score}                        </p>
+                        <p className="text-[13px] text-muted-foreground font-sans">{agency.jobs_available} active openings</p>
                       </div>
 
                       {/* Footer */}
