@@ -1,4 +1,4 @@
-import { formatReadTime, readTimeMinutes } from "./readTime";
+import { formatReadTime } from "./readTime";
 
 export interface BlogPost {
   id?: number;
@@ -10,8 +10,6 @@ export interface BlogPost {
   created_at?: string;
   updated_at?: string;
   readTime?: string;
-  read_time?: string;
-  reading_time?: number;
   author: string;
   category: "recruitment" | "tech" | string;
   category_display?: string;
@@ -30,8 +28,6 @@ export const blogPosts: BlogPost[] = [
     excerpt: "Learn how to build an automated Telegram notification bot in Python and Django. Step-by-step tutorial covering BotFather configuration, webhook handlers, storing chat IDs in PostgreSQL, and broadcasting messages.",
     date: "29 July 2026",
     published_date: "2026-07-29T12:00:00Z",
-    readTime: "5 min read",
-    reading_time: 5,
     author: "Shamsuddeen Yusuf",
     category: "tech",
     category_display: "Tech Guides",
@@ -280,8 +276,6 @@ You now have a production-ready, asynchronous notification system integrated wit
     excerpt: "Learn how to identify fake NNPC recruitment websites, fraudulent WhatsApp groups, and scam portal URLs before wasting your time and money.",
     date: "24 July 2026",
     published_date: "2026-07-24T10:00:00Z",
-    readTime: "4 min read",
-    reading_time: 4,
     author: "Shamsuddeen Yusuf",
     category: "recruitment",
     category_display: "Recruitment Guides",
@@ -364,8 +358,6 @@ Before applying or sharing any recruitment link on social media:
     excerpt: "The master verified directory of official Nigerian federal agency recruitment portals. Bookmark this page to avoid fake job sites.",
     date: "26 July 2026",
     published_date: "2026-07-26T10:00:00Z",
-    readTime: "3 min read",
-    reading_time: 3,
     author: "Shamsuddeen Yusuf",
     category: "recruitment",
     category_display: "Recruitment Guides",
@@ -454,8 +446,6 @@ The portals listed here are the agencies' real official addresses, they load ove
     excerpt: "Understand federal civil service regulations, anti-graft laws, and why any job portal demanding money is guaranteed to be a scam.",
     date: "27 July 2026",
     published_date: "2026-07-27T10:00:00Z",
-    readTime: "2 min read",
-    reading_time: 2,
     author: "Shamsuddeen Yusuf",
     category: "recruitment",
     category_display: "Recruitment Guides",
@@ -513,5 +503,4 @@ They will never contact you via private WhatsApp messages, personal Gmail addres
 // always shows the same read time wherever it appears.
 for (const post of blogPosts) {
   post.readTime = formatReadTime(post.content);
-  post.reading_time = readTimeMinutes(post.content);
 }
