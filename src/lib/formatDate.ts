@@ -54,13 +54,29 @@ export function formatBlogDate(val: string | null | undefined, fallback: string 
 export function shortDeadline(val: string | null | undefined): string {
   const text = (val || "").trim();
   if (!text) return "Not stated";
+  // An explicit calendar date in the deadline text is the real closing
+  // date and must win over relative wording in the same string (e.g.
+  // "1 January 2027 — Six (6) weeks from publication" previously
+  // shortened to "6 weeks after publication", hiding the actual date).
+  const dmy = text.match(/\b(\d{1,2})\s+(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{4})\b/i);
+  if (dmy) {
+    const short = `${Number(dmy[1])} ${dmy[2].slice(0, 3)} ${dmy[3]}`;
+    // Unconfirmed earliest-reported dates stay qualified, never stated
+    // as the confirmed closing date.
+    return /earliest reported/i.test(text) ? `Apply before ${short}` : short;
+  }
+  const mdy = text.match(/\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2}),?\s+(\d{4})\b/i);
+  if (mdy) return `${Number(mdy[2])} ${mdy[1].slice(0, 3)} ${mdy[3]}`;
   const weeks = text.match(/\((\d+)\)\s*weeks?/i) || text.match(/\b(\d+)\s*weeks?\s+from/i);
   if (weeks) return `${weeks[1]} weeks after publication`;
   const months = text.match(/\((\d+)\)\s*months?/i) || text.match(/\b(\d+)\s*months?\s+from/i);
   if (months) return `${months[1]} months after publication`;
-  const dmy = text.match(/\b(\d{1,2})\s+(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{4})\b/i);
-  if (dmy) return `${Number(dmy[1])} ${dmy[2].slice(0, 3)} ${dmy[3]}`;
-  const mdy = text.match(/\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2}),?\s+(\d{4})\b/i);
-  if (mdy) return `${Number(mdy[2])} ${mdy[1].slice(0, 3)} ${mdy[3]}`;
   return text;
+}
+
+// Card closing label: the hand-entered ISO closing_date is the
+// confirmed date; the free-text deadline is only the fallback.
+export function closingLabel(closingDate: string | null | undefined, deadline: string | null | undefined): string {
+  if (closingDate) return safeFormatDate(closingDate);
+  return shortDeadline(deadline);
 }

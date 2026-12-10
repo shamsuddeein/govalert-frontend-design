@@ -12,6 +12,22 @@ function parseRef(ref: string): number | null {
   return match ? parseInt(match[1], 10) : null;
 }
 
+// A listing is closed when the advert event says so OR its confirmed
+// closing date has passed (Africa/Lagos calendar day). Deriving this
+// in one place keeps list, detail, filters and agency counts honest —
+// an expired opening must never read as open anywhere.
+function lagosToday(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date());
+}
+function isClosedAlert(eventType?: string | null, closingDate?: string | null): boolean {
+  if (eventType === "RECRUITMENT_CLOSED") return true;
+  return Boolean(closingDate && closingDate < lagosToday());
+}
+function publicJobStatus(row: { eventType?: string | null; closingDate?: string | null; trustScore?: number | null }): string {
+  if (isClosedAlert(row.eventType, row.closingDate)) return "closed";
+  return (row.trustScore ?? 0) >= 70 ? "verified" : "updating";
+}
+
 function jsonResponse(data: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(data), {
     status,
@@ -362,7 +378,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         const mainPortal = agencyPortals.find(p => p.isActive && (p.status?.toLowerCase() === "online" || p.healthStatus?.toLowerCase() === "online"))
           || agencyPortals.find(p => p.isActive)
           || agencyPortals[0];
-        const activeJobs = allAlerts.filter((a) => a.agencyId === agency.id).length;
+        const activeJobs = allAlerts.filter((a) => a.agencyId === agency.id && !isClosedAlert(a.eventType, a.closingDate)).length;
 
         return {
           id: agency.id,
@@ -396,7 +412,8 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       if (!agency) return jsonResponse({ detail: "Agency not found" }, 404);
 
       const agencyPortals = await db.select().from(portals).where(eq(portals.agencyId, agency.id));
-      const activeJobs = await db.select().from(alerts).where(and(eq(alerts.agencyId, agency.id), eq(alerts.status, "APPROVED")));
+      const agencyAlerts = await db.select().from(alerts).where(and(eq(alerts.agencyId, agency.id), eq(alerts.status, "APPROVED")));
+      const activeJobs = agencyAlerts.filter((a) => !isClosedAlert(a.eventType, a.closingDate));
       const mainPortal = agencyPortals.find(p => p.isActive && (p.status?.toLowerCase() === "online" || p.healthStatus?.toLowerCase() === "online"))
         || agencyPortals.find(p => p.isActive)
         || agencyPortals[0];
@@ -425,7 +442,11 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       const statusFilter = url.searchParams.get("status");
       const categoryFilter = url.searchParams.get("category");
       const queryFilter = url.searchParams.get("search");
-      const agencyFilter = url.searchParams.get("agency");
+      const agencyFilter = url.searchParams.get("agency") || url.searchParams.get("agency_slug");
+      const locationFilter = url.searchParams.get("location");
+      const ordering = url.searchParams.get("ordering");
+      const page = Math.max(1, parseInt(url.searchParams.get("page") || "1", 10) || 1);
+      const pageSize = Math.min(100, Math.max(1, parseInt(url.searchParams.get("page_size") || "100", 10) || 100));
 
       const query = db
         .select({
@@ -481,14 +502,62 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         );
       }
 
-      const results = filtered.map((row) => ({
+      if (locationFilter) {
+        const loc = locationFilter.toLowerCase();
+        filtered = filtered.filter(
+          (r) =>
+            (r.locationState || "").toLowerCase() === loc ||
+            (r.portalLocationState || "").toLowerCase() === loc ||
+            (r.location || "").toLowerCase().includes(loc)
+        );
+      }
+      if (statusFilter) {
+        const today = lagosToday();
+        const inDays = (iso: string | null, days: number) => {
+          if (!iso) return false;
+          const diff = (Date.parse(iso) - Date.parse(today)) / 86400000;
+          return diff >= 0 && diff <= days;
+        };
+        filtered = filtered.filter((r) => {
+          const st = publicJobStatus(r);
+          if (statusFilter === "closed") return st === "closed";
+          if (statusFilter === "verified") return st === "verified";
+          if (statusFilter === "closing_soon") return st !== "closed" && inDays(r.closingDate, 14);
+          if (statusFilter === "new_opening") {
+            if (st === "closed" || !r.createdAt) return false;
+            return (Date.now() - Date.parse(r.createdAt)) / 86400000 <= 7;
+          }
+          return true;
+        });
+      }
+      if (ordering === "published_at") {
+        filtered = [...filtered].sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")));
+      } else if (ordering === "title") {
+        filtered = [...filtered].sort((a, b) => a.title.localeCompare(b.title));
+      } else if (ordering === "deadline") {
+        // Nearest confirmed closing date first; unconfirmed dates last,
+        // closed listings after open ones.
+        filtered = [...filtered].sort((a, b) => {
+          const ac = isClosedAlert(a.eventType, a.closingDate) ? 1 : 0;
+          const bc = isClosedAlert(b.eventType, b.closingDate) ? 1 : 0;
+          if (ac !== bc) return ac - bc;
+          if (!a.closingDate && !b.closingDate) return 0;
+          if (!a.closingDate) return 1;
+          if (!b.closingDate) return -1;
+          return a.closingDate.localeCompare(b.closingDate);
+        });
+      }
+      const total = filtered.length;
+      const pageRows = filtered.slice((page - 1) * pageSize, page * pageSize);
+
+      const results = pageRows.map((row) => ({
         ref: formatRef(row.id),
         title: row.title,
         agency_name: row.agencyName || "Federal Ministry",
         agency_acronym: row.agencyAcronym || "MDA",
         agency_slug: row.agencySlug || "mda",
         deadline: row.deadline || "Open until filled",
-        status: row.eventType === "RECRUITMENT_CLOSED" ? "closed" : row.trustScore >= 70 ? "verified" : "updating",
+        status: publicJobStatus(row),
         positions: row.positions || "Cadre Vacancies",
         published_at: row.createdAt || new Date().toISOString(),
         category: row.agencyCategory || "General",
@@ -502,7 +571,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         official_url: row.sourceUrl,
       }));
 
-      return jsonResponse({ results, count: results.length });
+      return jsonResponse({ results, count: total });
     } catch (err: any) {
       console.error("Error in /api/v1/jobs:", err);
       return jsonResponse({ error: err.message }, 500);
@@ -538,6 +607,9 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           location: alerts.location,
           description: alerts.description,
           closingDate: alerts.closingDate,
+          isVerified: alerts.isVerified,
+          verifiedAt: alerts.verifiedAt,
+          updatedAt: alerts.updatedAt,
           agencyName: agencies.name,
           agencyAcronym: agencies.acronym,
           agencySlug: agencies.slug,
@@ -577,7 +649,10 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         agency_slug: row.agencySlug || "mda",
         agency_logo_url: publicAgencyLogoUrl(row.agencyLogoUrl),
         deadline: row.deadline || "See Official Gazette",
-        status: row.eventType === "RECRUITMENT_CLOSED" ? "closed" : row.trustScore >= 70 ? "verified" : "updating",
+        status: publicJobStatus(row),
+        is_verified: Boolean(row.isVerified),
+        verified_at: row.verifiedAt || null,
+        updated_at: row.updatedAt || null,
         positions: row.positions || "Various Cadres",
         published_at: row.createdAt || new Date().toISOString(),
         category: row.agencyCategory || "General",

@@ -5,7 +5,7 @@ import { AgencyLogo } from "../components/AgencyLogo";
 import { StatusBadge, JobCardSkeleton, JobsEmptyState, JobsErrorState, type Job, type Status } from "./index";
 import { api, ApiAgency, ApiJob, isAuthenticated, validateAndSanitizeJob } from "../lib/api";
 import { fetchJobsListForSsr } from "../lib/ssr-data";
-import { safeFormatDate, shortDeadline } from "../lib/formatDate";
+import { safeFormatDate, closingLabel } from "../lib/formatDate";
 
 import { toast } from "sonner";
 import { OfficialSourceLink } from "../components/OfficialSourceLink";
@@ -28,6 +28,7 @@ function mapListJob(item: ApiJob): Job {
     state: item.location_state,
     locationState: item.location_state,
     createdAt: item.published_at || "",
+    closingDate: item.closing_date || null,
     officialUrl: item.official_url,
   };
 }
@@ -428,7 +429,7 @@ function JobsPage() {
                               {isClosed ? "Closed" : "Closing date"}
                             </p>
                             <p className="mt-1 text-[17px] font-bold tracking-tight text-foreground">
-                              {shortDeadline(job.deadline)}
+                              {closingLabel(job.closingDate, job.deadline)}
                             </p>
                             <p className="mt-1.5">
                               <OfficialSourceLink url={portalUrl} agencyShort={job.agencyShort || job.agency} label="Official source" />

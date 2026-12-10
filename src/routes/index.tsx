@@ -3,8 +3,8 @@ import { useState, useEffect } from "react";
 import { Nav, Footer } from "../components/layout";
 import { agenciesData } from "../lib/agenciesData";
 import { api, ApiJob, validateAndSanitizeJob } from "../lib/api";
-import { fetchJobsListForSsr } from "../lib/ssr-data";
-import { safeFormatDate, shortDeadline } from "../lib/formatDate";
+import { fetchJobsListForSsr, fetchAgenciesListForSsr } from "../lib/ssr-data";
+import { safeFormatDate, closingLabel } from "../lib/formatDate";
 import { AgencyLogo } from "../components/AgencyLogo";
 import { OfficialSourceLink } from "../components/OfficialSourceLink";
 import { SeoHead } from "../components/SeoHead";
@@ -28,7 +28,14 @@ export const Route = createFileRoute("/")({
     } catch {
       // The client fetch below is the fallback; never block the page.
     }
-    return { initialJobs };
+    let agencyCount: number | null = null;
+    try {
+      const agencies = await fetchAgenciesListForSsr();
+      if (agencies && Array.isArray(agencies.results)) agencyCount = agencies.results.length;
+    } catch {
+      // Stat is omitted when it cannot be derived truthfully.
+    }
+    return { initialJobs, agencyCount };
   },
   component: Index,
 });
@@ -48,7 +55,8 @@ export function mapApiJobToJob(j: ApiJob): Job {
     state: "Active",
     createdAt: j.published_at || "",
     positions: "Multiple",
-    officialUrl: j.source_url,
+    closingDate: j.closing_date || null,
+    officialUrl: j.official_url || j.source_url,
   };
 }
 
@@ -66,6 +74,7 @@ export interface Job {
   state: string;
   createdAt: string;
   positions?: string;
+  closingDate?: string | null;
   officialUrl?: string;
   locationState?: string;
 }
@@ -568,7 +577,7 @@ function LatestJobs({
                           {isClosed ? "Closed" : "Closing date"}
                         </p>
                         <p className="mt-1 text-[17px] font-bold tracking-tight text-foreground">
-                          {shortDeadline(job.deadline)}
+                          {closingLabel(job.closingDate, job.deadline)}
                         </p>
                         <p className="mt-1.5">
                           <OfficialSourceLink url={portalUrl} agencyShort={job.agencyShort || job.agency} label="Official source" />
@@ -596,6 +605,66 @@ function LatestJobs({
   );
 }
 
+// Live counts derived from the same records the page lists — never
+// hardcoded. A stat that cannot be derived is omitted, not estimated.
+function LiveStats({ jobs, agencyCount, loading }: { jobs: Job[]; agencyCount: number | null; loading: boolean }) {
+  if (loading || jobs.length === 0) return null;
+  const open = jobs.filter((j) => j.status !== "closed").length;
+  const stats: Array<[string, string]> = [
+    [String(open), open === 1 ? "Open listing" : "Open listings"],
+    ...(agencyCount !== null ? [[String(agencyCount), "Agencies in directory"] as [string, string]] : []),
+    [String(jobs.length), jobs.length === 1 ? "Verified alert published" : "Verified alerts published"],
+  ];
+  return (
+    <section aria-label="RecruitmentAlert live counts" className="bg-background">
+      <div className="mx-auto max-w-[1184px] px-4 sm:px-6 pb-2">
+        <dl className="grid grid-cols-3 gap-4 border-t border-border pt-6">
+          {stats.map(([value, label]) => (
+            <div key={label} className="min-w-0">
+              <dd className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">{value}</dd>
+              <dt className="mt-1 text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground break-words">{label}</dt>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </section>
+  );
+}
+
+// Open listings ordered by confirmed closing date. Listings without a
+// confirmed closing date are not given fake urgency — they stay in
+// Latest and on /jobs with their honest deadline wording.
+function ClosingSoon({ jobs, loading }: { jobs: Job[]; loading: boolean }) {
+  const soon = jobs
+    .filter((j) => j.status !== "closed" && j.closingDate)
+    .sort((a, b) => String(a.closingDate).localeCompare(String(b.closingDate)))
+    .slice(0, 3);
+  if (loading || soon.length === 0) return null;
+  return (
+    <section className="py-8 sm:py-12 bg-background font-sans">
+      <div className="mx-auto max-w-[1184px] px-4 sm:px-6">
+        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Deadlines</p>
+        <h2 className="mt-1 text-[28px] sm:text-[32px] font-bold tracking-tight text-foreground">Closing soon</h2>
+        <p className="mt-1 text-sm text-muted-foreground">Open listings in order of confirmed closing date.</p>
+        <div className="mt-6 flex flex-col divide-y divide-border border-t border-b border-border">
+          {soon.map((job) => (
+            <Link key={job.id} to="/jobs/$jobId" params={{ jobId: job.id }} className="group grid grid-cols-[minmax(0,1fr)] gap-2 py-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-10">
+              <span className="min-w-0">
+                <span className="block text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground truncate">{job.agency}</span>
+                <span className="mt-1 block text-[17px] font-bold leading-snug text-foreground group-hover:underline underline-offset-4">{job.title}</span>
+              </span>
+              <span className="shrink-0 sm:text-right">
+                <span className="block text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Closing date</span>
+                <span className="mt-1 block text-[17px] font-bold tracking-tight text-foreground">{closingLabel(job.closingDate, job.deadline)}</span>
+              </span>
+            </Link>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function FreeNotice() {
   return (
     <section className="bg-background">
@@ -615,7 +684,7 @@ function FreeNotice() {
 }
 
 export function Index() {
-  const { initialJobs } = Route.useLoaderData();
+  const { initialJobs, agencyCount } = Route.useLoaderData();
   const [jobs, setJobs] = useState<Job[]>(initialJobs ?? []);
   const [loading, setLoading] = useState(initialJobs === null);
   const [error, setError] = useState<string | null>(null);
@@ -693,6 +762,7 @@ export function Index() {
       <Nav />
       <main id="main-content" tabIndex={-1} className="flex-1 w-full outline-none">
         <Hero searchQuery={searchQuery} setSearchQuery={setSearchQuery} onTagClick={handleTagClick} />
+        <LiveStats jobs={jobs} agencyCount={agencyCount} loading={loading} />
         <FreeNotice />
         <LatestJobs
           jobs={filteredJobs}
@@ -704,6 +774,7 @@ export function Index() {
           selectedCategory={selectedCategory}
           setSelectedCategory={setSelectedCategory}
         />
+        {!searchQuery && !selectedCategory && <ClosingSoon jobs={jobs} loading={loading} />}
 </main>
       <Footer />
     </div>

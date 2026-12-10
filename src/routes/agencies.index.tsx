@@ -134,7 +134,7 @@ function AgenciesIndexPage() {
               <span className="pulsing-dot absolute inline-flex h-full w-full rounded-full bg-[#0a5c38] dark:bg-[#3fb68e] opacity-75"></span>
               <span className="relative inline-flex rounded-full h-2 w-2 bg-[#0a5c38] dark:bg-[#3fb68e]"></span>
             </span>
-            <span>{agencies.length} Federal Agencies</span>
+            <span>{loading ? "Federal Agencies" : `${agencies.length} Federal Agencies`}</span>
           </div>
           <h1 className="text-[clamp(2rem,6vw,2.75rem)] font-bold tracking-tight text-foreground leading-[1.08]">
             Federal MDAs & Portal Directories
@@ -286,7 +286,7 @@ function AgenciesIndexPage() {
                 })}
               </div>
             ) : (
-              <div className="flex flex-col items-center justify-center p-6 sm:p-10 text-center bg-muted/50 dark:bg-muted/20 rounded-[18px] space-y-5 my-6 font-sans"><p className="text-xs sm:text-sm text-muted-foreground font-sans leading-relaxed max-w-md">The directory is being prepared. Agency addresses will appear here soon.</p></div>
+              <div className="flex flex-col items-center justify-center p-6 sm:p-10 text-center bg-muted/50 dark:bg-muted/20 rounded-[18px] space-y-5 my-6 font-sans"><p className="text-xs sm:text-sm text-muted-foreground font-sans leading-relaxed max-w-md">{search || category ? "No agency matches your search. Try a different name, acronym or category." : "The directory is being prepared. Agency addresses will appear here soon."}</p></div>
             )}
           </>
         )}
