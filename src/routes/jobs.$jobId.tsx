@@ -7,6 +7,7 @@ import { api, ApiJobDetail, isAuthenticated, validateAndSanitizeJob } from "../l
 import { fetchJobDetailForSsr } from "../lib/ssr-data";
 import { toast } from "sonner";
 import { OfficialSourceLink } from "../components/OfficialSourceLink";
+import { AgencyCrest } from "../components/AgencyCrest";
 import { SeoHead } from "../components/SeoHead";
 import { Bookmark, Check } from "lucide-react";
 
@@ -379,7 +380,8 @@ function JobDetailPage() {
         <h1 className="text-[clamp(1.625rem,6vw,2.5rem)] font-bold leading-[1.12] tracking-tight text-foreground break-words">
           {job.title}
         </h1>
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 min-w-0">
+        <div className="mt-3 flex flex-wrap items-center gap-3 min-w-0">
+          <AgencyCrest name={job.agency_name} acronym={job.agency_acronym} logoUrl={job.agency_logo_url} size={40} />
           <Link
             to="/agencies/$agencyShort"
             params={{ agencyShort: job.agency_acronym || job.agency_slug || "" }}

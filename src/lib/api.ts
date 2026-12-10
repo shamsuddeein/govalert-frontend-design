@@ -36,6 +36,7 @@ export interface ApiAgency {
   false_positives?: number;
   scam_domains_blocked?: number;
   official_domains?: string;
+  logo_url?: string;
 }
 
 export interface ApiJob {
@@ -44,6 +45,7 @@ export interface ApiJob {
   agency_name: string;
   agency_acronym: string;
   agency_slug: string;
+  agency_logo_url?: string;
   deadline: string;
   status: "verified" | "updating" | "closed" | "new_opening";
   positions: string;
@@ -247,6 +249,7 @@ export function validateAndSanitizeJob(data: any): ApiJob | null {
     agency_name: String(data.agency_name || data.agency || "Agency unavailable"),
     agency_acronym: String(data.agency_acronym || data.agency_short || data.agencyShort || "Unknown"),
     agency_slug: String(data.agency_slug || (data.agency_acronym || "").toLowerCase()),
+    agency_logo_url: typeof data.agency_logo_url === "string" ? data.agency_logo_url.trim() : "",
     deadline: String(data.deadline || "Not available"),
     status: (["verified", "updating", "closed", "new_opening"].includes(data.status)
       ? data.status
@@ -303,6 +306,7 @@ export function validateAndSanitizeAgency(data: any): ApiAgency | null {
     false_positives: typeof data.false_positives === "number" ? data.false_positives : 0,
     scam_domains_blocked: typeof data.scam_domains_blocked === "number" ? data.scam_domains_blocked : 0,
     official_domains: data.official_domains ? String(data.official_domains) : undefined,
+    logo_url: typeof data.logo_url === "string" ? data.logo_url.trim() : "",
   };
 }
 
