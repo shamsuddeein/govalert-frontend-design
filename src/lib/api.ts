@@ -37,6 +37,8 @@ export interface ApiJob {
   published_at: string;
   category: string;
   location_state: string;
+  location?: string;
+  closing_date?: string | null;
   official_url: string;
   source_url?: string;
   description?: string;
@@ -228,6 +230,9 @@ export function validateAndSanitizeJob(data: any): ApiJob | null {
     published_at: String(data.published_at || data.createdAt || ""),
     category: String(data.category || "Not available"),
     location_state: String(data.location_state || data.state || "Not available"),
+    location: typeof data.location === "string" ? data.location.trim() : "",
+    closing_date:
+      typeof data.closing_date === "string" && data.closing_date.trim() ? data.closing_date.trim() : null,
     official_url: typeof data.official_url === "string" ? data.official_url.trim() : typeof data.officialUrl === "string" ? data.officialUrl.trim() : "",
     source_url: String(data.source_url || data.official_url || ""),
     description: data.description ? String(data.description) : undefined,

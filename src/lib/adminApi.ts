@@ -88,6 +88,10 @@ export interface AdminAlert {
   portal_name: string;
   portal_url: string;
   deadline: string;
+  location_state: string;
+  location: string;
+  description: string;
+  closing_date: string | null;
   positions: string;
   requirements: string;
   source_url: string;
@@ -465,6 +469,10 @@ export const adminApi = {
       title?: string;
       positions?: string;
       deadline?: string;
+      location_state?: string;
+      location?: string;
+      description?: string;
+      closing_date?: string | null;
       requirements?: string;
       source_url?: string;
       status?: string;
@@ -492,6 +500,10 @@ export const adminApi = {
     event_type: string;
     positions?: string;
     deadline?: string;
+    location_state?: string;
+    location?: string;
+    description?: string;
+    closing_date?: string | null;
     requirements?: string;
     source_url?: string;
     content_excerpt?: string;
@@ -723,6 +735,10 @@ export const adminApi = {
     title: string;
     positions?: string;
     deadline?: string;
+    location_state?: string;
+    location?: string;
+    description?: string;
+    closing_date?: string | null;
     requirements?: string;
     source_url?: string;
     content_excerpt?: string;
