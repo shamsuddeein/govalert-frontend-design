@@ -14,7 +14,13 @@ import { Toaster } from "../components/ui/sonner"; import { Nav, Footer } from "
 
 function NotFoundComponent() {
   return (
-    <div className="flex min-h-screen flex-col bg-background"><Nav /><div className="flex flex-1 items-center justify-center px-4">
+    <div className="flex min-h-screen flex-col bg-background">
+      {/* React 19 hoists these into <head>, so the 404 page — which has
+          no SeoHead of its own — finally carries a title. The status is
+          already a real 404 from the router. */}
+      <title>Page Not Found | RecruitmentAlert</title>
+      <meta name="robots" content="noindex" />
+      <Nav /><div className="flex flex-1 items-center justify-center px-4">
       <div className="max-w-md text-center">
         <h1 className="text-7xl font-bold text-foreground">404</h1>
         <h2 className="mt-4 text-xl font-semibold text-foreground">Page not found</h2>

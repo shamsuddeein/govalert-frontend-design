@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound, useRouter } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { Nav, Footer, Divider } from "../components/layout";
 import { StatusBadge, type Status } from "./index";
@@ -100,15 +100,13 @@ function splitRequirementLines(requirements: string[] | undefined | null): strin
 export const Route = createFileRoute("/jobs/$jobId")({
   // Load the alert on the server so the first HTML already carries the
   // page content, the SeoHead tags and the JobPosting JSON-LD. A loader
-  // miss (or failure) returns null and the component falls back to its
-  // original client-side fetch, so behaviour never regresses.
+  // miss is a real 404 — the page used to serve a 200 shell and only
+  // show "Listing Not Found" after the client fetch failed.
   loader: async ({ params }) => {
-    try {
-      const raw = await fetchJobDetailForSsr({ data: { ref: params.jobId } });
-      return { initialJob: raw ? validateAndSanitizeJob(raw) : null };
-    } catch {
-      return { initialJob: null };
-    }
+    const raw = await fetchJobDetailForSsr({ data: { ref: params.jobId } });
+    const initialJob = raw ? validateAndSanitizeJob(raw) : null;
+    if (!initialJob) throw notFound();
+    return { initialJob };
   },
   component: JobDetailPage,
 });
