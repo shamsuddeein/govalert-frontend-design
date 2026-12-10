@@ -17,9 +17,8 @@ function jsonResponse(data: unknown, status = 200, headers: Record<string, strin
     status,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Telegram-Bot-Api-Secret-Token",
+      "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
       ...headers,
     },
   });
@@ -265,7 +264,7 @@ async function ensureWebTables() {
   }
 }
 
-export async function handleApiRequest(request: Request): Promise<Response | null> {
+async function handleApiRequestInternal(request: Request): Promise<Response | null> {
   const url = new URL(request.url);
   const pathname = url.pathname.replace(/\/$/, "") || "/";
   const method = request.method.toUpperCase();
@@ -2723,4 +2722,30 @@ if (
 
   // Not an API route
   return null;
+}
+
+// CORS: only the site's own origins may read API responses cross-origin.
+// The Origin header is reflected back only when it is exactly one of
+// these; any other origin gets no Access-Control-Allow-Origin header at
+// all, so browsers block the read. Same-origin requests need no header.
+const ALLOWED_CORS_ORIGINS = new Set([
+  "https://www.recruitmentalert.com.ng",
+  "https://recruitmentalert.com.ng",
+]);
+
+export async function handleApiRequest(request: Request): Promise<Response | null> {
+  const response = await handleApiRequestInternal(request);
+  if (!response) return response;
+  const origin = request.headers.get("origin") || "";
+  const headers = new Headers(response.headers);
+  headers.delete("access-control-allow-origin");
+  if (ALLOWED_CORS_ORIGINS.has(origin)) {
+    headers.set("access-control-allow-origin", origin);
+    headers.set("vary", "Origin");
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
 }
