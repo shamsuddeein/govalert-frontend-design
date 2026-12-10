@@ -333,7 +333,7 @@ async function adminRequest<T>(
 
     if (!res.ok) {
       const errData = await res.json().catch(() => null);
-      const message = errData?.detail || `API Request Failed: ${res.status} ${res.statusText}`;
+      const message = errData?.error || errData?.detail || `API Request Failed: ${res.status} ${res.statusText}`;
       console.warn(`Admin API Error (${endpoint}):`, message);
       return Promise.reject({ status: res.status, message, data: errData });
     }

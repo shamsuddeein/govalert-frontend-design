@@ -337,6 +337,7 @@ function AgencyFormModal({
   const [description, setDescription] = useState(agency?.description || "");
   const [isActive, setIsActive] = useState(agency?.is_active ?? true);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -346,6 +347,7 @@ function AgencyFormModal({
     }
 
     setSaving(true);
+    setSaveError("");
     const payload = {
       name: name.trim(),
       acronym: acronym.trim(),
@@ -369,7 +371,9 @@ function AgencyFormModal({
       }
       onSuccess();
     } catch (err: any) {
-      toast.error(err?.message || "Failed to save agency.");
+      const message = err?.data?.error || err?.message || "Failed to save agency.";
+      setSaveError(message);
+      toast.error(message);
     } finally {
       setSaving(false);
     }
@@ -493,6 +497,12 @@ function AgencyFormModal({
         Comma-separated. Stored as a JSON array string.
       </p>
     </div>
+
+    {saveError && (
+      <p role="alert" className="rounded-[6px] bg-destructive/10 px-3 py-2 text-destructive font-sans">
+        {saveError}
+      </p>
+    )}
 
     {/* Action Buttons */}
         <div className="pt-3 border-t border-border flex items-center justify-between">

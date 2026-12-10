@@ -59,6 +59,44 @@ function publicAgencyLogoUrl(logoUrl?: string | null): string {
   return url;
 }
 
+
+// Values for a brand-new portal row. The live portals table predates
+// db/schema.ts (it comes from the old Django schema), and several of its
+// columns are NOT NULL with no database default even though schema.ts
+// models them as nullable. Supplying explicit nulls for notes, tags,
+// confidence, poll_interval or the check timestamps therefore fails the
+// insert with a NOT NULL constraint error — which is exactly what broke
+// saving a Portal URL for agencies that had no portal yet. Every column
+// gets a concrete value here instead.
+function newPortalValues(agencyName: string, url: string, agencyId: number) {
+  const now = new Date().toISOString();
+  return {
+    name: `${agencyName} Portal`,
+    url,
+    scrapeMethod: "REQUESTS",
+    checkIntervalMinutes: 30,
+    isActive: true,
+    status: "online",
+    lastCheckedAt: now,
+    lastSuccessfulCheckAt: now,
+    lastChangeDetectedAt: now,
+    consecutiveFailures: 0,
+    uptimePercentage: 100.0,
+    notes: "",
+    createdAt: now,
+    updatedAt: now,
+    agencyId,
+    confidence: 0,
+    country: "NG",
+    healthStatus: "ONLINE",
+    pollInterval: 30,
+    priority: "MEDIUM",
+    responseTimeMs: 0,
+    tags: "[]",
+    locationState: "Federal",
+  };
+}
+
 const JWT_SECRET = process.env.JWT_SECRET || "";
 
 interface TokenPayload {
@@ -2077,31 +2115,7 @@ if (
       // the public agency endpoints read it from.
       const createPortalUrl = String(body.portal_url || "").trim();
       if (created && createPortalUrl) {
-        await db.insert(portals).values({
-          name: `${name} Portal`,
-          url: createPortalUrl,
-          scrapeMethod: "REQUESTS",
-          checkIntervalMinutes: 30,
-          isActive: true,
-          status: "online",
-          lastCheckedAt: null,
-          lastSuccessfulCheckAt: null,
-          lastChangeDetectedAt: null,
-          consecutiveFailures: 0,
-          uptimePercentage: 100.0,
-          notes: null,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-          agencyId: created.id,
-          confidence: null,
-          country: "NG",
-          healthStatus: "ONLINE",
-          pollInterval: null,
-          priority: "MEDIUM",
-          responseTimeMs: 0,
-          tags: null,
-          locationState: "Federal",
-        });
+        await db.insert(portals).values(newPortalValues(name, createPortalUrl, created.id));
       }
 
       return jsonResponse(created, 201);
@@ -2148,31 +2162,7 @@ if (
             await db.update(portals).set({ url: portalUrl, updatedAt: new Date().toISOString() }).where(eq(portals.id, mainPortal.id));
           } else {
             const [agencyRow] = await db.select().from(agencies).where(eq(agencies.id, id)).limit(1);
-            await db.insert(portals).values({
-              name: agencyRow ? `${agencyRow.name} Portal` : "Official Portal",
-              url: portalUrl,
-              scrapeMethod: "REQUESTS",
-              checkIntervalMinutes: 30,
-              isActive: true,
-              status: "online",
-              lastCheckedAt: null,
-              lastSuccessfulCheckAt: null,
-              lastChangeDetectedAt: null,
-              consecutiveFailures: 0,
-              uptimePercentage: 100.0,
-              notes: null,
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString(),
-              agencyId: id,
-              confidence: null,
-              country: "NG",
-              healthStatus: "ONLINE",
-              pollInterval: null,
-              priority: "MEDIUM",
-              responseTimeMs: 0,
-              tags: null,
-              locationState: "Federal",
-            });
+            await db.insert(portals).values(newPortalValues(agencyRow ? agencyRow.name : "Official", portalUrl, id));
           }
         }
       }
