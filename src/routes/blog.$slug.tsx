@@ -10,6 +10,7 @@ import { formatReadTime } from "../lib/readTime";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 import { BlogCover } from "../components/BlogCover";
+import { blogCoverUrl } from "../lib/blogCovers";
 import { Copy, Check } from "lucide-react";
 import { toast } from "sonner";
 
@@ -344,7 +345,7 @@ if (loading) return (<div className="min-h-screen bg-background text-foreground 
         description={post.meta_description || post.excerpt}
         canonicalUrl={`/blog/${post?.slug}`}
         ogType="article"
-        ogImage={post.cover_image || undefined}
+        ogImage={post.cover_image || (blogCoverUrl(post.slug) ? `https://www.recruitmentalert.com.ng${blogCoverUrl(post.slug)}` : undefined)}
         jsonLd={[blogArticleSchema, breadcrumbSchema]}
       />
       <Nav />
@@ -386,7 +387,7 @@ if (loading) return (<div className="min-h-screen bg-background text-foreground 
         {/* Cover — real cover image when the post has one, else the
             branded emerald band (see BlogCover). */}
         <div className="max-w-[680px] mx-auto mt-8">
-          <BlogCover coverImage={post.cover_image} categoryDisplay={categoryDisplay} variant="article" />
+          <BlogCover coverImage={post.cover_image || blogCoverUrl(post.slug)} categoryDisplay={categoryDisplay} variant="article" />
         </div>
 
         {/* Article Body - max 680px, font 17px, line height 1.7 */}

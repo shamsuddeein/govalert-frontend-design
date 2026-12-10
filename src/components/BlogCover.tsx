@@ -24,7 +24,7 @@ export function BlogCover({
         alt=""
         loading="lazy"
         className={`w-full rounded-[18px] border border-border object-cover ${
-          variant === "article" ? "aspect-[21/9]" : "aspect-[32/9]"
+          "aspect-[2/1]"
         }`}
       />
     );
