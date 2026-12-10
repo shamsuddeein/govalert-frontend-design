@@ -5,7 +5,7 @@ import { AgencyLogo } from "../components/AgencyLogo";
 import { StatusBadge, JobCardSkeleton, JobsEmptyState, JobsErrorState, type Job, type Status } from "./index";
 import { api, ApiAgency, ApiJob, isAuthenticated, validateAndSanitizeJob } from "../lib/api";
 import { fetchJobsListForSsr } from "../lib/ssr-data";
-import { safeFormatDate } from "../lib/formatDate";
+import { safeFormatDate, shortDeadline } from "../lib/formatDate";
 
 import { toast } from "sonner";
 import { OfficialSourceLink } from "../components/OfficialSourceLink";
@@ -276,10 +276,10 @@ function JobsPage() {
             </span>
             <span>Federal Recruitments</span>
           </div>
-          <h1 className="text-[clamp(1.625rem,6vw,2.25rem)] font-bold tracking-tight text-foreground leading-[1.12] break-words">
+          <h1 className="text-[clamp(2rem,6vw,2.75rem)] font-bold tracking-tight text-foreground leading-[1.08] break-words">
             Federal Recruitments Feed
           </h1>
-          <p className="text-xs sm:text-sm text-muted-foreground max-w-2xl font-sans leading-relaxed">
+          <p className="text-[15px] text-muted-foreground max-w-2xl font-sans leading-relaxed">
             Every opening shows its official application link and its real closing date. Filter by agency, sector category, or application status.
           </p>
         </div>
@@ -296,7 +296,7 @@ function JobsPage() {
                 placeholder="Search job title, keywords, or agency..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="w-full rounded-[6px] border border-border bg-background py-2 pl-9 pr-3 text-xs sm:text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-[#0a5c38] dark:focus:border-[#3fb68e] transition-colors"
+                className="w-full h-[44px] rounded-full border border-transparent bg-[#f5f5f7] dark:bg-white/[0.08] pl-10 pr-4 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-[#0a5c38] dark:focus:ring-[#3fb68e] transition-shadow"
               />
             </div>
           </div>
@@ -404,25 +404,36 @@ function JobsPage() {
                         key={job.id}
                         className={`group py-6 ${isClosed ? "opacity-65" : ""}`}
                       >
-                        <div>
-                          <div className="flex items-start justify-between gap-3 min-w-0">
-                            <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground truncate min-w-0">
-                              {job.agency}
-                            </span>
-                            <StatusBadge status={job.status} />
+                        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-10">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <AgencyLogo short={job.agencyShort || job.agency} size={36} />
+                              <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground truncate min-w-0">
+                                {job.agency}
+                              </span>
+                              <StatusBadge status={job.status} />
+                            </div>
+
+                            <h3 className="mt-3 text-xl sm:text-[22px] font-bold leading-snug text-foreground">
+                              {job.title}
+                            </h3>
+
+                            <p className="mt-2 text-[13px] text-muted-foreground font-sans">
+                              Published {job.detected}
+                            </p>
                           </div>
 
-                          <h3 className="mt-2 text-xl sm:text-[22px] font-bold leading-snug text-foreground">
-                            {job.title}
-                          </h3>
-
-                          <p className="mt-2 text-[13px] text-muted-foreground font-sans">
-                            Deadline: <span className="font-medium text-foreground">{job.deadline}</span>
-                            {" · "}
-                            Published {job.detected}
-                            {" · "}
-                            <OfficialSourceLink url={portalUrl} agencyShort={job.agencyShort || job.agency} label="Official source" />
-                          </p>
+                          <div className="shrink-0 sm:text-right">
+                            <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
+                              {isClosed ? "Closed" : "Closing date"}
+                            </p>
+                            <p className="mt-1 text-[17px] font-bold tracking-tight text-foreground">
+                              {shortDeadline(job.deadline)}
+                            </p>
+                            <p className="mt-1.5">
+                              <OfficialSourceLink url={portalUrl} agencyShort={job.agencyShort || job.agency} label="Official source" />
+                            </p>
+                          </div>
                         </div>
 
                         <div className="mt-4 flex items-center justify-between gap-3">
@@ -507,7 +518,7 @@ function JobsPage() {
                     onClick={() => handlePageChange(Math.min(currentPage + 1, totalPages))}
                     className="inline-flex h-[42px] w-full sm:w-auto px-5 items-center justify-center rounded-full border border-border bg-card text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-40 disabled:pointer-events-none cursor-pointer transition-colors shadow-2xs"
                   >
-                    Next →
+                    Next <span aria-hidden="true">›</span>
                   </button>
 
                 </div>

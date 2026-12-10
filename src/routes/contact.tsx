@@ -44,7 +44,7 @@ function ContactPage() {
             <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground font-sans">
               Contact
             </span>
-            <h1 className="text-[32px] sm:text-[40px] font-bold tracking-tight text-foreground leading-[1.1] mt-1">
+            <h1 className="text-[clamp(2rem,6vw,2.75rem)] font-bold tracking-tight text-foreground leading-[1.08] mt-1">
               Contact & Scam Desk
             </h1>
           </div>

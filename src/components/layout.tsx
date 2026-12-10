@@ -134,7 +134,6 @@ export function Nav() {
               >
                 Jobs
               </Link>
-              <Link to="/search" className="nav-link-underline text-[13px] font-medium text-muted-foreground transition-colors hover:text-primary py-1" activeProps={{ className: "text-primary font-semibold" }}>Search</Link>
               <Link
                 to="/agencies"
                 className="nav-link-underline text-[13px] font-medium text-muted-foreground transition-colors hover:text-primary py-1"
@@ -202,7 +201,7 @@ export function Nav() {
                 </Link>
                 <Link
                   to="/register"
-                  className="hidden text-[14px] font-semibold text-[#0a5c38] dark:text-[#3fb68e] hover:underline md:inline-flex cursor-pointer transition-colors"
+                  className="hidden h-[34px] items-center rounded-full bg-[#0a5c38] px-4 text-[13px] font-medium text-white transition-colors hover:bg-[#0f7a4a] dark:bg-[#3fb68e] dark:text-[#0c1015] dark:hover:bg-[#3fb68e]/90 md:inline-flex cursor-pointer"
                 >
                   Sign Up
                 </Link>
@@ -255,7 +254,6 @@ export function Nav() {
               >
                 Jobs
               </Link>
-              <Link to="/search" onClick={() => setMobileMenuOpen(false)} className="flex items-center h-[44px] px-3 rounded-[6px] text-[15px] font-medium text-foreground hover:bg-muted/60 transition-colors" activeProps={{ className: "bg-[#0a5c38]/10 text-[#0a5c38] dark:bg-[#3fb68e]/15 dark:text-[#3fb68e] font-semibold" }}>Search</Link>
               <Link
                 to="/agencies"
                 onClick={() => setMobileMenuOpen(false)}
@@ -375,12 +373,15 @@ export function Footer() {
   ];
 
   return (
-    <footer className="border-t border-border bg-muted/50 dark:bg-muted/20 font-sans">
-      <div className="mx-auto max-w-[1184px] px-4 sm:px-6 py-10">
-        <p className="max-w-2xl text-xs leading-relaxed text-muted-foreground">
-          RecruitmentAlert is an independent alerts service, not affiliated with the Federal Government of Nigeria. Every opening links to the official application source with its real closing date.
-        </p>
-        <div className="mt-8 grid grid-cols-2 gap-8 md:grid-cols-3">
+    <footer className="bg-[#f5f5f7] dark:bg-white/[0.04] font-sans">
+      <div className="mx-auto max-w-[1184px] px-4 sm:px-6 py-12">
+        <div className="grid grid-cols-2 gap-8 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
+          <div className="col-span-2 md:col-span-1">
+            <Logo />
+            <p className="mt-4 max-w-xs text-xs leading-relaxed text-muted-foreground">
+              RecruitmentAlert is an independent alerts service, not affiliated with the Federal Government of Nigeria. Every opening links to the official application source with its real closing date.
+            </p>
+          </div>
           {cols.map((c) => (
             <div key={c.heading}>
               <h3 className="text-xs font-semibold text-foreground">{c.heading}</h3>

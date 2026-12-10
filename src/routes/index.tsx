@@ -4,7 +4,8 @@ import { Nav, Footer } from "../components/layout";
 import { agenciesData } from "../lib/agenciesData";
 import { api, ApiJob, validateAndSanitizeJob } from "../lib/api";
 import { fetchJobsListForSsr } from "../lib/ssr-data";
-import { safeFormatDate } from "../lib/formatDate";
+import { safeFormatDate, shortDeadline } from "../lib/formatDate";
+import { AgencyLogo } from "../components/AgencyLogo";
 import { OfficialSourceLink } from "../components/OfficialSourceLink";
 import { SeoHead } from "../components/SeoHead";
 import { toast } from "sonner";
@@ -249,42 +250,42 @@ export function StatusBadge({ status, warningNote }: { status: Status; warningNo
   const map: Record<Status, { label: string; cls: string; icon: React.ReactNode }> = {
     verified: {
       label: "Open",
-      cls: "bg-[#E6F4EA] text-[#137333] dark:bg-[#073b22]/70 dark:text-[#3fb68e] font-semibold border border-[#137333]/20",
+      cls: "text-[#137333] dark:text-[#3fb68e]",
       icon: (
         <span className="size-1.5 rounded-full bg-[#137333] dark:bg-[#3fb68e] shrink-0" />
       ),
     },
     urgent: {
       label: "Closing Soon",
-      cls: "bg-[#FEF3C7] text-[#92400E] dark:bg-[#451a03]/70 dark:text-[#fcd34d] font-semibold border border-[#92400E]/20",
+      cls: "text-[#92400E] dark:text-[#fcd34d]",
       icon: (
         <span className="size-1.5 rounded-full bg-[#92400E] dark:bg-[#fcd34d] shrink-0" />
       ),
     },
     new: {
       label: "New",
-      cls: "bg-[#E8F0FE] text-[#1A73E8] dark:bg-[#1c335a]/70 dark:text-[#8ab4f8] font-semibold border border-[#1A73E8]/20",
+      cls: "text-[#1A73E8] dark:text-[#8ab4f8]",
       icon: (
         <span className="size-1.5 rounded-full bg-[#1A73E8] shrink-0" />
       ),
     },
     warning: {
       label: "Notice",
-      cls: "bg-[#FEF3C7] text-[#92400E] dark:bg-[#451a03]/70 dark:text-[#fcd34d] font-semibold border border-[#92400E]/20",
+      cls: "text-[#92400E] dark:text-[#fcd34d]",
       icon: (
         <span className="size-1.5 rounded-full bg-[#92400E] shrink-0" />
       ),
     },
     closed: {
       label: "Closed",
-      cls: "bg-muted text-muted-foreground font-semibold border border-border/60",
+      cls: "text-muted-foreground",
       icon: (
         <span className="size-1.5 rounded-full bg-muted-foreground/60 shrink-0" />
       ),
     },
     unknown: {
       label: "Active",
-      cls: "bg-[#E6F4EA] text-[#137333] dark:bg-[#073b22]/70 dark:text-[#3fb68e] font-semibold border border-[#137333]/20",
+      cls: "text-[#137333] dark:text-[#3fb68e]",
       icon: (
         <span className="size-1.5 rounded-full bg-[#137333] dark:bg-[#3fb68e] shrink-0" />
       ),
@@ -302,7 +303,7 @@ export function StatusBadge({ status, warningNote }: { status: Status; warningNo
   return (
     <div className="inline-flex flex-col gap-1">
       <span
-        className={`inline-flex items-center gap-[4px] rounded-[6px] px-[8px] sm:px-[10px] py-[3px] sm:py-[4px] text-[10px] sm:text-[11px] font-semibold font-sans uppercase tracking-[0.06em] shrink-0 truncate max-w-[110px] sm:max-w-none ${s.cls}`}
+        className={`inline-flex items-center gap-1.5 text-[11px] font-semibold font-sans uppercase tracking-[0.08em] shrink-0 ${s.cls}`}
         title={s.label}
       >
         <span className="shrink-0">{s.icon}</span>
@@ -344,7 +345,7 @@ function Hero({
 
   return (
     <section className="py-14 sm:py-20 bg-background w-full max-w-full overflow-hidden">
-      <div className="mx-auto max-w-[1184px] px-4 sm:px-6 w-full min-w-0">
+      <div className="mx-auto max-w-[1184px] px-4 sm:px-6 w-full min-w-0 grid gap-12 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-center">
         <div className="max-w-3xl space-y-5 sm:space-y-6 text-left">
                     
          <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight text-foreground leading-[1.08]">
@@ -374,7 +375,7 @@ function Hero({
           {/* Search bar */}
           <div className="pt-2 max-w-xl">
             <form
-              className="flex items-center gap-2 rounded-full border border-border/50 bg-muted/40 dark:bg-muted/20 p-1.5 focus-within:ring-2 focus-within:ring-[#0a5c38] dark:focus-within:ring-[#3fb68e] transition-shadow w-full"
+              className="flex items-center gap-2 rounded-full bg-[#f5f5f7] dark:bg-white/[0.08] p-1.5 focus-within:ring-2 focus-within:ring-[#0a5c38] dark:focus-within:ring-[#3fb68e] transition-shadow w-full"
               onSubmit={handleSubmit}
             >
               <div className="relative flex-1">
@@ -411,13 +412,34 @@ function Hero({
                 key={tag}
                 type="button"
                 onClick={() => onTagClick(tag)}
-                className="shrink-0 bg-muted/50 text-foreground hover:bg-muted text-[13px] rounded-full px-3.5 py-2 inline-flex items-center justify-center transition-colors cursor-pointer border border-transparent font-sans"
+                className="shrink-0 bg-white dark:bg-transparent text-foreground hover:bg-[#f5f5f7] dark:hover:bg-white/[0.08] text-[13px] rounded-full px-3.5 py-2 inline-flex items-center justify-center transition-colors cursor-pointer border border-border font-sans"
               >
                 {tag}
               </button>
             ))}
           </div>
 
+        </div>
+
+        {/* Real agency crests, self-hosted — the directory at a glance.
+            Quiet grey panel; every crest is the agency's own logo. */}
+        <div className="hidden lg:block rounded-[18px] bg-[#f5f5f7] dark:bg-white/[0.04] p-6">
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Federal agencies</p>
+          <div className="mt-5 grid grid-cols-4 gap-x-3 gap-y-5">
+            {[
+              ["NNPC", "NNPC"], ["NCS", "Customs"], ["EFCC", "EFCC"], ["NPF", "Police"],
+              ["CBN", "CBN"], ["NIS", "Immigration"], ["INEC", "INEC"], ["JAMB", "JAMB"],
+              ["FRSC", "FRSC"], ["NSCDC", "NSCDC"], ["Army", "Army"], ["Navy", "Navy"],
+            ].map(([short, label]) => (
+              <Link key={short} to="/agencies" className="flex flex-col items-center gap-1.5 text-center group" aria-label={`${label} in the agency directory`}>
+                <AgencyLogo short={short} size={44} />
+                <span className="text-[11px] font-medium text-muted-foreground group-hover:text-foreground transition-colors">{label}</span>
+              </Link>
+            ))}
+          </div>
+          <Link to="/agencies" className="mt-6 inline-block text-sm font-medium text-[#0a5c38] dark:text-[#3fb68e] hover:underline underline-offset-4">
+            Browse the agency directory <span aria-hidden="true">›</span>
+          </Link>
         </div>
       </div>
     </section>
@@ -495,7 +517,7 @@ function LatestJobs({
               to="/jobs"
               className="text-xs font-medium text-primary underline decoration-1 underline-offset-4 cursor-pointer font-sans"
             >
-              View all listings &rarr;
+              View all listings <span aria-hidden="true">›</span>
             </Link>
           </div>
         </div>
@@ -522,25 +544,36 @@ function LatestJobs({
                       isClosed ? "opacity-65" : ""
                     }`}
                   >
-                    <div>
-                      <div className="flex items-start justify-between gap-3 min-w-0">
-                        <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground truncate min-w-0">
-                          {job.agency}
-                        </span>
-                        <StatusBadge status={job.status} />
+                    <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-10">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <AgencyLogo short={job.agencyShort || job.agency} size={36} />
+                          <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground truncate min-w-0">
+                            {job.agency}
+                          </span>
+                          <StatusBadge status={job.status} />
+                        </div>
+
+                        <h3 className="mt-3 text-xl sm:text-[22px] font-bold leading-snug text-foreground">
+                          {job.title}
+                        </h3>
+
+                        <p className="mt-2 text-[13px] text-muted-foreground font-sans">
+                          Published {job.detected}
+                        </p>
                       </div>
 
-                      <h3 className="mt-2 text-xl sm:text-[22px] font-bold leading-snug text-foreground">
-                        {job.title}
-                      </h3>
-
-                      <p className="mt-2 text-[13px] text-muted-foreground font-sans">
-                        Deadline: <span className="font-medium text-foreground">{job.deadline}</span>
-                        {" · "}
-                        Published {job.detected}
-                        {" · "}
-                        <OfficialSourceLink url={portalUrl} agencyShort={job.agencyShort || job.agency} label="Official source" />
-                      </p>
+                      <div className="shrink-0 sm:text-right">
+                        <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
+                          {isClosed ? "Closed" : "Closing date"}
+                        </p>
+                        <p className="mt-1 text-[17px] font-bold tracking-tight text-foreground">
+                          {shortDeadline(job.deadline)}
+                        </p>
+                        <p className="mt-1.5">
+                          <OfficialSourceLink url={portalUrl} agencyShort={job.agencyShort || job.agency} label="Official source" />
+                        </p>
+                      </div>
                     </div>
                     <div className="mt-3">
                       <Link

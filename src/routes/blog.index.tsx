@@ -119,7 +119,7 @@ function BlogIndexPage() {
             <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground font-sans">
               Knowledge Hub & Developer Guides
             </span>
-            <h1 className="text-[32px] sm:text-[40px] font-bold tracking-tight text-foreground leading-[1.1] mt-1">
+            <h1 className="text-[clamp(2rem,6vw,2.75rem)] font-bold tracking-tight text-foreground leading-[1.08] mt-1">
               RecruitmentAlert Blog
             </h1>
           </div>
@@ -134,7 +134,7 @@ function BlogIndexPage() {
               className={`px-4 py-2 text-xs font-semibold rounded-full transition-all cursor-pointer ${
                 activeCategory === "all"
                   ? "bg-[#0a5c38] dark:bg-[#3fb68e] text-white shadow-xs"
-                  : "bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground border border-transparent"
+                  : "bg-white dark:bg-transparent text-muted-foreground hover:bg-[#f5f5f7] dark:hover:bg-white/[0.08] hover:text-foreground border border-border"
               }`}
             >
               All Articles ({posts.length})
@@ -144,7 +144,7 @@ function BlogIndexPage() {
               className={`px-4 py-2 text-xs font-semibold rounded-full transition-all cursor-pointer ${
                 activeCategory === "recruitment"
                   ? "bg-[#0a5c38] dark:bg-[#3fb68e] text-white shadow-xs"
-                  : "bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground border border-transparent"
+                  : "bg-white dark:bg-transparent text-muted-foreground hover:bg-[#f5f5f7] dark:hover:bg-white/[0.08] hover:text-foreground border border-border"
               }`}
             >
               Recruitment Guides
@@ -154,7 +154,7 @@ function BlogIndexPage() {
               className={`px-4 py-2 text-xs font-semibold rounded-full transition-all cursor-pointer ${
                 activeCategory === "tech"
                   ? "bg-[#0a5c38] dark:bg-[#3fb68e] text-white shadow-xs"
-                  : "bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground border border-transparent"
+                  : "bg-white dark:bg-transparent text-muted-foreground hover:bg-[#f5f5f7] dark:hover:bg-white/[0.08] hover:text-foreground border border-border"
               }`}
             >
               Tech Guides

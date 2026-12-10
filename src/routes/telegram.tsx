@@ -44,7 +44,7 @@ function TelegramVerificationPage() {
           <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground font-sans">
             Telegram
           </span>
-          <h1 className="text-[32px] sm:text-[40px] font-bold tracking-tight text-foreground leading-[1.1]">
+          <h1 className="text-[clamp(2rem,6vw,2.75rem)] font-bold tracking-tight text-foreground leading-[1.08]">
             Official Telegram Bot Verification
           </h1>
           <p className="text-sm sm:text-base text-muted-foreground leading-relaxed max-w-2xl">
