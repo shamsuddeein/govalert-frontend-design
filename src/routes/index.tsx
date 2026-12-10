@@ -609,6 +609,23 @@ export function Index() {
         title="RecruitmentAlert — Verified Nigerian Government Recruitment Alerts"
         description="Verified Nigerian government recruitment alerts. Stop scams and find official job openings."
         canonicalUrl="/"
+        jsonLd={[
+          {
+            "@context": "https://schema.org",
+            "@type": "Organization",
+            "name": "RecruitmentAlert",
+            "url": "https://www.recruitmentalert.com.ng",
+            "logo": "https://www.recruitmentalert.com.ng/favicon.ico",
+            "description": "Verified Nigerian government recruitment alerts — every listing traced to its official source, with its real closing date.",
+            "sameAs": ["https://t.me/RecruitmentAlertch"],
+          },
+          {
+            "@context": "https://schema.org",
+            "@type": "WebSite",
+            "name": "RecruitmentAlert",
+            "url": "https://www.recruitmentalert.com.ng",
+          },
+        ]}
       />
       <Nav />
       <main id="main-content" tabIndex={-1} className="flex-1 w-full outline-none">

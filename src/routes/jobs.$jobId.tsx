@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound, useRouter } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { Nav, Footer, Divider } from "../components/layout";
 import { StatusBadge, type Status } from "./index";
@@ -100,15 +100,13 @@ function splitRequirementLines(requirements: string[] | undefined | null): strin
 export const Route = createFileRoute("/jobs/$jobId")({
   // Load the alert on the server so the first HTML already carries the
   // page content, the SeoHead tags and the JobPosting JSON-LD. A loader
-  // miss (or failure) returns null and the component falls back to its
-  // original client-side fetch, so behaviour never regresses.
+  // miss is a real 404 — the page used to serve a 200 shell and only
+  // show "Listing Not Found" after the client fetch failed.
   loader: async ({ params }) => {
-    try {
-      const raw = await fetchJobDetailForSsr({ data: { ref: params.jobId } });
-      return { initialJob: raw ? validateAndSanitizeJob(raw) : null };
-    } catch {
-      return { initialJob: null };
-    }
+    const raw = await fetchJobDetailForSsr({ data: { ref: params.jobId } });
+    const initialJob = raw ? validateAndSanitizeJob(raw) : null;
+    if (!initialJob) throw notFound();
+    return { initialJob };
   },
   component: JobDetailPage,
 });
@@ -294,26 +292,42 @@ function JobDetailPage() {
   const positionItems = splitPositions(job.positions);
   const requirementLines = splitRequirementLines(job.requirements);
 
+  // validThrough is emitted ONLY from the hand-entered ISO closing_date.
+  // The free-text deadline ("six (6) weeks from the date of this
+  // advertisement") is not an ISO date and made the postings ineligible
+  // for Google Jobs — it is never converted, only omitted until a real
+  // closing date is entered in the admin console.
   const jobPostingSchema = {
     "@context": "https://schema.org",
     "@type": "JobPosting",
     "title": job.title,
     "description": job.description || pageDescription,
     "datePosted": job.published_at || new Date().toISOString(),
-    "validThrough": job.deadline && job.deadline !== "Pending" ? job.deadline : undefined,
+    ...(job.closing_date ? { validThrough: job.closing_date } : {}),
     "employmentType": "FULL_TIME",
+    "url": `https://www.recruitmentalert.com.ng/jobs/${job.ref}`,
+    "identifier": {
+      "@type": "PropertyValue",
+      "name": "RecruitmentAlert",
+      "value": job.ref
+    },
     "hiringOrganization": {
       "@type": "Organization",
       "name": job.agency_name,
       "alternateName": job.agency_acronym,
-      "sameAs": job.official_url || job.source_url || "https://www.recruitmentalert.com.ng"
+      // The organisation's own official portal identifies it; the source
+      // URL (often a specific advert page) is the weaker fallback.
+      "url": job.official_url || job.source_url || "https://www.recruitmentalert.com.ng",
+      "sameAs": job.official_url || job.source_url || "https://www.recruitmentalert.com.ng",
+      ...(job.agency_logo_url ? { logo: job.agency_logo_url } : {}),
     },
     "jobLocation": {
       "@type": "Place",
       "address": {
         "@type": "PostalAddress",
         "addressCountry": "NG",
-        "addressRegion": job.location_state || "Federal"
+        "addressRegion": job.location_state || "Federal",
+        ...(job.location ? { addressLocality: job.location } : {}),
       }
     }
   };
@@ -384,7 +398,7 @@ function JobDetailPage() {
           <AgencyCrest name={job.agency_name} acronym={job.agency_acronym} logoUrl={job.agency_logo_url} size={40} />
           <Link
             to="/agencies/$agencyShort"
-            params={{ agencyShort: job.agency_acronym || job.agency_slug || "" }}
+            params={{ agencyShort: job.agency_slug || job.agency_acronym.toLowerCase() || "" }}
             className="min-w-0 max-w-full break-words text-[11px] font-bold uppercase tracking-[0.08em] sm:tracking-[0.14em] text-[#0a5c38] dark:text-[#3fb68e] hover:underline"
           >
             {job.agency_name}

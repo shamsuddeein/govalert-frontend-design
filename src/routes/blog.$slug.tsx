@@ -1,9 +1,10 @@
-import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound, redirect } from "@tanstack/react-router";
 import { useState, useEffect, useMemo } from "react";
 import { Nav, Footer } from "../components/layout";
 import { blogPosts as fallbackPosts, BlogPost } from "../lib/blogData";
 import { api } from "../lib/api";
 import { fetchBlogPostForSsr } from "../lib/ssr-data";
+import { BLOG_SLUG_REDIRECTS } from "../lib/permanent-redirects";
 import { formatBlogDate } from "../lib/formatDate";
 import { formatReadTime } from "../lib/readTime";
 import { SeoHead } from "../components/SeoHead";
@@ -15,32 +16,46 @@ import { toast } from "sonner";
 export const Route = createFileRoute("/blog/$slug")({
   // Same SSR treatment as the job page: hand the article its data before
   // first render so the served HTML carries the content and SeoHead tags.
-  // The API returns drizzle rows (camelCase keys). A miss returns null
-  // and the page keeps its static-fallback + client-fetch behaviour.
+  // The API returns drizzle rows (camelCase keys). A miss with no static
+  // fallback is a real 404 — the page used to serve a 200 shell and show
+  // "Loading article..." forever.
   loader: async ({ params }) => {
+    // Duplicate slugs 301 to their canonical article (the server entry
+    // does the same at HTTP level; this covers client-side navigation).
+    const duplicateTarget = BLOG_SLUG_REDIRECTS[params.slug];
+    if (duplicateTarget) {
+      throw redirect({ to: "/blog/$slug", params: { slug: duplicateTarget }, statusCode: 301 });
+    }
+    // The notFound throw must sit outside the try/catch: a blanket catch
+    // would swallow it and the page would soft-404 again.
+    let raw: any = null;
     try {
-      const raw = await fetchBlogPostForSsr({ data: { slug: params.slug } });
-      if (!raw || !raw.title) return { initialPost: null };
-      const fb = fallbackPosts.find((p) => p.slug === params.slug);
-      const initialPost: BlogPost = {
-        id: raw.id,
-        slug: raw.slug || params.slug,
-        title: raw.title,
-        excerpt: raw.excerpt || "",
-        meta_description: raw.metaDescription || raw.meta_description || raw.excerpt || "",
-        date: formatBlogDate(raw.publishedDate || raw.published_date || raw.createdAt || raw.created_at, fb?.date ?? ""),
-        published_date: raw.publishedDate || raw.published_date || raw.createdAt || raw.created_at || fb?.published_date,
-        readTime: formatReadTime(raw.body || raw.content || fb?.content || ""),
-        author: raw.author || "Shamsuddeen Yusuf",
-        category: raw.category || "recruitment",
-        category_display: raw.category_display || (raw.category === "tech" ? "Tech Guides" : "Recruitment Guides"),
-        content: raw.body || raw.content || "",
-        cover_image: raw.coverImage || raw.cover_image || undefined,
-      };
-      return { initialPost };
+      raw = await fetchBlogPostForSsr({ data: { slug: params.slug } });
     } catch {
+      raw = null;
+    }
+    const fb = fallbackPosts.find((p) => p.slug === params.slug);
+    if (!raw || !raw.title) {
+      if (!fb) throw notFound();
       return { initialPost: null };
     }
+    const initialPost: BlogPost = {
+      id: raw.id,
+      slug: raw.slug || params.slug,
+      title: raw.title,
+      excerpt: raw.excerpt || "",
+      meta_description: raw.metaDescription || raw.meta_description || raw.excerpt || "",
+      date: formatBlogDate(raw.publishedDate || raw.published_date || raw.createdAt || raw.created_at, fb?.date ?? ""),
+      published_date: raw.publishedDate || raw.published_date || raw.createdAt || raw.created_at || fb?.published_date,
+      updated_at: raw.updatedAt || raw.updated_at || undefined,
+      readTime: formatReadTime(raw.body || raw.content || fb?.content || ""),
+      author: raw.author || "Shamsuddeen Yusuf",
+      category: raw.category || "recruitment",
+      category_display: raw.category_display || (raw.category === "tech" ? "Tech Guides" : "Recruitment Guides"),
+      content: raw.body || raw.content || "",
+      cover_image: raw.coverImage || raw.cover_image || undefined,
+    };
+    return { initialPost };
   },
   component: BlogPostDetailPage,
 });
@@ -207,6 +222,7 @@ function BlogPostDetailPage() {
             meta_description: detailRes.meta_description || detailRes.excerpt || "",
             date: formatBlogDate(detailRes.publishedDate || detailRes.published_date || detailRes.createdAt || detailRes.created_at, fallback?.date ?? ""),
             published_date: detailRes.publishedDate || detailRes.published_date || detailRes.createdAt || detailRes.created_at || fallback?.published_date,
+            updated_at: detailRes.updatedAt || detailRes.updated_at || undefined,
             readTime: formatReadTime(detailRes.body || detailRes.content || fallback?.content || ""),
             author: detailRes.author || "Shamsuddeen Yusuf",
             category: detailRes.category || "recruitment",
@@ -267,10 +283,16 @@ function BlogPostDetailPage() {
     "headline": post?.title ?? "",
     "description": post?.meta_description || post?.excerpt,
     "datePublished": post?.published_date || undefined,
+    "dateModified": post?.updated_at || post?.published_date || undefined,
+    // The article cover when one exists, otherwise the site's og-share
+    // image — the same image the og:image tag carries.
+    "image": post?.cover_image
+      ? (post.cover_image.startsWith("http") ? post.cover_image : `https://www.recruitmentalert.com.ng${post.cover_image}`)
+      : "https://www.recruitmentalert.com.ng/og-share.png",
     "author": {
       "@type": "Person",
       "name": "Shamsuddeen Yusuf",
-      "url": "https://github.com/shamsuddeein"
+      "url": "https://www.recruitmentalert.com.ng/shamsuddeen"
     },
     "publisher": {
       "@type": "Organization",

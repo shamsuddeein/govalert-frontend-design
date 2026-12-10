@@ -334,6 +334,9 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
           sourceUrl: alerts.sourceUrl,
           trustScore: alerts.trustScore,
           createdAt: alerts.createdAt,
+          locationState: alerts.locationState,
+          location: alerts.location,
+          closingDate: alerts.closingDate,
           agencyName: agencies.name,
           agencyAcronym: agencies.acronym,
           agencySlug: agencies.slug,
@@ -341,6 +344,7 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
           portalStatus: portals.status,
           portalLastChecked: portals.lastCheckedAt,
           portalUptime: portals.uptimePercentage,
+          portalLocationState: portals.locationState,
         })
         .from(alerts)
         .leftJoin(agencies, eq(alerts.agencyId, agencies.id))
@@ -384,7 +388,13 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
         positions: row.positions || "Cadre Vacancies",
         published_at: row.createdAt || new Date().toISOString(),
         category: row.agencyCategory || "General",
-        location_state: "Federal",
+        // Real location where it is known; the portal's state is the
+        // fallback, and "Federal" only when nothing more precise exists.
+        // (The old code hard-coded "Federal" for every job, including
+        // state-college recruitments.)
+        location_state: row.locationState || row.portalLocationState || "Federal",
+        location: row.location || null,
+        closing_date: row.closingDate || null,
         official_url: row.sourceUrl,
       }));
 
@@ -420,6 +430,10 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
           aiConfidence: alerts.aiConfidence,
           aiRedFlags: alerts.aiRedFlags,
           createdAt: alerts.createdAt,
+          locationState: alerts.locationState,
+          location: alerts.location,
+          description: alerts.description,
+          closingDate: alerts.closingDate,
           agencyName: agencies.name,
           agencyAcronym: agencies.acronym,
           agencySlug: agencies.slug,
@@ -429,6 +443,7 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
           portalStatus: portals.status,
           portalLastChecked: portals.lastCheckedAt,
           portalUptime: portals.uptimePercentage,
+          portalLocationState: portals.locationState,
         })
         .from(alerts)
         .leftJoin(agencies, eq(alerts.agencyId, agencies.id))
@@ -456,13 +471,16 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
         agency_name: row.agencyName || "Federal Agency",
         agency_acronym: row.agencyAcronym || "MDA",
         agency_slug: row.agencySlug || "mda",
-        agency_logo_url: row.agencyLogoUrl || "",
+        agency_logo_url: publicAgencyLogoUrl(row.agencyLogoUrl),
         deadline: row.deadline || "See Official Gazette",
         status: row.eventType === "RECRUITMENT_CLOSED" ? "closed" : row.trustScore >= 70 ? "verified" : "updating",
         positions: row.positions || "Various Cadres",
         published_at: row.createdAt || new Date().toISOString(),
         category: row.agencyCategory || "General",
-        location_state: "Federal",
+        location_state: row.locationState || row.portalLocationState || "Federal",
+        location: row.location || null,
+        closing_date: row.closingDate || null,
+        description: row.description || "",
         official_url: row.sourceUrl,
         requirements: row.requirements ? row.requirements.split("\n") : ["Valid National Identification Number (NIN)", "Educational and professional certifications"],
       });
@@ -1224,7 +1242,9 @@ if (
         positions: String(row.positions || "Positions Available"),
         published_at: String(row.created_at || new Date().toISOString()),
         category: String(row.agency_category || "General"),
-        location_state: "Federal",
+        location_state: String(row.location_state || "Federal"),
+        location: row.location ? String(row.location) : null,
+        closing_date: row.closing_date ? String(row.closing_date) : null,
         official_url: String(row.source_url || ""),
         portal_status: normalizePortalStatus({ status: row.portal_status }),
         portal_last_checked: row.portal_last_checked || row.created_at,
@@ -1520,6 +1540,10 @@ if (
           trustScore: alerts.trustScore,
           sourceUrl: alerts.sourceUrl,
           deadline: alerts.deadline,
+          locationState: alerts.locationState,
+          location: alerts.location,
+          description: alerts.description,
+          closingDate: alerts.closingDate,
           positions: alerts.positions,
           requirements: alerts.requirements,
           contentExcerpt: alerts.contentExcerpt,
@@ -1549,6 +1573,10 @@ if (
         portal_name: a.portalName || "Official Portal",
         portal_url: a.portalUrl || a.sourceUrl,
         deadline: a.deadline || "TBA",
+        location_state: a.locationState || "",
+        location: a.location || "",
+        description: a.description || "",
+        closing_date: a.closingDate || null,
         positions: a.positions || "Cadre Openings",
         requirements: a.requirements || "Standard Requirements",
         source_url: a.sourceUrl,
@@ -1625,6 +1653,10 @@ if (
           trustScore: alerts.trustScore,
           sourceUrl: alerts.sourceUrl,
           deadline: alerts.deadline,
+          locationState: alerts.locationState,
+          location: alerts.location,
+          description: alerts.description,
+          closingDate: alerts.closingDate,
           positions: alerts.positions,
           requirements: alerts.requirements,
           contentExcerpt: alerts.contentExcerpt,
@@ -1655,6 +1687,10 @@ if (
         portal_name: a.portalName || "Official Portal",
         portal_url: a.portalUrl || a.sourceUrl,
         deadline: a.deadline || "TBA",
+        location_state: a.locationState || "",
+        location: a.location || "",
+        description: a.description || "",
+        closing_date: a.closingDate || null,
         positions: a.positions || "Cadre Openings",
         requirements: a.requirements || "Standard Requirements",
         source_url: a.sourceUrl,
@@ -1690,6 +1726,19 @@ if (
       if (body.title !== undefined) updateData.title = body.title;
       if (body.positions !== undefined) updateData.positions = body.positions;
       if (body.deadline !== undefined) updateData.deadline = body.deadline;
+      if (body.location_state !== undefined) updateData.locationState = String(body.location_state || "").trim() || null;
+      if (body.location !== undefined) updateData.location = String(body.location || "").trim() || null;
+      if (body.description !== undefined) updateData.description = String(body.description || "").trim() || null;
+      if (body.closing_date !== undefined) {
+        // ISO date only (YYYY-MM-DD), or empty to clear it. The closing
+        // date is a hand-entered fact — never auto-derived from the
+        // free-text deadline, and never parsed out of it.
+        const raw = String(body.closing_date || "").trim();
+        if (raw !== "" && !/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+          return jsonResponse({ error: "closing_date must be an ISO date (YYYY-MM-DD) or empty." }, 400);
+        }
+        updateData.closingDate = raw || null;
+      }
       if (body.requirements !== undefined) updateData.requirements = body.requirements;
       if (body.source_url !== undefined) updateData.sourceUrl = body.source_url;
       if (body.status !== undefined) updateData.status = body.status;
@@ -1707,6 +1756,10 @@ if (
           trustScore: alerts.trustScore,
           sourceUrl: alerts.sourceUrl,
           deadline: alerts.deadline,
+          locationState: alerts.locationState,
+          location: alerts.location,
+          description: alerts.description,
+          closingDate: alerts.closingDate,
           positions: alerts.positions,
           requirements: alerts.requirements,
           contentExcerpt: alerts.contentExcerpt,
@@ -1737,6 +1790,10 @@ if (
         portal_name: a.portalName || "Official Portal",
         portal_url: a.portalUrl || a.sourceUrl,
         deadline: a.deadline || "TBA",
+        location_state: a.locationState || "",
+        location: a.location || "",
+        description: a.description || "",
+        closing_date: a.closingDate || null,
         positions: a.positions || "Cadre Openings",
         requirements: a.requirements || "Standard Requirements",
         source_url: a.sourceUrl,
@@ -1800,17 +1857,22 @@ if (
 
       const insertRes = await client.execute({
         sql: `INSERT INTO alerts (
-          event_type, title, positions, deadline, requirements, source_url,
+          event_type, title, positions, deadline, location_state, location,
+          description, closing_date, requirements, source_url,
           content_excerpt, trust_score, ai_classification, ai_confidence,
           ai_red_flags, status, is_verified, verified_at, recipients_count,
           sent_at, report_count, created_at, updated_at, agency_id, portal_id,
           decision_source, admin_notes
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
         args: [
           body.event_type || "RECRUITMENT_OPEN",
           body.title,
           body.positions || "Positions available",
           body.deadline || "Open until filled",
+          String(body.location_state || "").trim() || null,
+          String(body.location || "").trim() || null,
+          String(body.description || "").trim() || null,
+          String(body.closing_date || "").trim() || null,
           body.requirements || "Refer to official portal instructions.",
           body.source_url || "https://gov.ng",
           body.content_excerpt || body.title,
@@ -1852,6 +1914,10 @@ if (
           portal_name: "Official Portal",
           portal_url: created.source_url,
           deadline: created.deadline,
+          location_state: created.location_state || "",
+          location: created.location || "",
+          description: created.description || "",
+          closing_date: created.closing_date || null,
           positions: created.positions,
           requirements: created.requirements,
           source_url: created.source_url,
@@ -2007,6 +2073,37 @@ if (
         })
         .returning();
 
+      // A Portal URL on create lands in the portals table, the same place
+      // the public agency endpoints read it from.
+      const createPortalUrl = String(body.portal_url || "").trim();
+      if (created && createPortalUrl) {
+        await db.insert(portals).values({
+          name: `${name} Portal`,
+          url: createPortalUrl,
+          scrapeMethod: "REQUESTS",
+          checkIntervalMinutes: 30,
+          isActive: true,
+          status: "online",
+          lastCheckedAt: null,
+          lastSuccessfulCheckAt: null,
+          lastChangeDetectedAt: null,
+          consecutiveFailures: 0,
+          uptimePercentage: 100.0,
+          notes: null,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          agencyId: created.id,
+          confidence: null,
+          country: "NG",
+          healthStatus: "ONLINE",
+          pollInterval: null,
+          priority: "MEDIUM",
+          responseTimeMs: 0,
+          tags: null,
+          locationState: "Federal",
+        });
+      }
+
       return jsonResponse(created, 201);
     } catch (err: any) {
       return jsonResponse({ error: err.message }, 500);
@@ -2034,6 +2131,52 @@ if (
       if (body.vetted_score !== undefined) updateData.vettedScore = body.vetted_score;
 
       await db.update(agencies).set(updateData).where(eq(agencies.id, id));
+
+      // The agency's public portal_url lives in the portals table, not on
+      // the agencies row, so a Portal URL edit lands there: update the
+      // agency's main portal, or create one when it has none yet. An empty
+      // value clears nothing — it simply leaves the portal untouched.
+      if (body.portal_url !== undefined) {
+        const portalUrl = String(body.portal_url || "").trim();
+        if (portalUrl) {
+          const agencyPortals = await db.select().from(portals).where(eq(portals.agencyId, id));
+          const mainPortal =
+            agencyPortals.find((p) => p.isActive && (p.status?.toLowerCase() === "online" || p.healthStatus?.toLowerCase() === "online"))
+            || agencyPortals.find((p) => p.isActive)
+            || agencyPortals[0];
+          if (mainPortal) {
+            await db.update(portals).set({ url: portalUrl, updatedAt: new Date().toISOString() }).where(eq(portals.id, mainPortal.id));
+          } else {
+            const [agencyRow] = await db.select().from(agencies).where(eq(agencies.id, id)).limit(1);
+            await db.insert(portals).values({
+              name: agencyRow ? `${agencyRow.name} Portal` : "Official Portal",
+              url: portalUrl,
+              scrapeMethod: "REQUESTS",
+              checkIntervalMinutes: 30,
+              isActive: true,
+              status: "online",
+              lastCheckedAt: null,
+              lastSuccessfulCheckAt: null,
+              lastChangeDetectedAt: null,
+              consecutiveFailures: 0,
+              uptimePercentage: 100.0,
+              notes: null,
+              createdAt: new Date().toISOString(),
+              updatedAt: new Date().toISOString(),
+              agencyId: id,
+              confidence: null,
+              country: "NG",
+              healthStatus: "ONLINE",
+              pollInterval: null,
+              priority: "MEDIUM",
+              responseTimeMs: 0,
+              tags: null,
+              locationState: "Federal",
+            });
+          }
+        }
+      }
+
       const [updated] = await db.select().from(agencies).where(eq(agencies.id, id)).limit(1);
       return jsonResponse(updated);
     } catch (err: any) {

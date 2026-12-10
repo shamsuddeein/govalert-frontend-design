@@ -41,3 +41,19 @@ export const fetchBlogPostForSsr = createServerFn({ method: "GET" }).handler(
     return callApi(`/api/v1/blog/${encodeURIComponent(slug)}`);
   },
 );
+
+export const fetchAgencyDetailForSsr = createServerFn({ method: "GET" }).handler(
+  async ({ data }) => {
+    const key = String((data as { key?: string } | undefined)?.key ?? "");
+    if (!key) return null;
+    return callApi(`/api/v1/agencies/${encodeURIComponent(key)}`);
+  },
+);
+
+export const fetchAgencyJobsForSsr = createServerFn({ method: "GET" }).handler(
+  async ({ data }) => {
+    const agency = String((data as { agency?: string } | undefined)?.agency ?? "");
+    if (!agency) return null;
+    return callApi(`/api/v1/jobs?agency=${encodeURIComponent(agency)}&page_size=100`);
+  },
+);

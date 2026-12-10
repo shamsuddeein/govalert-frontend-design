@@ -71,6 +71,20 @@ export const alerts = sqliteTable(
     title: text("title").notNull(),
     positions: text("positions"),
     deadline: text("deadline"),
+    // Real location of the recruitment, set by hand in the admin console.
+    // locationState is the Nigerian state (or "Federal"); location is the
+    // free-text locality ("Arochukwu, Abia State"). Both stay null until
+    // an editor fills them in — the API falls back to the portal's state.
+    locationState: text("location_state"),
+    location: text("location"),
+    // Full public description of the notice, written at capture time.
+    // Distinct from contentExcerpt (a short internal summary).
+    description: text("description"),
+    // The real closing date as an ISO date (YYYY-MM-DD), entered by hand.
+    // Never derived from the free-text deadline above; null when the
+    // advert gives no exact date. Only this field may feed the
+    // JobPosting schema's validThrough.
+    closingDate: text("closing_date"),
     requirements: text("requirements"),
     sourceUrl: text("source_url").notNull(),
     contentExcerpt: text("content_excerpt"),

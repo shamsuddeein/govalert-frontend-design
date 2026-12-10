@@ -1,5 +1,6 @@
 import { eq, desc } from "drizzle-orm";
 import { db, agencies, alerts, blogPosts } from "../db/index";
+import { BLOG_SLUG_REDIRECTS } from "../src/lib/permanent-redirects";
 
 const SITE_ORIGIN = "https://www.recruitmentalert.com.ng";
 
@@ -45,7 +46,9 @@ export async function handleSitemapRequest(): Promise<Response> {
     { loc: "/agencies", lastmod: today, changefreq: "daily", priority: "0.9" },
     { loc: "/blog", lastmod: today, changefreq: "daily", priority: "0.9" },
     { loc: "/telegram", lastmod: today, changefreq: "weekly", priority: "0.85" },
-    { loc: "/search", lastmod: today, changefreq: "daily", priority: "0.8" },
+    // /search is deliberately absent: internal search pages are thin and
+    // duplicate, and the page itself is noindex — it has no place in the
+    // sitemap.
     { loc: "/verification", lastmod: today, changefreq: "monthly", priority: "0.75" },
     { loc: "/about", lastmod: today, changefreq: "monthly", priority: "0.7" },
     { loc: "/shamsuddeen", lastmod: today, changefreq: "monthly", priority: "0.7" },
@@ -95,6 +98,9 @@ export async function handleSitemapRequest(): Promise<Response> {
     .orderBy(desc(blogPosts.createdAt));
   for (const post of postRows) {
     if (!post.slug) continue;
+    // Duplicate slugs 301 to their canonical article and must not be
+    // listed — the sitemap used to point at the orphan copies.
+    if (post.slug in BLOG_SLUG_REDIRECTS) continue;
     urls.push({
       loc: `/blog/${post.slug}`,
       lastmod: toLastmod(post.updatedAt || post.publishedDate || post.createdAt, today),

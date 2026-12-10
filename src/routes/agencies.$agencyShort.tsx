@@ -1,8 +1,9 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute, Link, notFound, redirect } from '@tanstack/react-router'
 import { useState, useEffect } from "react";
 import { Nav, Footer } from "../components/layout";
 import { StatusBadge, JobsEmptyState, type Status } from "./index";
-import { api, ApiAgency } from "../lib/api";
+import { api, ApiAgency, validateAndSanitizeAgency } from "../lib/api";
+import { fetchAgencyDetailForSsr, fetchAgencyJobsForSsr } from "../lib/ssr-data";
 import { safeFormatDate, safeFormatDateTime } from "../lib/formatDate";
 
 import { OfficialSourceLink } from "../components/OfficialSourceLink";
@@ -10,7 +11,52 @@ import { AgencyCrest } from "../components/AgencyCrest";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 
+// Jobs arrive as API rows; the agency page shows a small mapped shape.
+function mapAgencyJob(j: any) {
+  return {
+    id: j.ref || (j as any).id,
+    agencyShort: j.agency_acronym,
+    title: j.title,
+    deadline: j.deadline || "Pending",
+    status: (j.status === "new_opening" ? "new" : j.status) as Status,
+    detected: safeFormatDate(j.published_at),
+    category: j.category,
+    state: j.location_state,
+    createdAt: j.published_at,
+    positions: j.positions || "Multiple Positions",
+  };
+}
+
 export const Route = createFileRoute("/agencies/$agencyShort")({
+  // Same SSR treatment as the job and blog detail pages: hand the agency
+  // its data before first render so the served HTML carries the content
+  // and SeoHead tags. Before this the agency page shipped an empty shell
+  // (no title, no content) while all 56 agencies sat in the sitemap.
+  // A loader miss is a real 404, and any key that is not the canonical
+  // lowercase slug (e.g. an uppercase acronym) redirects to it, so
+  // crawlers only ever see one URL per agency.
+  loader: async ({ params }) => {
+    const raw = await fetchAgencyDetailForSsr({ data: { key: params.agencyShort } });
+    const agency = raw ? validateAndSanitizeAgency(raw) : null;
+    if (!agency) throw notFound();
+    if (params.agencyShort !== agency.slug) {
+      throw redirect({
+        to: "/agencies/$agencyShort",
+        params: { agencyShort: agency.slug },
+        statusCode: 301,
+      });
+    }
+    let initialJobs: any[] = [];
+    try {
+      const jobsData = await fetchAgencyJobsForSsr({ data: { agency: agency.acronym } });
+      if (jobsData && Array.isArray(jobsData.results)) {
+        initialJobs = jobsData.results.map(mapAgencyJob);
+      }
+    } catch {
+      // Jobs retry on the client; a miss here must not block the page.
+    }
+    return { initialAgency: agency, initialJobs };
+  },
   component: AgencyProfilePage,
 });
 
@@ -20,10 +66,11 @@ function Divider() {
 
 function AgencyProfilePage() {
   const { agencyShort } = Route.useParams();
+  const { initialAgency, initialJobs } = Route.useLoaderData();
 
-  const [agency, setAgency] = useState<ApiAgency | null>(null);
-  const [activeJobs, setActiveJobs] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [agency, setAgency] = useState<ApiAgency | null>(initialAgency);
+  const [activeJobs, setActiveJobs] = useState<any[]>(initialJobs);
+  const [loading, setLoading] = useState(!initialAgency);
   const [error, setError] = useState<string | null>(null);
 
   const fetchAgencyData = async () => {
@@ -41,19 +88,7 @@ function AgencyProfilePage() {
         setAgency(agencyData);
         const jobsData = await api.getJobs({ agency: agencyData.acronym });
         if (jobsData && jobsData.results) {
-          const mappedJobs = jobsData.results.map((j) => ({
-            id: j.ref || (j as any).id,
-            agencyShort: j.agency_acronym,
-            title: j.title,
-            deadline: j.deadline || "Pending",
-            status: (j.status === "new_opening" ? "new" : j.status) as Status,
-            detected: safeFormatDate(j.published_at),
-            category: j.category,
-            state: j.location_state,
-            createdAt: j.published_at,
-            positions: j.positions || "Multiple Positions",
-          }));
-          setActiveJobs(mappedJobs);
+          setActiveJobs(jobsData.results.map(mapAgencyJob));
         } else {
           setActiveJobs([]);
         }
@@ -69,6 +104,9 @@ function AgencyProfilePage() {
   };
 
   useEffect(() => {
+    // When the loader already supplied the agency, there is nothing to
+    // fetch — the client fetch only runs as a fallback (and for Retry).
+    if (initialAgency) return;
     fetchAgencyData();
   }, [agencyShort]);
 
