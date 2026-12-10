@@ -98,11 +98,11 @@ function ContactPage() {
                   <select
                     value={inquiryType}
                     onChange={(e) => setInquiryType(e.target.value)}
-                    className="h-11 w-full rounded-[10px] border border-border bg-background px-3.5 py-2 text-xs focus:border-primary focus:outline-none"
+                    className="h-11 w-full min-w-0 rounded-[10px] border border-border bg-background px-3.5 pr-10 py-2 text-sm focus:border-primary focus:outline-none"
                   >
-                    <option value="scam">Report a Fake Recruitment Portal (Scam Desk)</option>
-                    <option value="uptime">Report a Broken Official Link</option>
-                    <option value="support">Technical Support & Account Issues</option>
+                    <option value="scam">Scam report — fake portal</option>
+                    <option value="uptime">Broken official link</option>
+                    <option value="support">Technical support</option>
                     <option value="partnership">Partnerships & Press</option>
                   </select>
                 </div>

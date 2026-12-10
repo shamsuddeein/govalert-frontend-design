@@ -8,7 +8,7 @@ import { api, ApiJob, ApiAgency } from "../lib/api";
 import { toast } from "sonner";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
-import { safeFormatDate, shortDeadline } from "../lib/formatDate";
+import { safeFormatDate, shortDeadline, isJobClosed } from "../lib/formatDate";
 
 export const Route = createFileRoute("/search")({
   component: SearchPage,
@@ -21,6 +21,7 @@ type DisplayJob = {
   title: string;
   deadline: string;
   status: string;
+  closingDate: string | null;
   detected: string;
   category: string;
   state: string;
@@ -61,7 +62,7 @@ function SearchPage() {
   const [agency, setAgency] = useState("");
   const [sortBy, setSortBy] = useState("recent");
   const [agenciesList, setAgenciesList] = useState<ApiAgency[]>([]);
-  const [showAdvanced, setShowAdvanced] = useState(true);
+  const [showAdvanced, setShowAdvanced] = useState(false);
 
   const [results, setResults] = useState<DisplayJob[]>([]);
   const [totalCount, setTotalCount] = useState(0);
@@ -98,7 +99,8 @@ function SearchPage() {
           agencyShort: j.agency_acronym,
           title: j.title,
           deadline: j.deadline || "Pending",
-          status: j.status === "new_opening" ? "new" : j.status,
+          status: isJobClosed(j.status, (j as any).closing_date) ? "closed" : j.status === "new_opening" ? "new" : j.status,
+          closingDate: (j as any).closing_date || null,
           detected: j.published_at ? safeFormatDate(j.published_at) : "Unknown",
           category: j.category,
           state: j.location_state,
@@ -215,7 +217,7 @@ function SearchPage() {
 
               <button
                 onClick={() => setShowAdvanced(!showAdvanced)}
-                className="flex shrink-0 items-center gap-2 h-[44px] px-4 text-xs font-semibold rounded-[6px] border border-border hover:bg-muted/50 cursor-pointer"
+                className="flex sm:hidden shrink-0 items-center gap-2 h-[44px] px-4 text-xs font-semibold rounded-[6px] border border-border hover:bg-muted/50 cursor-pointer"
               >
                 {/* Sliders horizontal */}
                 <svg className="size-4" fill="none" viewBox="0 0 16 16" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
@@ -232,8 +234,8 @@ function SearchPage() {
             </div>
 
             {/* Advanced Filters Expandable Grid */}
-            {showAdvanced && (
-              <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2 md:grid-cols-4 border-t border-border pt-4 mt-1">
+            {(
+              <div className={`${showAdvanced ? "grid" : "hidden"} sm:grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2 md:grid-cols-4 border-t border-border pt-4 mt-1`}>
                 <div className="flex flex-col gap-1.5"><label className="text-[10px] font-sans font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">Agency</label><select id="search-agency" value={agency} onChange={(e) => setAgency(e.target.value)} className="h-[44px] w-full rounded-[10px] border border-border bg-background px-3 text-xs text-foreground"><option value="" className="bg-card text-foreground">{acronyms.length === 0 ? "Loading agencies…" : "All Agencies"}</option>{acronyms.map((a) => (<option key={a} value={a} className="bg-card text-foreground">{a}</option>))}</select></div>
                 <div className="flex flex-col gap-1.5">
                   <label className="text-[10px] font-sans font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
@@ -391,7 +393,7 @@ function SearchPage() {
                     Posted {job.detected}
                   </span>
                   <span className="inline-flex items-center gap-1 font-medium text-[#0a5c38] dark:text-[#3fb68e] group-hover:underline">
-                    View &amp; Apply{" "}<span aria-hidden="true">›</span>
+                    {job.status === "closed" ? "Applications closed" : "View & Apply"}{" "}<span aria-hidden="true">›</span>
                   </span>
                 </div>
               </Link>

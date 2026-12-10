@@ -81,3 +81,13 @@ export function closingLabel(closingDate: string | null | undefined, deadline: s
   if (closingDate) return safeFormatDate(closingDate);
   return shortDeadline(deadline);
 }
+
+// One closed rule everywhere (detail page, cards, search, stats):
+// status "closed" OR a confirmed closing_date before today in Lagos.
+// A past-deadline listing must never show an Apply action anywhere.
+export function isJobClosed(status: string | null | undefined, closingDate: string | null | undefined): boolean {
+  if (status === "closed") return true;
+  if (!closingDate) return false;
+  const todayLagos = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date());
+  return closingDate.slice(0, 10) < todayLagos;
+}

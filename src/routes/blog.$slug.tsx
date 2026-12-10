@@ -310,14 +310,14 @@ function renderMarkdownContent(content: string) {
       if (trimmed.startsWith("### ")) {
         flushList();
         elements.push(
-          <h3 key={`h3-${keyCounter++}`} className="text-xl font-bold text-foreground mt-8 mb-3 font-sans tracking-tight">
+          <h3 key={`h3-${keyCounter++}`} className="text-[20px] font-bold text-foreground mt-9 mb-3 font-sans tracking-tight leading-snug">
             {trimmed.replace("### ", "")}
           </h3>
         );
       } else if (trimmed.startsWith("## ")) {
         flushList();
         elements.push(
-          <h2 key={`h2-${keyCounter++}`} className="text-[22px] font-bold text-foreground mt-10 mb-3 font-sans tracking-tight">
+          <h2 key={`h2-${keyCounter++}`} className="text-[26px] font-bold text-foreground mt-12 mb-4 font-sans tracking-tight leading-tight">
             {trimmed.replace("## ", "")}
           </h2>
         );

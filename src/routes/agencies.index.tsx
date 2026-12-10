@@ -237,18 +237,18 @@ function AgenciesIndexPage() {
 
             {/* Grid Layout of Agencies */}
             {filteredAgencies.length > 0 ? (
-              <div className="flex flex-col divide-y divide-border border-t border-b border-border">
+              <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {filteredAgencies.map((agency) => {
                   return (
                     <div
                       key={agency.acronym}
-                      className="group py-6"
+                      className="group flex min-w-0 flex-col rounded-[18px] border border-border bg-card p-5"
                     >
                       <div className="space-y-3 sm:space-y-4">
                         {/* Top Row: Acronym */}
                         <div className="flex items-center justify-between gap-2 min-w-0">
                           <div className="flex items-center gap-2 min-w-0 flex-1">
-                            <AgencyLogo short={agency.acronym} url={agency.portal_url} size={52} className="shrink-0" />
+                            <AgencyLogo short={agency.acronym} url={agency.portal_url} size={56} className="shrink-0" />
                             <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground truncate min-w-0">
                               {agency.acronym}
                             </span>
@@ -272,7 +272,7 @@ function AgenciesIndexPage() {
                       </div>
 
                       {/* Footer */}
-                      <div className="mt-3 flex items-center justify-end text-[13px] font-sans">
+                      <div className="mt-auto flex items-center justify-start pt-4 text-[13px] font-sans">
                         <Link
                           to="/agencies/$agencyShort"
                           params={{ agencyShort: (agency.slug || agency.acronym).toLowerCase() }}

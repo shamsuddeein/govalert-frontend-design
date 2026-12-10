@@ -5,7 +5,7 @@ import { AgencyLogo } from "../components/AgencyLogo";
 import { StatusBadge, JobCardSkeleton, JobsEmptyState, JobsErrorState, type Job, type Status } from "./index";
 import { api, ApiAgency, ApiJob, isAuthenticated, validateAndSanitizeJob } from "../lib/api";
 import { fetchJobsListForSsr } from "../lib/ssr-data";
-import { safeFormatDate, closingLabel } from "../lib/formatDate";
+import { safeFormatDate, closingLabel, isJobClosed } from "../lib/formatDate";
 
 import { toast } from "sonner";
 import { OfficialSourceLink } from "../components/OfficialSourceLink";
@@ -398,7 +398,7 @@ function JobsPage() {
                 <div className="flex flex-col divide-y divide-border border-t border-b border-border">
                   {jobs.map((job) => {
                     const portalUrl = job.officialUrl || "";
-                    const isClosed = job.status === "closed";
+                    const isClosed = isJobClosed(job.status, job.closingDate);
 
                     return (
                       <div
@@ -412,7 +412,7 @@ function JobsPage() {
                               <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground truncate min-w-0">
                                 {job.agency}
                               </span>
-                              <StatusBadge status={job.status} />
+                              <StatusBadge status={isClosed ? "closed" : job.status} />
                             </div>
 
                             <h3 className="mt-3 text-xl sm:text-[22px] font-bold leading-snug text-foreground">
