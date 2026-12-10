@@ -382,7 +382,7 @@ function JobDetailPage() {
           <AgencyCrest name={job.agency_name} acronym={job.agency_acronym} logoUrl={job.agency_logo_url} size={40} />
           <Link
             to="/agencies/$agencyShort"
-            params={{ agencyShort: job.agency_acronym || job.agency_slug || "" }}
+            params={{ agencyShort: job.agency_slug || job.agency_acronym.toLowerCase() || "" }}
             className="min-w-0 max-w-full break-words text-[11px] font-bold uppercase tracking-[0.08em] sm:tracking-[0.14em] text-[#0a5c38] dark:text-[#3fb68e] hover:underline"
           >
             {job.agency_name}

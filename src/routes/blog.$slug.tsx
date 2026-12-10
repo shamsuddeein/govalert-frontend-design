@@ -1,9 +1,10 @@
-import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound, redirect } from "@tanstack/react-router";
 import { useState, useEffect, useMemo } from "react";
 import { Nav, Footer } from "../components/layout";
 import { blogPosts as fallbackPosts, BlogPost } from "../lib/blogData";
 import { api } from "../lib/api";
 import { fetchBlogPostForSsr } from "../lib/ssr-data";
+import { BLOG_SLUG_REDIRECTS } from "../lib/permanent-redirects";
 import { formatBlogDate } from "../lib/formatDate";
 import { formatReadTime } from "../lib/readTime";
 import { SeoHead } from "../components/SeoHead";
@@ -19,6 +20,12 @@ export const Route = createFileRoute("/blog/$slug")({
   // fallback is a real 404 — the page used to serve a 200 shell and show
   // "Loading article..." forever.
   loader: async ({ params }) => {
+    // Duplicate slugs 301 to their canonical article (the server entry
+    // does the same at HTTP level; this covers client-side navigation).
+    const duplicateTarget = BLOG_SLUG_REDIRECTS[params.slug];
+    if (duplicateTarget) {
+      throw redirect({ to: "/blog/$slug", params: { slug: duplicateTarget }, statusCode: 301 });
+    }
     // The notFound throw must sit outside the try/catch: a blanket catch
     // would swallow it and the page would soft-404 again.
     let raw: any = null;

@@ -2,6 +2,21 @@ import "./lib/error-capture";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
+import { BLOG_SLUG_REDIRECTS } from "./lib/permanent-redirects";
+
+// Resolve a retired URL to its permanent target, or null. Only the
+// duplicate blog slugs live here; agency case variants are handled in
+// the agency route loader, which needs the agency record to know the
+// canonical slug.
+function resolvePermanentRedirect(pathname: string): string | null {
+  const path = pathname.replace(/\/$/, "") || "/";
+  const blogMatch = path.match(/^\/blog\/([^/]+)$/);
+  if (blogMatch) {
+    const target = BLOG_SLUG_REDIRECTS[blogMatch[1]];
+    if (target) return `/blog/${target}`;
+  }
+  return null;
+}
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -47,6 +62,17 @@ function isH3SwallowedErrorBody(body: string): boolean {
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     const url = new URL(request.url);
+
+    // Permanent redirects for retired URLs. This runs before the SSR
+    // handler so crawlers (and any direct request) see a real 301, not
+    // the SPA shell or a client-side navigation.
+    const redirectTarget = resolvePermanentRedirect(url.pathname);
+    if (redirectTarget) {
+      return new Response(null, {
+        status: 301,
+        headers: { location: redirectTarget + url.search },
+      });
+    }
 
     if (url.pathname.startsWith("/api/")) {
       try {
