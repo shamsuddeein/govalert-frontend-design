@@ -5,39 +5,38 @@
 // generated cover, shown on the job detail page and used as the social
 // share image.
 //
-// VARIETY RULE (his verdict 2026-12-10, "Same images"): every cover
-// must be visibly its own — different composition, subject, angle and
-// background. NEVER the repeated template of a group of people standing
-// in a row on white. Prefer still life / close-up / environment scenes;
-// people as the main subject in at most a minority of covers, and then
-// seated, from behind, or in action — never posed facing camera.
-// Brand coherence only: clean editorial illustration, emerald as the
-// accent colour, no text, no logos, no flags, no coats of arms. Covers
-// never depict a real institution building, crest or named person, and
-// imply no endorsement.
+// STYLE RULE (his confirmed taste, verdict 2026-12-10 18:19 "I like
+// this kind of images it look good but you changed them"): CLEAN flat
+// editorial illustration — Nigerian people, soft white/light-grey
+// background, emerald green accent, lots of white space, no text, no
+// logos, no flags, no coats of arms. Variety means a distinct scene
+// per post in the SAME clean style. A rich/cinematic cover set was
+// tried 2026-12-10 and rejected the same day; never darken or richen
+// covers without his word. Covers never depict a real institution
+// building, crest or named person, and imply no endorsement.
 //
 // CACHE RULE: /jobs/*.svg is served immutable (1-year cache). Never
 // replace a cover's contents at the same URL — ship a new versioned
 // filename (<ref>-v2.svg, -v3, …), point this registry at it, and
 // delete the old file in the same PR.
 //
-// To add a cover for a new alert: generate the image (variety rule
+// To add a cover for a new alert: generate the image (style rule
 // above), save it as public/jobs/<ref>.svg, and add the ref with its
 // filename and pixel size below.
 
 const JOB_COVERS: Record<string, { file: string; width: number; height: number }> = {
-  // Orthopaedic still life: crutches, prosthetic leg, knee X-ray.
-  "0032-GA": { file: "0032-GA-v2.svg", width: 1200, height: 400 }, // National Orthopaedic Hospital, Igbobi
-  // Lecture hall from behind the students.
-  "0033-GA": { file: "0033-GA-v2.svg", width: 1200, height: 514 }, // Federal University of Education, Kontagora
-  // Nurse pushing a wheelchair down a corridor, back view.
-  "0034-GA": { file: "0034-GA-v2.svg", width: 1200, height: 514 }, // UDUTH Sokoto
-  // Engineering workbench close-up, dark charcoal.
-  "0035-GA": { file: "0035-GA-v2.svg", width: 1200, height: 400 }, // Federal Polytechnic, Ede
-  // Students under a tree outdoors with laptops and solar panel.
-  "0036-GA": { file: "0036-GA-v2.svg", width: 1200, height: 400 }, // ASCETA Arochukwu
-  // Laboratory macro: microscope, test tubes, DNA helix.
-  "0037-GA": { file: "0037-GA-v2.svg", width: 1200, height: 400 }, // Federal University of Health Sciences, Otukpo
+  // Physiotherapy scene: patient on parallel bars with staff.
+  "0032-GA": { file: "0032-GA-v3.svg", width: 1200, height: 400 }, // National Orthopaedic Hospital, Igbobi
+  // Lecturers and student teachers with books and a laptop.
+  "0033-GA": { file: "0033-GA-v3.svg", width: 1200, height: 600 }, // Federal University of Education, Kontagora
+  // Ward round beside a hospital bed.
+  "0034-GA": { file: "0034-GA-v3.svg", width: 1200, height: 400 }, // UDUTH Sokoto
+  // Engineering workshop bench with students.
+  "0035-GA": { file: "0035-GA-v3.svg", width: 1200, height: 400 }, // Federal Polytechnic, Ede
+  // Technical classroom, teacher and students at a bench.
+  "0036-GA": { file: "0036-GA-v3.svg", width: 1200, height: 400 }, // ASCETA Arochukwu
+  // Health workers in a laboratory with a microscope.
+  "0037-GA": { file: "0037-GA-v3.svg", width: 1200, height: 600 }, // Federal University of Health Sciences, Otukpo
 };
 
 export interface JobCover {
