@@ -678,6 +678,19 @@ export const adminApi = {
     };
   },
 
+  // Database Maintenance
+  runColumnMigration: async (): Promise<{
+    columns_before: string[];
+    columns_added: string[];
+    columns_after: string[];
+  }> => {
+    return adminRequest<{
+      columns_before: string[];
+      columns_added: string[];
+      columns_after: string[];
+    }>("/migrate-columns", { method: "POST" });
+  },
+
   // Blog Post Management
   getBlogPosts: async (): Promise<{ results: AdminBlogPostRecord[]; count: number }> => {
     const res = await adminRequest<{ results: AdminBlogPostRecord[]; count: number }>("/blog/");

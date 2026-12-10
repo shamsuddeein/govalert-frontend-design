@@ -1,7 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
-import { KeyRound, ShieldCheck } from "lucide-react";
-import { getAdminAccessToken, getAdminUser } from "../lib/adminApi";
+import { Database, KeyRound, ShieldCheck, Wrench } from "lucide-react";
+import {
+  adminApi,
+  getAdminAccessToken,
+  getAdminUser,
+} from "../lib/adminApi";
 
 export const Route = createFileRoute("/admin/security")({
   component: AdminSecurityPage,
@@ -24,6 +28,9 @@ function AdminSecurityPage() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [migrating, setMigrating] = useState(false);
+  const [migrationMessage, setMigrationMessage] = useState("");
+  const [migrationError, setMigrationError] = useState("");
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -74,6 +81,29 @@ function AdminSecurityPage() {
       setError("Could not reach the server. Please try again.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleRunMigration() {
+    setMigrationMessage("");
+    setMigrationError("");
+    setMigrating(true);
+    try {
+      const result = await adminApi.runColumnMigration();
+      const added = result?.columns_added ?? [];
+      if (added.length > 0) {
+        setMigrationMessage(`Columns added: ${added.join(", ")}`);
+      } else {
+        setMigrationMessage("Already up to date — nothing added");
+      }
+    } catch (err: any) {
+      setMigrationError(
+        err?.data?.error ||
+          err?.message ||
+          "Migration failed. Please try again."
+      );
+    } finally {
+      setMigrating(false);
     }
   }
 
@@ -175,6 +205,45 @@ function AdminSecurityPage() {
             {saving ? "Updating..." : "Change password"}
           </button>
         </form>
+      </div>
+
+      <div className="max-w-xl rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
+        <div className="mb-5 flex items-center gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#0e311d] text-[#d3ab56]">
+            <Database className="h-5 w-5" />
+          </span>
+          <div>
+            <h2 className="text-lg font-semibold text-[#0e311d]">
+              Database Maintenance
+            </h2>
+            <p className="text-sm text-gray-500">
+              Adds the location, description and closing-date columns to the
+              alerts table. Safe to run more than once — it only adds what is
+              missing.
+            </p>
+          </div>
+        </div>
+
+        {migrationMessage && (
+          <p className="mb-4 rounded-lg bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
+            {migrationMessage}
+          </p>
+        )}
+        {migrationError && (
+          <p className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+            {migrationError}
+          </p>
+        )}
+
+        <button
+          type="button"
+          onClick={handleRunMigration}
+          disabled={migrating}
+          className="inline-flex items-center gap-2 rounded-full bg-[#0e311d] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#0a2415] disabled:opacity-50"
+        >
+          <Wrench className="h-4 w-4" />
+          {migrating ? "Running..." : "Run Column Migration"}
+        </button>
       </div>
     </div>
   );
