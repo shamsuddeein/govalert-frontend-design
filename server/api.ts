@@ -2661,40 +2661,6 @@ if (
     }
   }
 
-  // One-off migration: add the location/description/closing-date columns to
-  // the alerts table when they are missing. Staff-only — this path sits under
-  // /api/v1/admin/, so the requireStaffAuth guard at the top of this handler
-  // applies, exactly as for every other admin route. Safe to call twice: the
-  // second run finds every column present and adds nothing.
-  if (pathname === "/api/v1/admin/migrate-columns" && method === "POST") {
-    try {
-      const requiredColumns = ["location_state", "location", "description", "closing_date"];
-
-      const beforeRes = await client.execute("PRAGMA table_info(alerts)");
-      const columnsBefore = (beforeRes.rows as any[]).map((r: any) => String(r.name));
-
-      const columnsAdded: string[] = [];
-      for (const column of requiredColumns) {
-        if (!columnsBefore.includes(column)) {
-          await client.execute(`ALTER TABLE alerts ADD COLUMN ${column} TEXT`);
-          columnsAdded.push(column);
-        }
-      }
-
-      const afterRes = await client.execute("PRAGMA table_info(alerts)");
-      const columnsAfter = (afterRes.rows as any[]).map((r: any) => String(r.name));
-
-      return jsonResponse({
-        columns_before: columnsBefore,
-        columns_added: columnsAdded,
-        columns_after: columnsAfter,
-      });
-    } catch (err: any) {
-      console.error("Error in /api/v1/admin/migrate-columns:", err);
-      return jsonResponse({ error: "Failed to run column migration" }, 500);
-    }
-  }
-
   // ─── 9. Telegram Webhook ───────────────────────────────────────────────────
   if (pathname === "/api/telegram/webhook" && method === "POST") {
     if (!bot) return jsonResponse({ error: "Telegram bot not configured" }, 503);
