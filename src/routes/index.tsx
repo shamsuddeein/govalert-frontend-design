@@ -345,17 +345,17 @@ function Hero({
 
   return (
     <section className="py-14 sm:py-20 bg-background w-full max-w-full overflow-hidden">
-      <div className="mx-auto max-w-[1184px] px-4 sm:px-6 w-full min-w-0 grid gap-12 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-center">
-        <div className="max-w-3xl space-y-5 sm:space-y-6 text-left">
+      <div className="mx-auto max-w-[1184px] px-4 sm:px-6 w-full min-w-0 grid grid-cols-[minmax(0,1fr)] gap-12 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-center">
+        <div className="min-w-0 w-full max-w-3xl space-y-5 sm:space-y-6 text-left">
                     
-         <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight text-foreground leading-[1.08]">
+         <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight text-foreground leading-[1.08] break-words">
             Nigerian government job openings
           </h1>
 
           <p className="text-base sm:text-lg leading-relaxed text-muted-foreground max-w-2xl font-sans">
             Current recruitment from federal agencies, with the official application link and the real closing date for every opening.
           </p>         
-          <div className="flex flex-wrap items-center gap-5 pt-2">
+          <div className="flex flex-col items-start gap-4 pt-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-5">
             <button
               onClick={handleBrowseJobs}
               className="h-[46px] rounded-full bg-[#0a5c38] hover:bg-[#0f7a4a] text-white dark:bg-[#3fb68e] dark:hover:bg-[#3fb68e]/90 dark:text-[#0c1015] px-7 text-[15px] font-medium transition-transform active:scale-[0.98] cursor-pointer"
@@ -373,12 +373,12 @@ function Hero({
           </div>
 
           {/* Search bar */}
-          <div className="pt-2 max-w-xl">
+          <div className="pt-2 w-full min-w-0 max-w-xl">
             <form
-              className="flex items-center gap-2 rounded-full bg-[#f5f5f7] dark:bg-white/[0.08] p-1.5 focus-within:ring-2 focus-within:ring-[#0a5c38] dark:focus-within:ring-[#3fb68e] transition-shadow w-full"
+              className="flex items-center gap-2 rounded-full bg-[#f5f5f7] dark:bg-white/[0.08] p-1.5 focus-within:ring-2 focus-within:ring-[#0a5c38] dark:focus-within:ring-[#3fb68e] transition-shadow w-full min-w-0"
               onSubmit={handleSubmit}
             >
-              <div className="relative flex-1">
+              <div className="relative flex-1 min-w-0">
                 <svg
                   className="pointer-events-none absolute left-[12px] top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"
                   fill="none"
@@ -393,7 +393,7 @@ function Hero({
                   value={inputValue}
                   onChange={(e) => setInputValue(e.target.value)}
                   placeholder="Search NNPC, Customs, EFCC, Police, Immigration..."
-                  className="w-full border-none bg-transparent py-3 pl-10 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none font-sans"
+                  className="w-full border-none bg-transparent py-3 pl-10 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none font-sans min-w-0"
                 />
               </div>
               <button
@@ -523,7 +523,7 @@ function LatestJobs({
         </div>
 
         {loading ? (
-          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3 items-start">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-6 md:grid-cols-2 lg:grid-cols-3 items-start">
             {Array.from({ length: hasFilters ? 6 : 2 }).map((_, i) => (
               <JobCardSkeleton key={i} />
             ))}
@@ -544,7 +544,7 @@ function LatestJobs({
                       isClosed ? "opacity-65" : ""
                     }`}
                   >
-                    <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-10">
+                    <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-10">
                       <div className="min-w-0">
                         <div className="flex items-center gap-3 min-w-0">
                           <AgencyLogo short={job.agencyShort || job.agency} size={36} />

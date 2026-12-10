@@ -287,7 +287,7 @@ function JobsPage() {
         {/* Search & Filter Controls Panel */}
         <div className="mb-8 rounded-[18px] bg-muted/50 dark:bg-muted/20 p-4 sm:p-6 space-y-4">
           <div className="flex flex-col sm:flex-row gap-3">
-            <div className="relative flex-1">
+            <div className="relative flex-1 min-w-0">
               <svg className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
               </svg>
@@ -296,7 +296,7 @@ function JobsPage() {
                 placeholder="Search job title, keywords, or agency..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="w-full h-[44px] rounded-full border border-transparent bg-[#f5f5f7] dark:bg-white/[0.08] pl-10 pr-4 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-[#0a5c38] dark:focus:ring-[#3fb68e] transition-shadow"
+                className="w-full h-[44px] rounded-full border border-transparent bg-[#f5f5f7] dark:bg-white/[0.08] pl-10 pr-4 text-sm text-foreground outline-none placeholder:text-muted-foreground min-w-0 focus:ring-2 focus:ring-[#0a5c38] dark:focus:ring-[#3fb68e] transition-shadow"
               />
             </div>
           </div>
@@ -306,7 +306,7 @@ function JobsPage() {
             <select
               value={agency}
               onChange={(e) => setAgency(e.target.value)}
-              className="rounded-[6px] border border-border bg-background p-2 text-foreground outline-none cursor-pointer focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
+              className="w-full min-w-0 rounded-[6px] border border-border bg-background p-2 text-foreground outline-none cursor-pointer focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
             >
               <option value="">All Agencies</option>
               {agencies.map((acronym) => (
@@ -317,7 +317,7 @@ function JobsPage() {
             <select
               value={category}
               onChange={(e) => setCategory(e.target.value)}
-              className="rounded-[6px] border border-border bg-background p-2 text-foreground outline-none cursor-pointer focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
+              className="w-full min-w-0 rounded-[6px] border border-border bg-background p-2 text-foreground outline-none cursor-pointer focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
             >
               <option value="">All Categories</option>
               {categoriesList.map((cat) => (
@@ -328,7 +328,7 @@ function JobsPage() {
             <select
               value={state}
               onChange={(e) => setState(e.target.value)}
-              className="rounded-[6px] border border-border bg-background p-2 text-foreground outline-none cursor-pointer focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
+              className="w-full min-w-0 rounded-[6px] border border-border bg-background p-2 text-foreground outline-none cursor-pointer focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
             >
               <option value="">All Locations</option>
               {states.map((st) => (
@@ -339,7 +339,7 @@ function JobsPage() {
             <select
               value={status}
               onChange={(e) => setStatus(e.target.value)}
-              className="rounded-[6px] border border-border bg-background p-2 text-foreground outline-none cursor-pointer focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
+              className="w-full min-w-0 rounded-[6px] border border-border bg-background p-2 text-foreground outline-none cursor-pointer focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
             >
               <option value="">All Statuses</option>
               <option value="new_opening">New Opening</option>
@@ -353,7 +353,7 @@ function JobsPage() {
         {/* Listings Section Anchor */}
         <div id="jobs-feed-grid">
           {loading ? (
-            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-6 md:grid-cols-2 lg:grid-cols-3">
               {Array.from({ length: 6 }).map((_, idx) => (
                 <JobCardSkeleton key={idx} />
               ))}
@@ -404,7 +404,7 @@ function JobsPage() {
                         key={job.id}
                         className={`group py-6 ${isClosed ? "opacity-65" : ""}`}
                       >
-                        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-10">
+                        <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-10">
                           <div className="min-w-0">
                             <div className="flex items-center gap-3 min-w-0">
                               <AgencyLogo short={job.agencyShort || job.agency} size={36} />

@@ -123,7 +123,7 @@ function AgenciesIndexPage() {
         jsonLd={[breadcrumbSchema]}
       />
       <Nav />
-      <main className="mx-auto max-w-[1184px] px-6 py-12">
+      <main className="mx-auto w-full max-w-[1184px] px-4 sm:px-6 py-12">
         <div className="mb-6">
           <BackButton to="/" label="Back to Home" />
         </div>
@@ -204,7 +204,7 @@ function AgenciesIndexPage() {
 
         {/* Loading and Error States */}
         {loading && (
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4 my-8">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2 lg:grid-cols-4 my-8">
             {Array.from({ length: 6 }).map((_, idx) => (
               <div key={idx} className="rounded-[8px] border border-border bg-card p-6 space-y-4 animate-pulse">
                 <div className="flex justify-between items-center">

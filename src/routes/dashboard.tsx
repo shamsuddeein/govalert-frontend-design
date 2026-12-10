@@ -200,9 +200,9 @@ function DashboardPage() {
         </div>
 
         {/* Outer Shell Grid (240px wide sidebar) */}
-        <div className="grid gap-6 sm:gap-8 lg:grid-cols-[240px_1fr]">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-8 lg:grid-cols-[240px_minmax(0,1fr)]">
           {/* Navigation Sidebar */}
-          <aside className="flex flex-row gap-2 overflow-x-auto pb-4 lg:flex-col lg:overflow-visible lg:pb-0 border-b border-border/40 lg:border-b-0 lg:border-r lg:border-border/40 lg:pr-6 no-scrollbar max-w-full">
+          <aside className="flex flex-row gap-2 overflow-x-auto pb-4 lg:flex-col lg:overflow-visible lg:pb-0 border-b border-border/40 lg:border-b-0 lg:border-r lg:border-border/40 lg:pr-6 no-scrollbar max-w-full min-w-0">
             <button
               onClick={() => setActiveTab("saved")}
               className={`flex items-center justify-between rounded-[18px] px-4 py-3 text-xs font-semibold shrink-0 cursor-pointer border transition-colors ${
@@ -309,7 +309,7 @@ function DashboardPage() {
                 </div>
 
                 {savedJobs.length > 0 ? (
-                  <div className="grid gap-6 sm:grid-cols-2">
+                  <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:grid-cols-2">
                     {savedJobs.map((job) => {
                       const ref = job.ref || job.id;
                       const agency = job.agency_name || job.agency;
@@ -515,7 +515,7 @@ function DashboardPage() {
                 </div>
 
                 <form onSubmit={handleSaveProfile} className="space-y-4">
-                  <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
                     <div className="flex flex-col gap-1.5">
                       <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                         First Name
@@ -596,7 +596,7 @@ function DashboardPage() {
                   </div>
 
                   <form onSubmit={handleChangePassword} className="space-y-4">
-                    <div className="grid gap-4 sm:grid-cols-3">
+                    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-3">
                       <div className="flex flex-col gap-1.5">
                         <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                           Current Password

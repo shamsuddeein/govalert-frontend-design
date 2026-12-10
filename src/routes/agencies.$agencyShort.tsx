@@ -114,7 +114,7 @@ function AgencyProfilePage() {
     return (
       <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans">
         <Nav />
-        <main className="mx-auto max-w-[720px] w-full px-6 py-12 space-y-6">
+        <main className="mx-auto max-w-[720px] w-full px-4 sm:px-6 py-12 space-y-6">
           <div className="h-6 bg-muted rounded w-1/4 animate-pulse" />
           <div className="h-8 bg-muted rounded w-1/2 animate-pulse" />
           <div className="h-16 bg-muted rounded w-full animate-pulse" />
@@ -218,7 +218,7 @@ function AgencyProfilePage() {
         jsonLd={[govtOrgSchema, breadcrumbSchema]}
       />
       <Nav />
-      <main className="mx-auto max-w-[720px] px-6 py-12">
+      <main className="mx-auto w-full max-w-[720px] px-4 sm:px-6 py-12">
         <div className="mb-4">
           <BackButton to="/agencies" label="Back to MDA Directory" />
         </div>
