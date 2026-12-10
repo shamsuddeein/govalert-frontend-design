@@ -10,11 +10,11 @@ export const Route = createFileRoute("/verification")({
 const faqList = [
   {
     q: "What is RecruitmentAlert Verification?",
-    a: "RecruitmentAlert is an independent alerts service. Every recruitment is traced to the official government website and its closing date before it is posted here, to protect job seekers from recruitment scams.",
+    a: "RecruitmentAlert is an independent alerts service. Every recruitment is traced to the official source and its closing date before it is posted here, to protect job seekers from recruitment scams.",
   },
   {
     q: "How do you verify a portal is authentic?",
-    a: "Each notice is traced to the agency's own official website or portal, and the address is confirmed as the agency's real official domain — not a look-alike. The positions, the closing date and the application link are taken from that official announcement. If a notice cannot be confirmed against the official source, it is not published.",
+    a: "Each notice is traced to the official source, and the address is confirmed as the agency's real official domain — not a look-alike. The positions, the closing date and the application link are taken from that official announcement. If a notice cannot be confirmed against the official source, it is not published.",
   },
   {
     q: "Is RecruitmentAlert affiliated with the Federal Government?",
@@ -47,7 +47,7 @@ const stages = [
     n: 3,
     label: "Stage 3",
     title: "Official Source Verified",
-    body: "The address is the agency's real official website, not a look-alike built to collect fees.",
+    body: "The address matches the agency's official source, not a look-alike built to collect fees.",
   },
   {
     n: 4,
