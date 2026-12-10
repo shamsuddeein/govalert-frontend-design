@@ -201,7 +201,7 @@ function formatInline(text: string, keyPrefix: string): React.ReactNode[] {
     if (link.start > last) nodes.push(...formatEmphasis(text.slice(last, link.start), `${keyPrefix}-t${idx}`));
     // Bare long URLs display as their host; href stays complete.
     let display = link.label ?? link.href;
-    if (!link.label && link.href.length > 42) {
+    if (!link.label && link.href.length > 34) {
       try {
         display = `${new URL(link.href).hostname.replace(/^www\./, "")} ›`;
       } catch {

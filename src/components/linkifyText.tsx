@@ -24,7 +24,7 @@ export function linkifyText(text: string, keyPrefix = "link"): React.ReactNode[]
     // a short label; the href always keeps the full address. When the
     // words just before the link name the form, use that as the label.
     let display = raw;
-    if (!isEmail && raw.length > 42) {
+    if (!isEmail && raw.length > 34) {
       const before = text.slice(Math.max(0, start - 80), start);
       if (/non-teaching[^.]*$/i.test(before)) {
         display = "Open non-teaching application form ›";
