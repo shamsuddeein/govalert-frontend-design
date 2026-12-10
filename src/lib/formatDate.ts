@@ -61,9 +61,10 @@ export function shortDeadline(val: string | null | undefined): string {
   const dmy = text.match(/\b(\d{1,2})\s+(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{4})\b/i);
   if (dmy) {
     const short = `${Number(dmy[1])} ${dmy[2].slice(0, 3)} ${dmy[3]}`;
-    // Unconfirmed earliest-reported dates stay qualified, never stated
-    // as the confirmed closing date.
-    return /earliest reported/i.test(text) ? `Apply before ${short}` : short;
+    // Short label is the date only — "Closes Apply before …" must
+    // never render. The unconfirmed/earliest-reported qualifier stays
+    // in the full deadline wording on the job detail page.
+    return short;
   }
   const mdy = text.match(/\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2}),?\s+(\d{4})\b/i);
   if (mdy) return `${Number(mdy[2])} ${mdy[1].slice(0, 3)} ${mdy[3]}`;

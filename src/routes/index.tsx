@@ -377,7 +377,7 @@ function Hero({
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 text-[15px] font-medium text-[#0a5c38] dark:text-[#3fb68e] hover:underline underline-offset-4 cursor-pointer"
             >
-              Get Telegram alerts <span aria-hidden="true">›</span>
+              Get Telegram alerts{" "}<span aria-hidden="true">›</span>
             </a>
           </div>
 
@@ -432,8 +432,8 @@ function Hero({
 
         {/* Real agency crests, self-hosted — the directory at a glance.
             Quiet grey panel; every crest is the agency's own logo. */}
-        <div className="hidden lg:block rounded-[18px] bg-[#f5f5f7] dark:bg-white/[0.04] p-6">
-          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Federal agencies</p>
+        <div className="rounded-[18px] bg-[#f5f5f7] dark:bg-white/[0.04] p-6">
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Government agencies</p>
           <div className="mt-5 grid grid-cols-4 gap-x-3 gap-y-5">
             {[
               ["NNPC", "NNPC", "nnpc"], ["NCS", "Customs", "ncs"], ["EFCC", "EFCC", "efcc"], ["NPF", "Police", "npf"],
@@ -447,7 +447,7 @@ function Hero({
             ))}
           </div>
           <Link to="/agencies" className="mt-6 inline-block text-sm font-medium text-[#0a5c38] dark:text-[#3fb68e] hover:underline underline-offset-4">
-            Browse the agency directory <span aria-hidden="true">›</span>
+            Browse the agency directory{" "}<span aria-hidden="true">›</span>
           </Link>
         </div>
       </div>
@@ -526,7 +526,7 @@ function LatestJobs({
               to="/jobs"
               className="text-xs font-medium text-primary underline decoration-1 underline-offset-4 cursor-pointer font-sans"
             >
-              View all listings <span aria-hidden="true">›</span>
+              View all listings{" "}<span aria-hidden="true">›</span>
             </Link>
           </div>
         </div>
@@ -590,7 +590,7 @@ function LatestJobs({
                         params={{ jobId: job.id }}
                         className="text-sm font-medium text-[#0a5c38] dark:text-[#3fb68e] hover:underline underline-offset-4"
                       >
-                        View details <span aria-hidden="true">›</span>
+                        View details{" "}<span aria-hidden="true">›</span>
                       </Link>
                     </div>
                   </div>
@@ -675,7 +675,7 @@ function FreeNotice() {
             <span className="text-muted-foreground">Never pay for a job form, a shortlist, or an application.</span>
           </p>
           <Link to="/blog/$slug" params={{ slug: "not-recruiting-these-agencies-say-they-have-no-open-recruitment-do-not-pay-anyone" }} className="mt-2 inline-block text-sm font-medium text-[#0a5c38] dark:text-[#3fb68e] hover:underline underline-offset-4">
-            Agencies that say they are not recruiting <span aria-hidden="true">›</span>
+            Agencies that say they are not recruiting{" "}<span aria-hidden="true">›</span>
           </Link>
         </div>
       </div>

@@ -391,7 +391,7 @@ function SearchPage() {
                     Posted {job.detected}
                   </span>
                   <span className="inline-flex items-center gap-1 font-medium text-[#0a5c38] dark:text-[#3fb68e] group-hover:underline">
-                    View &amp; Apply <span aria-hidden="true">›</span>
+                    View &amp; Apply{" "}<span aria-hidden="true">›</span>
                   </span>
                 </div>
               </Link>

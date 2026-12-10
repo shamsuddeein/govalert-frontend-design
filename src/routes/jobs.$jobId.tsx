@@ -112,7 +112,15 @@ function splitRequirementLines(requirements: string[] | undefined | null): strin
       .flatMap((part) => splitSentences(part.trim()))
       .map((part) => part.trim())
       .filter(Boolean);
-    lines.push(...parts);
+    for (const part of parts) {
+      // A part starting lowercase is a continuation fragment split
+      // from the previous requirement — merge it back, never bullet it.
+      if (lines.length > 0 && /^[a-z]/.test(part)) {
+        lines[lines.length - 1] = `${lines[lines.length - 1].replace(/[.;]$/, "")}; ${part}`;
+      } else {
+        lines.push(part);
+      }
+    }
   }
   return lines;
 }
@@ -494,7 +502,7 @@ function JobDetailPage() {
           {job.title}
         </h1>
         <div className="mt-3 flex flex-wrap items-center gap-3 min-w-0">
-          <AgencyCrest name={job.agency_name} acronym={job.agency_acronym} logoUrl={job.agency_logo_url} size={56} />
+          <AgencyCrest name={job.agency_name} acronym={job.agency_acronym} logoUrl={job.agency_logo_url} size={64} />
           <Link
             to="/agencies/$agencyShort"
             params={{ agencyShort: job.agency_slug || job.agency_acronym.toLowerCase() || "" }}
@@ -560,12 +568,12 @@ function JobDetailPage() {
           ) : (
             <a href={job.official_url.trim()} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-[#0a5c38] px-6 text-[15px] font-semibold text-white transition-colors hover:bg-[#084d2f] dark:bg-[#3fb68e] dark:text-[#06231a] dark:hover:bg-[#359e7c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a5c38]">
               <span>{applyLabel}</span>
-              <span aria-hidden="true">›</span>
+             {" "}<span aria-hidden="true">›</span>
             </a>
           )}
           <a href="https://t.me/RecruitmentAlertch" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-full border border-border bg-muted/50 px-6 text-[15px] font-semibold text-foreground transition-colors hover:bg-muted dark:bg-muted/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a5c38]">
             <span>Get Alerts on Telegram</span>
-            <span aria-hidden="true">›</span>
+           {" "}<span aria-hidden="true">›</span>
           </a>
         </div>
 
@@ -624,13 +632,13 @@ function JobDetailPage() {
               {(job.source_url || job.official_url) && (
                 <a href={job.source_url || job.official_url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-border bg-background px-5 text-[13px] font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a5c38]">
                   <span>Open official source</span>
-                  <span aria-hidden="true">›</span>
+                 {" "}<span aria-hidden="true">›</span>
                 </a>
               )}
               {!isClosed && job.official_url && (
                 <a href={job.official_url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-[#0a5c38] px-5 text-[13px] font-semibold text-white transition-colors hover:bg-[#084d2f] dark:bg-[#3fb68e] dark:text-[#06231a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a5c38]">
                   <span>{applyLabel}</span>
-                  <span aria-hidden="true">›</span>
+                 {" "}<span aria-hidden="true">›</span>
                 </a>
               )}
             </div>
@@ -722,7 +730,7 @@ function JobDetailPage() {
                 <svg className="size-[16px] fill-current shrink-0" viewBox="0 0 24 24">
                   <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69.01-.03.01-.14-.07-.2-.08-.06-.19-.04-.27-.02-.11.02-1.93 1.23-5.46 3.62-.51.35-.98.53-1.39.51-.46-.01-1.33-.26-1.99-.47-.8-.27-1.44-.41-1.39-.87.03-.24.35-.49.97-.75 3.79-1.65 6.32-2.73 7.57-3.26 3.61-1.53 4.36-1.8 4.85-1.8.11 0 .35.03.5.15.13.12.17.27.18.39-.01.08-.01.18-.02.26z" />
                 </svg>
-                <span>Get Alerts on Telegram</span> <span aria-hidden="true">›</span>
+                <span>Get Alerts on Telegram</span>{" "}<span aria-hidden="true">›</span>
               </a>
 
               {/* Save Job (Remains active) */}
