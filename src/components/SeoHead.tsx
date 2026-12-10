@@ -62,6 +62,13 @@ export function SeoHead({
           <meta property="og:image:height" content="630" />
         </>
       )}
+      {ogImage.endsWith(".svg") && (
+        <>
+          <meta property="og:image:type" content="image/svg+xml" />
+          <meta property="og:image:width" content="1200" />
+          <meta property="og:image:height" content="600" />
+        </>
+      )}
       <meta name="twitter:title" content={title} />
       <meta name="twitter:description" content={description} />
       <meta name="twitter:image" content={ogImage} />

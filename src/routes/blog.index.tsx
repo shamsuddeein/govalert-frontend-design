@@ -8,6 +8,7 @@ import { formatReadTime } from "../lib/readTime";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 import { BlogCover } from "../components/BlogCover";
+import { blogCoverUrl } from "../lib/blogCovers";
 
 export const Route = createFileRoute("/blog/")({
   component: BlogIndexPage,
@@ -179,7 +180,7 @@ function BlogIndexPage() {
                   className="group py-6"
                 >
                   <div className="mb-5">
-                    <BlogCover coverImage={post.cover_image} categoryDisplay={categoryTag} variant="index" />
+                    <BlogCover coverImage={post.cover_image || blogCoverUrl(post.slug)} categoryDisplay={categoryTag} variant="index" />
                   </div>
                   <div className="space-y-3">
                     <div className="flex items-center justify-between text-xs">
