@@ -8,6 +8,7 @@ import { formatBlogDate } from "../lib/formatDate";
 import { formatReadTime } from "../lib/readTime";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
+import { BlogCover } from "../components/BlogCover";
 import { Copy, Check } from "lucide-react";
 import { toast } from "sonner";
 
@@ -211,6 +212,7 @@ function BlogPostDetailPage() {
             category: detailRes.category || "recruitment",
             category_display: detailRes.category_display || (detailRes.category === "tech" ? "Tech Guides" : "Recruitment Guides"),
             content: detailRes.body || detailRes.content || "",
+            cover_image: detailRes.coverImage || detailRes.cover_image || undefined,
           });
         }
 
@@ -309,6 +311,7 @@ if (loading) return (<div className="min-h-screen bg-background text-foreground 
         description={post.meta_description || post.excerpt}
         canonicalUrl={`/blog/${post?.slug}`}
         ogType="article"
+        ogImage={post.cover_image || undefined}
         jsonLd={[blogArticleSchema, breadcrumbSchema]}
       />
       <Nav />
@@ -345,6 +348,12 @@ if (loading) return (<div className="min-h-screen bg-background text-foreground 
               {post.excerpt}
             </p>
           )}
+        </div>
+
+        {/* Cover — real cover image when the post has one, else the
+            branded emerald band (see BlogCover). */}
+        <div className="max-w-[680px] mx-auto mt-8">
+          <BlogCover coverImage={post.cover_image} categoryDisplay={categoryDisplay} variant="article" />
         </div>
 
         {/* Article Body - max 680px, font 17px, line height 1.7 */}

@@ -17,6 +17,9 @@ export interface BlogPost {
   content: string;
   body?: string;
   meta_description?: string;
+  // Optional cover image URL. blog_posts has no cover column yet; the
+  // field is wired end-to-end so a real cover drops in with no redesign.
+  cover_image?: string;
 }
 
 export const blogPosts: BlogPost[] = [
