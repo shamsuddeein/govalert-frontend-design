@@ -9,14 +9,13 @@
  * 4. Web Push API: Receives and displays instant recruitment alerts.
  */
 
-const VERSION = "v1.1.0";
+const VERSION = "v2.0.0";
 const STATIC_CACHE = `govalert-static-${VERSION}`;
 const PAGE_CACHE = `govalert-pages-${VERSION}`;
 const OFFLINE_CACHE = `govalert-offline-${VERSION}`;
 const MAX_PAGE_CACHE_SIZE = 50;
 
 const STATIC_ASSETS = [
-  "/",
   "/manifest.json",
   "/favicon.ico",
   "/favicon-32.png",
@@ -84,8 +83,9 @@ self.addEventListener("fetch", (event) => {
 
   // 1. Static Assets (CSS, JS, Fonts, Images) -> Cache-First
   const isStaticAsset =
-    STATIC_ASSETS.includes(url.pathname) ||
-    /\.(js|css|png|jpg|jpeg|svg|webp|ico|woff2?)$/i.test(url.pathname);
+    request.mode !== "navigate" &&
+    (STATIC_ASSETS.includes(url.pathname) ||
+    /\.(js|css|png|jpg|jpeg|svg|webp|ico|woff2?)$/i.test(url.pathname));
 
   if (isStaticAsset) {
     event.respondWith(
@@ -165,7 +165,7 @@ self.addEventListener("fetch", (event) => {
 self.addEventListener("push", (event) => {
   let data = {
     title: "New Verified Recruitment Alert",
-    body: "A new federal government recruitment notice has been verified.",
+    body: "A new government recruitment notice has been verified.",
     url: "/jobs",
     icon: "/icon-192.png",
   };

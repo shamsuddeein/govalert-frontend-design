@@ -246,7 +246,7 @@ function JobsPage() {
       {
         "@type": "ListItem",
         "position": 2,
-        "name": "Verified Federal Government Job Openings",
+        "name": "Verified Government Job Openings",
         "item": "https://www.recruitmentalert.com.ng/jobs"
       }
     ]
@@ -255,8 +255,8 @@ function JobsPage() {
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25 font-sans">
       <SeoHead
-        title="Federal Government Job Openings Nigeria 2026 — RecruitmentAlert"
-        description="Browse Nigerian federal government recruitment openings. Every opening shows its official application link and its real closing date."
+        title="Government Job Openings Nigeria 2026 — RecruitmentAlert"
+        description="Browse Nigerian federal and state government recruitment openings. Every opening shows its official application link and its real closing date."
         canonicalUrl="/jobs"
         jsonLd={[breadcrumbSchema]}
       />
@@ -275,10 +275,10 @@ function JobsPage() {
               <span className="pulsing-dot absolute inline-flex h-full w-full rounded-full bg-[#0a5c38] dark:bg-[#3fb68e] opacity-75"></span>
               <span className="relative inline-flex rounded-full h-2 w-2 bg-[#0a5c38] dark:bg-[#3fb68e]"></span>
             </span>
-            <span>Federal Recruitments</span>
+            <span>Government Recruitments</span>
           </div>
           <h1 className="text-[clamp(2rem,6vw,2.75rem)] font-bold tracking-tight text-foreground leading-[1.08] break-words">
-            Federal Recruitments Feed
+            Government Recruitments Feed
           </h1>
           <p className="text-[15px] text-muted-foreground max-w-2xl font-sans leading-relaxed">
             Every opening shows its official application link and its real closing date. Filter by agency, sector category, or application status.
@@ -408,7 +408,7 @@ function JobsPage() {
                         <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-10">
                           <div className="min-w-0">
                             <div className="flex items-center gap-3 min-w-0">
-                              <AgencyLogo short={job.agencyShort || job.agency} size={48} />
+                              <AgencyLogo short={job.agencyShort || job.agency} size={52} />
                               <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground truncate min-w-0">
                                 {job.agency}
                               </span>
@@ -466,7 +466,7 @@ function JobsPage() {
                             aria-label={`View details for ${job.title} (${job.agencyShort})`}
                             className="inline-flex items-center justify-center h-[44px] px-4 rounded-full border border-[#0a5c38] text-[#0a5c38] dark:border-[#3fb68e] dark:text-[#3fb68e] hover:bg-[#0a5c38] hover:text-white dark:hover:bg-[#3fb68e] dark:hover:text-[#0c1015] text-[13px] font-semibold transition-colors font-sans"
                           >
-                            View details <span aria-hidden="true">›</span>
+                            View details{" "}<span aria-hidden="true">›</span>
                           </Link>
                         </div>
                       </div>
@@ -519,7 +519,7 @@ function JobsPage() {
                     onClick={() => handlePageChange(Math.min(currentPage + 1, totalPages))}
                     className="inline-flex h-[42px] w-full sm:w-auto px-5 items-center justify-center rounded-full border border-border bg-card text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-40 disabled:pointer-events-none cursor-pointer transition-colors shadow-2xs"
                   >
-                    Next <span aria-hidden="true">›</span>
+                    Next{" "}<span aria-hidden="true">›</span>
                   </button>
 
                 </div>
