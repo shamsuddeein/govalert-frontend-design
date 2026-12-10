@@ -7,22 +7,13 @@ export function Logo() {
   return (
     <div className="flex items-center gap-2 shrink-0">
       <Link to="/" className="flex items-center gap-1.5 sm:gap-2 hover:opacity-90 shrink-0">
-        <svg
-          className="size-[20px] sm:size-[24px] text-[#0a5c38] dark:text-[#3fb68e] shrink-0"
-          viewBox="0 0 24 28"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.75"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          {/* Document outline */}
-          <path d="M4 3h11l5 5v17a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" />
-          <path d="M15 3v5h5" />
-          {/* Checkmark */}
-          <path d="M8 16.5l3 3 6-7" />
-        </svg>
+        <img
+          src="/icon-512.png"
+          alt="RecruitmentAlert"
+          width={32}
+          height={32}
+          className="size-[28px] sm:size-[32px] rounded-[8px] shrink-0"
+        />
         <span className="text-sm xs:text-base sm:text-lg tracking-tight text-foreground font-sans truncate">
           <span className="font-bold">Recruitment</span>
           <span className="font-normal">Alert</span>
