@@ -255,7 +255,7 @@ function verifyToken(token: string, expectedType?: "access" | "refresh"): TokenP
       return null;
     }
     const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf-8")) as TokenPayload;
-    if (payload.exp && payload.exp < Math.floor(Date.now() / 1000)) {
+    if (typeof payload.exp !== "number" || payload.exp < Math.floor(Date.now() / 1000)) {
       return null;
     }
     if (expectedType && payload.type !== expectedType) {
@@ -979,6 +979,9 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       const user = userRes.rows[0];
       if (!user) {
         return jsonResponse({ detail: "User not found." }, 401);
+      }
+      if ((user as any).is_active === 0) {
+        return jsonResponse({ detail: "This account has been deactivated." }, 403);
       }
       const newTokens = generateTokens(user as any);
       return jsonResponse({
