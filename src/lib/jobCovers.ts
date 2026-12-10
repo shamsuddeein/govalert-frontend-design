@@ -37,6 +37,8 @@ const JOB_COVERS: Record<string, { file: string; width: number; height: number }
   "0036-GA": { file: "0036-GA-v3.svg", width: 1200, height: 400 }, // ASCETA Arochukwu
   // Health workers in a laboratory with a microscope.
   "0037-GA": { file: "0037-GA-v3.svg", width: 1200, height: 600 }, // Federal University of Health Sciences, Otukpo
+  // Lecturers and staff walking across a bright campus with palm trees.
+  "0038-GA": { file: "0038-GA.svg", width: 1200, height: 400 }, // Nnamdi Azikiwe University, Awka (UNIZIK)
 };
 
 export interface JobCover {
