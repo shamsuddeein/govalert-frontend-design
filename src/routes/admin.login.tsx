@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { Lock, User, AlertTriangle, Loader2 } from "lucide-react";
+import { Lock, User, AlertTriangle, Loader2, Eye, EyeOff } from "lucide-react";
 import { adminApi } from "../lib/adminApi";
 import { Logo, ThemeToggle } from "../components/layout";
 
@@ -12,6 +12,7 @@ function AdminLoginComponent() {
   const navigate = useNavigate();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -96,13 +97,26 @@ function AdminLoginComponent() {
               <div className="relative">
                 <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                 <input
-                  type="password"
+                  type={showPassword ? "text" : "password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••••••"
-                  className="w-full pl-9 pr-4 py-2.5 bg-background border border-border rounded-[6px] text-sm text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary transition-colors font-sans"
+                  className="w-full pl-9 pr-10 py-2.5 bg-background border border-border rounded-[6px] text-sm text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary transition-colors font-sans"
                   disabled={loading}
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-3 top-3 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                  disabled={loading}
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
               </div>
             </div>
 
