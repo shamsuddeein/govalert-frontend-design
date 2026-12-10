@@ -1490,9 +1490,10 @@ if (
     (pathname === "/api/v1/push/vapid-key" || pathname === "/api/push/vapid-key") &&
     method === "GET"
   ) {
-    return jsonResponse({
-      public_key: process.env.VAPID_PUBLIC_KEY || "BG_govalert_dummy_vapid_key_placeholder",
-    });
+    if (!process.env.VAPID_PUBLIC_KEY) {
+      return jsonResponse({ error: "Push notifications are not configured" }, 503);
+    }
+    return jsonResponse({ public_key: process.env.VAPID_PUBLIC_KEY });
   }
 
   if (
