@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { OfficialSourceLink } from "../components/OfficialSourceLink";
 import { AgencyCrest } from "../components/AgencyCrest";
 import { SeoHead } from "../components/SeoHead";
+import { jobCover } from "../lib/jobCovers";
 import { Bookmark, Check } from "lucide-react";
 
 function renderFormattedDescription(rawText: string | undefined | null) {
@@ -345,6 +346,8 @@ function JobDetailPage() {
   const pageTitle = `${job.title} (${job.agency_acronym || 'MDA'}) | RecruitmentAlert`;
   const pageDescription = `Recruitment notice: ${job.title} by ${job.agency_name} (${job.agency_acronym}). Official application link and the real closing date (${job.deadline || 'Pending'}).`;
 
+  const cover = jobCover(job.ref);
+
   const positionItems = splitPositions(job.positions);
   const requirementLines = splitRequirementLines(job.requirements);
 
@@ -361,6 +364,7 @@ function JobDetailPage() {
     "datePosted": job.published_at || new Date().toISOString(),
     ...(job.closing_date ? { validThrough: job.closing_date } : {}),
     "employmentType": "FULL_TIME",
+    ...(cover ? { image: `https://www.recruitmentalert.com.ng${cover.url}` } : {}),
     "url": `https://www.recruitmentalert.com.ng/jobs/${job.ref}`,
     "identifier": {
       "@type": "PropertyValue",
@@ -419,6 +423,9 @@ function JobDetailPage() {
         title={pageTitle}
         description={pageDescription}
         canonicalUrl={`/jobs/${job.ref}`}
+        {...(cover
+          ? { ogImage: `https://www.recruitmentalert.com.ng${cover.url}` }
+          : {})}
         jsonLd={[jobPostingSchema, breadcrumbSchema]}
       />
       <Nav />
@@ -461,6 +468,16 @@ function JobDetailPage() {
           </Link>
           
         </div>
+
+        {cover && (
+          <img
+            src={cover.url}
+            alt={`Illustration for the ${job.agency_name} recruitment`}
+            width={cover.width}
+            height={cover.height}
+            className="mt-6 h-auto w-full rounded-[18px] border border-border object-cover"
+          />
+        )}
 
         {/* Top Metadata Row */}
         <div className="mt-6 sm:mt-8 grid grid-cols-1 xs:grid-cols-2 gap-y-4 sm:gap-y-6 gap-x-4 text-[13px] sm:grid-cols-3">
