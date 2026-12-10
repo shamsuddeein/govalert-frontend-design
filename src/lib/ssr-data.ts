@@ -1,8 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 
-// Server-side data loading for public detail pages.
+// Server-side data loading for public pages.
 //
-// Detail pages used to fetch everything in useEffect, so the HTML the
+// Pages used to fetch everything in useEffect, so the HTML the
 // server sent contained no <title>, no meta description, no JSON-LD and
 // none of the page content — crawlers and link previews that do not run
 // JavaScript saw an empty shell. These server functions run the site's
@@ -55,5 +55,23 @@ export const fetchAgencyJobsForSsr = createServerFn({ method: "GET" }).handler(
     const agency = String((data as { agency?: string } | undefined)?.agency ?? "");
     if (!agency) return null;
     return callApi(`/api/v1/jobs?agency=${encodeURIComponent(agency)}&page_size=100`);
+  },
+);
+
+// List pages get the same treatment: the homepage, /jobs and /agencies
+// used to ship empty shells (zero job/agency links, and /agencies even
+// rendered "0 Federal Agencies") until the client fetch landed. These
+// return the exact { results, count } shape the client list fetches
+// receive; a null return means the loader hands over nothing and the
+// page falls back to its existing client fetch.
+export const fetchJobsListForSsr = createServerFn({ method: "GET" }).handler(
+  async () => {
+    return callApi(`/api/v1/jobs`);
+  },
+);
+
+export const fetchAgenciesListForSsr = createServerFn({ method: "GET" }).handler(
+  async () => {
+    return callApi(`/api/v1/agencies`);
   },
 );
