@@ -59,6 +59,25 @@ function publicAgencyLogoUrl(logoUrl?: string | null): string {
 }
 
 
+
+// official_domains is stored as a JSON array string (older rows may hold
+// a plain comma-separated list). The API always serialises it as a real
+// array so clients never have to parse a string that looks like JSON.
+function parseOfficialDomains(stored?: string | null): string[] {
+  if (!stored) return [];
+  const raw = stored.trim();
+  if (!raw) return [];
+  if (raw.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed.map((d) => String(d).trim()).filter(Boolean);
+    } catch {
+      // fall through to the comma split below
+    }
+  }
+  return raw.split(",").map((d) => d.trim()).filter(Boolean);
+}
+
 // Values for a brand-new portal row. The live portals table predates
 // db/schema.ts (it comes from the old Django schema), and several of its
 // columns are NOT NULL with no database default even though schema.ts
@@ -307,7 +326,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           category: agency.category,
           portal_url: mainPortal ? mainPortal.url : "",
           jobs_available: activeJobs,
-          official_domains: agency.officialDomains || undefined,
+          official_domains: parseOfficialDomains(agency.officialDomains),
         };
       });
 
@@ -344,7 +363,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         category: agency.category,
         portal_url: mainPortal ? mainPortal.url : "",
         jobs_available: activeJobs.length,
-        official_domains: agency.officialDomains || undefined,
+        official_domains: parseOfficialDomains(agency.officialDomains),
         recruitment_history: [],
       });
     } catch (err: any) {
@@ -2020,27 +2039,7 @@ if (
       || agencyPortals.find((p) => p.isActive)
       || agencyPortals[0];
 
-        let officialDomains: string[] = [];
-        if (agency.officialDomains) {
-                    // Parse the JSON array string first; a plain comma split would leave
-          // fragments such as '["customs.gov.ng"'.
-          const rawDomains = agency.officialDomains.trim();
-          let parsedAsJson = false;
-          if (rawDomains.startsWith("[")) {
-            try {
-              const parsed = JSON.parse(rawDomains);
-              if (Array.isArray(parsed)) {
-                officialDomains = parsed.map((d) => String(d).trim()).filter(Boolean);
-                parsedAsJson = true;
-              }
-            } catch {
-              // fall through to the comma split below
-            }
-          }
-          if (!parsedAsJson) {
-            officialDomains = agency.officialDomains.split(",").map((d) => d.trim()).filter(Boolean);
-          }
-        }
+        const officialDomains = parseOfficialDomains(agency.officialDomains);
 
         return {
           id: agency.id,
@@ -2133,9 +2132,11 @@ if (
       if (body.official_domains !== undefined) {
         // Keep the stored format as a JSON array string, e.g.
         // '["customs.gov.ng", "updates.customs.gov.ng"]'.
-        updateData.officialDomains = Array.isArray(body.official_domains)
-          ? JSON.stringify(body.official_domains)
-          : String(body.official_domains);
+        updateData.officialDomains = JSON.stringify(
+          Array.isArray(body.official_domains)
+            ? body.official_domains.map((d: unknown) => String(d).trim()).filter(Boolean)
+            : parseOfficialDomains(String(body.official_domains))
+        );
       }
       if (body.is_active !== undefined) updateData.isActive = body.is_active;
       if (body.vetted_score !== undefined) updateData.vettedScore = body.vetted_score;

@@ -20,7 +20,7 @@ export interface ApiAgency {
   portal_url: string;
   jobs_available: number;
   recruitment_history?: Array<{ date: string; event_description: string }>;
-  official_domains?: string;
+  official_domains?: string[];
   logo_url?: string;
 }
 
@@ -232,7 +232,18 @@ export function validateAndSanitizeAgency(data: any): ApiAgency | null {
     portal_url: typeof data.portal_url === "string" ? data.portal_url.trim() : typeof data.portalUrl === "string" ? data.portalUrl.trim() : "",
     jobs_available: typeof data.jobs_available === "number" ? data.jobs_available : 0,
     recruitment_history: Array.isArray(data.recruitment_history) ? data.recruitment_history : [],
-    official_domains: data.official_domains ? String(data.official_domains) : undefined,
+    official_domains: Array.isArray(data.official_domains)
+      ? data.official_domains.map((d: unknown) => String(d).trim()).filter(Boolean)
+      : typeof data.official_domains === "string" && data.official_domains.trim()
+        ? (() => {
+            try {
+              const parsed = JSON.parse(data.official_domains);
+              return Array.isArray(parsed) ? parsed.map((d: unknown) => String(d).trim()).filter(Boolean) : [];
+            } catch {
+              return data.official_domains.split(",").map((d: string) => d.trim()).filter(Boolean);
+            }
+          })()
+        : [],
     logo_url: typeof data.logo_url === "string" ? data.logo_url.trim() : "",
   };
 }
