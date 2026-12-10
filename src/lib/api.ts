@@ -39,6 +39,9 @@ export interface ApiJob {
   location_state: string;
   location?: string;
   closing_date?: string | null;
+  is_verified?: boolean;
+  verified_at?: string | null;
+  updated_at?: string | null;
   official_url: string;
   source_url?: string;
   description?: string;
@@ -209,6 +212,9 @@ export function validateAndSanitizeJob(data: any): ApiJob | null {
     location: typeof data.location === "string" ? data.location.trim() : "",
     closing_date:
       typeof data.closing_date === "string" && data.closing_date.trim() ? data.closing_date.trim() : null,
+    is_verified: typeof data.is_verified === "boolean" ? data.is_verified : undefined,
+    verified_at: typeof data.verified_at === "string" && data.verified_at.trim() ? data.verified_at.trim() : null,
+    updated_at: typeof data.updated_at === "string" && data.updated_at.trim() ? data.updated_at.trim() : null,
     official_url: typeof data.official_url === "string" ? data.official_url.trim() : typeof data.officialUrl === "string" ? data.officialUrl.trim() : "",
     source_url: String(data.source_url || data.official_url || ""),
     description: data.description ? String(data.description) : undefined,
@@ -359,7 +365,7 @@ export const api = {
       category: params?.category,
       location: params?.state,
       status: params?.status,
-      ordering: params?.sortBy === "recent" ? "-published_at" : params?.sortBy === "oldest" ? "published_at" : params?.sortBy === "alpha" ? "title" : undefined,
+      ordering: params?.sortBy === "recent" ? "-published_at" : params?.sortBy === "oldest" ? "published_at" : params?.sortBy === "alpha" ? "title" : params?.sortBy === "deadline" ? "deadline" : undefined,
       page: params?.page,
       page_size: params?.pageSize,
       agency: params?.agency,

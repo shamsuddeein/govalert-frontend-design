@@ -330,6 +330,7 @@ function JobDetailPage() {
 
   const isClosed =
     job.status === "closed" ||
+    Boolean(job.closing_date && job.closing_date < new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date())) ||
     (job.positions && job.positions.toLowerCase().includes("closed")) ||
     (job.title && job.title.toLowerCase().includes("closed")) ||
     (job.deadline && job.deadline.toLowerCase().includes("closed"));
@@ -537,22 +538,72 @@ function JobDetailPage() {
 
         <Divider />
 
-        {/* VERIFICATION SECTION */}
+        {/* VERIFICATION RECORD — truth-first: the evidence itself, in a
+            calm grey callout. Every row comes from the listing record;
+            unknown fields are omitted, never filled in. There is no
+            original-publication-date column yet, so that date is shown
+            only when the advert deadline wording itself states it. */}
         <section>
           <h2 className="text-[22px] font-bold tracking-tight text-foreground">Verification</h2>
-          
-
-
-          <div className="mt-6 flex flex-col gap-1">
-            <div className="flex gap-2 text-[12px] min-w-0">
-              <span className="text-muted-foreground shrink-0 font-sans">Official source:</span>
-              {job.source_url ? (
-                <a href={job.source_url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-border bg-muted/50 px-5 text-[13px] font-semibold text-foreground transition-colors hover:bg-muted dark:bg-muted/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a5c38]">
+          <div className="mt-6 rounded-[18px] bg-muted/50 dark:bg-muted/20 px-5 py-5 sm:px-6">
+            <dl className="grid grid-cols-1 gap-x-8 gap-y-4 text-[13px] sm:grid-cols-2">
+              <div className="min-w-0">
+                <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Official employer</dt>
+                <dd className="mt-1 font-medium break-words">{job.agency_name}</dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Status</dt>
+                <dd className="mt-1 font-medium">{isClosed ? "Closed" : "Open"}</dd>
+              </div>
+              {job.closing_date && (
+                <div className="min-w-0">
+                  <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Confirmed closing date</dt>
+                  <dd className="mt-1 font-medium">{safeFormatDate(job.closing_date)}</dd>
+                </div>
+              )}
+              {job.deadline && (
+                <div className="min-w-0">
+                  <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Advert deadline wording</dt>
+                  <dd className="mt-1 font-medium break-words">{job.deadline}</dd>
+                </div>
+              )}
+              {(() => {
+                const m = (job.deadline || "").match(/(?:advert published|advert posted|posted)\s+(\d{1,2}\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4})/i);
+                return m ? (
+                  <div className="min-w-0">
+                    <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Original advert published</dt>
+                    <dd className="mt-1 font-medium">{m[1]}</dd>
+                  </div>
+                ) : null;
+              })()}
+              <div className="min-w-0">
+                <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Published on RecruitmentAlert</dt>
+                <dd className="mt-1 font-medium">{safeFormatDate(job.published_at)}</dd>
+              </div>
+              {job.verified_at && (
+                <div className="min-w-0">
+                  <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Last verified</dt>
+                  <dd className="mt-1 font-medium">{safeFormatDate(job.verified_at)}</dd>
+                </div>
+              )}
+            </dl>
+            <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+              {(job.source_url || job.official_url) && (
+                <a href={job.source_url || job.official_url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-border bg-background px-5 text-[13px] font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a5c38]">
                   <span>Open official source</span>
                   <span aria-hidden="true">›</span>
                 </a>
-              ) : <span className="font-sans text-muted-foreground">Not available</span>}
+              )}
+              {!isClosed && job.official_url && (
+                <a href={job.official_url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-[#0a5c38] px-5 text-[13px] font-semibold text-white transition-colors hover:bg-[#084d2f] dark:bg-[#3fb68e] dark:text-[#06231a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a5c38]">
+                  <span>Apply on official site</span>
+                  <span aria-hidden="true">›</span>
+                </a>
+              )}
             </div>
+            <p className="mt-4 text-[12px] leading-relaxed text-muted-foreground">
+              RecruitmentAlert is an independent summary. The official announcement above is the authority — always confirm the deadline there before applying.
+            </p>
           </div>
         </section>
 
