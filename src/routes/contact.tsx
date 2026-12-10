@@ -148,8 +148,9 @@ function ContactPage() {
               </h3>
               <p className="text-sm text-muted-foreground leading-relaxed">
                 If you encounter a WhatsApp broadcast, Facebook post, or SMS directing you to a
-                non-government website (like .xyz, .site, .org, or .info) for public sector recruitment,
-                please submit the link.
+                recruitment website whose address does not match the agency's official domain,
+                please submit the link. Look-alike domains are the danger: scammers copy an
+                official name into a slightly different address.
               </p>
               <p className="text-sm text-muted-foreground leading-relaxed mt-4">
                 Reports help others avoid portals that do not match the official source.

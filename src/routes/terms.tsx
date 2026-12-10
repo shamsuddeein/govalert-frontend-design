@@ -55,7 +55,7 @@ export function TermsOfServicePage() {
           <ul className="mt-4 list-disc space-y-2 pl-5 text-base leading-relaxed text-muted-foreground">
             <li>We do not originate or control government portal announcements.</li>
             <li>
-              Users are solely responsible for verifying recruitment notices directly on official <code>.gov.ng</code> websites before submitting credentials or personal information.
+              Users are solely responsible for verifying recruitment notices directly on the agency&apos;s official website before submitting credentials or personal information — check that the domain matches the agency&apos;s real official domain, because look-alike domains are the danger.
             </li>
             <li>Recruitment deadlines and requirements are determined exclusively by official agencies and may change without notice.</li>
           </ul>
