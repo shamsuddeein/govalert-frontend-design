@@ -23,6 +23,312 @@ export interface BlogPost {
 
 export const blogPosts: BlogPost[] = [
   {
+    slug: "documents-to-prepare-before-government-recruitment",
+    title: "Documents to prepare before any government recruitment",
+    excerpt: "The documents Nigerian government recruitments ask for again and again \u2014 NIN, certificates, NYSC, origin certificate \u2014 and how to get them ready before a portal opens.",
+    date: "10 December 2026",
+    published_date: "2026-12-10T20:30:00Z",
+    author: "Shamsuddeen Yusuf",
+    category: "recruitment",
+    category_display: "Recruitment Guides",
+    meta_description: "Prepare your NIN, academic certificates, NYSC certificate and origin certificate before a government recruitment portal opens. A plain checklist for Nigerian applicants.",
+    content: `Many applicants lose a government job before the test stage. Not because they are not qualified — because a document was missing, expired, or different from the name on their certificate.
+
+Portals often open for a short time. If your documents are ready before the advert comes, you apply calmly and correctly.
+
+This checklist covers the documents Nigerian government recruitments ask for again and again. Always follow the exact list in the official advert for the job you want — that list wins over any general guide.
+
+### 1. National Identification Number (NIN)
+
+- Your NIN is an 11-digit number issued by the National Identity Management Commission (NIMC).
+- NIMC says enrolment is free and the number is yours for life.
+- Check that the name and date of birth on your NIN record match your certificates. A mismatch can stop your application at screening.
+
+### 2. Academic certificates
+
+Prepare clear copies of every certificate the advert asks for. Common ones:
+
+- First School Leaving Certificate
+- WAEC, NECO, NABTEB or GCE O'Level certificate
+- ND, NCE, HND or degree certificate, as the role requires
+- Professional licence or membership certificate, where the role requires it
+
+If you only have a statement of result, check whether the advert accepts it. Some adverts accept it; some ask for the certificate itself.
+
+### 3. NYSC certificate
+
+For graduate roles, adverts commonly ask for one of these:
+
+- NYSC Certificate of National Service (discharge certificate), or
+- Certificate of Exemption, or
+- Letter of Exclusion
+
+NYSC states that a person who is over 30 at graduation is exempted from service and issued a Certificate of Exemption. Keep whichever document applies to you ready — do not wait until a portal asks for it.
+
+### 4. Birth certificate or declaration of age
+
+- This proves your age against the age limit in the advert.
+- The date must agree with your NIN record and your school records.
+
+### 5. State or local government of origin certificate
+
+- Many federal recruitments ask for this, and federal character distribution uses your state of origin.
+- Get it from your local government of origin, not where you currently live, unless the advert says otherwise.
+
+### 6. Passport photograph
+
+- Recent, clear, plain background — white background is the common requirement.
+- Keep a soft copy on your phone in the size and format portals usually accept, and printed copies for screening.
+
+### 7. Your CV and referees
+
+- Keep an updated CV ready. Our guide on [writing your CV for Nigerian government jobs](/blog/how-to-write-your-cv-for-nigerian-government-jobs) shows the official format many institutions ask for.
+- Note the names, addresses, phone numbers and emails of your referees. Some adverts ask referees to send confidential reports directly.
+
+### How to organise them
+
+1. Scan every document clearly. Blurry uploads can delay or spoil an application.
+2. Name each file clearly, for example: surname-nin, surname-degree, surname-nysc.
+3. Keep originals in one folder for physical screening, and photocopies separate.
+4. Check every name spelling across all documents. If they differ, fix it through the issuing body before you apply — do not edit a certificate yourself.
+
+### Common mistakes
+
+- Applying with a different name order from the NIN record.
+- Uploading a result printout where the advert asked for a certificate.
+- Waiting until the closing week to look for the origin certificate.
+- Paying an agent to "arrange" documents. Government recruitment is free — read [why legitimate government jobs never ask for payment](/blog/why-legitimate-nigerian-government-jobs-never-ask-for-payment).
+
+### Frequently asked questions
+
+**Can I apply without NYSC?**
+It depends on the role and the advert. Some roles do not require it. Graduate roles commonly require discharge, exemption or exclusion. Read the advert.
+
+**My certificate name is different from my NIN. What should I do?**
+Correct the record with the body that issued it before applying. Screening officers compare documents.
+
+**Where do I see current verified openings?**
+Check our [current job alerts](/jobs) and the [agency directory](/agencies) for official portal addresses.
+
+### Sources
+
+- National Identity Management Commission (NIMC), "The National Identification Number (NIN)": https://nimc.gov.ng/nin/
+- National Youth Service Corps (NYSC), certificate of exemption requirements: https://www.nysc.gov.ng/certcollectexp.html
+- Official adverts linked from each alert on RecruitmentAlert.
+
+Last verified: 10 December 2026.`
+  },
+  {
+    slug: "how-to-write-your-cv-for-nigerian-government-jobs",
+    title: "How to write your CV for Nigerian government jobs",
+    excerpt: "Government institutions often ask for a CV in an official format. Here is that format, section by section, in plain English.",
+    date: "10 December 2026",
+    published_date: "2026-12-10T20:20:00Z",
+    author: "Shamsuddeen Yusuf",
+    category: "recruitment",
+    category_display: "Recruitment Guides",
+    meta_description: "The official CV format Nigerian government institutions ask for \u2014 personal details, education, experience, referees \u2014 explained section by section.",
+    content: `A private-sector CV and a government CV are not the same thing.
+
+Many Nigerian government institutions — universities, teaching hospitals and agencies — ask for your CV in an official format. If the advert gives a format, follow it exactly. A beautiful design will not save a CV that is missing required sections.
+
+This guide uses the format in the Federal University of Health Sciences, Otukpo (FUHSO) advert as the example, because it is a complete official format. Other institutions ask for the same sections with small differences.
+
+### Before you start
+
+- Use one clear font and simple headings. No colours, no tables that break when printed.
+- Write your surname first, in capital letters, as many official formats require.
+- Every date and qualification in the CV must match your certificates.
+
+### The official format, section by section
+
+**1. Full name**
+Surname first, in capitals, then your other names. Example shape: YUSUF Shamsuddeen.
+
+**2. Place and date of birth**
+Write both. Your date of birth must match your birth certificate and NIN record.
+
+**3. Nationality and state of origin**
+State your nationality, your state of origin, and your local government area (LGA).
+
+**4. Addresses and contact**
+- Permanent home address
+- Present postal address
+- Phone number (GSM) that you actually answer
+- Email address you check often
+
+**5. Marital status and children**
+Where the format asks, state your marital status and the number and ages of your children. Only include what the advert asks for.
+
+**6. Institutions attended, with dates**
+List each school, the years you attended, and the qualification you obtained. Most recent first.
+
+**7. Qualifications obtained**
+List each qualification with the year. Include professional qualifications and licences where they apply to the role.
+
+**8. Work experience**
+List where you worked, your role, and the dates. Most recent first. Keep each entry short and true.
+
+**9. Publications**
+For academic roles, list your publications. If you have none and the role is not academic, this section may not apply — follow the advert.
+
+**10. Honours and distinctions**
+Awards or honours, with the year, where you have them.
+
+**11. Extra-curricular activities**
+Brief and relevant. This section is small; do not pad it.
+
+**12. Position applied for**
+Write the exact post title from the advert. If the advert has post codes, include the code.
+
+**13. Referees**
+Names and addresses of three referees, as the FUHSO format requires. Tell your referees before you submit — some institutions ask them to forward confidential reports directly to the Registrar.
+
+**14. NYSC certificate**
+State your NYSC discharge, exemption or exclusion status clearly.
+
+**15. Any other relevant information**
+Only information that helps this application. Keep it short.
+
+### Five rules that protect your application
+
+1. **Truth only.** Screening compares your CV against original certificates. One invented date can end the process.
+2. **Match your documents.** Names, dates and qualification titles must agree across CV, certificates and NIN.
+3. **Follow the advert's copy count.** FUHSO asked for five hard copies of the application, credentials and CV in a sealed envelope. Another institution may ask for a different number — obey that advert.
+4. **Print cleanly.** Check every page before sealing or uploading.
+5. **Keep a copy.** Save the final CV file and one printed copy for screening day.
+
+### What to prepare with the CV
+
+Your CV travels with your certificates. Our checklist of [documents to prepare before any government recruitment](/blog/documents-to-prepare-before-government-recruitment) covers the full set.
+
+### Frequently asked questions
+
+**Should I add a photo to a government CV?**
+Only if the advert asks for one. Many ask for a separate passport photograph instead.
+
+**Can I use my private-sector CV?**
+Only if it contains every section the advert requires, in a clear order. When in doubt, rebuild it in the official format.
+
+**How long should it be?**
+As long as the required sections need — complete and clear beats short and missing information.
+
+### Sources
+
+- Federal University of Health Sciences, Otukpo (FUHSO) recruitment advert, official CV format — see our [FUHSO alert](/jobs/0037-GA) for the official source link.
+- Official adverts linked from each alert on RecruitmentAlert.
+
+Last verified: 10 December 2026.`
+  },
+  {
+    slug: "what-happens-after-you-apply-government-recruitment",
+    title: "What happens after you apply: shortlist, CBT and screening",
+    excerpt: "Submitting the form is only stage one. Here is what usually happens next in Nigerian government recruitment, and how to prepare for each stage.",
+    date: "10 December 2026",
+    published_date: "2026-12-10T20:10:00Z",
+    author: "Shamsuddeen Yusuf",
+    category: "recruitment",
+    category_display: "Recruitment Guides",
+    meta_description: "Shortlisting, CBT, physical screening, interview and appointment explained in plain English, so Nigerian applicants know what to expect after applying.",
+    content: `You have submitted your application. Then silence.
+
+That silence is normal. Government recruitment is a multi-stage process, and each stage removes some candidates. Knowing the stages helps you prepare instead of worrying — and helps you spot scammers who promise to skip them.
+
+Every agency runs its own process, so stages and order can differ. This is the common pattern. The official advert and the agency portal are always the final word.
+
+### Stage 1: Application screening
+
+The agency checks applications against the advert:
+
+- Age limit for the role
+- Required qualification
+- Required documents uploaded correctly
+- One application per person, where the advert says so
+
+Applications that fail these checks are removed here, even if the form submitted successfully.
+
+### Stage 2: Shortlisting
+
+Candidates who pass screening are shortlisted for the next stage.
+
+Important: **shortlisted does not mean employed.** It means you may proceed.
+
+How you hear about it varies:
+
+- A list or status check on the official portal
+- Email or SMS from the agency
+- A notice on the agency website
+
+Do not rely on SMS alone. Check the official portal yourself. Our [agency directory](/agencies) lists official portal addresses.
+
+### Stage 3: Computer-Based Test (CBT) or written test
+
+Many recruitments include a test. It commonly covers:
+
+- English and verbal reasoning
+- Mathematics and numerical reasoning
+- General knowledge and current affairs
+- Knowledge related to the role
+
+Prepare by practising timed questions, and confirm your venue, date and what to bring from the official notice only.
+
+### Stage 4: Physical screening and document verification
+
+Here officers compare you and your originals against your application:
+
+- Original certificates and photocopies
+- NIN and identity documents
+- Birth certificate or declaration of age
+- State or local government of origin certificate
+- NYSC discharge, exemption or exclusion document, where required
+- Passport photographs and your invitation or acknowledgement slip
+
+A name or date that does not match can end your process at this stage. Our [documents checklist](/blog/documents-to-prepare-before-government-recruitment) helps you get ready early.
+
+Some services also check physical and medical fitness at this stage, as their adverts state.
+
+### Stage 5: Interview
+
+Candidates who pass screening may face a panel. Expect questions about:
+
+- Your qualification and experience
+- The work of the agency
+- Why you want the role
+
+Answer plainly and truthfully. Panels compare answers with your documents.
+
+### Stage 6: Final list and appointment
+
+Successful candidates are published or notified through official channels and issued appointment letters. Documentation and posting follow the agency's process.
+
+Until you hold an official appointment letter from the agency, nobody can honestly promise you the job.
+
+### How to protect yourself while you wait
+
+- **Never pay** for shortlisting, CBT questions, screening or appointment. Read [why legitimate government jobs never ask for payment](/blog/why-legitimate-nigerian-government-jobs-never-ask-for-payment).
+- Check only the official portal and agency website for lists. Fake shortlists circulate on social media.
+- Keep your phone number and email active — the ones on your application.
+- Keep your documents folder ready; screening notices can give short notice.
+
+### Frequently asked questions
+
+**How long does the whole process take?**
+It varies by agency and exercise. Weeks to months is common. Anybody promising a fixed fast date for money is a warning sign.
+
+**I was not shortlisted. Can I appeal?**
+Only through a channel the agency itself publishes. Do not pay anybody who claims they can add your name.
+
+**Where do I check current openings while I wait?**
+See our [current job alerts](/jobs) — each one links to the official source with the real closing date.
+
+### Sources
+
+- Federal Civil Service Commission (FCSC) official notices: https://www.fedcivilservice.gov.ng/post-press
+- Official adverts and portal notices linked from each alert on RecruitmentAlert.
+
+Last verified: 10 December 2026.`
+  },
+  {
     slug: "how-to-build-a-telegram-bot-with-python-and-django-that-sends-automatic-notifications",
     title: "How to build a Telegram bot with Python and Django that sends automatic notifications",
     excerpt: "Learn how to build an automated Telegram notification bot in Python and Django. Step-by-step tutorial covering BotFather configuration, webhook handlers, storing chat IDs in PostgreSQL, and broadcasting messages.",

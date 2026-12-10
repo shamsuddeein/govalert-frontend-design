@@ -78,6 +78,24 @@ const BLOG_COVERS: Record<string, { file: string; width: number; height: number 
     width: 1200,
     height: 600,
   },
+  // Woman and man organising certificates in a folder, ID card beside.
+  "documents-to-prepare-before-government-recruitment": {
+    file: "documents-to-prepare-before-government-recruitment.svg",
+    width: 1200,
+    height: 600,
+  },
+  // Man writing his CV at a desk, checklist beside him.
+  "how-to-write-your-cv-for-nigerian-government-jobs": {
+    file: "how-to-write-your-cv-for-nigerian-government-jobs.svg",
+    width: 1200,
+    height: 400,
+  },
+  // Applicants moving through stages: walking, computer test, documents.
+  "what-happens-after-you-apply-government-recruitment": {
+    file: "what-happens-after-you-apply-government-recruitment.svg",
+    width: 1200,
+    height: 600,
+  },
 };
 
 export interface BlogCover {
