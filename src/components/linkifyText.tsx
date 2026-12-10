@@ -20,6 +20,24 @@ export function linkifyText(text: string, keyPrefix = "link"): React.ReactNode[]
     if (start > last) nodes.push(text.slice(last, start));
     const isEmail = raw.includes("@") && !raw.includes("://");
     const href = isEmail ? `mailto:${raw}` : raw.startsWith("t.me/") ? `https://${raw}` : raw;
+    // Long raw URLs (Google Forms links, deep portal paths) display as
+    // a short label; the href always keeps the full address. When the
+    // words just before the link name the form, use that as the label.
+    let display = raw;
+    if (!isEmail && raw.length > 42) {
+      const before = text.slice(Math.max(0, start - 80), start);
+      if (/non-teaching[^.]*$/i.test(before)) {
+        display = "Open non-teaching application form ›";
+      } else if (/teaching[^.]*$/i.test(before)) {
+        display = "Open teaching application form ›";
+      } else {
+        try {
+          display = `${new URL(href).hostname.replace(/^www\./, "")} ›`;
+        } catch {
+          display = raw;
+        }
+      }
+    }
     nodes.push(
       <a
         key={`${keyPrefix}-${i++}`}
@@ -27,7 +45,7 @@ export function linkifyText(text: string, keyPrefix = "link"): React.ReactNode[]
         {...(isEmail ? {} : { target: "_blank", rel: "noopener noreferrer" })}
         className="text-[#0a5c38] dark:text-[#3fb68e] font-semibold underline underline-offset-2 hover:opacity-80 break-words"
       >
-        {raw}
+        {display}
       </a>,
     );
     last = start + raw.length;

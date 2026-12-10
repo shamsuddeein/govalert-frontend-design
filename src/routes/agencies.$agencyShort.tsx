@@ -164,11 +164,11 @@ function AgencyProfilePage() {
     );
   }
 
-  const portalUrlDisplay = agency.portal_url ? agency.portal_url.replace(/^https?:\/\//, "") : "";
+  const portalUrlDisplay = agency.portal_url ? (() => { try { return `${new URL(agency.portal_url).hostname.replace(/^www\./, "")} ›`; } catch { return "Official Portal ›"; } })() : "";
 
   
 
-  const fallbackDescription = `The ${agency.name} (${agency.acronym}) is a Nigerian federal ${agency.category || 'government'} institution. This page carries its official portal address so job seekers can avoid fraudulent look-alike recruitment sites.`;
+  const fallbackDescription = `The ${agency.name} (${agency.acronym}) is a Nigerian ${agency.category || 'government'} institution. This page carries its official portal address so job seekers can avoid fraudulent look-alike recruitment sites.`;
   const agencyDescription = agency.description && agency.description.trim().length > 20 ? agency.description.trim() : fallbackDescription;
 
   const pageTitle = `${agency.acronym} Recruitment: Official Portal Address | RecruitmentAlert`;
@@ -220,7 +220,7 @@ function AgencyProfilePage() {
       <Nav />
       <main className="mx-auto w-full max-w-[720px] px-4 sm:px-6 py-12">
         <div className="mb-4">
-          <BackButton to="/agencies" label="Back to MDA Directory" />
+          <BackButton to="/agencies" label="Back to Agency Directory" />
         </div>
         {/* Breadcrumb */}
         <div className="mb-6 font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
@@ -229,7 +229,7 @@ function AgencyProfilePage() {
 
         {/* Agency Header */}
         <div className="flex items-center gap-4">
-          <AgencyCrest name={agency.name} acronym={agency.acronym} logoUrl={agency.logo_url} size={48} />
+          <AgencyCrest name={agency.name} acronym={agency.acronym} logoUrl={agency.logo_url} size={64} />
         </div>
 
         <h1 className="mt-4 text-[clamp(1.75rem,6vw,2.5rem)] font-bold leading-[1.08] tracking-tight text-foreground break-words">

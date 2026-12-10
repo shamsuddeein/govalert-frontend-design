@@ -5,6 +5,7 @@ import { BackButton } from "../components/BackButton";
 import { Nav, Footer } from "../components/layout";
 import { StatusBadge, type Status } from "./index";
 import { toast } from "sonner";
+import { safeFormatDate } from "../lib/formatDate";
 import { isAuthenticated, api, type ApiWebNotification, type ApiKeywordWatcher } from "../lib/api"; import { getAdminUser } from "../lib/adminApi";
 
 export const Route = createFileRoute("/dashboard")({
@@ -403,7 +404,7 @@ function DashboardPage() {
                       <p className="text-sm font-bold text-primary">{w.keyword}</p>
                       <p className="text-xs text-muted-foreground">
                         {w.is_active ? "Active" : "Inactive"}
-                        {w.created_at ? " · Since " + new Date(w.created_at).toLocaleDateString() : ""}
+                        {w.created_at ? " · Since " + safeFormatDate(w.created_at) : ""}
                       </p>
                     </div>
                     <button

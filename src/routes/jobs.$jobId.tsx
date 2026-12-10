@@ -2,7 +2,7 @@ import { createFileRoute, Link, notFound, useRouter } from "@tanstack/react-rout
 import { useState, useEffect } from "react";
 import { Nav, Footer, Divider } from "../components/layout";
 import { StatusBadge, type Status } from "./index";
-import { safeFormatDate, safeFormatDateTime, shortDeadline } from "../lib/formatDate";
+import { safeFormatDate, safeFormatDateTime, shortDeadline, closingLabel } from "../lib/formatDate";
 import { api, ApiJobDetail, isAuthenticated, validateAndSanitizeJob } from "../lib/api";
 import { fetchJobDetailForSsr, fetchJobsListForSsr } from "../lib/ssr-data";
 import { toast } from "sonner";
@@ -41,13 +41,30 @@ function renderFormattedDescription(rawText: string | undefined | null) {
 function splitPositions(rawText: string | undefined | null): string[] {
   if (!rawText || !rawText.trim()) return [];
   const cleanText = rawText.replace(/\\n/g, "\n").trim();
+  // Prose positions (posts spread across faculties/schools, with a
+  // non-teaching tail) read as one paragraph — splitting them turned
+  // faculty and school names into fake position bullets.
+  if (/across the (faculties|schools)/i.test(cleanText) && cleanText.length > 200) {
+    return [cleanText];
+  }
+  // When top-level semicolons separate the groups, commas inside a
+  // group belong to that group ("Director, Physical Planning
+  // (CONTEDISS 15)", "Lecturer I — PHE, Business Education") and must
+  // not split it into fragments.
+  let semiDepth = 0;
+  let hasTopSemicolon = false;
+  for (const ch of cleanText) {
+    if (ch === "(") semiDepth += 1;
+    if (ch === ")") semiDepth = Math.max(0, semiDepth - 1);
+    if (ch === ";" && semiDepth === 0) hasTopSemicolon = true;
+  }
   const items: string[] = [];
   let depth = 0;
   let current = "";
   for (const ch of cleanText) {
     if (ch === "(") depth += 1;
     if (ch === ")") depth = Math.max(0, depth - 1);
-    if ((ch === "," || ch === ";" || ch === "\n") && depth === 0) {
+    if ((ch === ";" || ch === "\n" || (ch === "," && !hasTopSemicolon)) && depth === 0) {
       if (current.trim()) items.push(current.trim());
       current = "";
     } else {
@@ -67,7 +84,7 @@ function splitSentences(text: string): string[] {
     // Not a sentence end if it follows a single capital letter
     // (initials and degrees such as "MBCh.B" stay together).
     const prev = text.slice(start, i).trimEnd();
-    if (/(^|\s)[A-Z]$/.test(prev)) continue;
+    if (/(^|[\s.])[A-Z]$/.test(prev)) continue; // initials/abbreviations: "P.M.B.", "Ph.D."
     let j = i + 1;
     while (j < text.length && /\s/.test(text[j])) j++;
     if (j >= text.length) break;
@@ -351,6 +368,22 @@ function JobDetailPage() {
 
   const cover = jobCover(job.ref);
 
+  // Paper-only recruitments have no online application: the button
+  // must not say "Apply on official site" when the official link is
+  // only the announcement (e.g. FUE Kontagora, 15 hard copies).
+  const paperOnly = /paper application only|paper application\)|no online portal/i.test(
+    `${job.title} ${job.positions || ""} ${job.description || ""} ${(job.requirements || []).join(" ")}`,
+  );
+  const applyLabel = paperOnly ? "Open official announcement" : "Apply on official site";
+  const sourceHost = (() => {
+    try {
+      return new URL(job.official_url || job.source_url || "").hostname.replace(/^www\./, "");
+    } catch {
+      return "";
+    }
+  })();
+  const sourceLabel = paperOnly && sourceHost ? `Announcement on ${sourceHost}` : `${job.agency_acronym} Portal`;
+
   const positionItems = splitPositions(job.positions);
   const requirementLines = splitRequirementLines(job.requirements);
 
@@ -461,7 +494,7 @@ function JobDetailPage() {
           {job.title}
         </h1>
         <div className="mt-3 flex flex-wrap items-center gap-3 min-w-0">
-          <AgencyCrest name={job.agency_name} acronym={job.agency_acronym} logoUrl={job.agency_logo_url} size={40} />
+          <AgencyCrest name={job.agency_name} acronym={job.agency_acronym} logoUrl={job.agency_logo_url} size={56} />
           <Link
             to="/agencies/$agencyShort"
             params={{ agencyShort: job.agency_slug || job.agency_acronym.toLowerCase() || "" }}
@@ -482,7 +515,7 @@ function JobDetailPage() {
             alt={`Illustration for the ${job.agency_name} recruitment`}
             width={cover.width}
             height={cover.height}
-            className="mt-6 h-auto w-full rounded-[18px] border border-border object-cover"
+            className="mt-6 h-auto w-full rounded-[18px] border border-border bg-[#f5f5f7] dark:bg-white/[0.06] object-cover"
           />
         )}
 
@@ -490,11 +523,11 @@ function JobDetailPage() {
         <div className="mt-6 sm:mt-8 grid grid-cols-1 xs:grid-cols-2 gap-y-4 sm:gap-y-6 gap-x-4 text-[13px] sm:grid-cols-3">
           <div>
             <div className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Deadline</div>
-            <div className="mt-1 font-medium">{job.deadline || "Pending"}</div>
+            <div className="mt-1 font-medium">{closingLabel(job.closing_date, job.deadline)}</div>
           </div>
           <div>
             <div className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Official source</div>
-            <OfficialSourceLink url={job.official_url} label={`${job.agency_acronym} Portal`} />
+            <OfficialSourceLink url={job.official_url} label={sourceLabel} />
           </div>
           <div>
             <div className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Category</div>
@@ -526,7 +559,7 @@ function JobDetailPage() {
             </button>
           ) : (
             <a href={job.official_url.trim()} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-[#0a5c38] px-6 text-[15px] font-semibold text-white transition-colors hover:bg-[#084d2f] dark:bg-[#3fb68e] dark:text-[#06231a] dark:hover:bg-[#359e7c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a5c38]">
-              <span>Apply on official site</span>
+              <span>{applyLabel}</span>
               <span aria-hidden="true">›</span>
             </a>
           )}
@@ -596,7 +629,7 @@ function JobDetailPage() {
               )}
               {!isClosed && job.official_url && (
                 <a href={job.official_url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-[#0a5c38] px-5 text-[13px] font-semibold text-white transition-colors hover:bg-[#084d2f] dark:bg-[#3fb68e] dark:text-[#06231a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a5c38]">
-                  <span>Apply on official site</span>
+                  <span>{applyLabel}</span>
                   <span aria-hidden="true">›</span>
                 </a>
               )}
@@ -671,7 +704,7 @@ function JobDetailPage() {
                   rel="noopener noreferrer"
                   className="inline-flex h-[44px] w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-[#15803D] hover:bg-[#15803D]/90 text-[#FFFFFF] px-[20px] text-[14px] font-semibold transition-colors cursor-pointer"
                 >
-                  <span>Apply on Official Portal</span>
+                  <span>{paperOnly ? "Open Official Announcement" : "Apply on Official Portal"}</span>
                   <svg className="size-4 shrink-0" fill="none" viewBox="0 0 16 16" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d="M3 13 L13 3" />
                     <path d="M6 3h7v7" />

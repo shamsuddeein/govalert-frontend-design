@@ -413,7 +413,7 @@ export function Footer() {
         </div>
         <div className="mt-10 border-t border-border pt-5">
           <p className="text-xs text-muted-foreground">
-            &copy; {new Date().getFullYear()} RecruitmentAlert. All rights reserved.
+            &copy;{" "}{new Date().getFullYear()}{" "}RecruitmentAlert. All rights reserved.
           </p>
         </div>
       </div>

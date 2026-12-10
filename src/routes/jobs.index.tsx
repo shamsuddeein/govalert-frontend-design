@@ -408,7 +408,7 @@ function JobsPage() {
                         <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-10">
                           <div className="min-w-0">
                             <div className="flex items-center gap-3 min-w-0">
-                              <AgencyLogo short={job.agencyShort || job.agency} size={36} />
+                              <AgencyLogo short={job.agencyShort || job.agency} size={48} />
                               <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground truncate min-w-0">
                                 {job.agency}
                               </span>
