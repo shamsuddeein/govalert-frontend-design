@@ -99,6 +99,7 @@ export interface AdminAlert {
   ai_confidence: number;
   ai_red_flags: string[];
   status: "PENDING" | "APPROVED" | "REJECTED" | "HELD" | "SUPERSEDED";
+  event_type: string;
 
   is_verified: boolean;
   verified_by: string | null;
@@ -467,6 +468,7 @@ export const adminApi = {
       requirements?: string;
       source_url?: string;
       status?: string;
+      event_type?: string;
       trust_score?: number;
       admin_notes?: string;
     }
