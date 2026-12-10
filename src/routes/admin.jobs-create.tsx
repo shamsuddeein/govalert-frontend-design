@@ -20,6 +20,7 @@ import {
 import { toast } from "sonner";
 import { adminApi, AdminAgency, AdminPortal } from "../lib/adminApi";
 import { cn } from "../lib/utils";
+import { ImageUpload, composeJobDescription } from "../components/admin/ImageUpload";
 
 export const Route = createFileRoute("/admin/jobs-create")({
   component: AdminJobsCreate,
@@ -89,6 +90,24 @@ function AdminJobsCreate() {
   const [trustScore, setTrustScore] = useState<number>(100);
   const [status, setStatus] = useState<"APPROVED" | "PENDING" | "HELD">("PENDING");
   const [notifySubscribers, setNotifySubscribers] = useState<boolean>(false);
+  // Structured content fields (Admin System): one field per section,
+  // composed into the clean structured description on publish.
+  const [intro, setIntro] = useState<string>("");
+  const [positionsSummary, setPositionsSummary] = useState<string>("");
+  const [whoCanApply, setWhoCanApply] = useState<string>("");
+  const [howToApply, setHowToApply] = useState<string>("");
+  const [whatToSubmit, setWhatToSubmit] = useState<string>("");
+  const [deadlineNote, setDeadlineNote] = useState<string>("");
+  const [important, setImportant] = useState<string>("Government recruitment is free. Never pay anyone for this application.");
+  const [closingDate, setClosingDate] = useState<string>("");
+  const [advertDate, setAdvertDate] = useState<string>("");
+  const [applyUrl, setApplyUrl] = useState<string>("");
+  const [locationState, setLocationState] = useState<string>("");
+  const [location, setLocation] = useState<string>("");
+  const [coverDataUrl, setCoverDataUrl] = useState<string | null>(null);
+  const composedDescription = composeJobDescription({
+    intro, positions, whoCanApply, howToApply, whatToSubmit, deadlineNote, important,
+  });
 
   // Load Agencies
   useEffect(() => {
@@ -176,8 +195,17 @@ function AdminJobsCreate() {
         positions: positions.trim(),
         deadline: deadline.trim(),
         requirements: requirements.trim(),
+        description: composedDescription,
+        intro: intro.trim(),
+        positions_summary: positionsSummary.trim(),
+        closing_date: closingDate || null,
+        original_published_date: advertDate || null,
+        apply_url: applyUrl.trim(),
+        location_state: locationState.trim(),
+        location: location.trim(),
+        cover_data_url: coverDataUrl || undefined,
         source_url: sourceUrl.trim(),
-        content_excerpt: contentExcerpt.trim(),
+        content_excerpt: contentExcerpt.trim() || intro.trim(),
         trust_score: trustScore,
         status: status,
         notify_subscribers: notifySubscribers && status === "APPROVED",
@@ -438,41 +466,79 @@ function AdminJobsCreate() {
               </div>
             </div>
 
-            {/* Positions */}
+            {/* Structured content — one field per section */}
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-foreground">Available Positions & Roles</label>
-              <textarea
-                value={positions}
-                onChange={(e) => setPositions(e.target.value)}
-                placeholder="e.g. Assistant Superintendent II, Inspector of Customs, Customs Assistant II"
-                rows={2}
-                className="w-full p-3 rounded-[6px] bg-background border border-border text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-[#0a5c38] font-sans"
-              />
+              <label className="text-xs font-semibold text-foreground">Intro (2–3 plain sentences)</label>
+              <textarea value={intro} onChange={(e) => setIntro(e.target.value)} rows={2}
+                placeholder="Who is recruiting, what roles, where."
+                className="w-full p-3 rounded-[6px] bg-background border border-border text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-[#0a5c38] font-sans" />
             </div>
-
-            {/* Requirements & Qualifications */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground">Positions summary (short, for the top box)</label>
+                <input type="text" value={positionsSummary} onChange={(e) => setPositionsSummary(e.target.value)}
+                  placeholder="e.g. 54 academic + 7 non-teaching units"
+                  className="w-full h-10 px-3 rounded-[6px] bg-background border border-border text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-[#0a5c38] font-sans" />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground">Apply URL (if different from source)</label>
+                <input type="url" value={applyUrl} onChange={(e) => setApplyUrl(e.target.value)}
+                  placeholder="https://agency.gov.ng/apply"
+                  className="w-full h-10 px-3 rounded-[6px] bg-background border border-border text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-[#0a5c38] font-sans" />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground">Advert published date</label>
+                <input type="date" value={advertDate} onChange={(e) => setAdvertDate(e.target.value)}
+                  className="w-full h-10 px-3 rounded-[6px] bg-background border border-border text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-[#0a5c38] font-sans" />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground">Real closing date</label>
+                <input type="date" value={closingDate} onChange={(e) => setClosingDate(e.target.value)}
+                  className="w-full h-10 px-3 rounded-[6px] bg-background border border-border text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-[#0a5c38] font-sans" />
+                <span className="text-[11px] text-muted-foreground block">From the advert itself — never calculated from our post date.</span>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground">State</label>
+                <input type="text" value={locationState} onChange={(e) => setLocationState(e.target.value)}
+                  placeholder="e.g. Benue State, or Federal"
+                  className="w-full h-10 px-3 rounded-[6px] bg-background border border-border text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-[#0a5c38] font-sans" />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground">Location</label>
+                <input type="text" value={location} onChange={(e) => setLocation(e.target.value)}
+                  placeholder="e.g. Otukpo, Benue State"
+                  className="w-full h-10 px-3 rounded-[6px] bg-background border border-border text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-[#0a5c38] font-sans" />
+              </div>
+            </div>
+            {([
+              ["Positions available (one per line)", positions, setPositions, "Lecturer I\nNursing Officer\nDriver"],
+              ["Who can apply (one requirement per line)", whoCanApply, setWhoCanApply, "Degree in relevant field\nNYSC discharge or exemption"],
+              ["How to apply (one step per line)", howToApply, setHowToApply, "Open the official portal\nComplete the form\nSubmit before the closing date"],
+              ["What to submit (checklist, one per line)", whatToSubmit, setWhatToSubmit, "CV\nCertificates\nNIN slip"],
+              ["Requirements summary (short, for records)", requirements, setRequirements, "B.Sc/HND, NYSC, practising licence"],
+            ] as const).map(([label, value, setter, placeholder]) => (
+              <div key={label} className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground">{label}</label>
+                <textarea value={value} onChange={(e) => setter(e.target.value)} rows={3} placeholder={placeholder}
+                  className="w-full p-3 rounded-[6px] bg-background border border-border text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-[#0a5c38] font-sans" />
+              </div>
+            ))}
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-foreground">Requirements & Qualifications</label>
-              <textarea
-                value={requirements}
-                onChange={(e) => setRequirements(e.target.value)}
-                placeholder="e.g. B.Sc/HND in relevant field, WAEC/SSCE with minimum 5 credits, Age: 18-30 years"
-                rows={2}
-                className="w-full p-3 rounded-[6px] bg-background border border-border text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-[#0a5c38] font-sans"
-              />
+              <label className="text-xs font-semibold text-foreground">Deadline note</label>
+              <textarea value={deadlineNote} onChange={(e) => setDeadlineNote(e.target.value)} rows={2}
+                placeholder="Advert published 20 November 2026. Applications close 1 January 2027."
+                className="w-full p-3 rounded-[6px] bg-background border border-border text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-[#0a5c38] font-sans" />
             </div>
-
-            {/* Full Excerpt / Description */}
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-foreground">Notice Description / Excerpt</label>
-              <textarea
-                value={contentExcerpt}
-                onChange={(e) => setContentExcerpt(e.target.value)}
-                placeholder="Full details of the notice or announcement..."
-                rows={4}
-                className="w-full p-3 rounded-[6px] bg-background border border-border text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-[#0a5c38] font-sans"
-              />
+              <label className="text-xs font-semibold text-foreground">Important (warning box)</label>
+              <textarea value={important} onChange={(e) => setImportant(e.target.value)} rows={2}
+                className="w-full p-3 rounded-[6px] bg-background border border-border text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-[#0a5c38] font-sans" />
             </div>
+            <ImageUpload
+              label="Cover image"
+              onChange={setCoverDataUrl}
+              hint="Clean flat illustration, Nigerian people, white background, emerald accent, no text or logos."
+            />
           </div>
 
           {/* Section 3: Publishing Options & Dispatch */}
@@ -659,6 +725,13 @@ function AdminJobsCreate() {
                 </div>
               )}
             </div>
+
+            {composedDescription && (
+              <div className="pt-3 border-t border-border">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Structured description preview</span>
+                <pre className="mt-2 max-h-72 overflow-y-auto whitespace-pre-wrap rounded-[8px] bg-[#f5f5f7] p-3 text-[12px] leading-relaxed text-foreground">{composedDescription}</pre>
+              </div>
+            )}
 
             {/* Footer Trust Bar */}
             <div className="pt-3 border-t border-border flex items-center justify-between text-xs">

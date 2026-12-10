@@ -22,11 +22,14 @@ interface Props {
  * 2.6x the height) so wide wordmarks stay legible instead of being
  * crushed into a square.
  */
-export function AgencyLogo({ short, size = 40, className = "", rounded = "rounded-[6px]", uniform = false }: Props & { uniform?: boolean }) {
+export function AgencyLogo({ short, url, size = 40, className = "", rounded = "rounded-[6px]", uniform = false }: Props & { uniform?: boolean }) {
   const [failed, setFailed] = useState(false);
-  const src = localAgencyLogoUrl(short);
+  // Database logo (uploaded/migrated in admin) wins; the self-hosted
+  // registry file is only a fallback.
+  const dbUrl = (url || "").trim();
+  const src = (dbUrl && !dbUrl.includes("logo.clearbit.com") ? dbUrl : null) || localAgencyLogoUrl(short);
   const altText = `${short} official logo`;
-  const darkChip = agencyLogoNeedsDarkChip(short);
+  const darkChip = !dbUrl && agencyLogoNeedsDarkChip(short);
 
   if (!src || failed) {
     return (

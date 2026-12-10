@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { adminApi, AdminAgency } from "../lib/adminApi";
 import { cn } from "../lib/utils";
 import { AccessibleModal } from "../components/AccessibleModal";
+import { ImageUpload } from "../components/admin/ImageUpload";
 
 export const Route = createFileRoute("/admin/agencies")({
   component: AdminAgenciesComponent,
@@ -333,6 +334,7 @@ function AgencyFormModal({
   const [domainsText, setDomainsText] = useState(() => parseOfficialDomains(agency?.official_domains).join(", "));
   const [portalUrl, setPortalUrl] = useState(agency?.portal_url || "");
   const [logoUrl, setLogoUrl] = useState(agency?.logo_url || "");
+  const [logoDataUrl, setLogoDataUrl] = useState<string | null>(null);
   const [vettedScore, setVettedScore] = useState(agency?.vetted_score ?? 85);
   const [description, setDescription] = useState(agency?.description || "");
   const [isActive, setIsActive] = useState(agency?.is_active ?? true);
@@ -355,6 +357,7 @@ function AgencyFormModal({
       category,
       official_domains: parseOfficialDomains(domainsText),
       logo_url: logoUrl.trim(),
+      logo_data_url: logoDataUrl || undefined,
       vetted_score: Number(vettedScore),
       description: description.trim(),
       is_active: isActive,
@@ -467,6 +470,13 @@ function AgencyFormModal({
         className="w-full px-3 py-2 bg-background border border-border rounded-[6px] text-foreground focus:outline-none focus:border-primary font-sans"
       />
     </div>
+
+    <ImageUpload
+      label="Agency logo / crest"
+      currentUrl={agency?.logo_url}
+      onChange={setLogoDataUrl}
+      hint="Official crest on a plain background. Stored in the database and shown across the site."
+    />
 
     <div className="space-y-1">
       <label className="block font-sans text-muted-foreground font-semibold">Portal URL</label>

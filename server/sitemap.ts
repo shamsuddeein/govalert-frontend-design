@@ -109,27 +109,9 @@ export async function handleSitemapRequest(): Promise<Response> {
     });
   }
 
-  // Some canonical articles live only in the static fallback data; their
-  // database rows are the duplicate copies that 301 to these slugs (see
-  // BLOG_SLUG_REDIRECTS), so the DB query above never lists them. Add
-  // them explicitly, with their real published dates as lastmod, unless
-  // a DB row with the canonical slug appears later.
-  const STATIC_BLOG_ARTICLES: Record<string, string> = {
-    "how-to-spot-a-fake-nnpc-recruitment": "2026-07-24",
-    "official-gov-ng-recruitment-portals-the-verified-list-for-2026": "2026-07-26",
-    "documents-to-prepare-before-government-recruitment": "2026-12-10",
-    "how-to-write-your-cv-for-nigerian-government-jobs": "2026-12-10",
-    "what-happens-after-you-apply-government-recruitment": "2026-12-10",
-  };
-  for (const [slug, lastmod] of Object.entries(STATIC_BLOG_ARTICLES)) {
-    if (urls.some((u) => u.loc === `/blog/${slug}`)) continue;
-    urls.push({
-      loc: `/blog/${slug}`,
-      lastmod,
-      changefreq: "weekly",
-      priority: "0.85",
-    });
-  }
+  // Every canonical article is a blog_posts row now (Admin System
+  // migration moved the static articles into the database), so the
+  // DB query above is the complete list. No hardcoded slugs.
 
   const body =
     `<?xml version="1.0" encoding="UTF-8"?>\n` +

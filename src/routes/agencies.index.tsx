@@ -248,7 +248,7 @@ function AgenciesIndexPage() {
                         {/* Top Row: Acronym */}
                         <div className="flex items-center justify-between gap-2 min-w-0">
                           <div className="flex items-center gap-2 min-w-0 flex-1">
-                            <AgencyLogo short={agency.acronym} url={agency.portal_url} size={56} className="shrink-0" />
+                            <AgencyLogo short={agency.acronym} url={agency.logo_url} size={56} className="shrink-0" />
                             <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground truncate min-w-0">
                               {agency.acronym}
                             </span>

@@ -45,6 +45,12 @@ export interface ApiJob {
   official_url: string;
   source_url?: string;
   description?: string;
+  intro?: string | null;
+  cover_image?: string | null;
+  apply_url?: string | null;
+  original_published_date?: string | null;
+  last_checked_at?: string | null;
+  positions_summary?: string | null;
   requirements?: string[];
   related_jobs?: Array<{
     ref: string;
@@ -76,6 +82,8 @@ export interface ApiJobVerification {
   closing_date?: string | null;
   verified_at?: string | null;
   published_at?: string | null;
+  original_published_date?: string | null;
+  last_checked_at?: string | null;
 }
 
 export interface ApiAuthTokens {
@@ -223,6 +231,12 @@ export function validateAndSanitizeJob(data: any): ApiJob | null {
     official_url: typeof data.official_url === "string" ? data.official_url.trim() : typeof data.officialUrl === "string" ? data.officialUrl.trim() : "",
     source_url: String(data.source_url || data.official_url || ""),
     description: data.description ? String(data.description) : undefined,
+    intro: typeof data.intro === "string" && data.intro.trim() ? data.intro.trim() : null,
+    cover_image: typeof data.cover_image === "string" && data.cover_image.trim() ? data.cover_image.trim() : null,
+    apply_url: typeof data.apply_url === "string" && data.apply_url.trim() ? data.apply_url.trim() : null,
+    original_published_date: typeof data.original_published_date === "string" && data.original_published_date.trim() ? data.original_published_date.trim() : null,
+    last_checked_at: typeof data.last_checked_at === "string" && data.last_checked_at.trim() ? data.last_checked_at.trim() : null,
+    positions_summary: typeof data.positions_summary === "string" && data.positions_summary.trim() ? data.positions_summary.trim() : null,
     requirements: Array.isArray(data.requirements) ? data.requirements : [],
     related_jobs: Array.isArray(data.related_jobs) ? data.related_jobs : [],
   };

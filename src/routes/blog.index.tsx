@@ -63,20 +63,22 @@ function mapApiPosts(results: any[]): BlogPost[] {
   return results.map((p: any) => {
     const slug = BLOG_SLUG_REDIRECTS[p.slug] ?? p.slug;
     const fb = fallbackPosts.find((s) => s.slug === slug);
+    // Database article wins (Admin System); static fallback only
+    // fills gaps for rows the migration has not reached yet.
     return {
       id: p.id,
       slug,
-      title: fb?.title ?? p.title,
-      excerpt: fb?.excerpt ?? p.excerpt ?? getExcerpt(p.body || p.content || "", ""),
-      date: fb?.date ?? formatBlogDate(p.publishedDate || p.published_date || p.createdAt || p.created_at, ""),
-      published_date: fb?.published_date ?? p.publishedDate ?? p.published_date ?? p.createdAt ?? p.created_at,
-      readTime: formatReadTime(fb?.content || p.body || p.content || ""),
+      title: p.title || fb?.title,
+      excerpt: p.excerpt || fb?.excerpt || getExcerpt(p.body || p.content || "", ""),
+      date: formatBlogDate(p.publishedDate || p.published_date || p.createdAt || p.created_at, fb?.date ?? ""),
+      published_date: p.publishedDate ?? p.published_date ?? p.createdAt ?? p.created_at ?? fb?.published_date,
+      readTime: formatReadTime(p.body || p.content || fb?.content || ""),
       author: p.author || "Shamsuddeen Yusuf",
       category: (p.category || fb?.category || "recruitment").toLowerCase().includes("tech") ? "tech" : "recruitment",
       category_display: (p.category || fb?.category || "").toLowerCase().includes("tech") ? "Tech Guides" : "Recruitment Guides",
-      content: fb?.content || p.body || p.content || "",
-      meta_description: p.meta_description,
-      cover_image: p.coverImage || p.cover_image || undefined,
+      content: p.body || p.content || fb?.content || "",
+      meta_description: p.meta_description || p.metaDescription,
+      cover_image: p.coverImageUrl || p.cover_image_url || p.coverImage || p.cover_image || undefined,
     };
   });
 }

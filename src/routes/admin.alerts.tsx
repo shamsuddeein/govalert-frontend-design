@@ -23,6 +23,7 @@ import {
   AdminAlertStats,
 } from "../lib/adminApi";
 import { cn } from "../lib/utils";
+import { ImageUpload } from "../components/admin/ImageUpload";
 
 export const Route = createFileRoute("/admin/alerts")({
   component: AdminAlertsComponent,
@@ -645,21 +646,46 @@ function EditAlertModal({
     location_state: alert.location_state || "",
     location: alert.location || "",
     description: alert.description || "",
-    closing_date: alert.closing_date || "",
     requirements: alert.requirements || "",
     source_url: alert.source_url || "",
     status: alert.status || "PENDING",
     event_type: alert.event_type || "RECRUITMENT_OPEN",
     trust_score: alert.trust_score ?? 70,
     admin_notes: alert.admin_notes || "",
+    intro: alert.intro || "",
+    positions_summary: alert.positions_summary || "",
+    apply_url: alert.apply_url || "",
+    original_published_date: (alert.original_published_date || "").slice(0, 10),
+    closing_date: (alert.closing_date || "").slice(0, 10),
   });
+  const [coverDataUrl, setCoverDataUrl] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+
+  const handlePublish = async () => {
+    setPublishing(true);
+    try {
+      await adminApi.updateAlert(alert.id, { ...formData, cover_data_url: coverDataUrl || undefined });
+      const res = await adminApi.publishAlert(alert.id, { broadcast: true });
+      toast.success(
+        res.telegram.sent
+          ? `Published live. Telegram broadcast sent. ${res.url}`
+          : `Published live. Telegram: ${res.telegram.detail}`,
+      );
+      onSaved();
+      onClose();
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to publish alert.");
+    } finally {
+      setPublishing(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     try {
-      await adminApi.updateAlert(alert.id, formData);
+      await adminApi.updateAlert(alert.id, { ...formData, cover_data_url: coverDataUrl || undefined });
       toast.success(`Alert #${alert.id} updated successfully.`);
       onSaved();
       onClose();
@@ -801,9 +827,9 @@ function EditAlertModal({
           </div>
 
           <div className="space-y-1">
-            <label className="font-semibold text-muted-foreground block">Description</label>
+            <label className="font-semibold text-muted-foreground block">Structured description (## headings, - bullets, 1. steps, &gt; warning)</label>
             <textarea
-              rows={3}
+              rows={10}
               value={formData.description}
               onChange={(e) => setFormData({ ...formData, description: e.target.value })}
               placeholder="Two or three sentences about this recruitment, written from the official advert."
@@ -879,6 +905,40 @@ function EditAlertModal({
             />
           </div>
 
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-1">
+              <label className="font-semibold text-muted-foreground block">Positions summary (short)</label>
+              <input type="text" value={formData.positions_summary}
+                onChange={(e) => setFormData({ ...formData, positions_summary: e.target.value })}
+                className="w-full bg-background border border-border rounded-[6px] p-2.5 text-foreground font-sans text-xs focus:outline-none focus:border-[#0e311d]" />
+            </div>
+            <div className="space-y-1">
+              <label className="font-semibold text-muted-foreground block">Apply URL (if different)</label>
+              <input type="url" value={formData.apply_url}
+                onChange={(e) => setFormData({ ...formData, apply_url: e.target.value })}
+                className="w-full bg-background border border-border rounded-[6px] p-2.5 text-foreground font-mono text-xs focus:outline-none focus:border-[#0e311d]" />
+            </div>
+            <div className="space-y-1">
+              <label className="font-semibold text-muted-foreground block">Advert published date</label>
+              <input type="date" value={formData.original_published_date}
+                onChange={(e) => setFormData({ ...formData, original_published_date: e.target.value })}
+                className="w-full bg-background border border-border rounded-[6px] p-2.5 text-foreground font-sans text-xs focus:outline-none focus:border-[#0e311d]" />
+            </div>
+            <div className="space-y-1">
+              <label className="font-semibold text-muted-foreground block">Real closing date</label>
+              <input type="date" value={formData.closing_date}
+                onChange={(e) => setFormData({ ...formData, closing_date: e.target.value })}
+                className="w-full bg-background border border-border rounded-[6px] p-2.5 text-foreground font-sans text-xs focus:outline-none focus:border-[#0e311d]" />
+            </div>
+          </div>
+
+          <ImageUpload
+            label="Cover image"
+            currentUrl={alert.cover_image}
+            onChange={setCoverDataUrl}
+            hint="Clean flat illustration, Nigerian people, white background, emerald accent, no text or logos."
+          />
+
           <div className="space-y-1">
             <label className="font-semibold text-muted-foreground block">Admin Audit Notes</label>
             <textarea
@@ -897,6 +957,15 @@ function EditAlertModal({
               className="px-4 py-2 border border-border rounded-[6px] hover:bg-muted text-muted-foreground text-xs font-semibold cursor-pointer"
             >
               Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handlePublish}
+              disabled={publishing || saving}
+              className="px-5 py-2 bg-[#0a5c38] hover:opacity-90 text-white font-semibold rounded-[6px] text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              {publishing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+              Publish + Telegram
             </button>
             <button
               type="submit"

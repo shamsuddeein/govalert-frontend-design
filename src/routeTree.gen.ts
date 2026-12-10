@@ -13,20 +13,17 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AgenciesRouteImport } from './routes/agencies'
-import { Route as AuditLogRouteImport } from './routes/audit-log'
 import { Route as ContactRouteImport } from './routes/contact'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as FaqRouteImport } from './routes/faq'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as JobsRouteImport } from './routes/jobs'
 import { Route as LoginRouteImport } from './routes/login'
-import { Route as PortalsRouteImport } from './routes/portals'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as RegisterRouteImport } from './routes/register'
 import { Route as SearchRouteImport } from './routes/search'
 import { Route as ShamsuddeenRouteImport } from './routes/shamsuddeen'
 import { Route as SignInRouteImport } from './routes/sign-in'
-import { Route as StatusRouteImport } from './routes/status'
 import { Route as TelegramRouteImport } from './routes/telegram'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
@@ -35,9 +32,7 @@ import { Route as AdminAlertsRouteImport } from './routes/admin.alerts'
 import { Route as AdminBlogRouteImport } from './routes/admin.blog'
 import { Route as AdminJobsCreateRouteImport } from './routes/admin.jobs-create'
 import { Route as AdminLoginRouteImport } from './routes/admin.login'
-import { Route as AdminMonitorViewerRouteImport } from './routes/admin.monitor-viewer'
-import { Route as AdminPortalsRouteImport } from './routes/admin.portals'
-import { Route as AdminSystemHealthRouteImport } from './routes/admin.system-health'
+import { Route as AdminSecurityRouteImport } from './routes/admin.security'
 import { Route as AdminUsersRouteImport } from './routes/admin.users'
 import { Route as AgenciesIndexRouteImport } from './routes/agencies.index'
 import { Route as AgenciesAgencyShortRouteImport } from './routes/agencies.$agencyShort'
@@ -66,11 +61,6 @@ const AdminRoute = AdminRouteImport.update({
 const AgenciesRoute = AgenciesRouteImport.update({
   id: '/agencies',
   path: '/agencies',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AuditLogRoute = AuditLogRouteImport.update({
-  id: '/audit-log',
-  path: '/audit-log',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ContactRoute = ContactRouteImport.update({
@@ -103,11 +93,6 @@ const LoginRoute = LoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
-const PortalsRoute = PortalsRouteImport.update({
-  id: '/portals',
-  path: '/portals',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const PrivacyRoute = PrivacyRouteImport.update({
   id: '/privacy',
   path: '/privacy',
@@ -131,11 +116,6 @@ const ShamsuddeenRoute = ShamsuddeenRouteImport.update({
 const SignInRoute = SignInRouteImport.update({
   id: '/sign-in',
   path: '/sign-in',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const StatusRoute = StatusRouteImport.update({
-  id: '/status',
-  path: '/status',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TelegramRoute = TelegramRouteImport.update({
@@ -178,19 +158,9 @@ const AdminLoginRoute = AdminLoginRouteImport.update({
   path: '/login',
   getParentRoute: () => AdminRoute,
 } as any)
-const AdminMonitorViewerRoute = AdminMonitorViewerRouteImport.update({
-  id: '/monitor-viewer',
-  path: '/monitor-viewer',
-  getParentRoute: () => AdminRoute,
-} as any)
-const AdminPortalsRoute = AdminPortalsRouteImport.update({
-  id: '/portals',
-  path: '/portals',
-  getParentRoute: () => AdminRoute,
-} as any)
-const AdminSystemHealthRoute = AdminSystemHealthRouteImport.update({
-  id: '/system-health',
-  path: '/system-health',
+const AdminSecurityRoute = AdminSecurityRouteImport.update({
+  id: '/security',
+  path: '/security',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminUsersRoute = AdminUsersRouteImport.update({
@@ -244,20 +214,17 @@ export interface FileRoutesByFullPath {
   '/about': typeof AboutRoute
   '/admin': typeof AdminRouteWithChildren
   '/agencies': typeof AgenciesRouteWithChildren
-  '/audit-log': typeof AuditLogRoute
   '/contact': typeof ContactRoute
   '/dashboard': typeof DashboardRoute
   '/faq': typeof FaqRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/jobs': typeof JobsRouteWithChildren
   '/login': typeof LoginRoute
-  '/portals': typeof PortalsRoute
   '/privacy': typeof PrivacyRoute
   '/register': typeof RegisterRoute
   '/search': typeof SearchRoute
   '/shamsuddeen': typeof ShamsuddeenRoute
   '/sign-in': typeof SignInRoute
-  '/status': typeof StatusRoute
   '/telegram': typeof TelegramRoute
   '/terms': typeof TermsRoute
   '/admin/agencies': typeof AdminAgenciesRoute
@@ -265,9 +232,7 @@ export interface FileRoutesByFullPath {
   '/admin/blog': typeof AdminBlogRoute
   '/admin/jobs-create': typeof AdminJobsCreateRoute
   '/admin/login': typeof AdminLoginRoute
-  '/admin/monitor-viewer': typeof AdminMonitorViewerRoute
-  '/admin/portals': typeof AdminPortalsRoute
-  '/admin/system-health': typeof AdminSystemHealthRoute
+  '/admin/security': typeof AdminSecurityRoute
   '/admin/users': typeof AdminUsersRoute
   '/agencies/$agencyShort': typeof AgenciesAgencyShortRoute
   '/blog/$slug': typeof BlogSlugRoute
@@ -282,19 +247,16 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
-  '/audit-log': typeof AuditLogRoute
   '/contact': typeof ContactRoute
   '/dashboard': typeof DashboardRoute
   '/faq': typeof FaqRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
-  '/portals': typeof PortalsRoute
   '/privacy': typeof PrivacyRoute
   '/register': typeof RegisterRoute
   '/search': typeof SearchRoute
   '/shamsuddeen': typeof ShamsuddeenRoute
   '/sign-in': typeof SignInRoute
-  '/status': typeof StatusRoute
   '/telegram': typeof TelegramRoute
   '/terms': typeof TermsRoute
   '/admin/agencies': typeof AdminAgenciesRoute
@@ -302,9 +264,7 @@ export interface FileRoutesByTo {
   '/admin/blog': typeof AdminBlogRoute
   '/admin/jobs-create': typeof AdminJobsCreateRoute
   '/admin/login': typeof AdminLoginRoute
-  '/admin/monitor-viewer': typeof AdminMonitorViewerRoute
-  '/admin/portals': typeof AdminPortalsRoute
-  '/admin/system-health': typeof AdminSystemHealthRoute
+  '/admin/security': typeof AdminSecurityRoute
   '/admin/users': typeof AdminUsersRoute
   '/agencies/$agencyShort': typeof AgenciesAgencyShortRoute
   '/blog/$slug': typeof BlogSlugRoute
@@ -322,20 +282,17 @@ export interface FileRoutesById {
   '/about': typeof AboutRoute
   '/admin': typeof AdminRouteWithChildren
   '/agencies': typeof AgenciesRouteWithChildren
-  '/audit-log': typeof AuditLogRoute
   '/contact': typeof ContactRoute
   '/dashboard': typeof DashboardRoute
   '/faq': typeof FaqRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/jobs': typeof JobsRouteWithChildren
   '/login': typeof LoginRoute
-  '/portals': typeof PortalsRoute
   '/privacy': typeof PrivacyRoute
   '/register': typeof RegisterRoute
   '/search': typeof SearchRoute
   '/shamsuddeen': typeof ShamsuddeenRoute
   '/sign-in': typeof SignInRoute
-  '/status': typeof StatusRoute
   '/telegram': typeof TelegramRoute
   '/terms': typeof TermsRoute
   '/admin/agencies': typeof AdminAgenciesRoute
@@ -343,9 +300,7 @@ export interface FileRoutesById {
   '/admin/blog': typeof AdminBlogRoute
   '/admin/jobs-create': typeof AdminJobsCreateRoute
   '/admin/login': typeof AdminLoginRoute
-  '/admin/monitor-viewer': typeof AdminMonitorViewerRoute
-  '/admin/portals': typeof AdminPortalsRoute
-  '/admin/system-health': typeof AdminSystemHealthRoute
+  '/admin/security': typeof AdminSecurityRoute
   '/admin/users': typeof AdminUsersRoute
   '/agencies/$agencyShort': typeof AgenciesAgencyShortRoute
   '/blog/$slug': typeof BlogSlugRoute
@@ -364,20 +319,17 @@ export interface FileRouteTypes {
     | '/about'
     | '/admin'
     | '/agencies'
-    | '/audit-log'
     | '/contact'
     | '/dashboard'
     | '/faq'
     | '/forgot-password'
     | '/jobs'
     | '/login'
-    | '/portals'
     | '/privacy'
     | '/register'
     | '/search'
     | '/shamsuddeen'
     | '/sign-in'
-    | '/status'
     | '/telegram'
     | '/terms'
     | '/admin/agencies'
@@ -385,9 +337,7 @@ export interface FileRouteTypes {
     | '/admin/blog'
     | '/admin/jobs-create'
     | '/admin/login'
-    | '/admin/monitor-viewer'
-    | '/admin/portals'
-    | '/admin/system-health'
+    | '/admin/security'
     | '/admin/users'
     | '/agencies/$agencyShort'
     | '/blog/$slug'
@@ -402,19 +352,16 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/about'
-    | '/audit-log'
     | '/contact'
     | '/dashboard'
     | '/faq'
     | '/forgot-password'
     | '/login'
-    | '/portals'
     | '/privacy'
     | '/register'
     | '/search'
     | '/shamsuddeen'
     | '/sign-in'
-    | '/status'
     | '/telegram'
     | '/terms'
     | '/admin/agencies'
@@ -422,9 +369,7 @@ export interface FileRouteTypes {
     | '/admin/blog'
     | '/admin/jobs-create'
     | '/admin/login'
-    | '/admin/monitor-viewer'
-    | '/admin/portals'
-    | '/admin/system-health'
+    | '/admin/security'
     | '/admin/users'
     | '/agencies/$agencyShort'
     | '/blog/$slug'
@@ -441,20 +386,17 @@ export interface FileRouteTypes {
     | '/about'
     | '/admin'
     | '/agencies'
-    | '/audit-log'
     | '/contact'
     | '/dashboard'
     | '/faq'
     | '/forgot-password'
     | '/jobs'
     | '/login'
-    | '/portals'
     | '/privacy'
     | '/register'
     | '/search'
     | '/shamsuddeen'
     | '/sign-in'
-    | '/status'
     | '/telegram'
     | '/terms'
     | '/admin/agencies'
@@ -462,9 +404,7 @@ export interface FileRouteTypes {
     | '/admin/blog'
     | '/admin/jobs-create'
     | '/admin/login'
-    | '/admin/monitor-viewer'
-    | '/admin/portals'
-    | '/admin/system-health'
+    | '/admin/security'
     | '/admin/users'
     | '/agencies/$agencyShort'
     | '/blog/$slug'
@@ -482,20 +422,17 @@ export interface RootRouteChildren {
   AboutRoute: typeof AboutRoute
   AdminRoute: typeof AdminRouteWithChildren
   AgenciesRoute: typeof AgenciesRouteWithChildren
-  AuditLogRoute: typeof AuditLogRoute
   ContactRoute: typeof ContactRoute
   DashboardRoute: typeof DashboardRoute
   FaqRoute: typeof FaqRoute
   ForgotPasswordRoute: typeof ForgotPasswordRoute
   JobsRoute: typeof JobsRouteWithChildren
   LoginRoute: typeof LoginRoute
-  PortalsRoute: typeof PortalsRoute
   PrivacyRoute: typeof PrivacyRoute
   RegisterRoute: typeof RegisterRoute
   SearchRoute: typeof SearchRoute
   ShamsuddeenRoute: typeof ShamsuddeenRoute
   SignInRoute: typeof SignInRoute
-  StatusRoute: typeof StatusRoute
   TelegramRoute: typeof TelegramRoute
   TermsRoute: typeof TermsRoute
   BlogSlugRoute: typeof BlogSlugRoute
@@ -532,13 +469,6 @@ declare module '@tanstack/react-router' {
       path: '/agencies'
       fullPath: '/agencies'
       preLoaderRoute: typeof AgenciesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/audit-log': {
-      id: '/audit-log'
-      path: '/audit-log'
-      fullPath: '/audit-log'
-      preLoaderRoute: typeof AuditLogRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/contact': {
@@ -583,13 +513,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/portals': {
-      id: '/portals'
-      path: '/portals'
-      fullPath: '/portals'
-      preLoaderRoute: typeof PortalsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/privacy': {
       id: '/privacy'
       path: '/privacy'
@@ -623,13 +546,6 @@ declare module '@tanstack/react-router' {
       path: '/sign-in'
       fullPath: '/sign-in'
       preLoaderRoute: typeof SignInRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/status': {
-      id: '/status'
-      path: '/status'
-      fullPath: '/status'
-      preLoaderRoute: typeof StatusRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/telegram': {
@@ -688,25 +604,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminLoginRouteImport
       parentRoute: typeof AdminRoute
     }
-    '/admin/monitor-viewer': {
-      id: '/admin/monitor-viewer'
-      path: '/monitor-viewer'
-      fullPath: '/admin/monitor-viewer'
-      preLoaderRoute: typeof AdminMonitorViewerRouteImport
-      parentRoute: typeof AdminRoute
-    }
-    '/admin/portals': {
-      id: '/admin/portals'
-      path: '/portals'
-      fullPath: '/admin/portals'
-      preLoaderRoute: typeof AdminPortalsRouteImport
-      parentRoute: typeof AdminRoute
-    }
-    '/admin/system-health': {
-      id: '/admin/system-health'
-      path: '/system-health'
-      fullPath: '/admin/system-health'
-      preLoaderRoute: typeof AdminSystemHealthRouteImport
+    '/admin/security': {
+      id: '/admin/security'
+      path: '/security'
+      fullPath: '/admin/security'
+      preLoaderRoute: typeof AdminSecurityRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/users': {
@@ -781,9 +683,7 @@ interface AdminRouteChildren {
   AdminBlogRoute: typeof AdminBlogRoute
   AdminJobsCreateRoute: typeof AdminJobsCreateRoute
   AdminLoginRoute: typeof AdminLoginRoute
-  AdminMonitorViewerRoute: typeof AdminMonitorViewerRoute
-  AdminPortalsRoute: typeof AdminPortalsRoute
-  AdminSystemHealthRoute: typeof AdminSystemHealthRoute
+  AdminSecurityRoute: typeof AdminSecurityRoute
   AdminUsersRoute: typeof AdminUsersRoute
   AdminIndexRoute: typeof AdminIndexRoute
 }
@@ -794,9 +694,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminBlogRoute: AdminBlogRoute,
   AdminJobsCreateRoute: AdminJobsCreateRoute,
   AdminLoginRoute: AdminLoginRoute,
-  AdminMonitorViewerRoute: AdminMonitorViewerRoute,
-  AdminPortalsRoute: AdminPortalsRoute,
-  AdminSystemHealthRoute: AdminSystemHealthRoute,
+  AdminSecurityRoute: AdminSecurityRoute,
   AdminUsersRoute: AdminUsersRoute,
   AdminIndexRoute: AdminIndexRoute,
 }
@@ -834,20 +732,17 @@ const rootRouteChildren: RootRouteChildren = {
   AboutRoute: AboutRoute,
   AdminRoute: AdminRouteWithChildren,
   AgenciesRoute: AgenciesRouteWithChildren,
-  AuditLogRoute: AuditLogRoute,
   ContactRoute: ContactRoute,
   DashboardRoute: DashboardRoute,
   FaqRoute: FaqRoute,
   ForgotPasswordRoute: ForgotPasswordRoute,
   JobsRoute: JobsRouteWithChildren,
   LoginRoute: LoginRoute,
-  PortalsRoute: PortalsRoute,
   PrivacyRoute: PrivacyRoute,
   RegisterRoute: RegisterRoute,
   SearchRoute: SearchRoute,
   ShamsuddeenRoute: ShamsuddeenRoute,
   SignInRoute: SignInRoute,
-  StatusRoute: StatusRoute,
   TelegramRoute: TelegramRoute,
   TermsRoute: TermsRoute,
   BlogSlugRoute: BlogSlugRoute,
