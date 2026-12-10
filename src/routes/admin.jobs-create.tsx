@@ -158,6 +158,11 @@ function AdminJobsCreate() {
       return;
     }
 
+    if (!sourceUrl.trim()) {
+      toast.error("Official source URL is required — link the exact announcement page.");
+      return;
+    }
+
     setSubmitting(true);
     try {
       const res = await adminApi.createAlert({
@@ -171,7 +176,7 @@ function AdminJobsCreate() {
         positions: positions.trim(),
         deadline: deadline.trim(),
         requirements: requirements.trim(),
-        source_url: sourceUrl.trim() || (selectedAgency ? `https://${selectedAgency.official_domains[0] || 'gov.ng'}` : ''),
+        source_url: sourceUrl.trim(),
         content_excerpt: contentExcerpt.trim(),
         trust_score: trustScore,
         status: status,
@@ -253,7 +258,7 @@ function AdminJobsCreate() {
                 onClick={() => setIsCustomAgency(!isCustomAgency)}
                 className="text-xs font-semibold text-[#0a5c38] dark:text-[#3fb68e] hover:underline cursor-pointer"
               >
-                {isCustomAgency ? "← Select Monitored MDA" : "+ Custom / External Agency"}
+                {isCustomAgency ? "← Select Tracked Agency" : "+ Custom / External Agency"}
               </button>
             </div>
 
@@ -419,15 +424,17 @@ function AdminJobsCreate() {
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-foreground flex items-center gap-1">
                   <Globe className="h-3.5 w-3.5 text-muted-foreground" />
-                  Official Application URL
+                  Official Source / Application URL *
                 </label>
                 <input
                   type="url"
                   value={sourceUrl}
                   onChange={(e) => setSourceUrl(e.target.value)}
                   placeholder="https://recruitment.customs.gov.ng"
+                  required
                   className="w-full h-10 px-3 rounded-[6px] bg-background border border-border text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-[#0a5c38] font-sans"
                 />
+                <span className="text-[11px] text-muted-foreground block">Exact announcement page on the agency's registered official domain. Required to publish.</span>
               </div>
             </div>
 
@@ -563,7 +570,7 @@ function AdminJobsCreate() {
                       Notify Subscribers Immediately
                     </span>
                     <span className="text-[11px] text-muted-foreground block mt-0.5">
-                      Automatically trigger Telegram bot broadcasts and email notifications to keyword watchers.
+                      Send a Telegram broadcast. Email alerts are not sending yet — keyword subscriptions are only stored.
                     </span>
                   </div>
                 </label>
@@ -657,7 +664,7 @@ function AdminJobsCreate() {
             <div className="pt-3 border-t border-border flex items-center justify-between text-xs">
               <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-semibold text-[11px]">
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                <span>{trustScore}% Verified Official</span>
+                <span>{trustScore}% {trustScore >= 90 ? "Verified Official" : trustScore >= 70 ? "Likely Official — not fully verified" : "Unconfirmed"}</span>
               </div>
               <span className="text-[11px] text-muted-foreground font-mono">Ref: 0043-GA</span>
             </div>

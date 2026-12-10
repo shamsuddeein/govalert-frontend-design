@@ -60,7 +60,7 @@ export function mapApiJobToJob(j: ApiJob): Job {
   };
 }
 
-export type Status = "verified" | "urgent" | "new" | "closed" | "warning" | "unknown";
+export type Status = "verified" | "likely" | "urgent" | "new" | "closed" | "warning" | "unknown";
 
 export interface Job {
   id: string;
@@ -264,6 +264,13 @@ export function StatusBadge({ status, warningNote }: { status: Status; warningNo
         <span className="size-1.5 rounded-full bg-[#137333] dark:bg-[#3fb68e] shrink-0" />
       ),
     },
+    likely: {
+      label: "Likely official",
+      cls: "text-[#92400E] dark:text-[#fcd34d]",
+      icon: (
+        <span className="size-1.5 rounded-full bg-[#92400E] dark:bg-[#fcd34d] shrink-0" />
+      ),
+    },
     urgent: {
       label: "Closing Soon",
       cls: "text-[#92400E] dark:text-[#fcd34d]",
@@ -293,7 +300,7 @@ export function StatusBadge({ status, warningNote }: { status: Status; warningNo
       ),
     },
     unknown: {
-      label: "Active",
+      label: "Checking",
       cls: "text-[#137333] dark:text-[#3fb68e]",
       icon: (
         <span className="size-1.5 rounded-full bg-[#137333] dark:bg-[#3fb68e] shrink-0" />
@@ -301,13 +308,13 @@ export function StatusBadge({ status, warningNote }: { status: Status; warningNo
     },
   };
 
-  // Map internal system 'updating' or 'no-change' to 'verified' for public users.
-  // Hide warning badge unless accompanied by a 1-sentence plain English explanation.
-  let effectiveStatus = (status as string) === "updating" || (status as string) === "no-change" ? "verified" : status;
+  // Honest labels: "updating"/"no-change" means still being checked, never
+  // silently upgraded to verified. Unknown statuses render as unknown.
+  let effectiveStatus = (status as string) === "updating" || (status as string) === "no-change" ? "unknown" : status;
   if (effectiveStatus === "warning" && !warningNote) {
-    effectiveStatus = "verified";
+    effectiveStatus = "unknown";
   }
-  const s = map[effectiveStatus] || map.verified;
+  const s = map[effectiveStatus] || map.unknown;
 
   return (
     <div className="inline-flex flex-col gap-1">

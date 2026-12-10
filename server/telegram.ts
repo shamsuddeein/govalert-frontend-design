@@ -8,14 +8,14 @@ export const bot = token ? new Bot(token) : null;
 if (bot) {
   bot.command("start", async (ctx) => {
     await ctx.reply(
-      `🇳🇬 *Welcome to GovAlert Nigeria*\n\n` +
-      `We monitor verified Nigerian federal & state government recruitment portals to protect citizens from scams.\n\n` +
+      `🇳🇬 *Welcome to RecruitmentAlert*\n\n` +
+      `We publish Nigerian government recruitment alerts checked by hand against the official source, to protect citizens from scams.\n\n` +
       `*Commands:*\n` +
-      `• /latest - View recently verified public sector recruitments\n` +
-      `• /agencies - View list of monitored federal MDAs\n` +
+      `• /latest - View recent checked public sector recruitments\n` +
+      `• /agencies - View agencies we track\n` +
       `• /verify <url> - Verify if a job portal link is official\n` +
       `• /help - Learn how we verify announcements\n\n` +
-      `_GovAlert is free, civic, and evidence-first._`,
+      `_RecruitmentAlert is free and evidence-first._`,
       { parse_mode: "Markdown" }
     );
   });
@@ -39,17 +39,17 @@ if (bot) {
         .limit(5);
 
       if (!recentAlerts.length) {
-        await ctx.reply("No new verified recruitments right now. All monitored portals are clean.");
+        await ctx.reply("No new checked recruitments right now.");
         return;
       }
 
-      let message = `🛡️ *Latest Verified Government Recruitments:*\n\n`;
+      let message = `🛡️ *Latest Checked Government Recruitments:*\n\n`;
       for (const item of recentAlerts) {
         message += `🏛️ *${item.agencyName || "Federal Agency"}*\n`;
         message += `📌 *${item.title}*\n`;
         if (item.positions) message += `💼 Positions: ${item.positions}\n`;
         if (item.deadline) message += `⏳ Deadline: ${item.deadline}\n`;
-        message += `🔒 Trust Score: *${item.trustScore}% Authentic*\n`;
+        message += `🔒 Trust score: *${item.trustScore}%*${item.trustScore >= 90 ? " (verified official)" : item.trustScore >= 70 ? " (likely official, not fully verified)" : " (unconfirmed)"}\n`;
         message += `🔗 [Apply on Official Portal](${item.sourceUrl})\n\n`;
       }
 
@@ -68,11 +68,11 @@ if (bot) {
         .where(eq(agencies.isActive, true))
         .limit(15);
 
-      let msg = `🏛️ *Monitored Nigerian MDAs (${agencyList.length} shown):*\n\n`;
+      let msg = `🏛️ *Agencies tracked (${agencyList.length} shown):*\n\n`;
       for (const a of agencyList) {
         msg += `• *${a.acronym}* - ${a.name} (${a.category})\n`;
       }
-      msg += `\n_View all 52 monitored MDAs on https://govalert.org.ng/agencies_`;
+      msg += `\n_View all agencies on https://www.recruitmentalert.com.ng/agencies_`;
       await ctx.reply(msg, { parse_mode: "Markdown" });
     } catch (err) {
       await ctx.reply("Failed to load agencies list.");
@@ -88,14 +88,29 @@ if (bot) {
       return;
     }
 
-    const lower = url.toLowerCase();
-    const isGovNg = lower.includes(".gov.ng");
-    const isKnownFake = lower.includes("blogspot") || lower.includes("free-recruitment") || lower.includes("recruitment-form");
-
-    if (isGovNg && !isKnownFake) {
-      await ctx.reply(`✅ *VERIFIED OFFICIAL DOMAIN*\n\nThe domain \`${url}\` ends in *.gov.ng*, the official Nigerian government top-level domain registered by NITDA.`, { parse_mode: "Markdown" });
+    let host = "";
+    try { host = new URL(url.startsWith("http") ? url : `https://${url}`).hostname.toLowerCase(); } catch { host = ""; }
+    if (!host) {
+      await ctx.reply("That does not look like a valid link. Send the full portal URL.", { parse_mode: "Markdown" });
+      return;
+    }
+    // Check against the agency official-domain registry first. A .gov.ng
+    // host is a strong signal but not proof by itself; some official
+    // portals live on agency domains outside .gov.ng (e.g. NNPC's
+    // careers.nnpcgroup.com), so non-.gov.ng is not automatically a scam.
+    const agencyRows = await db.select({ acronym: agencies.acronym, officialDomains: agencies.officialDomains }).from(agencies).catch(() => []);
+    const matched = agencyRows.find((a) => {
+      const raw = String(a.officialDomains || "");
+      let domains: string[] = [];
+      try { const parsed = JSON.parse(raw); if (Array.isArray(parsed)) domains = parsed.map(String); } catch { domains = raw.split(",").map((d) => d.trim()); }
+      return domains.some((d) => { const dd = d.toLowerCase().replace(/^www\./, ""); return host === dd || host.endsWith("." + dd); });
+    });
+    if (matched) {
+      await ctx.reply(`✅ *REGISTERED OFFICIAL DOMAIN*\n\n\`${host}\` is in our registry as an official domain for *${matched.acronym}*. Still confirm the announcement on that site and never pay to apply.`, { parse_mode: "Markdown" });
+    } else if (host.endsWith(".gov.ng")) {
+      await ctx.reply(`🟡 *GOVERNMENT DOMAIN — CONFIRM THE ANNOUNCEMENT*\n\n\`${host}\` is a .gov.ng domain, which is a strong official signal, but it is not in our agency registry. Confirm the recruitment on the agency's own site before applying, and never pay to apply.`, { parse_mode: "Markdown" });
     } else {
-      await ctx.reply(`⚠️ *WARNING: UNVERIFIED / HIGH RISK*\n\nThe link \`${url}\` does *not* originate from an official *.gov.ng* domain. Federal civil service recruitment is never hosted on third-party blogs or free domains. Never pay money to apply.`, { parse_mode: "Markdown" });
+      await ctx.reply(`⚠️ *NOT IN OUR OFFICIAL REGISTRY*\n\n\`${host}\` does not match any agency domain we have registered. Some official portals use agency domains outside .gov.ng, so check the agency's official website for this link before trusting it. Never pay money to apply.`, { parse_mode: "Markdown" });
     }
   });
 }
@@ -105,12 +120,12 @@ export async function broadcastAlert(alertTitle: string, agencyName: string, sou
   if (!bot || !channelId) return;
 
   const msg =
-    `🚨 *NEW VERIFIED RECRUITMENT ALERT*\n\n` +
+    `🚨 *NEW RECRUITMENT ALERT*\n\n` +
     `🏛️ *Agency:* ${agencyName}\n` +
     `📌 *Announcement:* ${alertTitle}\n` +
-    `🛡️ *Trust Score:* ${trustScore}% (Verified Official Source)\n\n` +
+    `🛡️ *Trust score:* ${trustScore}%${trustScore >= 90 ? " (verified official source)" : trustScore >= 70 ? " (likely official, not fully verified)" : " (unconfirmed)"}\n\n` +
     `👉 [Apply on Official Government Portal](${sourceUrl})\n\n` +
-    `_GovAlert Nigeria • Evidence-First Verification_`;
+    `_RecruitmentAlert • Evidence-first verification_`;
 
   try {
     await bot.api.sendMessage(channelId, msg, { parse_mode: "Markdown", disable_web_page_preview: true });

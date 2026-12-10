@@ -71,6 +71,11 @@ export interface ApiJobVerification {
   agency_acronym: string;
   source_url: string;
   is_verified: boolean | null;
+  verification_status?: string | null;
+  deadline?: string | null;
+  closing_date?: string | null;
+  verified_at?: string | null;
+  published_at?: string | null;
 }
 
 export interface ApiAuthTokens {
@@ -202,7 +207,7 @@ export function validateAndSanitizeJob(data: any): ApiJob | null {
     agency_slug: String(data.agency_slug || (data.agency_acronym || "").toLowerCase()),
     agency_logo_url: typeof data.agency_logo_url === "string" ? data.agency_logo_url.trim() : "",
     deadline: String(data.deadline || "Not available"),
-    status: (["verified", "updating", "closed", "new_opening"].includes(data.status)
+    status: (["verified", "likely", "updating", "closed", "new_opening"].includes(data.status)
       ? data.status
       : "unknown") as ApiJob["status"],
     positions: String(data.positions || "Not available"),
@@ -266,6 +271,11 @@ export function validateAndSanitizeVerification(data: any, fallbackRef = ""): Ap
     agency_acronym: String(data.agency_acronym || "Unknown"),
     source_url: String(data.source_url || ""),
     is_verified: typeof data.is_verified === "boolean" ? data.is_verified : null,
+    verification_status: typeof data.verification_status === "string" ? data.verification_status : null,
+    deadline: typeof data.deadline === "string" && data.deadline.trim() ? data.deadline.trim() : null,
+    closing_date: typeof data.closing_date === "string" && data.closing_date.trim() ? data.closing_date.trim() : null,
+    verified_at: typeof data.verified_at === "string" && data.verified_at.trim() ? data.verified_at.trim() : null,
+    published_at: typeof data.published_at === "string" && data.published_at.trim() ? data.published_at.trim() : null,
   };
 }
 

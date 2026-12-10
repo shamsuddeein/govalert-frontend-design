@@ -157,6 +157,36 @@ function VerificationReportPage() {
               <dt className="w-32 shrink-0 text-muted-foreground">Source URL</dt>
               <dd>{report.source_url ? <a href={report.source_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 break-all text-primary hover:underline">{report.source_url}<ExternalLink className="size-3.5" /></a> : "Not available"}</dd>
             </div>
+            {report.verification_status && (
+              <div className="flex flex-col gap-1 sm:flex-row sm:gap-3">
+                <dt className="w-32 shrink-0 text-muted-foreground">Status</dt>
+                <dd className="capitalize">{report.verification_status === "likely" ? "Likely official — not fully verified" : report.verification_status}</dd>
+              </div>
+            )}
+            {report.deadline && (
+              <div className="flex flex-col gap-1 sm:flex-row sm:gap-3">
+                <dt className="w-32 shrink-0 text-muted-foreground">Deadline</dt>
+                <dd>{report.deadline}</dd>
+              </div>
+            )}
+            {report.closing_date && (
+              <div className="flex flex-col gap-1 sm:flex-row sm:gap-3">
+                <dt className="w-32 shrink-0 text-muted-foreground">Closing date</dt>
+                <dd>{report.closing_date}</dd>
+              </div>
+            )}
+            {report.verified_at && (
+              <div className="flex flex-col gap-1 sm:flex-row sm:gap-3">
+                <dt className="w-32 shrink-0 text-muted-foreground">Last verified</dt>
+                <dd>{new Date(report.verified_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</dd>
+              </div>
+            )}
+            {report.published_at && (
+              <div className="flex flex-col gap-1 sm:flex-row sm:gap-3">
+                <dt className="w-32 shrink-0 text-muted-foreground">Published here</dt>
+                <dd>{new Date(report.published_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</dd>
+              </div>
+            )}
           </dl>
         </section>
 

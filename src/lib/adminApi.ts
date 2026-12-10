@@ -182,7 +182,7 @@ export interface AdminPortal {
   last_successful_check_at: string | null;
   last_change_detected_at: string | null;
   consecutive_failures: number;
-  uptime_percentage: string;
+  uptime_percentage: string | null;
   confidence: number;
   response_time_ms: number | null;
   tags: string[];
@@ -202,7 +202,10 @@ export interface AdminSystemHealth {
     total_checks_today: number;
     successful_checks_today: number;
     failed_checks_today: number;
-    success_rate_today: number;
+    success_rate_today: number | null;
+    agencies_unknown?: number;
+    total_portals?: number;
+    last_audit_at?: string | null;
     changes_detected_today: number;
     system_operational: boolean;
     visitor_stats?: VisitorStats;
