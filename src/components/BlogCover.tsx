@@ -25,7 +25,7 @@ export function BlogCover({
         src={url}
         alt={title ? `Cover image for ${title}` : `${categoryDisplay} article cover`}
         loading="lazy"
-        className={`w-full rounded-[18px] border border-border object-cover ${
+        className={`w-full rounded-[18px] border border-border bg-[#f5f5f7] dark:bg-white/[0.06] object-cover ${
           "aspect-[2/1]"
         }`}
       />

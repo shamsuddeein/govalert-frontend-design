@@ -362,7 +362,7 @@ function Hero({
           </h1>
 
           <p className="text-base sm:text-lg leading-relaxed text-muted-foreground max-w-2xl font-sans">
-            Current recruitment from federal agencies, with the official application link and the real closing date for every opening.
+            Current recruitment from federal and state agencies, with the official application link and the real closing date for every opening.
           </p>         
           <div className="flex flex-col items-start gap-4 pt-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-5">
             <button
@@ -441,7 +441,7 @@ function Hero({
               ["FRSC", "FRSC", "frsc"], ["NSCDC", "NSCDC", "nscdc"], ["Army", "Army", "army"], ["Navy", "Navy", "navy"],
             ].map(([short, label, slug]) => (
               <Link key={short} to="/agencies/$agencyShort" params={{ agencyShort: slug }} className="flex flex-col items-center gap-1.5 text-center group" aria-label={`${label} agency page`}>
-                <AgencyLogo short={short} size={44} />
+                <AgencyLogo short={short} size={52} />
                 <span className="text-[11px] font-medium text-muted-foreground group-hover:text-foreground transition-colors">{label}</span>
               </Link>
             ))}
@@ -556,7 +556,7 @@ function LatestJobs({
                     <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-10">
                       <div className="min-w-0">
                         <div className="flex items-center gap-3 min-w-0">
-                          <AgencyLogo short={job.agencyShort || job.agency} size={36} />
+                          <AgencyLogo short={job.agencyShort || job.agency} size={48} />
                           <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground truncate min-w-0">
                             {job.agency}
                           </span>

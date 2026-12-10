@@ -75,8 +75,8 @@ function TelegramVerificationPage() {
               </li>
               <li>
                 <strong>Use the Direct Official Link to the Bot:</strong> Always launch the bot from this official website:
-                <div className="pt-2">
-                  <a href="https://t.me/govalerts_bot" target="_blank" rel="noopener noreferrer" className="font-semibold text-[#0a5c38] dark:text-[#3fb68e] hover:underline">
+                <div className="pt-3">
+                  <a href="https://t.me/govalerts_bot" target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center h-[44px] px-5 rounded-full bg-[#0a5c38] hover:bg-[#0f7a4a] text-white dark:bg-[#3fb68e] dark:hover:bg-[#3fb68e]/90 dark:text-[#0c1015] text-[13px] font-semibold transition-colors">
                     Open @govalerts_bot ›
                   </a>
                 </div>

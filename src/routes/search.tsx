@@ -65,7 +65,9 @@ function SearchPage() {
 
   const [results, setResults] = useState<DisplayJob[]>([]);
   const [totalCount, setTotalCount] = useState(0);
-  const [loading, setLoading] = useState(false);
+  // Start in the loading state: first paint (and SSR HTML) must say
+  // listings are loading, never flash a false "Found 0 / no listings".
+  const [loading, setLoading] = useState(true);
 
   // Debounce keyword input
   useEffect(() => {
@@ -159,8 +161,8 @@ function SearchPage() {
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between selection:bg-secondary/25">
       <SeoHead
-        title="Search Nigerian Federal Government Job Listings. RecruitmentAlert"
-        description="Search verified federal government job openings across Nigerian ministries, security agencies, and commissions by keyword, category, and state."
+        title="Search Nigerian Government Job Listings. RecruitmentAlert"
+        description="Search verified government job openings across Nigerian federal and state ministries, agencies, and commissions by keyword, category, and state."
         canonicalUrl="/search"
         jsonLd={[breadcrumbSchema]}
         noindex
@@ -232,7 +234,7 @@ function SearchPage() {
             {/* Advanced Filters Expandable Grid */}
             {showAdvanced && (
               <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2 md:grid-cols-4 border-t border-border pt-4 mt-1">
-                <div className="flex flex-col gap-1.5"><label className="text-[10px] font-sans font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">Agency</label><select id="search-agency" value={agency} onChange={(e) => setAgency(e.target.value)} className="h-[44px] w-full rounded-[10px] border border-border bg-background px-3 text-xs text-foreground"><option value="" className="bg-card text-foreground">All Agencies</option>{acronyms.map((a) => (<option key={a} value={a} className="bg-card text-foreground">{a}</option>))}</select></div>
+                <div className="flex flex-col gap-1.5"><label className="text-[10px] font-sans font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">Agency</label><select id="search-agency" value={agency} onChange={(e) => setAgency(e.target.value)} className="h-[44px] w-full rounded-[10px] border border-border bg-background px-3 text-xs text-foreground"><option value="" className="bg-card text-foreground">{acronyms.length === 0 ? "Loading agencies…" : "All Agencies"}</option>{acronyms.map((a) => (<option key={a} value={a} className="bg-card text-foreground">{a}</option>))}</select></div>
                 <div className="flex flex-col gap-1.5">
                   <label className="text-[10px] font-sans font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
                     {/* Briefcase */}

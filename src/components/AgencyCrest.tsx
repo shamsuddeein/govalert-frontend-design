@@ -47,7 +47,7 @@ export function AgencyCrest({
   if (url && !failed) {
     return (
       <span
-        className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-[10px] border border-border p-1 ${darkChip ? "bg-[#0a5c38]" : "bg-white"}`}
+        className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-[10px] border border-border p-1 ${darkChip ? "bg-[#0a5c38]" : "bg-[#f5f5f7] dark:bg-white/[0.06]"}`}
         style={{ height: size, minWidth: size, maxWidth: Math.round(size * 2.6) }}
       >
         <img

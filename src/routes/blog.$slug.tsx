@@ -199,9 +199,18 @@ function formatInline(text: string, keyPrefix: string): React.ReactNode[] {
   let last = 0;
   links.forEach((link, idx) => {
     if (link.start > last) nodes.push(...formatEmphasis(text.slice(last, link.start), `${keyPrefix}-t${idx}`));
+    // Bare long URLs display as their host; href stays complete.
+    let display = link.label ?? link.href;
+    if (!link.label && link.href.length > 42) {
+      try {
+        display = `${new URL(link.href).hostname.replace(/^www\./, "")} ›`;
+      } catch {
+        display = link.href;
+      }
+    }
     nodes.push(
       <InlineLinkEl key={`${keyPrefix}-a${idx}`} href={link.href}>
-        {link.label ?? link.href}
+        {display}
       </InlineLinkEl>
     );
     last = link.end;
@@ -232,6 +241,10 @@ function renderParagraph(text: string, key: string): React.ReactNode {
     // Sentence text with the link removed; tidy a dangling colon/space.
     const sentence = (text.slice(0, link.start) + text.slice(link.end))
       .replace(/\s+/g, " ")
+      // No dangling "guide: ." when the lifted link sat before the
+      // sentence-ending punctuation.
+      .replace(/\s*:\s*([.!?])\s*$/, "$1")
+      .replace(/\s+([.!?])\s*$/, "$1")
       .replace(/\s*:\s*$/, "")
       .trim();
     const label = link.label && !/^https?:\/\//i.test(link.label) ? link.label : "Open official site";
@@ -263,20 +276,31 @@ function renderMarkdownContent(content: string) {
   const processTextChunk = (text: string) => {
     const lines = text.split("\n");
     let inList = false;
+    let listOrdered = false;
+    let listStart = 1;
     let listItems: string[] = [];
 
     const flushList = () => {
       if (inList && listItems.length > 0) {
-        const listKey = `ul-${keyCounter++}`;
+        const listKey = `${listOrdered ? "ol" : "ul"}-${keyCounter++}`;
+        const items = listItems.map((item, idx) => (
+          <li key={idx}>{formatInline(item, `${listKey}-li${idx}`)}</li>
+        ));
         elements.push(
-          <ul key={listKey} className="my-5 list-disc pl-6 space-y-2 text-foreground font-sans text-[17px] leading-[1.7]">
-            {listItems.map((item, idx) => (
-              <li key={idx}>{formatInline(item, `${listKey}-li${idx}`)}</li>
-            ))}
-          </ul>
+          listOrdered ? (
+            <ol key={listKey} start={listStart} className="my-5 list-decimal pl-6 space-y-2 text-foreground font-sans text-[17px] leading-[1.7]">
+              {items}
+            </ol>
+          ) : (
+            <ul key={listKey} className="my-5 list-disc pl-6 space-y-2 text-foreground font-sans text-[17px] leading-[1.7]">
+              {items}
+            </ul>
+          )
         );
         listItems = [];
         inList = false;
+        listOrdered = false;
+        listStart = 1;
       }
     };
 
@@ -300,9 +324,18 @@ function renderMarkdownContent(content: string) {
       } else if (trimmed === "---") {
         flushList();
         elements.push(<hr key={`hr-${keyCounter++}`} className="my-8 border-border" />);
-      } else if (trimmed.startsWith("- ") || trimmed.startsWith("1. ") || trimmed.startsWith("2. ") || trimmed.startsWith("3. ") || trimmed.startsWith("4. ") || trimmed.startsWith("5. ") || trimmed.startsWith("6. ") || trimmed.startsWith("7. ") || trimmed.startsWith("8. ") || trimmed.startsWith("9. ")) {
+      } else if (trimmed.startsWith("- ") || /^\d+\.\s+/.test(trimmed)) {
+        // Numbered items keep their numbering (including 10, 11, 12…,
+        // which used to fall out of the list as plain paragraphs).
+        const orderedMatch = trimmed.match(/^(\d+)\.\s+/);
+        const ordered = Boolean(orderedMatch);
+        if (inList && ordered !== listOrdered) flushList();
+        if (!inList) {
+          listOrdered = ordered;
+          listStart = orderedMatch ? Number(orderedMatch[1]) : 1;
+        }
         inList = true;
-        listItems.push(trimmed.replace(/^[-1234567890\.]+\s+/, ""));
+        listItems.push(trimmed.replace(/^(-|\d+\.)\s+/, ""));
       } else if (trimmed.length > 0) {
         flushList();
         elements.push(renderParagraph(trimmed, `p-${keyCounter++}`));

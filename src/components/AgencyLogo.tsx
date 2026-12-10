@@ -43,7 +43,7 @@ export function AgencyLogo({ short, size = 40, className = "", rounded = "rounde
 
   return (
     <span
-      className={`inline-flex shrink-0 items-center justify-center overflow-hidden border border-border p-1 ${darkChip ? "bg-[#0a5c38]" : "bg-white"} ${rounded} ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center overflow-hidden border border-border p-1 ${darkChip ? "bg-[#0a5c38]" : "bg-[#f5f5f7] dark:bg-white/[0.06]"} ${rounded} ${className}`}
       style={{ height: size, minWidth: size, maxWidth: Math.round(size * 2.6) }}
     >
       <img

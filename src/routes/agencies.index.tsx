@@ -117,8 +117,8 @@ function AgenciesIndexPage() {
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25 font-sans">
       <SeoHead
-        title="Nigerian Federal MDA Portal Directory — RecruitmentAlert"
-        description="Official portal addresses for federal agencies. Always apply on the agency's official site — government recruitment is free."
+        title="Nigerian Government Agency Portal Directory — RecruitmentAlert"
+        description="Official portal addresses for Nigerian federal and state agencies. Always apply on the agency's official site — government recruitment is free."
         canonicalUrl="/agencies"
         jsonLd={[breadcrumbSchema]}
       />
@@ -134,13 +134,13 @@ function AgenciesIndexPage() {
               <span className="pulsing-dot absolute inline-flex h-full w-full rounded-full bg-[#0a5c38] dark:bg-[#3fb68e] opacity-75"></span>
               <span className="relative inline-flex rounded-full h-2 w-2 bg-[#0a5c38] dark:bg-[#3fb68e]"></span>
             </span>
-            <span>{loading ? "Federal Agencies" : `${agencies.length} Federal Agencies`}</span>
+            <span>{loading ? "Government Agencies" : `${agencies.length} Government Agencies`}</span>
           </div>
           <h1 className="text-[clamp(2rem,6vw,2.75rem)] font-bold tracking-tight text-foreground leading-[1.08]">
-            Federal MDAs & Portal Directories
+            Government Agencies & Portal Directories
           </h1>
           <p className="text-[15px] text-muted-foreground">
-            Official recruitment portal addresses for Nigerian ministries, departments and agencies. Always apply on the official site — never through a link that asks for payment.
+            Official recruitment portal addresses for Nigerian federal and state ministries, departments and agencies. Always apply on the official site — never through a link that asks for payment.
           </p>
         </div>
 
@@ -151,7 +151,7 @@ function AgenciesIndexPage() {
             <div className="relative">
               <input
                 type="text"
-                placeholder="Search by MDA name or acronym..."
+                placeholder="Search by agency name or acronym..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="h-[44px] w-full rounded-full border border-transparent bg-[#f5f5f7] dark:bg-white/[0.08] px-5 text-[14px] text-foreground outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-[#0a5c38] dark:focus:ring-[#3fb68e]"
@@ -231,7 +231,7 @@ function AgenciesIndexPage() {
             {/* Results count */}
             <div className="mb-6 border-b border-border/40 pb-3 font-sans">
               <p className="text-[13px] text-muted-foreground">
-                <span className="font-semibold text-foreground font-sans">{filteredAgencies.length}</span> registered Federal MDAs
+                <span className="font-semibold text-foreground font-sans">{filteredAgencies.length}</span> registered government agencies
               </p>
             </div>
 
@@ -248,7 +248,7 @@ function AgenciesIndexPage() {
                         {/* Top Row: Acronym */}
                         <div className="flex items-center justify-between gap-2 min-w-0">
                           <div className="flex items-center gap-2 min-w-0 flex-1">
-                            <AgencyLogo short={agency.acronym} url={agency.portal_url} size={40} className="shrink-0" />
+                            <AgencyLogo short={agency.acronym} url={agency.portal_url} size={52} className="shrink-0" />
                             <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground truncate min-w-0">
                               {agency.acronym}
                             </span>
@@ -268,7 +268,7 @@ function AgenciesIndexPage() {
                         </div>
 
                         {/* Metrics details */}
-                        <p className="text-[13px] text-muted-foreground font-sans">{agency.category} · {agency.jobs_available} active openings</p>
+                        <p className="text-[13px] text-muted-foreground font-sans">{agency.category} · {agency.jobs_available}{" "}{agency.jobs_available === 1 ? "active opening" : "active openings"}</p>
                       </div>
 
                       {/* Footer */}
@@ -278,7 +278,7 @@ function AgenciesIndexPage() {
                           params={{ agencyShort: (agency.slug || agency.acronym).toLowerCase() }}
                           className="font-medium text-[#0a5c38] dark:text-[#3fb68e] hover:underline underline-offset-4 font-sans shrink-0 flex items-center"
                         >
-                          View profile <span aria-hidden="true">›</span>
+                          View profile{" "}<span aria-hidden="true">›</span>
                         </Link>
                       </div>
                     </div>
