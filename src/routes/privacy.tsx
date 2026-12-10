@@ -120,7 +120,7 @@ export function PrivacyPolicyPage() {
 
         <div className="mt-12 border-t pt-8">
           <p className="text-sm leading-relaxed text-muted-foreground">
-            For any question about your data, email talktoshamsuddeen@gmail.com. We will answer as quickly as we can and delete your data when you ask.
+            For any question about your data, email contact@recruitmentalert.com.ng. We will answer as quickly as we can and delete your data when you ask.
           </p>
           <Link to="/terms" className="mt-6 inline-block text-sm font-medium text-foreground underline decoration-muted-foreground underline-offset-4">
             Read the Terms of Service <span aria-hidden="true">›</span>

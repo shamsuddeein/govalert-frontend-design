@@ -135,7 +135,7 @@ function ContactPage() {
               {mailed && (
                 <p className="mt-4 bg-muted/50 dark:bg-muted/20 rounded-[18px] px-5 py-4 text-sm text-muted-foreground">
                   Your email app is opening with your report ready — press Send there and it comes straight
-                  to us. If nothing opens, email us at talktoshamsuddeen@gmail.com.
+                  to us. If nothing opens, email us at contact@recruitmentalert.com.ng.
                 </p>
               )}
             </form>
@@ -160,8 +160,8 @@ function ContactPage() {
               <div className="space-y-3 text-sm text-muted-foreground">
                 <p className="flex items-center gap-2">
                   <Mail className="size-4 text-muted-foreground shrink-0" />
-                  <a href="mailto:talktoshamsuddeen@gmail.com" className="font-medium text-foreground hover:underline">
-                    talktoshamsuddeen@gmail.com
+                  <a href="mailto:contact@recruitmentalert.com.ng" className="font-medium text-foreground hover:underline">
+                    contact@recruitmentalert.com.ng
                   </a>
                 </p>
                 <p className="flex items-center gap-2">

@@ -34,7 +34,7 @@ function ForgotPasswordPage() {
           </div>
 
           <p className="text-sm text-muted-foreground leading-relaxed">
-            No email has been sent — this service is not running yet. If you are locked out of your account, email talktoshamsuddeen@gmail.com from the address you registered with, and we will help you get back in.
+            No email has been sent — this service is not running yet. If you are locked out of your account, email contact@recruitmentalert.com.ng from the address you registered with, and we will help you get back in.
           </p>
 
           <div className="mt-8 border-t border-border pt-6 text-center text-sm">

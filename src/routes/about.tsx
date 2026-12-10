@@ -81,8 +81,8 @@ function AboutPage() {
           <div className="mt-6 rounded-[18px] bg-muted/50 p-6">
             <p className="text-sm leading-relaxed text-muted-foreground">
               For technical inquiries or portal reporting, email{" "}
-              <a href="mailto:talktoshamsuddeen@gmail.com" className="font-medium text-foreground underline decoration-muted-foreground underline-offset-4 hover:text-muted-foreground">
-                talktoshamsuddeen@gmail.com
+              <a href="mailto:contact@recruitmentalert.com.ng" className="font-medium text-foreground underline decoration-muted-foreground underline-offset-4 hover:text-muted-foreground">
+                contact@recruitmentalert.com.ng
               </a>
               .
             </p>
