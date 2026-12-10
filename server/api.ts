@@ -23,9 +23,49 @@ function isClosedAlert(eventType?: string | null, closingDate?: string | null): 
   if (eventType === "RECRUITMENT_CLOSED") return true;
   return Boolean(closingDate && closingDate < lagosToday());
 }
-function publicJobStatus(row: { eventType?: string | null; closingDate?: string | null; trustScore?: number | null }): string {
+// Public verification label. "verified" requires BOTH editorial approval
+// (status APPROVED) AND a trust score of 90+ — the same band the admin
+// form calls "Verified Official". 70-89 is "likely" (likely official, not
+// fully verified); below that the listing is still being checked. Editorial
+// approval alone never makes a listing "verified" in public.
+function publicJobStatus(row: { eventType?: string | null; closingDate?: string | null; trustScore?: number | null; status?: string | null }): string {
   if (isClosedAlert(row.eventType, row.closingDate)) return "closed";
-  return (row.trustScore ?? 0) >= 70 ? "verified" : "updating";
+  const trust = row.trustScore ?? 0;
+  const approved = !row.status || row.status === "APPROVED";
+  if (approved && trust >= 90) return "verified";
+  if (trust >= 70) return "likely";
+  return "updating";
+}
+function isPubliclyVerified(row: { trustScore?: number | null; status?: string | null; isVerified?: boolean | number | null }): boolean {
+  return Boolean(row.isVerified) && (!row.status || row.status === "APPROVED") && (row.trustScore ?? 0) >= 90;
+}
+
+// Official source URL validation for published alerts. The URL must be an
+// exact https announcement/apply page — never empty, never the generic
+// gov.ng homepage. When the agency has registered official domains, the
+// host must match one of them (agency-specific registry: e.g. NNPC's
+// careers.nnpcgroup.com is valid; .gov.ng is NOT a universal requirement).
+// A small allowlist covers shared official announcement boards (FCC job
+// listings) that agencies publish through. When the agency has no
+// registered domains, the URL is accepted but flagged for review in the
+// response — never silently treated as domain-verified.
+const SHARED_OFFICIAL_HOSTS = ["fcc.gov.ng"];
+function validateOfficialSourceUrl(rawUrl: unknown, officialDomains: string[]): { ok: true; url: string; domainMatched: boolean } | { ok: false; error: string } {
+  const url = String(rawUrl || "").trim();
+  if (!url) return { ok: false, error: "Official source URL is required. Every published alert must link its exact official announcement page." };
+  let parsed: URL;
+  try { parsed = new URL(url); } catch { return { ok: false, error: "Official source URL is not a valid URL." }; }
+  if (parsed.protocol !== "https:") return { ok: false, error: "Official source URL must use https." };
+  const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
+  if (host === "gov.ng" && (parsed.pathname === "/" || parsed.pathname === "")) {
+    return { ok: false, error: "A generic gov.ng homepage is not an official source. Link the exact announcement page." };
+  }
+  const domains = officialDomains.map((d) => d.toLowerCase().replace(/^www\./, "").trim()).filter(Boolean);
+  const matched = [...domains, ...SHARED_OFFICIAL_HOSTS].some((d) => host === d || host.endsWith("." + d));
+  if (domains.length > 0 && !matched) {
+    return { ok: false, error: `Source host ${host} does not match this agency's registered official domains (${domains.join(", ")}). Register the domain on the agency first if it is genuinely official.` };
+  }
+  return { ok: true, url, domainMatched: matched };
 }
 
 function jsonResponse(data: unknown, status = 200, headers: Record<string, string> = {}): Response {
@@ -40,8 +80,11 @@ function jsonResponse(data: unknown, status = 200, headers: Record<string, strin
   });
 }
 
-function normalizePortalStatus(p?: { status?: string | null; healthStatus?: string | null; consecutiveFailures?: number | null; isActive?: boolean | null }): "online" | "maintenance" | "offline" {
-  if (!p) return "online";
+// Portal health is only ever reported from a real check record. There is
+// no scheduled monitoring worker yet, so a portal with no recorded check
+// is "unknown" (not checked yet) — never defaulted to online.
+function normalizePortalStatus(p?: { status?: string | null; healthStatus?: string | null; consecutiveFailures?: number | null; isActive?: boolean | null; lastCheckedAt?: string | null }): "online" | "maintenance" | "offline" | "unknown" {
+  if (!p || !p.lastCheckedAt) return "unknown";
   const st = (p.status || p.healthStatus || "").toLowerCase();
   if (st === "offline" || (p.consecutiveFailures !== null && p.consecutiveFailures !== undefined && p.consecutiveFailures >= 3)) {
     return "offline";
@@ -53,7 +96,7 @@ function normalizePortalStatus(p?: { status?: string | null; healthStatus?: stri
     return "online";
   }
   if (p.isActive === false) return "offline";
-  return (p.consecutiveFailures || 0) === 0 ? "online" : "offline";
+  return "unknown";
 }
 
 // Agency crests: a stored logo_url pointing at logo.clearbit.com is
@@ -101,7 +144,8 @@ function parseOfficialDomains(stored?: string | null): string[] {
 // confidence, poll_interval or the check timestamps therefore fails the
 // insert with a NOT NULL constraint error — which is exactly what broke
 // saving a Portal URL for agencies that had no portal yet. Every column
-// gets a concrete value here instead.
+// gets a concrete value here instead — but never a fabricated health
+// claim: a new portal starts UNKNOWN / not checked, with no uptime.
 function newPortalValues(agencyName: string, url: string, agencyId: number) {
   const now = new Date().toISOString();
   return {
@@ -110,19 +154,23 @@ function newPortalValues(agencyName: string, url: string, agencyId: number) {
     scrapeMethod: "REQUESTS",
     checkIntervalMinutes: 30,
     isActive: true,
-    status: "online",
-    lastCheckedAt: now,
-    lastSuccessfulCheckAt: now,
-    lastChangeDetectedAt: now,
+    // Honest initial state: this portal has never been checked. The live
+    // table's NOT NULL columns get concrete values that make no health
+    // claim (empty timestamps, 0 uptime/response); every reader treats
+    // status "unknown" / empty lastCheckedAt as "Not checked yet".
+    status: "unknown",
+    lastCheckedAt: "",
+    lastSuccessfulCheckAt: "",
+    lastChangeDetectedAt: "",
     consecutiveFailures: 0,
-    uptimePercentage: 100.0,
+    uptimePercentage: 0,
     notes: "",
     createdAt: now,
     updatedAt: now,
     agencyId,
     confidence: 0,
     country: "NG",
-    healthStatus: "ONLINE",
+    healthStatus: "UNKNOWN",
     pollInterval: 30,
     priority: "MEDIUM",
     responseTimeMs: 0,
@@ -630,13 +678,20 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       if (!row) return jsonResponse({ detail: "Job not found" }, 404);
 
       if (isVerification) {
+        // Evidence only: every field below is a real stored value; unknown
+        // values are null and the client omits those rows.
         return jsonResponse({
           ref: formatRef(row.id),
           title: row.title,
           agency_name: row.agencyName || "Federal Agency",
           agency_acronym: row.agencyAcronym || "MDA",
           source_url: row.sourceUrl,
-          is_verified: true,
+          is_verified: isPubliclyVerified(row),
+          verification_status: publicJobStatus(row),
+          deadline: row.deadline || null,
+          closing_date: row.closingDate || null,
+          verified_at: row.verifiedAt || null,
+          published_at: row.createdAt || null,
         });
       }
 
@@ -650,7 +705,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         agency_logo_url: publicAgencyLogoUrl(row.agencyLogoUrl),
         deadline: row.deadline || "See Official Gazette",
         status: publicJobStatus(row),
-        is_verified: Boolean(row.isVerified),
+        is_verified: isPubliclyVerified(row),
         verified_at: row.verifiedAt || null,
         updated_at: row.updatedAt || null,
         positions: row.positions || "Various Cadres",
@@ -1429,7 +1484,7 @@ if (
         agency_acronym: String(row.agency_acronym || "MDA"),
         agency_slug: String(row.agency_slug || "mda"),
         deadline: String(row.deadline || "Open until filled"),
-        status: (row.event_type === "RECRUITMENT_CLOSED" ? "closed" : Number(row.trust_score || 0) >= 70 ? "verified" : "updating") as any,
+        status: publicJobStatus({ eventType: row.event_type, closingDate: row.closing_date, trustScore: Number(row.trust_score || 0), status: row.status }) as any,
         positions: String(row.positions || "Positions Available"),
         published_at: String(row.created_at || new Date().toISOString()),
         category: String(row.agency_category || "General"),
@@ -1437,10 +1492,9 @@ if (
         location: row.location ? String(row.location) : null,
         closing_date: row.closing_date ? String(row.closing_date) : null,
         official_url: String(row.source_url || ""),
-        portal_status: normalizePortalStatus({ status: row.portal_status }),
-        portal_last_checked: row.portal_last_checked || row.created_at,
-        portal_uptime_percent: row.portal_uptime ?? null,
-        portal_response_dots: 4,
+        portal_status: normalizePortalStatus({ status: row.portal_status, lastCheckedAt: row.portal_last_checked || null }),
+        portal_last_checked: row.portal_last_checked || null,
+        portal_uptime_percent: row.portal_last_checked ? (row.portal_uptime ?? null) : null,
         confidence_score: row.trust_score ?? null,
       }));
       return jsonResponse(results);
@@ -1707,7 +1761,7 @@ if (
         pending_count: pending.length,
         approved_today: approved.length,
         rejected_today: rejected.length,
-        avg_review_time_minutes: 4.5,
+        avg_review_time_minutes: null, // no review-time records are kept yet
         oldest_pending_age_hours: oldestPendingAgeHours,
       });
     } catch (err: any) {
@@ -1776,7 +1830,7 @@ if (
         status: a.status,
         event_type: a.eventType,
         is_verified: a.isVerified,
-        verified_by: "GovAlert AI & Lead Reviewer",
+        verified_by: null, // verifier identity is not recorded per alert yet
         verified_at: a.createdAt,
         admin_notes: a.adminNotes || "",
         report_count: 0,
@@ -1793,7 +1847,9 @@ if (
   if (pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)\/approve/) && method === "POST") {
     const id = parseInt(pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)/)![1], 10);
     try {
-      await db.update(alerts).set({ status: "APPROVED", isVerified: true, verifiedAt: new Date().toISOString() }).where(eq(alerts.id, id));
+      const [toApprove] = await db.select().from(alerts).where(eq(alerts.id, id)).limit(1);
+      const trustOk = (toApprove?.trustScore ?? 0) >= 90;
+      await db.update(alerts).set({ status: "APPROVED", isVerified: trustOk, verifiedAt: trustOk ? new Date().toISOString() : null }).where(eq(alerts.id, id));
 
       const [alertRow] = await db.select().from(alerts).where(eq(alerts.id, id)).limit(1);
       if (alertRow) {
@@ -1890,7 +1946,7 @@ if (
         status: a.status,
         event_type: a.eventType,
         is_verified: a.isVerified,
-        verified_by: "GovAlert AI & Lead Reviewer",
+        verified_by: null, // verifier identity is not recorded per alert yet
         verified_at: a.createdAt,
         admin_notes: a.adminNotes || "",
         report_count: 0,
@@ -1931,6 +1987,25 @@ if (
       if (body.event_type !== undefined) updateData.eventType = body.event_type;
       if (body.trust_score !== undefined) updateData.trustScore = body.trust_score;
       if (body.admin_notes !== undefined) updateData.adminNotes = body.admin_notes;
+      // Source URL / verification integrity on edit: an APPROVED alert must
+      // keep an exact official source URL matching the agency's registered
+      // domains, and is_verified follows APPROVED + trust >= 90.
+      const nextStatus = updateData.status ?? existing.status;
+      const nextTrust = Number(updateData.trustScore ?? existing.trustScore ?? 0);
+      const nextSource = updateData.sourceUrl ?? existing.sourceUrl;
+      if (nextStatus === "APPROVED" || body.source_url !== undefined) {
+        let domains: string[] = [];
+        if (existing.agencyId) {
+          const [agencyRow] = await db.select().from(agencies).where(eq(agencies.id, existing.agencyId)).limit(1);
+          if (agencyRow) domains = parseOfficialDomains(agencyRow.officialDomains);
+        }
+        const check = validateOfficialSourceUrl(nextSource, domains);
+        if (!check.ok) return jsonResponse({ error: check.error }, 400);
+        updateData.sourceUrl = check.url;
+      }
+      updateData.isVerified = nextStatus === "APPROVED" && nextTrust >= 90;
+      if (updateData.isVerified && !existing.verifiedAt) updateData.verifiedAt = new Date().toISOString();
+      if (!updateData.isVerified) updateData.verifiedAt = null;
       updateData.updatedAt = new Date().toISOString();
       await db.update(alerts).set(updateData).where(eq(alerts.id, id));
       const [a] = await db
@@ -1993,7 +2068,7 @@ if (
         status: a.status,
         event_type: a.eventType,
         is_verified: a.isVerified,
-        verified_by: "GovAlert AI & Lead Reviewer",
+        verified_by: null, // verifier identity is not recorded per alert yet
         verified_at: a.createdAt,
         admin_notes: a.adminNotes || "",
         report_count: 0,
@@ -2028,18 +2103,33 @@ if (
       let agencyId = body.agency_id ? Number(body.agency_id) : null;
       let agencyName = body.custom_agency_name || "Federal Agency";
       let agencyAcronym = body.custom_agency_acronym || "MDA";
+      let officialDomains: string[] = [];
 
       if (agencyId) {
         const [agencyRow] = await db.select().from(agencies).where(eq(agencies.id, agencyId)).limit(1);
         if (agencyRow) {
           agencyName = agencyRow.name;
           agencyAcronym = agencyRow.acronym;
+          officialDomains = parseOfficialDomains(agencyRow.officialDomains);
         }
       }
 
       const now = new Date().toISOString();
-      const status = body.status || "APPROVED";
-      const isVerified = status === "APPROVED";
+      const status = body.status || "PENDING";
+      const trustScore = Number(body.trust_score ?? 0);
+      // Editorial approval is not verification: is_verified requires
+      // APPROVED status AND trust >= 90 (see publicJobStatus).
+      const isVerified = status === "APPROVED" && trustScore >= 90;
+
+      // Published (APPROVED) alerts must carry their exact official source
+      // URL, validated against the agency's registered domains. Drafts may
+      // be saved without one, but never with a fabricated fallback.
+      const sourceCheck = validateOfficialSourceUrl(body.source_url, officialDomains);
+      if (status === "APPROVED" && !sourceCheck.ok) {
+        return jsonResponse({ error: sourceCheck.error }, 400);
+      }
+      const sourceUrl = sourceCheck.ok ? sourceCheck.url : String(body.source_url || "").trim();
+      const domainReviewNeeded = status === "APPROVED" && sourceCheck.ok && !sourceCheck.domainMatched;
 
       const insertRes = await client.execute({
         sql: `INSERT INTO alerts (
@@ -2060,9 +2150,9 @@ if (
           String(body.description || "").trim() || null,
           String(body.closing_date || "").trim() || null,
           body.requirements || "Refer to official portal instructions.",
-          body.source_url || "https://gov.ng",
+          sourceUrl,
           body.content_excerpt || body.title,
-          body.trust_score,
+          trustScore,
           "MANUAL",
           0,
           "[]",
@@ -2084,12 +2174,13 @@ if (
       const created = (insertRes.rows[0] as any) || {};
 
       if (body.notify_subscribers && status === "APPROVED") {
-        await broadcastAlert(body.title, agencyName, body.source_url || "https://gov.ng", body.trust_score)
+        await broadcastAlert(body.title, agencyName, sourceUrl, trustScore)
           .catch((e) => console.warn("Telegram broadcast error:", e));
       }
 
       return jsonResponse({
-        detail: "Job post created & verified successfully!",
+        detail: isVerified ? "Job post created and verified." : "Job post created. It is not labelled verified until approved with a trust score of 90 or more.",
+        domain_review_needed: domainReviewNeeded,
         alert: {
           id: created.id,
           title: created.title,
@@ -2115,7 +2206,7 @@ if (
           status: created.status,
           event_type: created.event_type,
           is_verified: Boolean(created.is_verified),
-          verified_by: "Administrator",
+          verified_by: null,
           verified_at: created.verified_at,
           admin_notes: "Published via Admin Dashboard",
           report_count: 0,
@@ -2353,16 +2444,16 @@ if (
         poll_interval: p.checkIntervalMinutes || 30,
         priority: p.priority || "MEDIUM",
         is_active: p.isActive ?? true,
-        health_status: p.healthStatus || "ONLINE",
-        status: p.status || "online",
+        health_status: p.lastCheckedAt ? (p.healthStatus || "UNKNOWN") : "UNKNOWN",
+        status: p.lastCheckedAt ? (p.status || "unknown") : "unknown",
         location_state: p.locationState || "Federal",
         consecutive_failures: p.consecutiveFailures || 0,
-        last_checked_at: p.lastCheckedAt,
-        last_successful_check_at: p.lastSuccessfulCheckAt,
+        last_checked_at: p.lastCheckedAt || null,
+        last_successful_check_at: p.lastSuccessfulCheckAt || null,
         last_change_detected_at: null,
-        uptime_percentage: `${p.uptimePercentage || 99.8}%`,
+        uptime_percentage: p.lastCheckedAt && p.uptimePercentage != null ? `${p.uptimePercentage}%` : null,
         confidence: null,
-        response_time_ms: p.responseTimeMs || 120,
+        response_time_ms: p.lastCheckedAt ? (p.responseTimeMs ?? null) : null,
         tags: [],
         needs_attention: (p.consecutiveFailures || 0) > 2 || p.status === "offline",
       }));
@@ -2416,16 +2507,30 @@ if (
       const allPortals = await db.select().from(portals);
       const allSnapshots = await db.select().from(snapshots);
       const allAlerts = await db.select().from(alerts);
+      const allAgencies = await db.select().from(agencies);
 
-      const online = allPortals.filter((p) => p.status?.toLowerCase() === "online").length;
-      const offline = allPortals.filter((p) => p.status?.toLowerCase() === "offline").length;
-      const maintenance = allPortals.filter((p) => p.status?.toLowerCase() === "maintenance").length;
+      // Portal health counts only portals with a real recorded check.
+      // There is no scheduled monitoring worker yet, so unchecked portals
+      // are reported as unknown — never as online.
+      const checked = allPortals.filter((p) => Boolean(p.lastCheckedAt));
+      const online = checked.filter((p) => p.status?.toLowerCase() === "online").length;
+      const offline = checked.filter((p) => p.status?.toLowerCase() === "offline").length;
+      const maintenance = checked.filter((p) => p.status?.toLowerCase() === "maintenance").length;
+      const unknown = allPortals.length - online - offline - maintenance;
 
-      const totalChecks = allSnapshots.length || 292;
-      const successfulChecks = allSnapshots.filter((s) => s.statusCode === 200).length;
+      // Check statistics come only from real snapshot records. With no
+      // snapshots they are zero/null — never invented.
+      const today = lagosToday();
+      const todaySnapshots = allSnapshots.filter((s) => String(s.createdAt || "").slice(0, 10) === today);
+      const totalChecks = todaySnapshots.length;
+      const successfulChecks = todaySnapshots.filter((s) => s.statusCode === 200).length;
       const failedChecks = totalChecks - successfulChecks;
-      const successRate = totalChecks > 0 ? Number(((successfulChecks / totalChecks) * 100).toFixed(1)) : 100;
-      const changesDetected = allSnapshots.filter((s) => Boolean(s.hasChange)).length;
+      const successRate = totalChecks > 0 ? Number(((successfulChecks / totalChecks) * 100).toFixed(1)) : null;
+      const changesDetected = todaySnapshots.filter((s) => Boolean(s.hasChange)).length;
+      const lastCheckAt = allSnapshots.reduce<string | null>((max, s) => {
+        const c = s.createdAt ? String(s.createdAt) : null;
+        return c && (!max || c > max) ? c : max;
+      }, null);
       const activeCampaigns = allAlerts.filter((a) => a.status === "APPROVED").length;
 
       // Real portals breakdown
@@ -2437,10 +2542,10 @@ if (
         consecutive_failures: p.consecutiveFailures || 0,
         last_checked_at: p.lastCheckedAt,
         last_successful_check_at: p.lastSuccessfulCheckAt,
-        health_status: p.healthStatus || (p.status === "online" ? "ONLINE" : "OFFLINE"),
-        status: p.status || "online",
+        health_status: p.lastCheckedAt ? (p.healthStatus || "UNKNOWN") : "UNKNOWN",
+        status: p.lastCheckedAt ? (p.status || "unknown") : "unknown",
         needs_attention: (p.consecutiveFailures || 0) > 2 || p.status === "offline",
-        down_duration_seconds: p.status === "offline" ? 3600 : 0,
+        down_duration_seconds: null, // downtime duration is not recorded
         failing_over_24h: (p.consecutiveFailures || 0) > 5,
       }));
 
@@ -2460,10 +2565,10 @@ if (
         portal_id: r.portal_id ? Number(r.portal_id) : null,
         portal_name: String(r.portal_name || "Official Portal"),
         agency_acronym: String(r.agency_acronym || "MDA"),
-        status_code: r.status_code ? Number(r.status_code) : 503,
-        response_time_ms: r.response_time_ms ? Number(r.response_time_ms) : 1200,
-        error_detail: `HTTP ${r.status_code || 503} Error - Connection Timeout / Unreachable`,
-        timestamp: String(r.created_at || new Date().toISOString()),
+        status_code: r.status_code ? Number(r.status_code) : null,
+        response_time_ms: r.response_time_ms ? Number(r.response_time_ms) : null,
+        error_detail: r.status_code ? `HTTP ${r.status_code}` : "No status code recorded",
+        timestamp: r.created_at ? String(r.created_at) : null,
       }));
 
       // Real daily trend 7 days from snapshots
@@ -2485,7 +2590,7 @@ if (
           total_checks: tot,
           successful_checks: suc,
           failed_checks: Number(r.failed || 0),
-          success_rate: tot > 0 ? Number(((suc / tot) * 100).toFixed(1)) : 100,
+          success_rate: tot > 0 ? Number(((suc / tot) * 100).toFixed(1)) : null,
         };
       });
 
@@ -2494,26 +2599,29 @@ if (
           agencies_online: online,
           agencies_offline: offline,
           agencies_maintenance: maintenance,
-          total_agencies: 52,
+          agencies_unknown: unknown,
+          total_agencies: allAgencies.length,
+          total_portals: allPortals.length,
           total_checks_today: totalChecks,
           successful_checks_today: successfulChecks,
           failed_checks_today: failedChecks,
           success_rate_today: successRate,
           changes_detected_today: changesDetected,
           active_campaigns: activeCampaigns,
-          monitoring_interval_minutes: 15,
-          last_audit_at: new Date().toISOString(),
-          system_operational: offline === 0,
+          monitoring_interval_minutes: null, // no scheduled monitoring worker yet
+          last_audit_at: lastCheckAt,
+          system_operational: null, // unknown until real checks exist
         },
         portals_breakdown: portalsBreakdown,
+        // No visitor analytics are collected; report that honestly.
         visitor_stats: {
-          active_online_visitors: 1,
-          visitors_today: Math.max(1, online + 12),
-          page_views_today: totalChecks || 292,
-          all_time_visitors: 52 + (allSnapshots.length || 292),
-          bot_hits_today: Math.max(0, (allSnapshots.length || 292) - successfulChecks),
-          human_hits_today: successfulChecks,
-          has_data: true,
+          active_online_visitors: null,
+          visitors_today: null,
+          page_views_today: null,
+          all_time_visitors: null,
+          bot_hits_today: null,
+          human_hits_today: null,
+          has_data: false,
         },
         recent_failed_snapshots: recentFailedSnapshots,
         daily_trend_7_days: dailyTrend,
@@ -2557,11 +2665,11 @@ if (
         total_keyword_subscribers: totalKw,
         active_keyword_subscriptions: activeKw,
         visitor_stats: {
-          active_online_visitors: 1,
-          visitors_today: Math.max(1, totalWeb),
-          page_views_today: Math.max(14, totalWeb * 3 + totalTg),
-          all_time_visitors: totalWeb + totalTg + 42,
-          has_data: true,
+          active_online_visitors: null,
+          visitors_today: null,
+          page_views_today: null,
+          all_time_visitors: null,
+          has_data: false,
         },
       });
     } catch (err: any) {

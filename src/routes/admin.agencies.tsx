@@ -93,7 +93,7 @@ function AdminAgenciesComponent() {
             Agency Management
           </h1>
           <p className="text-xs text-muted-foreground mt-1 font-sans">
-            Manage monitored Nigerian government bodies, official whitelisted domains, and vetting scores.
+            Manage tracked Nigerian government bodies and their registered official domains.
           </p>
         </div>
 
@@ -247,7 +247,7 @@ function AdminAgenciesComponent() {
             </div>
 
             <p className="text-foreground leading-relaxed font-sans">
-              This will hide <strong className="text-foreground font-mono">{deactivatingAgency.name}</strong> from the public site. Portals will stop being monitored. Continue?
+              This will hide <strong className="text-foreground font-mono">{deactivatingAgency.name}</strong> from the public site. Continue?
             </p>
 
             <div className="flex items-center justify-end gap-3 pt-3 border-t border-border font-sans">
@@ -384,7 +384,7 @@ function AgencyFormModal({
       isOpen={true}
       onClose={onClose}
       title={agency ? `Edit Agency: ${agency.acronym}` : "Create New Agency"}
-      description="Configure official recruitment agency details, whitelisted domains, and monitoring thresholds."
+      description="Configure official recruitment agency details and registered official domains."
       maxWidth="max-w-xl"
     >
       <form onSubmit={handleSubmit} className="space-y-4 font-sans text-xs pt-1">

@@ -14,6 +14,17 @@ used as the source. An opening is published only when the official source
 confirms it is real and current, with its positions and official
 application link. Expired listings stay visible, marked closed.
 
+## Monitoring — honest status
+
+There is **no scheduled portal-monitoring worker yet**. Portal health
+fields exist in the database, but a portal with no recorded check is shown
+as "unknown / not checked yet" — never as online, and no uptime figure is
+displayed without real check records. Admin statistics are computed from
+real records only; where no data exists (for example visitor analytics,
+which are not collected), the API returns null rather than an invented
+number. Building a real checker that records HTTP results and timestamps
+is a future phase.
+
 Published alerts are broadcast to the Telegram channel
 [@RecruitmentAlertch](https://t.me/RecruitmentAlertch). Broadcasts link to
 the RecruitmentAlert job page; the official application link lives on that
