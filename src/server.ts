@@ -73,6 +73,19 @@ export default {
       }
     }
 
+    if (url.pathname === "/sitemap.xml") {
+      try {
+        const { handleSitemapRequest } = await import("../server/sitemap");
+        return await handleSitemapRequest();
+      } catch (sitemapError) {
+        console.error("Sitemap generation failed:", sitemapError);
+        return new Response("Sitemap temporarily unavailable", {
+          status: 500,
+          headers: { "content-type": "text/plain; charset=utf-8" },
+        });
+      }
+    }
+
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
