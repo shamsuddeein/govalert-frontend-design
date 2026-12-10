@@ -620,7 +620,7 @@ function LiveStats({ jobs, agencyCount, loading }: { jobs: Job[]; agencyCount: n
   const stats: Array<[string, string]> = [
     [String(open), open === 1 ? "Open listing" : "Open listings"],
     ...(agencyCount !== null ? [[String(agencyCount), "Agencies in directory"] as [string, string]] : []),
-    [String(jobs.length), jobs.length === 1 ? "Verified alert published" : "Verified alerts published"],
+    [String(jobs.length), jobs.length === 1 ? "Alert published" : "Alerts published"],
   ];
   return (
     <section aria-label="RecruitmentAlert live counts" className="bg-background">
