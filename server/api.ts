@@ -471,7 +471,7 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
         agency_name: row.agencyName || "Federal Agency",
         agency_acronym: row.agencyAcronym || "MDA",
         agency_slug: row.agencySlug || "mda",
-        agency_logo_url: row.agencyLogoUrl || "",
+        agency_logo_url: publicAgencyLogoUrl(row.agencyLogoUrl),
         deadline: row.deadline || "See Official Gazette",
         status: row.eventType === "RECRUITMENT_CLOSED" ? "closed" : row.trustScore >= 70 ? "verified" : "updating",
         positions: row.positions || "Various Cadres",
