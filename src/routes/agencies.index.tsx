@@ -2,21 +2,42 @@ import { createFileRoute, Link } from '@tanstack/react-router';
 import { useState, useMemo, useEffect } from "react";
 import { Nav, Footer } from "../components/layout";
 import { AgencyLogo } from "../components/AgencyLogo";
-import { api, ApiAgency } from "../lib/api";
+import { api, ApiAgency, validateAndSanitizeAgency } from "../lib/api";
+import { fetchAgenciesListForSsr } from "../lib/ssr-data";
 import { JobsErrorState } from "./index";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 
 export const Route = createFileRoute("/agencies/")({
+  // Load the directory on the server so the first HTML already carries
+  // every agency row and the real agency count — before this the page
+  // shipped an empty shell that literally rendered "0 Federal
+  // Agencies" until the client fetch landed. A loader miss returns
+  // null and the page falls back to its existing client fetch.
+  loader: async () => {
+    let initialAgencies: ApiAgency[] | null = null;
+    try {
+      const data = await fetchAgenciesListForSsr();
+      if (data && Array.isArray(data.results)) {
+        initialAgencies = data.results
+          .map((raw: any) => validateAndSanitizeAgency(raw))
+          .filter((a: ApiAgency | null): a is ApiAgency => a !== null);
+      }
+    } catch {
+      // The client fetch below is the fallback; never block the page.
+    }
+    return { initialAgencies };
+  },
   component: AgenciesIndexPage,
 });
 
 function AgenciesIndexPage() {
+  const { initialAgencies } = Route.useLoaderData();
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
 
-  const [agencies, setAgencies] = useState<ApiAgency[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [agencies, setAgencies] = useState<ApiAgency[]>(initialAgencies ?? []);
+  const [loading, setLoading] = useState(initialAgencies === null);
   const [error, setError] = useState<string | null>(null);
 
   const fetchAgencies = async () => {
@@ -38,7 +59,11 @@ function AgenciesIndexPage() {
   };
 
   useEffect(() => {
+    // The loader already supplied the directory; the client fetch only
+    // runs as a fallback (and for Retry after an error).
+    if (initialAgencies !== null) return;
     fetchAgencies();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const categories = useMemo(() => {
@@ -243,14 +268,14 @@ function AgenciesIndexPage() {
                         </div>
 
                         {/* Metrics details */}
-                        <p className="text-[13px] text-muted-foreground font-sans">{agency.jobs_available} active openings</p>
+                        <p className="text-[13px] text-muted-foreground font-sans">{agency.category} · {agency.jobs_available} active openings</p>
                       </div>
 
                       {/* Footer */}
                       <div className="mt-3 flex items-center justify-end text-[13px] font-sans">
                         <Link
                           to="/agencies/$agencyShort"
-                          params={{ agencyShort: agency.slug || agency.acronym }}
+                          params={{ agencyShort: (agency.slug || agency.acronym).toLowerCase() }}
                           className="font-medium text-[#0a5c38] dark:text-[#3fb68e] hover:underline underline-offset-4 font-sans shrink-0 flex items-center"
                         >
                           View profile <span aria-hidden="true">›</span>
