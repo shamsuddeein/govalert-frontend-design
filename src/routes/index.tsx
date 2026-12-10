@@ -66,6 +66,7 @@ export interface Job {
   createdAt: string;
   positions?: string;
   officialUrl?: string;
+  locationState?: string;
 }
 
 // ─── UI Helper Skeletons & Components ─────────────────────────────────────────
