@@ -17,9 +17,8 @@ function jsonResponse(data: unknown, status = 200, headers: Record<string, strin
     status,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Telegram-Bot-Api-Secret-Token",
+      "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
       ...headers,
     },
   });
@@ -57,6 +56,63 @@ function publicAgencyLogoUrl(logoUrl?: string | null): string {
     // to the monogram if the image fails to load.
   }
   return url;
+}
+
+
+
+// official_domains is stored as a JSON array string (older rows may hold
+// a plain comma-separated list). The API always serialises it as a real
+// array so clients never have to parse a string that looks like JSON.
+function parseOfficialDomains(stored?: string | null): string[] {
+  if (!stored) return [];
+  const raw = stored.trim();
+  if (!raw) return [];
+  if (raw.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed.map((d) => String(d).trim()).filter(Boolean);
+    } catch {
+      // fall through to the comma split below
+    }
+  }
+  return raw.split(",").map((d) => d.trim()).filter(Boolean);
+}
+
+// Values for a brand-new portal row. The live portals table predates
+// db/schema.ts (it comes from the old Django schema), and several of its
+// columns are NOT NULL with no database default even though schema.ts
+// models them as nullable. Supplying explicit nulls for notes, tags,
+// confidence, poll_interval or the check timestamps therefore fails the
+// insert with a NOT NULL constraint error — which is exactly what broke
+// saving a Portal URL for agencies that had no portal yet. Every column
+// gets a concrete value here instead.
+function newPortalValues(agencyName: string, url: string, agencyId: number) {
+  const now = new Date().toISOString();
+  return {
+    name: `${agencyName} Portal`,
+    url,
+    scrapeMethod: "REQUESTS",
+    checkIntervalMinutes: 30,
+    isActive: true,
+    status: "online",
+    lastCheckedAt: now,
+    lastSuccessfulCheckAt: now,
+    lastChangeDetectedAt: now,
+    consecutiveFailures: 0,
+    uptimePercentage: 100.0,
+    notes: "",
+    createdAt: now,
+    updatedAt: now,
+    agencyId,
+    confidence: 0,
+    country: "NG",
+    healthStatus: "ONLINE",
+    pollInterval: 30,
+    priority: "MEDIUM",
+    responseTimeMs: 0,
+    tags: "[]",
+    locationState: "Federal",
+  };
 }
 
 const JWT_SECRET = process.env.JWT_SECRET || "";
@@ -227,7 +283,7 @@ async function ensureWebTables() {
   }
 }
 
-export async function handleApiRequest(request: Request): Promise<Response | null> {
+async function handleApiRequestInternal(request: Request): Promise<Response | null> {
   const url = new URL(request.url);
   const pathname = url.pathname.replace(/\/$/, "") || "/";
   const method = request.method.toUpperCase();
@@ -270,7 +326,7 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
           category: agency.category,
           portal_url: mainPortal ? mainPortal.url : "",
           jobs_available: activeJobs,
-          official_domains: agency.officialDomains || undefined,
+          official_domains: parseOfficialDomains(agency.officialDomains),
         };
       });
 
@@ -307,7 +363,7 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
         category: agency.category,
         portal_url: mainPortal ? mainPortal.url : "",
         jobs_available: activeJobs.length,
-        official_domains: agency.officialDomains || undefined,
+        official_domains: parseOfficialDomains(agency.officialDomains),
         recruitment_history: [],
       });
     } catch (err: any) {
@@ -492,6 +548,8 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
   
   // ─── 5. Audit Log ──────────────────────────────────────────────────────────
   if (pathname === "/api/v1/audit-log" && method === "GET") {
+    const staffAuth = await requireStaffAuth(request);
+    if (staffAuth instanceof Response) return staffAuth;
     try {
       const logs = await db.select().from(auditLogs).orderBy(desc(auditLogs.createdAt)).limit(50);
       return jsonResponse({ results: logs, count: logs.length });
@@ -1331,13 +1389,7 @@ if (
       await ensureWebTables();
       const authUser = await getAuthUser(request);
       if (!authUser) {
-        return jsonResponse({
-          count: 0,
-          unread_count: 0,
-          page: 1,
-          page_size: 50,
-          results: [],
-        });
+        return jsonResponse({ detail: "Authentication credentials were not provided." }, 401);
       }
 
       const unreadOnly = url.searchParams.get("unread") === "true";
@@ -1384,7 +1436,7 @@ if (
       });
     } catch (err: any) {
       console.error("Error in GET /api/v1/notifications:", err);
-      return jsonResponse({ count: 0, unread_count: 0, page: 1, page_size: 50, results: [] });
+      return jsonResponse({ error: "Failed to fetch notifications" }, 500);
     }
   }
 
@@ -1457,9 +1509,10 @@ if (
     (pathname === "/api/v1/push/vapid-key" || pathname === "/api/push/vapid-key") &&
     method === "GET"
   ) {
-    return jsonResponse({
-      public_key: process.env.VAPID_PUBLIC_KEY || "BG_govalert_dummy_vapid_key_placeholder",
-    });
+    if (!process.env.VAPID_PUBLIC_KEY) {
+      return jsonResponse({ error: "Push notifications are not configured" }, 503);
+    }
+    return jsonResponse({ public_key: process.env.VAPID_PUBLIC_KEY });
   }
 
   if (
@@ -1986,27 +2039,7 @@ if (
       || agencyPortals.find((p) => p.isActive)
       || agencyPortals[0];
 
-        let officialDomains: string[] = [];
-        if (agency.officialDomains) {
-                    // Parse the JSON array string first; a plain comma split would leave
-          // fragments such as '["customs.gov.ng"'.
-          const rawDomains = agency.officialDomains.trim();
-          let parsedAsJson = false;
-          if (rawDomains.startsWith("[")) {
-            try {
-              const parsed = JSON.parse(rawDomains);
-              if (Array.isArray(parsed)) {
-                officialDomains = parsed.map((d) => String(d).trim()).filter(Boolean);
-                parsedAsJson = true;
-              }
-            } catch {
-              // fall through to the comma split below
-            }
-          }
-          if (!parsedAsJson) {
-            officialDomains = agency.officialDomains.split(",").map((d) => d.trim()).filter(Boolean);
-          }
-        }
+        const officialDomains = parseOfficialDomains(agency.officialDomains);
 
         return {
           id: agency.id,
@@ -2077,31 +2110,7 @@ if (
       // the public agency endpoints read it from.
       const createPortalUrl = String(body.portal_url || "").trim();
       if (created && createPortalUrl) {
-        await db.insert(portals).values({
-          name: `${name} Portal`,
-          url: createPortalUrl,
-          scrapeMethod: "REQUESTS",
-          checkIntervalMinutes: 30,
-          isActive: true,
-          status: "online",
-          lastCheckedAt: null,
-          lastSuccessfulCheckAt: null,
-          lastChangeDetectedAt: null,
-          consecutiveFailures: 0,
-          uptimePercentage: 100.0,
-          notes: null,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-          agencyId: created.id,
-          confidence: null,
-          country: "NG",
-          healthStatus: "ONLINE",
-          pollInterval: null,
-          priority: "MEDIUM",
-          responseTimeMs: 0,
-          tags: null,
-          locationState: "Federal",
-        });
+        await db.insert(portals).values(newPortalValues(name, createPortalUrl, created.id));
       }
 
       return jsonResponse(created, 201);
@@ -2123,9 +2132,11 @@ if (
       if (body.official_domains !== undefined) {
         // Keep the stored format as a JSON array string, e.g.
         // '["customs.gov.ng", "updates.customs.gov.ng"]'.
-        updateData.officialDomains = Array.isArray(body.official_domains)
-          ? JSON.stringify(body.official_domains)
-          : String(body.official_domains);
+        updateData.officialDomains = JSON.stringify(
+          Array.isArray(body.official_domains)
+            ? body.official_domains.map((d: unknown) => String(d).trim()).filter(Boolean)
+            : parseOfficialDomains(String(body.official_domains))
+        );
       }
       if (body.is_active !== undefined) updateData.isActive = body.is_active;
       if (body.vetted_score !== undefined) updateData.vettedScore = body.vetted_score;
@@ -2148,31 +2159,7 @@ if (
             await db.update(portals).set({ url: portalUrl, updatedAt: new Date().toISOString() }).where(eq(portals.id, mainPortal.id));
           } else {
             const [agencyRow] = await db.select().from(agencies).where(eq(agencies.id, id)).limit(1);
-            await db.insert(portals).values({
-              name: agencyRow ? `${agencyRow.name} Portal` : "Official Portal",
-              url: portalUrl,
-              scrapeMethod: "REQUESTS",
-              checkIntervalMinutes: 30,
-              isActive: true,
-              status: "online",
-              lastCheckedAt: null,
-              lastSuccessfulCheckAt: null,
-              lastChangeDetectedAt: null,
-              consecutiveFailures: 0,
-              uptimePercentage: 100.0,
-              notes: null,
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString(),
-              agencyId: id,
-              confidence: null,
-              country: "NG",
-              healthStatus: "ONLINE",
-              pollInterval: null,
-              priority: "MEDIUM",
-              responseTimeMs: 0,
-              tags: null,
-              locationState: "Federal",
-            });
+            await db.insert(portals).values(newPortalValues(agencyRow ? agencyRow.name : "Official", portalUrl, id));
           }
         }
       }
@@ -2674,40 +2661,6 @@ if (
     }
   }
 
-  // One-off migration: add the location/description/closing-date columns to
-  // the alerts table when they are missing. Staff-only — this path sits under
-  // /api/v1/admin/, so the requireStaffAuth guard at the top of this handler
-  // applies, exactly as for every other admin route. Safe to call twice: the
-  // second run finds every column present and adds nothing.
-  if (pathname === "/api/v1/admin/migrate-columns" && method === "POST") {
-    try {
-      const requiredColumns = ["location_state", "location", "description", "closing_date"];
-
-      const beforeRes = await client.execute("PRAGMA table_info(alerts)");
-      const columnsBefore = (beforeRes.rows as any[]).map((r: any) => String(r.name));
-
-      const columnsAdded: string[] = [];
-      for (const column of requiredColumns) {
-        if (!columnsBefore.includes(column)) {
-          await client.execute(`ALTER TABLE alerts ADD COLUMN ${column} TEXT`);
-          columnsAdded.push(column);
-        }
-      }
-
-      const afterRes = await client.execute("PRAGMA table_info(alerts)");
-      const columnsAfter = (afterRes.rows as any[]).map((r: any) => String(r.name));
-
-      return jsonResponse({
-        columns_before: columnsBefore,
-        columns_added: columnsAdded,
-        columns_after: columnsAfter,
-      });
-    } catch (err: any) {
-      console.error("Error in /api/v1/admin/migrate-columns:", err);
-      return jsonResponse({ error: "Failed to run column migration" }, 500);
-    }
-  }
-
   // ─── 9. Telegram Webhook ───────────────────────────────────────────────────
   if (pathname === "/api/telegram/webhook" && method === "POST") {
     if (!bot) return jsonResponse({ error: "Telegram bot not configured" }, 503);
@@ -2733,4 +2686,30 @@ if (
 
   // Not an API route
   return null;
+}
+
+// CORS: only the site's own origins may read API responses cross-origin.
+// The Origin header is reflected back only when it is exactly one of
+// these; any other origin gets no Access-Control-Allow-Origin header at
+// all, so browsers block the read. Same-origin requests need no header.
+const ALLOWED_CORS_ORIGINS = new Set([
+  "https://www.recruitmentalert.com.ng",
+  "https://recruitmentalert.com.ng",
+]);
+
+export async function handleApiRequest(request: Request): Promise<Response | null> {
+  const response = await handleApiRequestInternal(request);
+  if (!response) return response;
+  const origin = request.headers.get("origin") || "";
+  const headers = new Headers(response.headers);
+  headers.delete("access-control-allow-origin");
+  if (ALLOWED_CORS_ORIGINS.has(origin)) {
+    headers.set("access-control-allow-origin", origin);
+    headers.set("vary", "Origin");
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
 }

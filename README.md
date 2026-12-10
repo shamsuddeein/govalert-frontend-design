@@ -1,110 +1,76 @@
-# GovAlert (RecruitmentAlert Nigeria)
+# RecruitmentAlert
 
-GovAlert helps Nigerians find verified public-sector opportunities and avoid recruitment scams. It monitors official government portals, detects meaningful changes, applies AI-assisted risk analysis, requires human approval, and delivers verified alerts through its web platform, REST API, and Telegram bot.
+RecruitmentAlert (recruitmentalert.com.ng) publishes verified Nigerian
+government recruitment alerts. Every listing shows the official source and
+the real closing date from the advert itself. If an advert gives no exact
+closing date, the listing carries the advert's own wording — a calendar
+date is never invented.
 
----
+## How alerts are verified
 
-## Modern Serverless Architecture (₦0/month on Vercel + Turso)
+Alerts are checked by hand against the official source: the agency's own
+website or official recruitment portal. Blogs and aggregators are never
+used as the source. An opening is published only when the official source
+confirms it is real and current, with its positions and official
+application link. Expired listings stay visible, marked closed.
 
-GovAlert is built as a unified, high-performance fullstack TypeScript platform:
-- **Frontend & App Engine:** React 19, Vite 8, TanStack Router/Start, Tailwind CSS v4, Radix UI, Lucide Icons.
-- **Database:** **[Turso](https://turso.tech/) (libSQL)** via `@libsql/client` + **Drizzle ORM** (runs serverless with sub-15ms edge latency, generous 9GB free tier).
-- **Hosting & Compute:** **Vercel** serverless functions and edge runtime.
-- **Background Portal Monitoring:** **Vercel Cron** (`vercel.json`) triggering a lightweight Cheerio crawler (`server/crawler.ts`).
-- **AI Verification Engine:** OpenAI GPT-4o-mini structured anti-fraud extraction with a deterministic rule-based fallback (`server/detector.ts`).
-- **Telegram Bot:** Serverless webhook handler (`server/telegram.ts`) powered by **grammY**.
+Published alerts are broadcast to the Telegram channel
+[@RecruitmentAlertch](https://t.me/RecruitmentAlertch). Broadcasts link to
+the RecruitmentAlert job page; the official application link lives on that
+page.
 
-*(Note: Legacy Django codebase is preserved in `legacy_django/` for reference).*
+## Stack
 
----
+- **App:** React 19 with TanStack Start / TanStack Router, Tailwind CSS v4,
+  Radix UI, Lucide icons. Job, blog and agency detail pages and the main
+  listings are server-rendered.
+- **API:** a single handler in `server/api.ts`, served under `/api/v1`.
+- **Database:** Turso (libSQL) via `@libsql/client` and Drizzle ORM
+  (`db/schema.ts`).
+- **Admin:** a staff-only console under `/admin` for alerts, agencies,
+  portals, blog posts, users and broadcast messages.
+- **Telegram:** `server/telegram.ts` (grammY) handles the bot webhook and
+  channel broadcasts.
+- **Hosting:** Vercel. Deploys are manual — `vercel.json` disables
+  automatic git deployments, so pushing to GitHub does not deploy.
 
-## Key Features
+## Local development
 
-1. **Evidence-First Verification:** Every opportunity displays authentic `.gov.ng` source links, confidence scores (0–100%), anti-scam factors, and detection timelines.
-2. **Public Link Verifier (`/verify`):** Citizens can paste any recruitment link or WhatsApp message to verify its authenticity before applying.
-3. **Comprehensive Admin Review Queue (`/admin/alerts`):** Operators review AI-analyzed portal changes, inspect diffs, and 1-click approve or reject.
-4. **Automated Telegram Delivery:** Approved opportunities are instantly broadcast to subscribed Telegram users and public channels.
-5. **52 Pre-Vetted Federal & State MDAs:** FIRS, Nigeria Customs Service, Civil Service Commission, Police Force, NIS, etc.
+Prerequisites: Node.js 20+ and npm.
 
----
-
-## Quick Start (Local Development)
-
-### Prerequisites
-- Node.js 20+ (Node 24 tested)
-- npm 10+
-
-### 1. Install Dependencies
 ```bash
 npm install
-```
-
-### 2. Configure Environment (Optional for local testing)
-Copy `.env.example` to `.env`:
-```bash
-cp .env.example .env
-```
-*(By default, local development uses `file:./users.db` directly without requiring any external cloud setup!)*
-
-### 3. Run Development Server
-```bash
 npm run dev
 ```
-Open [http://localhost:3000](http://localhost:3000) to view GovAlert.
 
-### 4. Test Serverless API Endpoints
-```bash
-npx tsx scripts/test-api.ts
-```
+The app expects these environment variables (set them in your shell or a
+local `.env` file; never commit real values):
 
----
+| Variable | Purpose |
+| :--- | :--- |
+| `TURSO_DATABASE_URL` | Turso (libSQL) database URL |
+| `TURSO_AUTH_TOKEN` | Turso auth token |
+| `JWT_SECRET` | Signing secret for auth tokens |
+| `TELEGRAM_BOT_TOKEN` | Telegram bot token (broadcasts/webhook) |
+| `TELEGRAM_CHANNEL_ID` | Telegram channel that receives broadcasts |
+| `TELEGRAM_SECRET_TOKEN` | Optional webhook secret check |
+| `VAPID_PUBLIC_KEY` | Optional; web push stays disabled without it |
 
-## Deploying to Vercel with Turso
-
-### 1. Create your Turso Database
-1. Sign up at [https://turso.tech](https://turso.tech) (Free tier).
-2. Install the Turso CLI:
-   ```bash
-   # Windows (PowerShell)
-   irm https://get.tur.so/install.ps1 | iex
-   ```
-3. Create a database:
-   ```bash
-   turso db create govalert
-   turso db show govalert --url
-   turso db tokens create govalert
-   ```
-
-### 2. Seed Turso with Existing Vetted Portals
-Export all 52 pre-vetted agencies, 83 portals, 14 alerts, and 6 blog posts directly into your Turso database:
-```bash
-$env:TURSO_DATABASE_URL="libsql://govalert-yourusername.turso.io"
-$env:TURSO_AUTH_TOKEN="your-turso-auth-token"
-npm run db:migrate
-```
-
-### 3. Deploy to Vercel
-1. Push your repository to GitHub.
-2. Import the repository into [Vercel](https://vercel.com).
-3. Add the following Environment Variables in the Vercel Dashboard:
-   - `TURSO_DATABASE_URL`: Your Turso libSQL URL (`libsql://...`)
-   - `TURSO_AUTH_TOKEN`: Your Turso auth token
-   - `OPENAI_API_KEY`: (Optional) Your OpenAI API key for GPT-4o-mini extraction
-   - `TELEGRAM_BOT_TOKEN`: (Optional) Telegram bot token from @BotFather
-   - `TELEGRAM_CHANNEL_ID`: (Optional) Target channel for broadcast alerts
-4. Click **Deploy**!
-
-Vercel will automatically build the project and register the `/api/cron/monitor` background crawler.
-
----
-
-## Scripts Reference
+## Scripts
 
 | Command | Description |
 | :--- | :--- |
-| `npm run dev` | Starts the Vite development server with SSR at `localhost:3000` |
-| `npm run build` | Builds the production bundle for Vercel/Nitro |
-| `npm run preview` | Previews the production build locally |
-| `npm run db:migrate` | Migrates/seeds database from SQLite to Turso libSQL |
-| `npm run db:studio` | Launches Drizzle Studio GUI for inspecting database rows |
-| `npm run db:push` | Pushes schema changes directly to Turso |
+| `npm run dev` | Start the Vite development server |
+| `npm run build` | Build for production |
+| `npm run preview` | Preview the production build locally |
+| `npm test` | Run the Vitest suite |
+| `npm run lint` | Run ESLint |
+| `npm run format` | Format with Prettier |
+| `npm run db:push` | Push the Drizzle schema to the database |
+| `npm run db:studio` | Open Drizzle Studio |
+| `npm run db:migrate` | Run the SQLite-to-Turso migration script |
+| `npm run bot` | Run the Telegram bot script |
+
+## Contact
+
+contact@recruitmentalert.com.ng

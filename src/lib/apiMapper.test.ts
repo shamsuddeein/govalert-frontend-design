@@ -2,15 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   validateAndSanitizeAgency,
   validateAndSanitizeJob,
-  validateAndSanitizeSystemStatus,
   validateAndSanitizeVerification,
 } from "./api";
 
 describe("API trust-data mappers", () => {
-  it("rejects absent job, agency, system, and verification payloads", () => {
+  it("rejects absent job, agency, and verification payloads", () => {
     expect(validateAndSanitizeJob(null)).toBeNull();
     expect(validateAndSanitizeAgency(null)).toBeNull();
-    expect(validateAndSanitizeSystemStatus(null)).toBeNull();
     expect(validateAndSanitizeVerification(null)).toBeNull();
   });
 
@@ -25,6 +23,10 @@ describe("API trust-data mappers", () => {
     expect(job).not.toHaveProperty("portal_status");
     expect(job).not.toHaveProperty("portal_last_checked");
     expect(job).not.toHaveProperty("portal_uptime_percent");
+    expect(agency?.official_domains).toEqual([]);
+    expect(
+      validateAndSanitizeAgency({ id: 1, acronym: "NCS", official_domains: ["customs.gov.ng"] })?.official_domains
+    ).toEqual(["customs.gov.ng"]);
     expect(agency).not.toHaveProperty("status");
     expect(agency).not.toHaveProperty("vetted_score");
     expect(verification).not.toHaveProperty("ai_classification");

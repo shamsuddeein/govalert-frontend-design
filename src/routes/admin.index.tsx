@@ -344,7 +344,7 @@ function AdminIndexComponent() {
                     {alert.title}
                   </p>
                   <p className="text-xs text-muted-foreground mt-0.5 truncate">
-                    {alert.agency} • {alert.category}
+                    {alert.agency_name || alert.agency?.name || "Federal Agency"}
                   </p>
                 </div>
                 <div className="flex items-center gap-3 shrink-0">

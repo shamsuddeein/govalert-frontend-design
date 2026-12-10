@@ -20,7 +20,7 @@ export interface ApiAgency {
   portal_url: string;
   jobs_available: number;
   recruitment_history?: Array<{ date: string; event_description: string }>;
-  official_domains?: string;
+  official_domains?: string[];
   logo_url?: string;
 }
 
@@ -68,30 +68,6 @@ export interface ApiJobVerification {
   agency_acronym: string;
   source_url: string;
   is_verified: boolean | null;
-}
-
-export interface ApiSystemStatus {
-  agencies_online: number;
-  agencies_offline: number;
-  agencies_maintenance: number;
-  total_agencies: number;
-  total_checks_today: number;
-  successful_checks_today: number;
-  failed_checks_today: number;
-  success_rate_today: number;
-  changes_detected_today: number;
-  active_campaigns: number;
-  monitoring_interval_minutes: number;
-  last_audit_at: string | null;
-  system_operational: boolean;
-}
-
-export interface ApiLiveFeedItem {
-  agency_name: string;
-  agency_acronym: string;
-  event_type: "verified" | "updating" | "closed" | "new_opening" | "no_changes" | "urgent";
-  event_time: string;
-  time_ago: string;
 }
 
 export interface ApiAuthTokens {
@@ -256,30 +232,19 @@ export function validateAndSanitizeAgency(data: any): ApiAgency | null {
     portal_url: typeof data.portal_url === "string" ? data.portal_url.trim() : typeof data.portalUrl === "string" ? data.portalUrl.trim() : "",
     jobs_available: typeof data.jobs_available === "number" ? data.jobs_available : 0,
     recruitment_history: Array.isArray(data.recruitment_history) ? data.recruitment_history : [],
-    official_domains: data.official_domains ? String(data.official_domains) : undefined,
+    official_domains: Array.isArray(data.official_domains)
+      ? data.official_domains.map((d: unknown) => String(d).trim()).filter(Boolean)
+      : typeof data.official_domains === "string" && data.official_domains.trim()
+        ? (() => {
+            try {
+              const parsed = JSON.parse(data.official_domains);
+              return Array.isArray(parsed) ? parsed.map((d: unknown) => String(d).trim()).filter(Boolean) : [];
+            } catch {
+              return data.official_domains.split(",").map((d: string) => d.trim()).filter(Boolean);
+            }
+          })()
+        : [],
     logo_url: typeof data.logo_url === "string" ? data.logo_url.trim() : "",
-  };
-}
-
-export function validateAndSanitizeSystemStatus(data: any): ApiSystemStatus | null {
-  if (!data || typeof data !== "object") {
-    return null;
-  }
-
-  return {
-    agencies_online: typeof data.agencies_online === "number" ? data.agencies_online : 0,
-    agencies_offline: typeof data.agencies_offline === "number" ? data.agencies_offline : 0,
-    agencies_maintenance: typeof data.agencies_maintenance === "number" ? data.agencies_maintenance : 0,
-    total_agencies: typeof data.total_agencies === "number" ? data.total_agencies : 0,
-    total_checks_today: typeof data.total_checks_today === "number" ? data.total_checks_today : 0,
-    successful_checks_today: typeof data.successful_checks_today === "number" ? data.successful_checks_today : 0,
-    failed_checks_today: typeof data.failed_checks_today === "number" ? data.failed_checks_today : 0,
-    success_rate_today: typeof data.success_rate_today === "number" ? data.success_rate_today : 0,
-    changes_detected_today: typeof data.changes_detected_today === "number" ? data.changes_detected_today : 0,
-    active_campaigns: typeof data.active_campaigns === "number" ? data.active_campaigns : 0,
-    monitoring_interval_minutes: typeof data.monitoring_interval_minutes === "number" ? data.monitoring_interval_minutes : 0,
-    last_audit_at: data.last_audit_at ? String(data.last_audit_at) : null,
-    system_operational: typeof data.system_operational === "boolean" ? data.system_operational : false,
   };
 }
 
@@ -456,27 +421,6 @@ export const api = {
     return Boolean(res);
   },
 
-  // System status
-  getSystemStatus: async (): Promise<ApiSystemStatus | null> => {
-    const res = await request<any>("/status/");
-    return res ? validateAndSanitizeSystemStatus(res) : null;
-  },
-
-  getAuditLog: async (page = 1, pageSize = 100): Promise<{ results: any[]; count: number; total_pages: number } | null> => {
-    const res = await request<any>(`/audit-log/?page=${page}&page_size=${pageSize}`);
-    if (!res || !Array.isArray(res.results)) {
-      return null;
-    }
-    return {
-      results: res.results,
-      count: res.count || res.results.length,
-      total_pages: res.total_pages || 1,
-    };
-  },
-
-  getLiveFeed: async (): Promise<ApiLiveFeedItem[] | null> => {
-    return request<ApiLiveFeedItem[]>("/status/live-feed/");
-  },
 
   getBlogPosts: async (): Promise<{ results: any[]; count: number } | null> => {
     const res = await request<any>("/blog/");

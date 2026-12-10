@@ -28,7 +28,11 @@ export async function requestAndSubscribeWebPush(): Promise<boolean> {
 
     // Fetch VAPID public key from backend API
     const res = await api.fetchVapidKey();
-    const vapidPublicKey = res?.public_key || "BEl62iUYgUivxIkv69yViEuiBIa1-A1J9s3kK3yP1N2_vH3v_rK2A0Z0J_7R9a1x_B2u4E5F6G7H8I9J0K1L2M3";
+    const vapidPublicKey = res?.public_key;
+    if (!vapidPublicKey) {
+      console.warn("Push notifications are not configured on the server.");
+      return false;
+    }
 
     let subscription = await registration.pushManager.getSubscription();
     if (!subscription) {
