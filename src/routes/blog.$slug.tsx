@@ -102,10 +102,154 @@ function CodeBlock({ code, language }: { code: string; language: string }) {
   );
 }
 
+// ---------------------------------------------------------------------------
+// Blog body renderer.
+//
+// Stored post text is parsed into React elements only — never injected as
+// raw HTML — so post content cannot inject markup (see PR #18).
+//
+// Link rules (predictable, renderer-level; applies to every post):
+//  1. Bare http(s) URLs and markdown links [label](url) in paragraphs and
+//     list items become clickable links. External links open in a new tab
+//     with rel="noopener noreferrer". Only http(s), mailto:, / and # hrefs
+//     are honoured; anything else renders as plain text.
+//  2. Pill button: when a paragraph contains exactly ONE link and the
+//     paragraph mentions "official site", "register" or "apply", that link
+//     is lifted out of the sentence and rendered below it as a standalone
+//     emerald pill button labelled "Open official site ›" (or the markdown
+//     label + " ›"). The sentence text stays, minus the raw URL.
+// ---------------------------------------------------------------------------
+
+const SAFE_HREF = /^(https?:\/\/|mailto:|\/|#)/i;
+const EXTERNAL_HREF = /^https?:\/\//i;
+const BUTTON_CONTEXT = /\b(official site|register|apply)\b/i;
+
+type InlineLink = { href: string; label: string | null; start: number; end: number };
+
+// Find markdown links and bare URLs in a line of text, in order.
+function findInlineLinks(text: string): InlineLink[] {
+  const links: InlineLink[] = [];
+  const pattern = /\[([^\]]+)\]\(([^)\s]+)\)|(https?:\/\/[^\s<>"']+)/g;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(text)) !== null) {
+    if (match[1] !== undefined) {
+      const href = match[2].trim();
+      if (!SAFE_HREF.test(href)) continue;
+      links.push({ href, label: match[1], start: match.index, end: match.index + match[0].length });
+    } else {
+      // Trim sentence punctuation glued to the end of a bare URL.
+      let url = match[3];
+      let end = match.index + url.length;
+      while (/[.,;:!?]$/.test(url)) { url = url.slice(0, -1); end -= 1; }
+      while (url.endsWith(")") && !url.includes("(")) { url = url.slice(0, -1); end -= 1; }
+      links.push({ href: url, label: null, start: match.index, end });
+    }
+  }
+  return links;
+}
+
+function InlineLinkEl({ href, children }: { href: string; children: React.ReactNode }) {
+  const external = EXTERNAL_HREF.test(href);
+  return (
+    <a
+      href={href}
+      {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+      className="text-[#0a5c38] dark:text-[#3fb68e] font-semibold underline underline-offset-2 hover:opacity-80 break-words"
+    >
+      {children}
+    </a>
+  );
+}
+
+// Parse **bold**, *italic* and `code` in a plain-text segment (no links —
+// those are split out before this runs).
+function formatEmphasis(text: string, keyPrefix: string): React.ReactNode[] {
+  const nodes: React.ReactNode[] = [];
+  const pattern = /\*\*(.+?)\*\*|\*(.+?)\*|`([^`]+)`/g;
+  let last = 0;
+  let match: RegExpExecArray | null;
+  let i = 0;
+  while ((match = pattern.exec(text)) !== null) {
+    if (match.index > last) nodes.push(text.slice(last, match.index));
+    if (match[1] !== undefined) {
+      nodes.push(<strong key={`${keyPrefix}-b${i++}`}>{formatEmphasis(match[1], `${keyPrefix}-b${i}`)}</strong>);
+    } else if (match[2] !== undefined) {
+      nodes.push(<em key={`${keyPrefix}-i${i++}`}>{formatEmphasis(match[2], `${keyPrefix}-i${i}`)}</em>);
+    } else {
+      nodes.push(
+        <code key={`${keyPrefix}-c${i++}`} className="bg-muted px-1.5 py-0.5 rounded text-[13px] font-mono border border-border break-words">
+          {match[3]}
+        </code>
+      );
+    }
+    last = match.index + match[0].length;
+  }
+  if (last < text.length) nodes.push(text.slice(last));
+  return nodes;
+}
+
+// Full inline rendering: links first, emphasis in the text between them.
+function formatInline(text: string, keyPrefix: string): React.ReactNode[] {
+  const links = findInlineLinks(text);
+  if (links.length === 0) return formatEmphasis(text, keyPrefix);
+  const nodes: React.ReactNode[] = [];
+  let last = 0;
+  links.forEach((link, idx) => {
+    if (link.start > last) nodes.push(...formatEmphasis(text.slice(last, link.start), `${keyPrefix}-t${idx}`));
+    nodes.push(
+      <InlineLinkEl key={`${keyPrefix}-a${idx}`} href={link.href}>
+        {link.label ?? link.href}
+      </InlineLinkEl>
+    );
+    last = link.end;
+  });
+  if (last < text.length) nodes.push(...formatEmphasis(text.slice(last), `${keyPrefix}-tail`));
+  return nodes;
+}
+
+function OfficialSiteButton({ href, label }: { href: string; label: string }) {
+  const external = EXTERNAL_HREF.test(href);
+  return (
+    <a
+      href={href}
+      {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+      className="mt-3 flex w-full sm:inline-flex sm:w-auto min-h-[48px] items-center justify-center rounded-full bg-[#0a5c38] dark:bg-[#3fb68e] px-7 py-3 text-[16px] font-semibold text-white dark:text-[#0c1015] font-sans no-underline transition-opacity hover:opacity-90"
+    >
+      {label} <span aria-hidden="true" className="ml-1">›</span>
+    </a>
+  );
+}
+
+// Render one paragraph line, applying the pill-button rule when it applies.
+function renderParagraph(text: string, key: string): React.ReactNode {
+  const links = findInlineLinks(text);
+  const cls = "my-4 text-[17px] leading-[1.7] text-foreground font-sans";
+  if (links.length === 1 && BUTTON_CONTEXT.test(text)) {
+    const link = links[0];
+    // Sentence text with the link removed; tidy a dangling colon/space.
+    const sentence = (text.slice(0, link.start) + text.slice(link.end))
+      .replace(/\s+/g, " ")
+      .replace(/\s*:\s*$/, "")
+      .trim();
+    const label = link.label && !/^https?:\/\//i.test(link.label) ? link.label : "Open official site";
+    return (
+      <div key={key} className={cls}>
+        {sentence && <p>{formatInline(sentence, key)}</p>}
+        <OfficialSiteButton href={link.href} label={label} />
+      </div>
+    );
+  }
+  return (
+    <p key={key} className={cls}>
+      {formatInline(text, key)}
+    </p>
+  );
+}
+
 function renderMarkdownContent(content: string) {
   if (!content) return null;
   const elements: React.ReactNode[] = [];
-  
+
   // Split into code block chunks and text chunks
   const codeBlockRegex = /```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g;
   let lastIndex = 0;
@@ -120,10 +264,11 @@ function renderMarkdownContent(content: string) {
 
     const flushList = () => {
       if (inList && listItems.length > 0) {
+        const listKey = `ul-${keyCounter++}`;
         elements.push(
-          <ul key={`ul-${keyCounter++}`} className="my-5 list-disc pl-6 space-y-2 text-foreground font-sans text-[17px] leading-[1.7]">
+          <ul key={listKey} className="my-5 list-disc pl-6 space-y-2 text-foreground font-sans text-[17px] leading-[1.7]">
             {listItems.map((item, idx) => (
-              <li key={idx} dangerouslySetInnerHTML={{ __html: formatInline(item) }} />
+              <li key={idx}>{formatInline(item, `${listKey}-li${idx}`)}</li>
             ))}
           </ul>
         );
@@ -157,36 +302,11 @@ function renderMarkdownContent(content: string) {
         listItems.push(trimmed.replace(/^[-1234567890\.]+\s+/, ""));
       } else if (trimmed.length > 0) {
         flushList();
-        elements.push(
-          <p
-            key={`p-${keyCounter++}`}
-            className="my-4 text-[17px] leading-[1.7] text-foreground font-sans"
-            dangerouslySetInnerHTML={{ __html: formatInline(trimmed) }}
-          />
-        );
+        elements.push(renderParagraph(trimmed, `p-${keyCounter++}`));
       }
     });
 
     flushList();
-  };
-
-  const formatInline = (text: string) => {
-    // Escape stored content first so it can never inject markup; the
-    // markdown substitutions below then add back only our own tags.
-    const escaped = text
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
-    return escaped
-      .replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>")
-      .replace(/\*(.*?)\*/g, "<em>$1</em>")
-      .replace(/`([^`]+)`/g, "<code class='bg-muted px-1.5 py-0.5 rounded text-[13px] font-mono border border-border break-words'>$1</code>")
-      .replace(/\[(.*?)\]\((.*?)\)/g, (_match, label: string, href: string) => {
-        const safeHref = /^(https?:\/\/|mailto:|\/|#)/i.test(href.trim()) ? href.trim() : "#";
-        return `<a href='${safeHref}' class='text-[#0a5c38] dark:text-[#3fb68e] font-semibold underline hover:opacity-80'>${label}</a>`;
-      });
   };
 
   while ((match = codeBlockRegex.exec(content)) !== null) {
