@@ -470,7 +470,12 @@ function JobDetailPage() {
   const pageTitle = `${job.title} (${job.agency_acronym || 'MDA'}) | RecruitmentAlert`;
   const pageDescription = `Recruitment notice: ${job.title} by ${job.agency_name} (${job.agency_acronym}). Official application link and the real closing date (${job.deadline || 'Pending'}).`;
 
-  const cover = jobCover(job.ref);
+  // Cover from the database (uploaded/migrated in admin) wins; the
+  // legacy registry file is only a fallback.
+  const registryCover = jobCover(job.ref);
+  const cover = job.cover_image
+    ? { url: job.cover_image, width: registryCover?.width ?? 1200, height: registryCover?.height ?? 600 }
+    : registryCover;
 
   // Paper-only recruitments have no online application: the button
   // must not say "Apply on official site" when the official link is
@@ -651,7 +656,7 @@ function JobDetailPage() {
           </div>
           <div>
             <div className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Positions</div>
-            <div className="mt-1 font-medium">{jobPositionSummaries[job.ref] || (positionItems.length >= 2 ? `${positionItems.length} roles listed below` : (job.positions && job.positions.length <= 60 ? job.positions : "See positions below"))}</div>
+            <div className="mt-1 font-medium">{job.positions_summary || jobPositionSummaries[job.ref] || (positionItems.length >= 2 ? `${positionItems.length} roles listed below` : (job.positions && job.positions.length <= 60 ? job.positions : "See positions below"))}</div>
           </div>
           <div>
             <div className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Published</div>

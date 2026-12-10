@@ -15,6 +15,7 @@ import {
 import { adminApi, AdminBlogPostRecord } from "../lib/adminApi";
 import { safeFormatDateTime } from "../lib/formatDate";
 import { ConfirmDialog } from "../components/admin/ConfirmDialog";
+import { ImageUpload } from "../components/admin/ImageUpload";
 
 export const Route = createFileRoute("/admin/blog")({
   component: AdminBlogManagementComponent,
@@ -48,6 +49,7 @@ function AdminBlogManagementComponent() {
   const [formReadTime, setFormReadTime] = useState("5 min read");
   const [formPublishDate, setFormPublishDate] = useState("");
   const [formIsPublished, setFormIsPublished] = useState(true);
+  const [formCoverDataUrl, setFormCoverDataUrl] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const fetchPosts = async () => {
@@ -80,6 +82,7 @@ function AdminBlogManagementComponent() {
     setFormReadTime("5 min read");
   setFormPublishDate(toDateInputValue(new Date().toISOString()));
     setFormIsPublished(true);
+    setFormCoverDataUrl(null);
     setIsModalOpen(true);
   };
 
@@ -94,6 +97,7 @@ function AdminBlogManagementComponent() {
     setFormReadTime(post.read_time);
   setFormPublishDate(toDateInputValue(post.published_date || post.created_at));
     setFormIsPublished(post.is_published);
+    setFormCoverDataUrl(null);
     setIsModalOpen(true);
   };
 
@@ -118,6 +122,7 @@ function AdminBlogManagementComponent() {
           author: formAuthor.trim(),
           read_time: formReadTime.trim(),
       published_date: formPublishDate ? formPublishDate + "T12:00:00.000Z" : undefined,
+          cover_data_url: formCoverDataUrl || undefined,
           is_published: formIsPublished,
         });
         setSuccessMessage("Blog post updated successfully!");
@@ -131,6 +136,7 @@ function AdminBlogManagementComponent() {
           author: formAuthor.trim(),
           read_time: formReadTime.trim(),
       published_date: formPublishDate ? formPublishDate + "T12:00:00.000Z" : undefined,
+          cover_data_url: formCoverDataUrl || undefined,
           is_published: formIsPublished,
         });
         setSuccessMessage("New blog post created successfully!");
@@ -413,6 +419,13 @@ function AdminBlogManagementComponent() {
                   required
                 />
               </div>
+
+              <ImageUpload
+                label="Cover image"
+                currentUrl={editingPost?.cover_image}
+                onChange={setFormCoverDataUrl}
+                hint="Clean flat illustration, Nigerian people, white background, emerald accent, no text or logos."
+              />
 
               <div className="flex items-center gap-2 pt-1">
                 <input

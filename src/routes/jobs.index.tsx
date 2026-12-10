@@ -20,6 +20,7 @@ function mapListJob(item: ApiJob): Job {
     title: item.title,
     agency: item.agency_name,
     agencyShort: item.agency_acronym,
+    agencyLogoUrl: item.agency_logo_url || "",
     category: item.category,
     detected: safeFormatDate(item.published_at),
     status: (item.status === "new_opening" ? "new" : item.status) as Status,
@@ -408,7 +409,7 @@ function JobsPage() {
                         <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-10">
                           <div className="min-w-0">
                             <div className="flex items-center gap-3 min-w-0">
-                              <AgencyLogo short={job.agencyShort || job.agency} size={52} />
+                              <AgencyLogo short={job.agencyShort || job.agency} url={job.agencyLogoUrl} size={52} />
                               <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground truncate min-w-0">
                                 {job.agency}
                               </span>

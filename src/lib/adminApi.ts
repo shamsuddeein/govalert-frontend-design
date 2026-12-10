@@ -51,6 +51,8 @@ export interface AdminBlogPostRecord {
   author: string;
   read_time: string;
   published_date?: string;
+  cover_image?: string | null;
+  cover_data_url?: string;
   is_published: boolean;
   created_at: string;
   updated_at?: string;
@@ -109,6 +111,13 @@ export interface AdminAlert {
   verified_by: string | null;
   verified_at: string | null;
   admin_notes: string;
+  cover_image?: string | null;
+  apply_url?: string | null;
+  original_published_date?: string | null;
+  last_checked_at?: string | null;
+  positions_summary?: string | null;
+  intro?: string | null;
+  agency_id?: number | null;
   report_count: number;
   created_at: string;
   recruitment_event: {
@@ -482,6 +491,14 @@ export const adminApi = {
       event_type?: string;
       trust_score?: number;
       admin_notes?: string;
+      intro?: string;
+      apply_url?: string;
+      positions_summary?: string;
+      original_published_date?: string | null;
+      last_checked_at?: string | null;
+      cover_image?: string;
+      cover_data_url?: string;
+      agency_id?: number | null;
     }
   ): Promise<AdminAlert> => {
     return adminRequest<AdminAlert>(`/alerts/${id}/`, {
@@ -513,11 +530,28 @@ export const adminApi = {
     trust_score?: number;
     status?: "APPROVED" | "PENDING" | "HELD";
     notify_subscribers?: boolean;
+    intro?: string;
+    apply_url?: string;
+    positions_summary?: string;
+    original_published_date?: string | null;
+    last_checked_at?: string | null;
+    cover_image?: string;
+    cover_data_url?: string;
   }): Promise<{ detail: string; alert: AdminAlert }> => {
     return adminRequest<{ detail: string; alert: AdminAlert }>("/alerts/", {
       method: "POST",
       body: JSON.stringify(data),
     }) as Promise<{ detail: string; alert: AdminAlert }>;
+  },
+
+  publishAlert: async (
+    id: number,
+    data: { broadcast?: boolean; dry_run?: boolean } = {}
+  ): Promise<{ detail: string; ref: string; url: string; telegram: { sent: boolean; dryRun: boolean; messageId: number | null; detail: string } }> => {
+    return adminRequest(`/alerts/${id}/publish/`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }) as Promise<{ detail: string; ref: string; url: string; telegram: { sent: boolean; dryRun: boolean; messageId: number | null; detail: string } }>;
   },
 
   sendBroadcast: async (
@@ -550,14 +584,14 @@ export const adminApi = {
     return adminRequest<AdminAgency>(`/agencies/${id}/`) as Promise<AdminAgency>;
   },
 
-  createAgency: async (data: Partial<AdminAgency>): Promise<AdminAgency> => {
+  createAgency: async (data: Partial<AdminAgency> & { logo_data_url?: string }): Promise<AdminAgency> => {
     return adminRequest<AdminAgency>("/agencies/", {
       method: "POST",
       body: JSON.stringify(data),
     }) as Promise<AdminAgency>;
   },
 
-  updateAgency: async (id: number, data: Partial<AdminAgency>): Promise<AdminAgency> => {
+  updateAgency: async (id: number, data: Partial<AdminAgency> & { logo_data_url?: string }): Promise<AdminAgency> => {
     return adminRequest<AdminAgency>(`/agencies/${id}/`, {
       method: "PATCH",
       body: JSON.stringify(data),
@@ -709,6 +743,8 @@ export const adminApi = {
     author?: string;
     read_time?: string;
     published_date?: string;
+    cover_image?: string;
+    cover_data_url?: string;
     is_published?: boolean;
   }): Promise<AdminBlogPostRecord> => {
     return adminRequest<AdminBlogPostRecord>("/blog/", {
@@ -749,6 +785,13 @@ export const adminApi = {
     trust_score?: number;
     status?: "APPROVED" | "PENDING" | "HELD" | "REJECTED";
     notify_subscribers?: boolean;
+    intro?: string;
+    apply_url?: string;
+    positions_summary?: string;
+    original_published_date?: string | null;
+    last_checked_at?: string | null;
+    cover_image?: string;
+    cover_data_url?: string;
     custom_agency_name?: string;
     custom_agency_acronym?: string;
     custom_category?: string;

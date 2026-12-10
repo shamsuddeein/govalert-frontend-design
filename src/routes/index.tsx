@@ -47,6 +47,7 @@ export function mapApiJobToJob(j: ApiJob): Job {
     id: j.ref || (j as any).id,
     agency: j.agency_name,
     agencyShort: j.agency_acronym,
+    agencyLogoUrl: j.agency_logo_url || "",
     title: j.title,
     deadline: j.deadline || "Not available",
     status: j.status as Status,
@@ -66,6 +67,7 @@ export interface Job {
   id: string;
   agency: string;
   agencyShort: string;
+  agencyLogoUrl?: string;
   title: string;
   deadline: string;
   status: Status;
@@ -563,7 +565,7 @@ function LatestJobs({
                     <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-10">
                       <div className="min-w-0">
                         <div className="flex items-center gap-3 min-w-0">
-                          <AgencyLogo short={job.agencyShort || job.agency} size={48} />
+                          <AgencyLogo short={job.agencyShort || job.agency} url={job.agencyLogoUrl} size={48} />
                           <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground truncate min-w-0">
                             {job.agency}
                           </span>

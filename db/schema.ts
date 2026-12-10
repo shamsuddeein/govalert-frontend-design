@@ -109,6 +109,17 @@ export const alerts = sqliteTable(
     trustScoreOverriddenById: integer("trust_score_overridden_by_id"),
     decisionSource: text("decision_source").default("AI_ASSISTED"),
     trustCategory: text("trust_category"),
+    // Admin-system content fields (added 2026-12-10): cover image is a
+    // media_assets URL uploaded in admin; originalPublishedDate is the
+    // advert's own publication date; lastCheckedAt is when the source
+    // was last re-verified; positionsSummary is the short Positions
+    // cell text; intro is the plain opening paragraph.
+    coverImageUrl: text("cover_image_url"),
+    applyUrl: text("apply_url"),
+    originalPublishedDate: text("original_published_date"),
+    lastCheckedAt: text("last_checked_at"),
+    positionsSummary: text("positions_summary"),
+    intro: text("intro"),
   },
   (table) => [
     index("idx_alerts_agency").on(table.agencyId),
@@ -161,7 +172,26 @@ export const blogPosts = sqliteTable("blog_posts", {
   publishedDate: text("published_date"),
   readingTime: integer("reading_time").default(4),
   content: text("content"),
+  coverImageUrl: text("cover_image_url"),
 });
+
+// Uploaded images (agency logos, job covers, blog covers) stored in
+// the database and served by /api/v1/media/<kind>/<owner_key>.
+// Posting = uploading: no image ever needs a code deploy again.
+export const mediaAssets = sqliteTable(
+  "media_assets",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    kind: text("kind").notNull(), // logo | job-cover | blog-cover
+    ownerKey: text("owner_key").notNull(), // agency slug | job ref | blog slug
+    mimeType: text("mime_type").notNull(),
+    dataBase64: text("data_base64").notNull(),
+    byteSize: integer("byte_size").notNull().default(0),
+    createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
+    updatedAt: text("updated_at").default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (table) => [index("idx_media_kind_key").on(table.kind, table.ownerKey)],
+);
 
 export const keywordSubscriptions = sqliteTable("keyword_subscriptions", {
   id: integer("id").primaryKey({ autoIncrement: true }),

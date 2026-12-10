@@ -53,7 +53,7 @@ if (bot) {
         message += `🔗 [Apply on Official Portal](${item.sourceUrl})\n\n`;
       }
 
-      await ctx.reply(message, { parse_mode: "Markdown", disable_web_page_preview: true });
+      await ctx.reply(message, { parse_mode: "Markdown", link_preview_options: { is_disabled: true } });
     } catch (err: any) {
       console.error("Error in /latest:", err);
       await ctx.reply("Could not retrieve latest alerts. Please try again in a moment.");
@@ -115,25 +115,51 @@ if (bot) {
   });
 }
 
-export async function broadcastAlert(alertTitle: string, agencyName: string, sourceUrl: string, trustScore: number) {
+// Broadcast a published alert to the Telegram channel. The link goes
+// to OUR job page, never directly to the official portal (standing
+// rule) — the official apply link lives on our page. Returns a
+// result object instead of failing silently, so the admin publish
+// button can report exactly what happened. dryRun builds the message
+// without sending (used by local tests; never spams the channel).
+export async function broadcastAlert(
+  alertTitle: string,
+  agencyName: string,
+  jobPageUrl: string,
+  trustScore: number,
+  options: { dryRun?: boolean; deadline?: string | null } = {},
+): Promise<{ sent: boolean; dryRun: boolean; messageId: number | null; detail: string }> {
   const channelId = process.env.TELEGRAM_CHANNEL_ID;
-  if (!bot || !channelId) return;
-
   const msg =
     `🚨 *NEW RECRUITMENT ALERT*\n\n` +
     `🏛️ *Agency:* ${agencyName}\n` +
     `📌 *Announcement:* ${alertTitle}\n` +
+    (options.deadline ? `⏳ *Deadline:* ${options.deadline}\n` : "") +
     `🛡️ *Trust score:* ${trustScore}%${trustScore >= 90 ? " (verified official source)" : trustScore >= 70 ? " (likely official, not fully verified)" : " (unconfirmed)"}\n\n` +
-    `👉 [Apply on Official Government Portal](${sourceUrl})\n\n` +
+    `👉 [See details and how to apply](${jobPageUrl})\n\n` +
     `_RecruitmentAlert • Evidence-first verification_`;
 
+  if (options.dryRun) {
+    return { sent: false, dryRun: true, messageId: null, detail: `Dry run — message built, not sent:\n${msg}` };
+  }
+  if (!bot || !channelId) {
+    return {
+      sent: false,
+      dryRun: false,
+      messageId: null,
+      detail: "Telegram broadcast is not configured: set TELEGRAM_BOT_TOKEN and TELEGRAM_CHANNEL_ID in the server environment.",
+    };
+  }
   try {
-    await bot.api.sendMessage(channelId, msg, { parse_mode: "Markdown", disable_web_page_preview: true });
-  } catch (err) {
+    const sent = await bot.api.sendMessage(channelId, msg, {
+      parse_mode: "Markdown",
+      link_preview_options: { is_disabled: true },
+    });
+    return { sent: true, dryRun: false, messageId: sent.message_id, detail: "Broadcast sent to Telegram channel." };
+  } catch (err: any) {
     console.error("Failed to broadcast alert to Telegram channel:", err);
+    return { sent: false, dryRun: false, messageId: null, detail: `Telegram broadcast failed: ${err?.message || err}` };
   }
 }
-
 
 export async function broadcastMessage(subject: string, text: string) {
   const channelId = process.env.TELEGRAM_CHANNEL_ID;
@@ -162,8 +188,8 @@ export async function broadcastMessage(subject: string, text: string) {
       channelId,
       message,
       useMarkdown
-        ? { parse_mode: "Markdown", disable_web_page_preview: true }
-        : { disable_web_page_preview: true },
+        ? { parse_mode: "Markdown", link_preview_options: { is_disabled: true } }
+        : { link_preview_options: { is_disabled: true } },
     );
     return sent.message_id;
   } catch (err) {

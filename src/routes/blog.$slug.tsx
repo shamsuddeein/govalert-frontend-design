@@ -55,7 +55,7 @@ export const Route = createFileRoute("/blog/$slug")({
       category: raw.category || "recruitment",
       category_display: raw.category_display || (raw.category === "tech" ? "Tech Guides" : "Recruitment Guides"),
       content: raw.body || raw.content || "",
-      cover_image: raw.coverImage || raw.cover_image || undefined,
+      cover_image: raw.coverImageUrl || raw.cover_image_url || raw.coverImage || raw.cover_image || undefined,
     };
     return { initialPost };
   },
@@ -396,7 +396,7 @@ function BlogPostDetailPage() {
             category: detailRes.category || "recruitment",
             category_display: detailRes.category_display || (detailRes.category === "tech" ? "Tech Guides" : "Recruitment Guides"),
             content: detailRes.body || detailRes.content || "",
-            cover_image: detailRes.coverImage || detailRes.cover_image || undefined,
+            cover_image: detailRes.coverImageUrl || detailRes.cover_image_url || detailRes.coverImage || detailRes.cover_image || undefined,
           });
         }
 

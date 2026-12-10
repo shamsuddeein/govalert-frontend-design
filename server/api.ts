@@ -2,6 +2,19 @@ import crypto from "crypto";
 import { db, client, agencies, portals, alerts, blogPosts, auditLogs, keywordSubscriptions, snapshots, recruitmentEvents } from "../db/index";
 import { eq, desc, asc, like, and, sql, or } from "drizzle-orm";
 import { bot, broadcastAlert , broadcastMessage} from "./telegram";
+import {
+  ensureContentMigrated,
+  getMedia,
+  storeMedia,
+  parseUploadedImage,
+  MEDIA_KINDS,
+  type MediaKind,
+} from "./content-system";
+
+const SITE_ORIGIN = "https://www.recruitmentalert.com.ng";
+function jobPageUrl(id: number): string {
+  return `${SITE_ORIGIN}/jobs/${formatRef(id)}`;
+}
 
 function formatRef(id: number): string {
   return `${id.toString().padStart(4, "0")}-GA`;
@@ -404,6 +417,36 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
     return jsonResponse({ ok: true });
   }
 
+  // Admin System: schema additions + one-time content migration run
+  // lazily on first request (idempotent; see server/content-system.ts).
+  await ensureContentMigrated(url.origin);
+
+  // Uploaded/migrated images stored in the database.
+  if (pathname.startsWith("/api/v1/media/") && method === "GET") {
+    const parts = pathname.replace("/api/v1/media/", "").split("/");
+    const kind = decodeURIComponent(parts[0] || "");
+    const key = decodeURIComponent(parts.slice(1).join("/") || "");
+    if (!(MEDIA_KINDS as readonly string[]).includes(kind) || !key) {
+      return jsonResponse({ error: "Unknown media." }, 404);
+    }
+    const media = await getMedia(kind, key);
+    if (!media) return jsonResponse({ error: "Media not found." }, 404);
+    const bytes = Buffer.from(media.dataBase64, "base64");
+    return new Response(bytes, {
+      status: 200,
+      headers: {
+        "Content-Type": media.mimeType,
+        // Versioned URLs (?v=) make long caching safe; unversioned
+        // requests revalidate within a day.
+        "Cache-Control": url.searchParams.has("v")
+          ? "public, max-age=31536000, immutable"
+          : "public, max-age=86400",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; sandbox",
+      },
+    });
+  }
+
   // Admin routes require a signed-in staff account (login/refresh excepted).
   if (
     pathname.startsWith("/api/v1/admin/") &&
@@ -514,6 +557,9 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           agencyAcronym: agencies.acronym,
           agencySlug: agencies.slug,
           agencyCategory: agencies.category,
+          agencyLogoUrl: agencies.logoUrl,
+          coverImageUrl: alerts.coverImageUrl,
+          positionsSummary: alerts.positionsSummary,
           portalStatus: portals.status,
           portalLastChecked: portals.lastCheckedAt,
           portalUptime: portals.uptimePercentage,
@@ -617,6 +663,9 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         location: row.location || null,
         closing_date: row.closingDate || null,
         official_url: row.sourceUrl,
+        cover_image: row.coverImageUrl || null,
+        agency_logo_url: publicAgencyLogoUrl(row.agencyLogoUrl),
+        positions_summary: row.positionsSummary || null,
       }));
 
       return jsonResponse({ results, count: total });
@@ -663,6 +712,12 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           agencySlug: agencies.slug,
           agencyCategory: agencies.category,
           agencyLogoUrl: agencies.logoUrl,
+          coverImageUrl: alerts.coverImageUrl,
+          applyUrl: alerts.applyUrl,
+          originalPublishedDate: alerts.originalPublishedDate,
+          lastCheckedAt: alerts.lastCheckedAt,
+          positionsSummary: alerts.positionsSummary,
+          intro: alerts.intro,
           portalUrl: portals.url,
           portalStatus: portals.status,
           portalLastChecked: portals.lastCheckedAt,
@@ -692,6 +747,8 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           closing_date: row.closingDate || null,
           verified_at: row.verifiedAt || null,
           published_at: row.createdAt || null,
+          original_published_date: row.originalPublishedDate || null,
+          last_checked_at: row.lastCheckedAt || null,
         });
       }
 
@@ -715,6 +772,12 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         location: row.location || null,
         closing_date: row.closingDate || null,
         description: row.description || "",
+        intro: row.intro || null,
+        cover_image: row.coverImageUrl || null,
+        apply_url: row.applyUrl || null,
+        original_published_date: row.originalPublishedDate || null,
+        last_checked_at: row.lastCheckedAt || null,
+        positions_summary: row.positionsSummary || null,
         official_url: row.sourceUrl,
         requirements: row.requirements ? row.requirements.split("\n") : ["Valid National Identification Number (NIN)", "Educational and professional certifications"],
       });
@@ -772,6 +835,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         author: p.author || "Shamsuddeen Yusuf",
         read_time: p.readTime || "5 min read",
       published_date: p.publishedDate || p.createdAt || new Date().toISOString(),
+        cover_image: p.coverImageUrl || null,
         is_published: p.isPublished ?? true,
         created_at: p.createdAt || new Date().toISOString(),
         updated_at: p.updatedAt || p.createdAt || new Date().toISOString(),
@@ -795,12 +859,19 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       const isPublished = body.is_published ?? true;
 
       const now = new Date().toISOString();
+      // Cover upload: stored in media_assets keyed by slug.
+      let coverImageUrl: string | null = String(body.cover_image || "").trim() || null;
+      if (body.cover_data_url) {
+        const parsed = parseUploadedImage(body.cover_data_url);
+        if (!parsed.ok) return jsonResponse({ error: parsed.error }, 400);
+        coverImageUrl = await storeMedia("blog-cover", slug, parsed.mimeType, parsed.dataBase64);
+      }
       const insertRes = await client.execute({
         sql: `INSERT INTO blog_posts (
           title, slug, excerpt, category, author, read_time, is_published,
           created_at, updated_at, body, meta_description, published_date,
-          reading_time, content
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
+          reading_time, content, cover_image_url
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
         args: [
           title,
           slug,
@@ -816,6 +887,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           now,
           4,
           content,
+          coverImageUrl,
         ],
       });
 
@@ -830,6 +902,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         category: created.category || category,
         author: created.author || author,
         read_time: created.read_time || readTime,
+        cover_image: created.cover_image_url || coverImageUrl,
         is_published: Boolean(created.is_published),
         created_at: created.created_at || now,
         updated_at: created.updated_at || now,
@@ -856,6 +929,14 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       if (body.read_time !== undefined) updateData.readTime = body.read_time;
     if (body.published_date !== undefined) updateData.publishedDate = body.published_date;
       if (body.is_published !== undefined) updateData.isPublished = body.is_published;
+      if (body.cover_image !== undefined) updateData.coverImageUrl = String(body.cover_image || "").trim() || null;
+      if (body.cover_data_url) {
+        const [existingPost] = await db.select().from(blogPosts).where(eq(blogPosts.id, id)).limit(1);
+        const parsed = parseUploadedImage(body.cover_data_url);
+        if (!parsed.ok) return jsonResponse({ error: parsed.error }, 400);
+        const slugForCover = String(body.slug || existingPost?.slug || id);
+        updateData.coverImageUrl = await storeMedia("blog-cover", slugForCover, parsed.mimeType, parsed.dataBase64);
+      }
       updateData.updatedAt = new Date().toISOString();
 
       await db.update(blogPosts).set(updateData).where(eq(blogPosts.id, id));
@@ -871,6 +952,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         author: updated.author || "Shamsuddeen Yusuf",
         read_time: updated.readTime || "5 min read",
       published_date: updated.publishedDate || updated.createdAt || new Date().toISOString(),
+        cover_image: updated.coverImageUrl || null,
         is_published: Boolean(updated.isPublished),
         created_at: updated.createdAt || new Date().toISOString(),
         updated_at: updated.updatedAt || updated.createdAt || new Date().toISOString(),
@@ -1792,6 +1874,13 @@ if (
           aiRedFlags: alerts.aiRedFlags,
           isVerified: alerts.isVerified,
           adminNotes: alerts.adminNotes,
+          coverImageUrl: alerts.coverImageUrl,
+          applyUrl: alerts.applyUrl,
+          originalPublishedDate: alerts.originalPublishedDate,
+          lastCheckedAt: alerts.lastCheckedAt,
+          positionsSummary: alerts.positionsSummary,
+          intro: alerts.intro,
+          agencyId: alerts.agencyId,
           createdAt: alerts.createdAt,
           agencyName: agencies.name,
           agencyAcronym: agencies.acronym,
@@ -1833,6 +1922,13 @@ if (
         verified_by: null, // verifier identity is not recorded per alert yet
         verified_at: a.createdAt,
         admin_notes: a.adminNotes || "",
+        cover_image: a.coverImageUrl || null,
+        apply_url: a.applyUrl || null,
+        original_published_date: a.originalPublishedDate || null,
+        last_checked_at: a.lastCheckedAt || null,
+        positions_summary: a.positionsSummary || null,
+        intro: a.intro || null,
+        agency_id: a.agencyId || null,
         report_count: 0,
         created_at: a.createdAt,
         recruitment_event: null,
@@ -1852,12 +1948,60 @@ if (
       await db.update(alerts).set({ status: "APPROVED", isVerified: trustOk, verifiedAt: trustOk ? new Date().toISOString() : null }).where(eq(alerts.id, id));
 
       const [alertRow] = await db.select().from(alerts).where(eq(alerts.id, id)).limit(1);
+      let telegram: Awaited<ReturnType<typeof broadcastAlert>> | null = null;
       if (alertRow) {
         const [agencyRow] = await db.select().from(agencies).where(eq(agencies.id, alertRow.agencyId!)).limit(1);
-        await broadcastAlert(alertRow.title, agencyRow ? agencyRow.name : "Federal Agency", alertRow.sourceUrl, alertRow.trustScore);
+        telegram = await broadcastAlert(alertRow.title, agencyRow ? agencyRow.name : "Federal Agency", jobPageUrl(alertRow.id), alertRow.trustScore, { deadline: alertRow.deadline });
       }
 
-      return jsonResponse({ detail: "Alert approved and broadcasted to Telegram!" });
+      return jsonResponse({ detail: "Alert approved and published.", telegram });
+    } catch (err: any) {
+      return jsonResponse({ error: err.message }, 500);
+    }
+  }
+
+  // One publish button: approve + Telegram broadcast to our page.
+  // Body may carry { dry_run: true } to build the message without
+  // sending (local tests), or { broadcast: false } to publish quietly.
+  if (pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)\/publish/) && method === "POST") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)/)![1], 10);
+    try {
+      const body = await request.json().catch(() => ({}));
+      const [existing] = await db.select().from(alerts).where(eq(alerts.id, id)).limit(1);
+      if (!existing) return jsonResponse({ detail: "Alert not found." }, 404);
+      let domains: string[] = [];
+      let agencyName = "Federal Agency";
+      if (existing.agencyId) {
+        const [agencyRow] = await db.select().from(agencies).where(eq(agencies.id, existing.agencyId)).limit(1);
+        if (agencyRow) {
+          domains = parseOfficialDomains(agencyRow.officialDomains);
+          agencyName = agencyRow.name;
+        }
+      }
+      const check = validateOfficialSourceUrl(existing.sourceUrl, domains);
+      if (!check.ok) return jsonResponse({ error: check.error }, 400);
+      const trustOk = (existing.trustScore ?? 0) >= 90;
+      const now = new Date().toISOString();
+      await db.update(alerts).set({
+        status: "APPROVED",
+        isVerified: trustOk,
+        verifiedAt: trustOk ? (existing.verifiedAt || now) : null,
+        lastCheckedAt: now,
+        updatedAt: now,
+      }).where(eq(alerts.id, id));
+      const telegram = body.broadcast === false
+        ? { sent: false, dryRun: false, messageId: null, detail: "Broadcast skipped by request." }
+        : await broadcastAlert(existing.title, agencyName, jobPageUrl(id), existing.trustScore, {
+            dryRun: Boolean(body.dry_run),
+            deadline: existing.deadline,
+          });
+      return jsonResponse({
+        detail: "Alert published.",
+        ref: formatRef(id),
+        url: jobPageUrl(id),
+        domain_review_needed: !check.domainMatched,
+        telegram,
+      });
     } catch (err: any) {
       return jsonResponse({ error: err.message }, 500);
     }
@@ -1907,6 +2051,13 @@ if (
           aiRedFlags: alerts.aiRedFlags,
           isVerified: alerts.isVerified,
           adminNotes: alerts.adminNotes,
+          coverImageUrl: alerts.coverImageUrl,
+          applyUrl: alerts.applyUrl,
+          originalPublishedDate: alerts.originalPublishedDate,
+          lastCheckedAt: alerts.lastCheckedAt,
+          positionsSummary: alerts.positionsSummary,
+          intro: alerts.intro,
+          agencyId: alerts.agencyId,
           createdAt: alerts.createdAt,
           agencyName: agencies.name,
           agencyAcronym: agencies.acronym,
@@ -1949,6 +2100,13 @@ if (
         verified_by: null, // verifier identity is not recorded per alert yet
         verified_at: a.createdAt,
         admin_notes: a.adminNotes || "",
+        cover_image: a.coverImageUrl || null,
+        apply_url: a.applyUrl || null,
+        original_published_date: a.originalPublishedDate || null,
+        last_checked_at: a.lastCheckedAt || null,
+        positions_summary: a.positionsSummary || null,
+        intro: a.intro || null,
+        agency_id: a.agencyId || null,
         report_count: 0,
         created_at: a.createdAt,
         recruitment_event: null,
@@ -1987,6 +2145,24 @@ if (
       if (body.event_type !== undefined) updateData.eventType = body.event_type;
       if (body.trust_score !== undefined) updateData.trustScore = body.trust_score;
       if (body.admin_notes !== undefined) updateData.adminNotes = body.admin_notes;
+      if (body.intro !== undefined) updateData.intro = String(body.intro || "").trim() || null;
+      if (body.apply_url !== undefined) updateData.applyUrl = String(body.apply_url || "").trim() || null;
+      if (body.positions_summary !== undefined) updateData.positionsSummary = String(body.positions_summary || "").trim() || null;
+      if (body.original_published_date !== undefined) {
+        const raw = String(body.original_published_date || "").trim();
+        if (raw !== "" && !/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+          return jsonResponse({ error: "original_published_date must be an ISO date (YYYY-MM-DD) or empty." }, 400);
+        }
+        updateData.originalPublishedDate = raw || null;
+      }
+      if (body.last_checked_at !== undefined) updateData.lastCheckedAt = String(body.last_checked_at || "").trim() || null;
+      if (body.cover_image !== undefined) updateData.coverImageUrl = String(body.cover_image || "").trim() || null;
+      if (body.cover_data_url) {
+        const parsed = parseUploadedImage(body.cover_data_url);
+        if (!parsed.ok) return jsonResponse({ error: parsed.error }, 400);
+        updateData.coverImageUrl = await storeMedia("job-cover", formatRef(id), parsed.mimeType, parsed.dataBase64);
+      }
+      if (body.agency_id !== undefined) updateData.agencyId = body.agency_id ? Number(body.agency_id) : null;
       // Source URL / verification integrity on edit: an APPROVED alert must
       // keep an exact official source URL matching the agency's registered
       // domains, and is_verified follows APPROVED + trust >= 90.
@@ -1995,8 +2171,9 @@ if (
       const nextSource = updateData.sourceUrl ?? existing.sourceUrl;
       if (nextStatus === "APPROVED" || body.source_url !== undefined) {
         let domains: string[] = [];
-        if (existing.agencyId) {
-          const [agencyRow] = await db.select().from(agencies).where(eq(agencies.id, existing.agencyId)).limit(1);
+        const domainAgencyId = updateData.agencyId ?? existing.agencyId;
+        if (domainAgencyId) {
+          const [agencyRow] = await db.select().from(agencies).where(eq(agencies.id, domainAgencyId)).limit(1);
           if (agencyRow) domains = parseOfficialDomains(agencyRow.officialDomains);
         }
         const check = validateOfficialSourceUrl(nextSource, domains);
@@ -2029,6 +2206,13 @@ if (
           aiRedFlags: alerts.aiRedFlags,
           isVerified: alerts.isVerified,
           adminNotes: alerts.adminNotes,
+          coverImageUrl: alerts.coverImageUrl,
+          applyUrl: alerts.applyUrl,
+          originalPublishedDate: alerts.originalPublishedDate,
+          lastCheckedAt: alerts.lastCheckedAt,
+          positionsSummary: alerts.positionsSummary,
+          intro: alerts.intro,
+          agencyId: alerts.agencyId,
           createdAt: alerts.createdAt,
           agencyName: agencies.name,
           agencyAcronym: agencies.acronym,
@@ -2071,6 +2255,13 @@ if (
         verified_by: null, // verifier identity is not recorded per alert yet
         verified_at: a.createdAt,
         admin_notes: a.adminNotes || "",
+        cover_image: a.coverImageUrl || null,
+        apply_url: a.applyUrl || null,
+        original_published_date: a.originalPublishedDate || null,
+        last_checked_at: a.lastCheckedAt || null,
+        positions_summary: a.positionsSummary || null,
+        intro: a.intro || null,
+        agency_id: a.agencyId || null,
         report_count: 0,
         created_at: a.createdAt,
         recruitment_event: null,
@@ -2138,8 +2329,9 @@ if (
           content_excerpt, trust_score, ai_classification, ai_confidence,
           ai_red_flags, status, is_verified, verified_at, recipients_count,
           sent_at, report_count, created_at, updated_at, agency_id, portal_id,
-          decision_source, admin_notes
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
+          decision_source, admin_notes, intro, apply_url,
+          original_published_date, last_checked_at, positions_summary, cover_image_url
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
         args: [
           body.event_type || "RECRUITMENT_OPEN",
           body.title,
@@ -2168,19 +2360,41 @@ if (
           body.portal_id || null,
           "MANUAL_ADMIN",
           String(body.admin_notes || ""),
+          String(body.intro || "").trim() || null,
+          String(body.apply_url || "").trim() || null,
+          String(body.original_published_date || "").trim() || null,
+          String(body.last_checked_at || "").trim() || now,
+          String(body.positions_summary || "").trim() || null,
+          String(body.cover_image || "").trim() || null,
         ],
       });
 
       const created = (insertRes.rows[0] as any) || {};
 
-      if (body.notify_subscribers && status === "APPROVED") {
-        await broadcastAlert(body.title, agencyName, sourceUrl, trustScore)
-          .catch((e) => console.warn("Telegram broadcast error:", e));
+      // Cover upload lands in media_assets keyed by the new ref.
+      let coverImageUrl: string | null = created.cover_image_url || null;
+      if (created.id && body.cover_data_url) {
+        const parsed = parseUploadedImage(body.cover_data_url);
+        if (!parsed.ok) return jsonResponse({ error: parsed.error }, 400);
+        coverImageUrl = await storeMedia("job-cover", formatRef(Number(created.id)), parsed.mimeType, parsed.dataBase64);
+        await client.execute({
+          sql: "UPDATE alerts SET cover_image_url = ? WHERE id = ?",
+          args: [coverImageUrl, created.id],
+        });
+      }
+
+      let telegram: Awaited<ReturnType<typeof broadcastAlert>> | null = null;
+      if (body.notify_subscribers && status === "APPROVED" && created.id) {
+        telegram = await broadcastAlert(body.title, agencyName, jobPageUrl(Number(created.id)), trustScore, {
+          dryRun: Boolean(body.dry_run),
+          deadline: body.deadline || null,
+        });
       }
 
       return jsonResponse({
         detail: isVerified ? "Job post created and verified." : "Job post created. It is not labelled verified until approved with a trust score of 90 or more.",
         domain_review_needed: domainReviewNeeded,
+        telegram,
         alert: {
           id: created.id,
           title: created.title,
@@ -2209,6 +2423,13 @@ if (
           verified_by: null,
           verified_at: created.verified_at,
           admin_notes: "Published via Admin Dashboard",
+          cover_image: coverImageUrl,
+          apply_url: created.apply_url || null,
+          original_published_date: created.original_published_date || null,
+          last_checked_at: created.last_checked_at || null,
+          positions_summary: created.positions_summary || null,
+          intro: created.intro || null,
+          agency_id: created.agency_id || null,
           report_count: 0,
           created_at: created.created_at,
           recruitment_event: null,
@@ -2330,6 +2551,15 @@ if (
         })
         .returning();
 
+      // Logo upload: stored in media_assets keyed by agency slug.
+      if (created && body.logo_data_url) {
+        const parsed = parseUploadedImage(body.logo_data_url);
+        if (!parsed.ok) return jsonResponse({ error: parsed.error }, 400);
+        const logoUrl = await storeMedia("logo", slug, parsed.mimeType, parsed.dataBase64);
+        await db.update(agencies).set({ logoUrl }).where(eq(agencies.id, created.id));
+        (created as any).logoUrl = logoUrl;
+      }
+
       // A Portal URL on create lands in the portals table, the same place
       // the public agency endpoints read it from.
       const createPortalUrl = String(body.portal_url || "").trim();
@@ -2364,6 +2594,14 @@ if (
       }
       if (body.is_active !== undefined) updateData.isActive = body.is_active;
       if (body.vetted_score !== undefined) updateData.vettedScore = body.vetted_score;
+      if (body.logo_url !== undefined) updateData.logoUrl = String(body.logo_url || "").trim();
+      if (body.logo_data_url) {
+        const [existingAgency] = await db.select().from(agencies).where(eq(agencies.id, id)).limit(1);
+        const parsed = parseUploadedImage(body.logo_data_url);
+        if (!parsed.ok) return jsonResponse({ error: parsed.error }, 400);
+        const key = String(body.slug || existingAgency?.slug || existingAgency?.acronym || id).toLowerCase();
+        updateData.logoUrl = await storeMedia("logo", key, parsed.mimeType, parsed.dataBase64);
+      }
 
       await db.update(agencies).set(updateData).where(eq(agencies.id, id));
 

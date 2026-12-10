@@ -3,7 +3,7 @@ import { Nav, Footer } from "../components/layout";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 
-export const Route = createFileRoute("/verification")({
+export const Route = createFileRoute("/verification/")({
   component: VerificationPage,
 });
 
