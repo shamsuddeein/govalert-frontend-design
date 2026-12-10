@@ -205,7 +205,7 @@ function JobDetailPage() {
     "validThrough": job.deadline && job.deadline !== "Pending" ? job.deadline : undefined,
     "employmentType": "FULL_TIME",
     "hiringOrganization": {
-      "@type": "GovernmentOrganization",
+      "@type": "Organization",
       "name": job.agency_name,
       "alternateName": job.agency_acronym,
       "sameAs": job.official_url || job.source_url || "https://www.recruitmentalert.com.ng"
