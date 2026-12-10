@@ -4,7 +4,7 @@ import { Nav, Footer, Divider } from "../components/layout";
 import { StatusBadge, type Status } from "./index";
 import { safeFormatDate, safeFormatDateTime } from "../lib/formatDate";
 import { api, ApiJobDetail, isAuthenticated, validateAndSanitizeJob } from "../lib/api";
-import { fetchJobDetailForSsr } from "../lib/ssr-data";
+import { fetchJobDetailForSsr, fetchJobsListForSsr } from "../lib/ssr-data";
 import { toast } from "sonner";
 import { OfficialSourceLink } from "../components/OfficialSourceLink";
 import { AgencyCrest } from "../components/AgencyCrest";
@@ -97,6 +97,36 @@ function splitRequirementLines(requirements: string[] | undefined | null): strin
   return lines;
 }
 
+interface RelatedJob {
+  ref: string;
+  title: string;
+  agency_name: string;
+  deadline: string;
+}
+
+// Other currently-open alerts for the foot of the page: everything in
+// the listings except this job and anything closed (the same closed
+// signals the page itself uses — status, or "closed" in the title or
+// deadline wording).
+function deriveRelatedJobs(rows: any[], currentRef: string): RelatedJob[] {
+  return rows
+    .map((raw) => validateAndSanitizeJob(raw))
+    .filter((j) => j !== null)
+    .filter(
+      (j) =>
+        j!.ref !== currentRef &&
+        j!.status !== "closed" &&
+        !j!.title.toLowerCase().includes("closed") &&
+        !j!.deadline.toLowerCase().includes("closed"),
+    )
+    .map((j) => ({
+      ref: j!.ref,
+      title: j!.title,
+      agency_name: j!.agency_name,
+      deadline: j!.deadline,
+    }));
+}
+
 export const Route = createFileRoute("/jobs/$jobId")({
   // Load the alert on the server so the first HTML already carries the
   // page content, the SeoHead tags and the JobPosting JSON-LD. A loader
@@ -106,18 +136,31 @@ export const Route = createFileRoute("/jobs/$jobId")({
     const raw = await fetchJobDetailForSsr({ data: { ref: params.jobId } });
     const initialJob = raw ? validateAndSanitizeJob(raw) : null;
     if (!initialJob) throw notFound();
-    return { initialJob };
+    // The "More alerts" rows ride the same loader so they are in the
+    // first HTML too. null means the list load missed and the client
+    // derives them instead; an empty array means none are open.
+    let initialRelated: RelatedJob[] | null = null;
+    try {
+      const list = await fetchJobsListForSsr();
+      if (list && Array.isArray(list.results)) {
+        initialRelated = deriveRelatedJobs(list.results, initialJob.ref);
+      }
+    } catch {
+      // Related alerts are a nicety; never block the page on them.
+    }
+    return { initialJob, initialRelated };
   },
   component: JobDetailPage,
 });
 
 function JobDetailPage() {
   const { jobId } = Route.useParams();
-  const { initialJob } = Route.useLoaderData();
+  const { initialJob, initialRelated } = Route.useLoaderData();
   const router = useRouter();
   const [job, setJob] = useState<ApiJobDetail | null>(initialJob);
   const [loading, setLoading] = useState(!initialJob);
   const [error, setError] = useState<string | null>(null);
+  const [relatedJobs, setRelatedJobs] = useState<RelatedJob[]>(initialRelated ?? []);
   const [isSaved, setIsSaved] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -204,6 +247,19 @@ function JobDetailPage() {
       void checkSavedState(initialJob);
     } else {
       fetchJobDetails();
+    }
+    if (initialRelated === null) {
+      // Loader list missed; derive the related rows on the client.
+      void (async () => {
+        try {
+          const list = await api.getJobs({ page_size: 100 });
+          if (list && Array.isArray(list.results)) {
+            setRelatedJobs(deriveRelatedJobs(list.results, jobId));
+          }
+        } catch {
+          // Related alerts are a nicety; never block the page on them.
+        }
+      })();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jobId]);
@@ -568,36 +624,35 @@ function JobDetailPage() {
           </div>
         </section>
 
-        <Divider />
-
-        {/* RELATED RECRUITMENTS */}
-        {job.related_jobs && job.related_jobs.length > 0 && (
-          <section>
-            <h2 className="text-[22px] font-bold tracking-tight text-foreground">Other recruitments</h2>
-            <div className="mt-6 flex flex-col divide-y divide-border border-t border-b border-border">
-              {job.related_jobs.map((simJob) => (
-                <Link
-                  key={simJob.ref}
-                  to="/jobs/$jobId"
-                  params={{ jobId: simJob.ref }}
-                  className="group py-5 flex flex-col justify-between"
-                >
-                  <div>
-                    <div className="flex items-center justify-between mb-4">
-                      <div className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">REF: {simJob.ref}</div>
-                      <StatusBadge status={(simJob.status === "new_opening" ? "new" : simJob.status) as Status} />
-                    </div>
-                    <h3 className="text-[17px] font-bold text-foreground leading-snug">
-                      {simJob.title}
+        {/* MORE ALERTS — other currently-open listings, server-rendered
+            with the page. Renders nothing when none are open. */}
+        {relatedJobs.length > 0 && (
+          <>
+            <Divider />
+            <section>
+              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">More alerts</p>
+              <h2 className="mt-1 text-[22px] font-bold tracking-tight text-foreground">Other open alerts</h2>
+              <div className="mt-4 flex flex-col divide-y divide-border border-t border-b border-border">
+                {relatedJobs.map((related) => (
+                  <Link
+                    key={related.ref}
+                    to="/jobs/$jobId"
+                    params={{ jobId: related.ref }}
+                    className="group py-5 block"
+                  >
+                    <h3 className="text-[17px] font-bold text-foreground leading-snug group-hover:underline underline-offset-4">
+                      {related.title}
                     </h3>
-                    <div className="mt-2 text-[13px] font-medium text-[#0a5c38] dark:text-[#3fb68e]">
-                      {simJob.agency_name}
-                    </div>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          </section>
+                    <p className="mt-1.5 text-[13px] text-muted-foreground font-sans">
+                      {related.agency_name}
+                      {" · "}
+                      Deadline: <span className="font-medium text-foreground">{related.deadline}</span>
+                    </p>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          </>
         )}
 
       </main>
