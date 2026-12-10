@@ -164,6 +164,7 @@ function SearchPage() {
         description="Search verified federal government job openings across Nigerian ministries, security agencies, and commissions by keyword, category, and state."
         canonicalUrl="/search"
         jsonLd={[breadcrumbSchema]}
+        noindex
       />
       <Nav />
       <main className="flex-1 mx-auto max-w-7xl w-full px-6 py-12">
