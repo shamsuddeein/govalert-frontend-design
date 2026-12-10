@@ -11,27 +11,88 @@ import { Bookmark, Check } from "lucide-react";
 
 function renderFormattedDescription(rawText: string | undefined | null) {
   if (!rawText || !rawText.trim()) {
-    return <p className="mt-4 text-sm text-muted-foreground leading-relaxed">No detailed description provided for this recruitment notice.</p>;
+    return null;
   }
 
-  const cleanText = rawText.replace(/\\n/g, '\n').trim();
-
-  if (cleanText.includes('\n\n')) {
-    const paragraphs = cleanText.split('\n\n').filter(p => p.trim().length > 0);
-    return (
-      <div className="mt-4 space-y-4 text-[14px] leading-relaxed text-foreground/90 font-sans">
-        {paragraphs.map((p, idx) => (
-          <p key={idx}>{p.trim()}</p>
-        ))}
-      </div>
-    );
-  }
+  const cleanText = rawText.replace(/\\n/g, "\n").replace(/\r\n/g, "\n").trim();
+  const lines = cleanText
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
 
   return (
-    <div className="mt-4 text-[14px] leading-relaxed text-foreground/90 font-sans">
-      <p>{cleanText}</p>
+    <div className="mt-4 space-y-4 text-[14px] leading-relaxed text-foreground/90 font-sans">
+      {lines.map((line, idx) => (
+        <p key={idx}>{line}</p>
+      ))}
     </div>
   );
+}
+
+// Positions are stored as one long string (comma/semicolon separated,
+// sometimes prose). Split it into individual entries — commas and
+// semicolons inside parentheses stay intact — so the page can render a
+// calm list instead of a wall of text.
+function splitPositions(rawText: string | undefined | null): string[] {
+  if (!rawText || !rawText.trim()) return [];
+  const cleanText = rawText.replace(/\\n/g, "\n").trim();
+  const items: string[] = [];
+  let depth = 0;
+  let current = "";
+  for (const ch of cleanText) {
+    if (ch === "(") depth += 1;
+    if (ch === ")") depth = Math.max(0, depth - 1);
+    if ((ch === "," || ch === ";" || ch === "\n") && depth === 0) {
+      if (current.trim()) items.push(current.trim());
+      current = "";
+    } else {
+      current += ch;
+    }
+  }
+  if (current.trim()) items.push(current.trim());
+  return items.map((item) => item.replace(/\.$/, "").trim()).filter(Boolean);
+}
+
+function splitSentences(text: string): string[] {
+  const sentences: string[] = [];
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch !== "." && ch !== "!" && ch !== "?") continue;
+    // Not a sentence end if it follows a single capital letter
+    // (initials and degrees such as "MBCh.B" stay together).
+    const prev = text.slice(start, i).trimEnd();
+    if (/(^|\s)[A-Z]$/.test(prev)) continue;
+    let j = i + 1;
+    while (j < text.length && /\s/.test(text[j])) j++;
+    if (j >= text.length) break;
+    if (j === i + 1) continue; // no whitespace — part of the same token
+    if (!/[A-Z0-9"\u201C(]/.test(text[j])) continue;
+    sentences.push(text.slice(start, i + 1).trim());
+    start = j;
+    i = j - 1;
+  }
+  const tail = text.slice(start).trim();
+  if (tail) sentences.push(tail);
+  return sentences.filter(Boolean);
+}
+
+// Requirements arrive as a few long paragraph strings. Break each one
+// into single lines (newlines, semicolons and sentence ends) so every
+// requirement reads on its own line.
+function splitRequirementLines(requirements: string[] | undefined | null): string[] {
+  if (!requirements || requirements.length === 0) return [];
+  const lines: string[] = [];
+  for (const req of requirements) {
+    const parts = String(req)
+      .replace(/\\n/g, "\n")
+      .split(/\n|;\s+/)
+      .flatMap((part) => splitSentences(part.trim()))
+      .map((part) => part.trim())
+      .filter(Boolean);
+    lines.push(...parts);
+  }
+  return lines;
 }
 
 export const Route = createFileRoute("/jobs/$jobId")({
@@ -196,6 +257,9 @@ function JobDetailPage() {
   const pageTitle = `${job.title} (${job.agency_acronym || 'MDA'}) | RecruitmentAlert`;
   const pageDescription = `Recruitment notice: ${job.title} by ${job.agency_name} (${job.agency_acronym}). Official application link and the real closing date (${job.deadline || 'Pending'}).`;
 
+  const positionItems = splitPositions(job.positions);
+  const requirementLines = splitRequirementLines(job.requirements);
+
   const jobPostingSchema = {
     "@context": "https://schema.org",
     "@type": "JobPosting",
@@ -205,7 +269,7 @@ function JobDetailPage() {
     "validThrough": job.deadline && job.deadline !== "Pending" ? job.deadline : undefined,
     "employmentType": "FULL_TIME",
     "hiringOrganization": {
-      "@type": "GovernmentOrganization",
+      "@type": "Organization",
       "name": job.agency_name,
       "alternateName": job.agency_acronym,
       "sameAs": job.official_url || job.source_url || "https://www.recruitmentalert.com.ng"
@@ -313,7 +377,7 @@ function JobDetailPage() {
           </div>
           <div>
             <div className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Positions</div>
-            <div className="mt-1 font-medium">{job.positions || "Multiple"}</div>
+            <div className="mt-1 font-medium">{positionItems.length >= 2 ? "Listed below" : job.positions || "Multiple"}</div>
           </div>
           <div>
             <div className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Published</div>
@@ -343,16 +407,36 @@ function JobDetailPage() {
         <section>
           <h2 className="text-[22px] font-bold tracking-tight text-foreground">Recruitment Details</h2>
           {renderFormattedDescription(job.description)}
-          
-          {job.requirements && job.requirements.length > 0 && (
+
+          {positionItems.length >= 2 ? (
+            <>
+              <h3 className="mt-6 text-[13px] font-semibold text-foreground">Positions</h3>
+              <ul className="mt-3 list-disc pl-5 space-y-2 text-[14px] text-muted-foreground">
+                {positionItems.map((pos, idx) => (
+                  <li key={idx}>{pos}</li>
+                ))}
+              </ul>
+            </>
+          ) : positionItems.length === 1 ? (
+            <>
+              <h3 className="mt-6 text-[13px] font-semibold text-foreground">Positions</h3>
+              <p className="mt-3 text-[14px] leading-relaxed text-muted-foreground">{job.positions}</p>
+            </>
+          ) : null}
+
+          {requirementLines.length > 0 && (
             <>
               <h3 className="mt-6 text-[13px] font-semibold text-foreground">Requirements</h3>
               <ul className="mt-3 list-disc pl-5 space-y-2 text-[14px] text-muted-foreground">
-                {job.requirements.map((req, idx) => (
+                {requirementLines.map((req, idx) => (
                   <li key={idx}>{req}</li>
                 ))}
               </ul>
             </>
+          )}
+
+          {!job.description?.trim() && positionItems.length === 0 && requirementLines.length === 0 && (
+            <p className="mt-4 text-sm text-muted-foreground leading-relaxed">No detailed description provided for this recruitment notice.</p>
           )}
           
           {/* Action Buttons Row */}

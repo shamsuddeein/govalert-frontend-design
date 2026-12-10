@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { Nav, Footer } from "../components/layout";
 import { ShieldCheck, ArrowLeft } from "lucide-react";
 import { BackButton } from "../components/BackButton";
+import { SeoHead } from "../components/SeoHead";
 
 export const Route = createFileRoute("/forgot-password")({
   component: ForgotPasswordPage,
@@ -11,6 +12,11 @@ function ForgotPasswordPage() {
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between selection:bg-secondary/25">
+      <SeoHead
+        title="Reset Password — RecruitmentAlert"
+        description="How to get back into your RecruitmentAlert account if you are locked out."
+        canonicalUrl="/forgot-password"
+      />
       <Nav />
       <main className="flex-1 flex flex-col items-center justify-center px-6 py-16">
         <div className="w-full max-w-md rounded-[18px] bg-muted/50 p-8 relative">

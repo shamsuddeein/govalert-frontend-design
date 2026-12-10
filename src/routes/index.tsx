@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import { Nav, Footer } from "../components/layout";
 import { agenciesData } from "../lib/agenciesData";
 import { api, ApiJob } from "../lib/api";
+import { safeFormatDate } from "../lib/formatDate";
 import { OfficialSourceLink } from "../components/OfficialSourceLink";
 import { SeoHead } from "../components/SeoHead";
 import { toast } from "sonner";
@@ -409,6 +410,11 @@ function LatestJobs({
     setSelectedCategory(null);
   };
 
+  // The unfiltered homepage shows only the two newest openings — the
+  // full list lives on /jobs ("View all listings"). Search/filter
+  // results keep showing every match.
+  const visibleJobs = hasFilters ? jobs : jobs.slice(0, 2);
+
   return (
     <section id="recruitments" className="py-8 sm:py-12 bg-background font-sans">
       <div className="mx-auto max-w-[1184px] px-4 sm:px-6">
@@ -456,15 +462,15 @@ function LatestJobs({
 
         {loading ? (
           <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3 items-start">
-            {Array.from({ length: 6 }).map((_, i) => (
+            {Array.from({ length: hasFilters ? 6 : 2 }).map((_, i) => (
               <JobCardSkeleton key={i} />
             ))}
           </div>
         ) : error ? (
           <JobsErrorState message={error} onRetry={onRetry} />
-        ) : jobs.length > 0 ? (
+        ) : visibleJobs.length > 0 ? (
             <div className="flex flex-col divide-y divide-border border-t border-b border-border">
-              {jobs.map((job) => {
+              {visibleJobs.map((job) => {
                 const agencyDataObj = agenciesData.find((a) => a.short === job.agencyShort || a.name === job.agency);
                 const portalUrl = job.officialUrl || (agencyDataObj ? agencyDataObj.recruitmentPortal : undefined);
                 const isClosed = job.status === "closed";
@@ -555,12 +561,12 @@ export function Index() {
             agency: j.agency_name,
             agencyShort: j.agency_acronym,
             title: j.title,
-            deadline: j.deadline_display || (j.closing_date ? new Date(j.closing_date).toLocaleDateString() : "Open"),
+            deadline: j.deadline || "Not available",
             status: j.status as Status,
-            detected: j.published_date || "Recently",
+            detected: safeFormatDate(j.published_at),
             category: j.category || "General",
             state: "Active",
-            createdAt: j.published_date || "",
+            createdAt: j.published_at || "",
             positions: "Multiple",
             officialUrl: j.source_url,
           }))
