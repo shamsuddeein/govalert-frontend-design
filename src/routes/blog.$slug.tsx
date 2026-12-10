@@ -47,6 +47,7 @@ export const Route = createFileRoute("/blog/$slug")({
       meta_description: raw.metaDescription || raw.meta_description || raw.excerpt || "",
       date: formatBlogDate(raw.publishedDate || raw.published_date || raw.createdAt || raw.created_at, fb?.date ?? ""),
       published_date: raw.publishedDate || raw.published_date || raw.createdAt || raw.created_at || fb?.published_date,
+      updated_at: raw.updatedAt || raw.updated_at || undefined,
       readTime: formatReadTime(raw.body || raw.content || fb?.content || ""),
       author: raw.author || "Shamsuddeen Yusuf",
       category: raw.category || "recruitment",
@@ -221,6 +222,7 @@ function BlogPostDetailPage() {
             meta_description: detailRes.meta_description || detailRes.excerpt || "",
             date: formatBlogDate(detailRes.publishedDate || detailRes.published_date || detailRes.createdAt || detailRes.created_at, fallback?.date ?? ""),
             published_date: detailRes.publishedDate || detailRes.published_date || detailRes.createdAt || detailRes.created_at || fallback?.published_date,
+            updated_at: detailRes.updatedAt || detailRes.updated_at || undefined,
             readTime: formatReadTime(detailRes.body || detailRes.content || fallback?.content || ""),
             author: detailRes.author || "Shamsuddeen Yusuf",
             category: detailRes.category || "recruitment",
@@ -281,10 +283,16 @@ function BlogPostDetailPage() {
     "headline": post?.title ?? "",
     "description": post?.meta_description || post?.excerpt,
     "datePublished": post?.published_date || undefined,
+    "dateModified": post?.updated_at || post?.published_date || undefined,
+    // The article cover when one exists, otherwise the site's og-share
+    // image — the same image the og:image tag carries.
+    "image": post?.cover_image
+      ? (post.cover_image.startsWith("http") ? post.cover_image : `https://www.recruitmentalert.com.ng${post.cover_image}`)
+      : "https://www.recruitmentalert.com.ng/og-share.png",
     "author": {
       "@type": "Person",
       "name": "Shamsuddeen Yusuf",
-      "url": "https://github.com/shamsuddeein"
+      "url": "https://www.recruitmentalert.com.ng/shamsuddeen"
     },
     "publisher": {
       "@type": "Organization",

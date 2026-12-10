@@ -42,12 +42,25 @@ function FaqPage() {
   const toggleIndex = (idx: number) => {
     setOpenIndex(openIndex === idx ? null : idx);
   };
+  // FAQPage schema built from the same Q&A rendered on the page, so the
+  // structured data and the visible text can never drift apart.
+  const faqSchema = {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": faqList.map((item) => ({
+      "@type": "Question",
+      "name": item.q,
+      "acceptedAnswer": { "@type": "Answer", "text": item.a },
+    })),
+  };
+
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans selection:bg-secondary/25">
       <SeoHead
         title="Frequently Asked Questions — RecruitmentAlert"
         description="Answers about RecruitmentAlert — official sources, closing dates, and how to spot recruitment scams."
         canonicalUrl="/faq"
+        jsonLd={[faqSchema]}
       />
       <Nav />
       <main id="main-content" tabIndex={-1} className="flex-1 mx-auto max-w-[1040px] w-full px-4 sm:px-6 py-12 space-y-10 outline-none font-sans">

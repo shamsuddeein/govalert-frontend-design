@@ -8,6 +8,7 @@ export interface BlogPost {
   date?: string;
   published_date?: string;
   created_at?: string;
+  updated_at?: string;
   readTime?: string;
   read_time?: string;
   reading_time?: number;

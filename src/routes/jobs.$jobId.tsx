@@ -292,26 +292,42 @@ function JobDetailPage() {
   const positionItems = splitPositions(job.positions);
   const requirementLines = splitRequirementLines(job.requirements);
 
+  // validThrough is emitted ONLY from the hand-entered ISO closing_date.
+  // The free-text deadline ("six (6) weeks from the date of this
+  // advertisement") is not an ISO date and made the postings ineligible
+  // for Google Jobs — it is never converted, only omitted until a real
+  // closing date is entered in the admin console.
   const jobPostingSchema = {
     "@context": "https://schema.org",
     "@type": "JobPosting",
     "title": job.title,
     "description": job.description || pageDescription,
     "datePosted": job.published_at || new Date().toISOString(),
-    "validThrough": job.deadline && job.deadline !== "Pending" ? job.deadline : undefined,
+    ...(job.closing_date ? { validThrough: job.closing_date } : {}),
     "employmentType": "FULL_TIME",
+    "url": `https://www.recruitmentalert.com.ng/jobs/${job.ref}`,
+    "identifier": {
+      "@type": "PropertyValue",
+      "name": "RecruitmentAlert",
+      "value": job.ref
+    },
     "hiringOrganization": {
       "@type": "Organization",
       "name": job.agency_name,
       "alternateName": job.agency_acronym,
-      "sameAs": job.official_url || job.source_url || "https://www.recruitmentalert.com.ng"
+      // The organisation's own official portal identifies it; the source
+      // URL (often a specific advert page) is the weaker fallback.
+      "url": job.official_url || job.source_url || "https://www.recruitmentalert.com.ng",
+      "sameAs": job.official_url || job.source_url || "https://www.recruitmentalert.com.ng",
+      ...(job.agency_logo_url ? { logo: job.agency_logo_url } : {}),
     },
     "jobLocation": {
       "@type": "Place",
       "address": {
         "@type": "PostalAddress",
         "addressCountry": "NG",
-        "addressRegion": job.location_state || "Federal"
+        "addressRegion": job.location_state || "Federal",
+        ...(job.location ? { addressLocality: job.location } : {}),
       }
     }
   };
