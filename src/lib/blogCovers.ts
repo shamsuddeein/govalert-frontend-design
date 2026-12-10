@@ -5,80 +5,76 @@
 // generated cover, shown on the article and blog index and used as the
 // social share image.
 //
-// VARIETY + BEAUTY RULE (his verdicts 2026-12-10, "Same images" and
-// "Make the image in post will make the website beautiful to
-// visitors"): every cover must be visibly its own and beautiful —
-// different composition, subject, angle and background, with rich
-// colour depth, soft cinematic light, layered depth and a clear focal
-// point; premium editorial quality. NEVER the flat, pale template of a
-// group of people standing in a row on white. Prefer still life /
-// close-up / environment scenes; people as the main subject in at most
-// a minority of covers, and then seated, from behind, or in action —
-// never posed facing camera. Brand coherence only: emerald as the
-// accent colour (not the only colour), no text, no logos, no flags,
-// no coats of arms. Covers never depict a real institution building,
-// crest or named person, and imply no endorsement.
+// STYLE RULE (his confirmed taste, verdict 2026-12-10 18:19 "I like
+// this kind of images it look good but you changed them"): CLEAN flat
+// editorial illustration — Nigerian people, soft white/light-grey
+// background, emerald green accent, lots of white space, no text, no
+// logos, no flags, no coats of arms. Variety means a distinct scene
+// per post in the SAME clean style. A rich/cinematic cover set was
+// tried 2026-12-10 and rejected the same day; never darken or richen
+// covers without his word. Covers never depict a real institution
+// building, crest or named person, and imply no endorsement.
 //
 // CACHE RULE: /blog/*.svg is served immutable (1-year cache). Never
 // replace a cover's contents at the same URL — ship a new versioned
 // filename (<slug>-v2.svg, -v3, …), point this registry at it, and
 // delete the old file in the same PR.
 //
-// To add a cover for a new post: generate the image (variety + beauty
-// rule above), save it as public/blog/<slug>.svg, and add the slug
-// with its filename and pixel size below. Posts without a cover keep
-// the calm branded band from BlogCover. No database column needed.
+// To add a cover for a new post: generate the image (style rule
+// above), save it as public/blog/<slug>.svg, and add the slug with
+// its filename and pixel size below. Posts without a cover keep the
+// calm branded band from BlogCover. No database column needed.
 //
 // Note: two older posts exist under different slugs in the API and in
 // the static fallback data (src/lib/blogData.ts); both slug variants
 // are registered and map to the same cover file.
 
 const BLOG_COVERS: Record<string, { file: string; width: number; height: number }> = {
-  // Dubai skyline at dusk, glowing chat-bubble lanterns, certificate ribbon.
+  // Young man and woman learning at a laptop, emerald chat bubbles.
   "free-ai-course-dubai-s-one-million-prompters-is-open-certificate-included": {
-    file: "free-ai-course-dubai-s-one-million-prompters-is-open-certificate-included-v2.svg",
+    file: "free-ai-course-dubai-s-one-million-prompters-is-open-certificate-included-v3.svg",
     width: 1200,
     height: 600,
   },
-  // Developer desk at night, phone lighting up with notifications.
+  // Developer at a laptop, notification bubbles rising.
   "how-to-build-a-telegram-bot-with-python-and-django-that-sends-automatic-notifications": {
-    file: "how-to-build-a-telegram-bot-with-python-and-django-that-sends-automatic-notifications-v2.svg",
+    file: "how-to-build-a-telegram-bot-with-python-and-django-that-sends-automatic-notifications-v3.svg",
     width: 1200,
-    height: 600,
+    height: 400,
   },
-  // Magnifying glass over a suspicious letter, red warning glow.
+  // Woman checking a phone with a magnifying glass, warning shield.
   "how-to-spot-a-fake-nnpc-recruitment": {
-    file: "how-to-spot-a-fake-nnpc-recruitment-v2.svg",
+    file: "how-to-spot-a-fake-nnpc-recruitment-v3.svg",
     width: 1200,
     height: 600,
   },
   // API slug alias of the fake-NNPC article — same cover file.
   "spot-fake-nnpc-recruitment-warning-signs": {
-    file: "how-to-spot-a-fake-nnpc-recruitment-v2.svg",
+    file: "how-to-spot-a-fake-nnpc-recruitment-v3.svg",
     width: 1200,
     height: 600,
   },
-  // Government colonnade in morning light, verified checklist hologram.
+  // Man at a laptop with verified checkmarks, government building.
   "official-gov-ng-recruitment-portals-the-verified-list-for-2026": {
-    file: "official-gov-ng-recruitment-portals-the-verified-list-for-2026-v2.svg",
+    file: "official-gov-ng-recruitment-portals-the-verified-list-for-2026-v3.svg",
     width: 1200,
-    height: 600,
+    height: 400,
   },
   // API slug alias of the official-portals article — same cover file.
   "official-gov-ng-recruitment-portals-2026-list": {
-    file: "official-gov-ng-recruitment-portals-the-verified-list-for-2026-v2.svg",
+    file: "official-gov-ng-recruitment-portals-the-verified-list-for-2026-v3.svg",
     width: 1200,
-    height: 600,
+    height: 400,
   },
-  // Raised hand refusing an envelope of cash, glowing shield.
+  // Young man refusing a payment demand, shield checkmark.
   "why-legitimate-nigerian-government-jobs-never-ask-for-payment": {
-    file: "why-legitimate-nigerian-government-jobs-never-ask-for-payment-v2.svg",
+    file: "why-legitimate-nigerian-government-jobs-never-ask-for-payment-v3.svg",
     width: 1200,
     height: 600,
   },
-  // Chained iron gate and notice board at dusk.
+  // Notice board and closed gate, shield checkmark.
   "not-recruiting-these-agencies-say-they-have-no-open-recruitment-do-not-pay-anyone": {
-    file: "not-recruiting-these-agencies-say-they-have-no-open-recruitment-do-not-pay-anyone-v2.svg",
+    file: "not-recruiting-these-agencies-say-they-have-no-open-recruitment-do-not-pay-anyone-v3.svg",
     width: 1200,
     height: 600,
   },
