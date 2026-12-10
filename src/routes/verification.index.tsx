@@ -14,7 +14,7 @@ const faqList = [
   },
   {
     q: "How do you verify a portal is authentic?",
-    a: "Each portal is checked for a registered, secure .gov.ng domain and valid certificates, and announcement details are cross-referenced against the national gazette and verified MDA releases.",
+    a: "Each notice is traced to the agency's own official website or portal, and the address is confirmed as the agency's real official domain — not a look-alike. The positions, the closing date and the application link are taken from that official announcement. If a notice cannot be confirmed against the official source, it is not published.",
   },
   {
     q: "Is RecruitmentAlert affiliated with the Federal Government?",
