@@ -17,11 +17,11 @@ interface FaqItem {
 const faqList: FaqItem[] = [
   {
     q: "What is RecruitmentAlert?",
-    a: "RecruitmentAlert is an independent alerts service. Every recruitment is listed only when it appears on the official government website, with its real closing date, to protect job seekers from recruitment scams.",
+    a: "RecruitmentAlert is an independent alerts service. Every recruitment is listed only when it is traced to the official source, with its real closing date, to protect job seekers from recruitment scams.",
   },
   {
     q: "How do you verify a portal is authentic?",
-    a: "The notice must appear on the agency's official website: the domain must be the agency's real official address, the announcement must appear on the official site, and the application link must lead to that official site — never to a page that asks for payment.",
+    a: "The notice must be traced to the official source: the address must be confirmed as the agency's real official domain — not a look-alike — and the application link must lead to that official source, never to a page that asks for payment.",
   },
   {
     q: "Is RecruitmentAlert affiliated with the Federal Government?",
