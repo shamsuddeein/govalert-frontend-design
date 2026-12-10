@@ -529,6 +529,8 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
   
   // ─── 5. Audit Log ──────────────────────────────────────────────────────────
   if (pathname === "/api/v1/audit-log" && method === "GET") {
+    const staffAuth = await requireStaffAuth(request);
+    if (staffAuth instanceof Response) return staffAuth;
     try {
       const logs = await db.select().from(auditLogs).orderBy(desc(auditLogs.createdAt)).limit(50);
       return jsonResponse({ results: logs, count: logs.length });
@@ -1368,13 +1370,7 @@ if (
       await ensureWebTables();
       const authUser = await getAuthUser(request);
       if (!authUser) {
-        return jsonResponse({
-          count: 0,
-          unread_count: 0,
-          page: 1,
-          page_size: 50,
-          results: [],
-        });
+        return jsonResponse({ detail: "Authentication credentials were not provided." }, 401);
       }
 
       const unreadOnly = url.searchParams.get("unread") === "true";
@@ -1421,7 +1417,7 @@ if (
       });
     } catch (err: any) {
       console.error("Error in GET /api/v1/notifications:", err);
-      return jsonResponse({ count: 0, unread_count: 0, page: 1, page_size: 50, results: [] });
+      return jsonResponse({ error: "Failed to fetch notifications" }, 500);
     }
   }
 

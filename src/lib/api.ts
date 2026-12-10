@@ -462,17 +462,6 @@ export const api = {
     return res ? validateAndSanitizeSystemStatus(res) : null;
   },
 
-  getAuditLog: async (page = 1, pageSize = 100): Promise<{ results: any[]; count: number; total_pages: number } | null> => {
-    const res = await request<any>(`/audit-log/?page=${page}&page_size=${pageSize}`);
-    if (!res || !Array.isArray(res.results)) {
-      return null;
-    }
-    return {
-      results: res.results,
-      count: res.count || res.results.length,
-      total_pages: res.total_pages || 1,
-    };
-  },
 
   getLiveFeed: async (): Promise<ApiLiveFeedItem[] | null> => {
     return request<ApiLiveFeedItem[]>("/status/live-feed/");
