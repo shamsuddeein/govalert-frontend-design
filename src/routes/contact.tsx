@@ -20,9 +20,15 @@ function ContactPage() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const isScam = inquiryType === "scam";
-    const subjectLine = isScam ? "Scam report: " + subject : "RecruitmentAlert enquiry";
-    const body = ["Name: " + name, "Email: " + email, "", message].join("\n");
+    const typeLabels: Record<string, string> = {
+      scam: "Scam report",
+      uptime: "Broken official link",
+      support: "Technical support",
+      partnership: "Partnerships & press",
+    };
+    const typeLabel = typeLabels[inquiryType] || "Enquiry";
+    const subjectLine = subject.trim() ? `${typeLabel}: ${subject.trim()}` : `RecruitmentAlert enquiry — ${typeLabel}`;
+    const body = ["Name: " + name, "Email: " + email, "Inquiry type: " + typeLabel, "Subject: " + subject, "", message].join("\n");
     window.location.href = "mailto:contact@recruitmentalert.com.ng?subject=" + encodeURIComponent(subjectLine) + "&body=" + encodeURIComponent(body);
     setMailed(true);
   };
@@ -135,7 +141,8 @@ function ContactPage() {
               {mailed && (
                 <p className="mt-4 bg-muted/50 dark:bg-muted/20 rounded-[18px] px-5 py-4 text-sm text-muted-foreground">
                   Your email app is opening with your report ready — press Send there and it comes straight
-                  to us. If nothing opens, email us at contact@recruitmentalert.com.ng.
+                  to us. If nothing opens, email us at{" "}
+                  <a href="mailto:contact@recruitmentalert.com.ng" className="font-medium text-foreground underline decoration-muted-foreground underline-offset-4">contact@recruitmentalert.com.ng</a>.
                 </p>
               )}
             </form>

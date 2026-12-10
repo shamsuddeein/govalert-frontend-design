@@ -11,6 +11,8 @@ import { AgencyCrest } from "../components/AgencyCrest";
 import { SeoHead } from "../components/SeoHead";
 import { jobCover } from "../lib/jobCovers";
 import { Bookmark, Check } from "lucide-react";
+import { ShareButtons } from "../components/ShareButtons";
+import { linkifyText } from "../components/linkifyText";
 
 function renderFormattedDescription(rawText: string | undefined | null) {
   if (!rawText || !rawText.trim()) {
@@ -26,7 +28,7 @@ function renderFormattedDescription(rawText: string | undefined | null) {
   return (
     <div className="mt-4 space-y-4 text-[14px] leading-relaxed text-foreground/90 font-sans">
       {lines.map((line, idx) => (
-        <p key={idx}>{line}</p>
+        <p key={idx}>{linkifyText(line, `desc-${idx}`)}</p>
       ))}
     </div>
   );
@@ -469,6 +471,10 @@ function JobDetailPage() {
           
         </div>
 
+        <div className="mt-5">
+          <ShareButtons title={job.title} path={`/jobs/${job.ref}`} />
+        </div>
+
         {cover && (
           <img
             src={cover.url}
@@ -518,7 +524,7 @@ function JobDetailPage() {
           <div className="mt-6 flex flex-col gap-1">
             <div className="flex gap-2 text-[12px] min-w-0">
               <span className="text-muted-foreground shrink-0 font-sans">Source URL:</span>
-              {job.source_url ? <a href={job.source_url} target="_blank" rel="noreferrer" className="font-sans text-[#0a5c38] dark:text-[#3fb68e] hover:underline break-all">{job.source_url}</a> : <span className="font-sans text-muted-foreground">Not available</span>}
+              {job.source_url ? <a href={job.source_url} target="_blank" rel="noopener noreferrer" className="font-sans text-[#0a5c38] dark:text-[#3fb68e] hover:underline break-all">{job.source_url}</a> : <span className="font-sans text-muted-foreground">Not available</span>}
             </div>
           </div>
         </section>
@@ -535,14 +541,14 @@ function JobDetailPage() {
               <h3 className="mt-6 text-[13px] font-semibold text-foreground">Positions</h3>
               <ul className="mt-3 list-disc pl-5 space-y-2 text-[14px] text-muted-foreground">
                 {positionItems.map((pos, idx) => (
-                  <li key={idx}>{pos}</li>
+                  <li key={idx}>{linkifyText(pos, `pos-${idx}`)}</li>
                 ))}
               </ul>
             </>
           ) : positionItems.length === 1 ? (
             <>
               <h3 className="mt-6 text-[13px] font-semibold text-foreground">Positions</h3>
-              <p className="mt-3 text-[14px] leading-relaxed text-muted-foreground">{job.positions}</p>
+              <p className="mt-3 text-[14px] leading-relaxed text-muted-foreground">{linkifyText(job.positions, "positions")}</p>
             </>
           ) : null}
 
@@ -551,7 +557,7 @@ function JobDetailPage() {
               <h3 className="mt-6 text-[13px] font-semibold text-foreground">Requirements</h3>
               <ul className="mt-3 list-disc pl-5 space-y-2 text-[14px] text-muted-foreground">
                 {requirementLines.map((req, idx) => (
-                  <li key={idx}>{req}</li>
+                  <li key={idx}>{linkifyText(req, `req-${idx}`)}</li>
                 ))}
               </ul>
             </>
@@ -584,7 +590,7 @@ function JobDetailPage() {
                 <a
                   href={job.official_url.trim()}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className="inline-flex h-[44px] w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-[#15803D] hover:bg-[#15803D]/90 text-[#FFFFFF] px-[20px] text-[14px] font-semibold transition-colors cursor-pointer"
                 >
                   <span>Apply on Official Portal</span>
@@ -599,7 +605,7 @@ function JobDetailPage() {
               <a
                 href="https://t.me/RecruitmentAlertch"
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 text-[14px] font-semibold text-[#0a5c38] dark:text-[#3fb68e] hover:underline transition-colors cursor-pointer font-sans"
               >
                 <svg className="size-[16px] fill-current shrink-0" viewBox="0 0 24 24">

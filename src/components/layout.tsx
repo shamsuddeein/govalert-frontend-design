@@ -331,7 +331,8 @@ export function Nav() {
                 Legal & Governance
               </p>
               <div className="flex flex-col space-y-1">
-                <Link to="/verification" onClick={() => setMobileMenuOpen(false)} className="flex items-center h-[36px] text-[13px] text-muted-foreground hover:text-primary">Verification FAQ</Link>
+                <Link to="/verification" onClick={() => setMobileMenuOpen(false)} className="flex items-center h-[36px] text-[13px] text-muted-foreground hover:text-primary">Verification</Link>
+                <Link to="/faq" onClick={() => setMobileMenuOpen(false)} className="flex items-center h-[36px] text-[13px] text-muted-foreground hover:text-primary">FAQ</Link>
                 <Link to="/privacy" onClick={() => setMobileMenuOpen(false)} className="flex items-center h-[36px] text-[13px] text-muted-foreground hover:text-primary">Privacy Policy</Link>
                 <Link to="/terms" onClick={() => setMobileMenuOpen(false)} className="flex items-center h-[36px] text-[13px] text-muted-foreground hover:text-primary">Terms of Service</Link>
               </div>
@@ -350,13 +351,15 @@ export function Footer() {
       links: [
         { label: "Agency Directory", to: "/agencies" },
         { label: "Job Openings", to: "/jobs" },
+        { label: "Telegram", to: "/telegram" },
         { label: "Telegram Alerts", to: "https://t.me/RecruitmentAlertch", external: true },
       ],
     },
     {
       heading: "Guides & Safety",
       links: [
-        { label: "Scam Prevention", to: "/blog" },
+        { label: "Scam Prevention", to: "/blog/how-to-spot-a-fake-nnpc-recruitment" },
+        { label: "FAQ", to: "/faq" },
         { label: "Verification", to: "/verification" },
         { label: "Contact", to: "/contact" },
       ],
@@ -392,7 +395,7 @@ export function Footer() {
                       <a
                         href={l.to}
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         className="transition-colors hover:text-foreground hover:underline underline-offset-2"
                       >
                         {l.label}

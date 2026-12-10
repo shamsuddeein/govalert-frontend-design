@@ -138,7 +138,11 @@ function VerificationPage() {
 
         <div className="mt-12 border-t pt-8">
           <p className="text-sm leading-relaxed text-muted-foreground">
-            Have more questions? See the{" "}
+            Get every verified alert on Telegram:{" "}
+            <a href="https://t.me/RecruitmentAlertch" target="_blank" rel="noopener noreferrer" className="font-medium text-foreground underline decoration-muted-foreground underline-offset-4 hover:text-muted-foreground">
+              t.me/RecruitmentAlertch
+            </a>
+            . Have more questions? See the{" "}
             <Link to="/faq" className="font-medium text-foreground underline decoration-muted-foreground underline-offset-4 hover:text-muted-foreground">
               Frequently Asked Questions
             </Link>

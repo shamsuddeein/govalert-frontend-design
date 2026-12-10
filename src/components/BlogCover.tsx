@@ -10,10 +10,12 @@ export function BlogCover({
   categoryDisplay,
   coverImage,
   variant = "article",
+  title,
 }: {
   categoryDisplay: string;
   coverImage?: string | null;
   variant?: "article" | "index";
+  title?: string;
 }) {
   const url = (coverImage || "").trim();
 
@@ -21,7 +23,7 @@ export function BlogCover({
     return (
       <img
         src={url}
-        alt=""
+        alt={title ? `Cover image for ${title}` : `${categoryDisplay} article cover`}
         loading="lazy"
         className={`w-full rounded-[18px] border border-border object-cover ${
           "aspect-[2/1]"

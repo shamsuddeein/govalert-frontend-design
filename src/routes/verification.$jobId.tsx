@@ -49,10 +49,12 @@ function VerificationReportPage() {
     fetchReport();
   }, [jobId]);
 
-  const handleShare = () => {
-    if (typeof window !== "undefined") {
-      navigator.clipboard.writeText(window.location.href);
+  const handleShare = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
       toast.success("Report link copied to clipboard");
+    } catch {
+      toast.error("Could not copy the link — copy it from the address bar.");
     }
   };
 
@@ -153,7 +155,7 @@ function VerificationReportPage() {
           <dl className="mt-6 space-y-4 text-[14px]">
             <div className="flex flex-col gap-1 sm:flex-row sm:gap-3">
               <dt className="w-32 shrink-0 text-muted-foreground">Source URL</dt>
-              <dd>{report.source_url ? <a href={report.source_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 break-all text-primary hover:underline">{report.source_url}<ExternalLink className="size-3.5" /></a> : "Not available"}</dd>
+              <dd>{report.source_url ? <a href={report.source_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 break-all text-primary hover:underline">{report.source_url}<ExternalLink className="size-3.5" /></a> : "Not available"}</dd>
             </div>
           </dl>
         </section>

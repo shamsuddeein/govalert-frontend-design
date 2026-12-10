@@ -26,16 +26,16 @@ type DisplayJob = {
   state: string;
 };
 
+// Same category vocabulary as /jobs (jobs.index.tsx categoriesList),
+// so a filter value here matches the category stored on a job.
 const CATEGORIES = [
-  "Security",
-  "Finance",
-  "Utilities",
-  "Health",
+  "Security and Law Enforcement",
+  "Finance and Revenue",
   "Education",
-  "Transport",
-  "Statistics",
-  "Judiciary",
-  "Other",
+  "Health",
+  "Transport and Infrastructure",
+  "Civil Service",
+  "Energy and Resources",
 ];
 
 const STATES = [
@@ -300,9 +300,9 @@ function SearchPage() {
                     className="h-[44px] w-full rounded-[10px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-[#0a5c38] dark:focus:border-[#3fb68e] cursor-pointer"
                   >
                     <option value="" className="bg-card text-foreground">All Statuses</option>
-                    <option value="verified" className="bg-card text-foreground">Verified</option>
-                    <option value="urgent" className="bg-card text-foreground">Urgent</option>
-                    <option value="warning" className="bg-card text-foreground">Notice</option>
+                    <option value="new_opening" className="bg-card text-foreground">New Opening</option>
+                    <option value="verified" className="bg-card text-foreground">Verified Active</option>
+                    <option value="closing_soon" className="bg-card text-foreground">Closing Soon</option>
                     <option value="closed" className="bg-card text-foreground">Closed</option>
                   </select>
                 </div>
