@@ -109,7 +109,7 @@ export async function handleSitemapRequest(): Promise<Response> {
     });
   }
 
-  // Two canonical articles live only in the static fallback data; their
+  // Some canonical articles live only in the static fallback data; their
   // database rows are the duplicate copies that 301 to these slugs (see
   // BLOG_SLUG_REDIRECTS), so the DB query above never lists them. Add
   // them explicitly, with their real published dates as lastmod, unless
@@ -117,6 +117,9 @@ export async function handleSitemapRequest(): Promise<Response> {
   const STATIC_BLOG_ARTICLES: Record<string, string> = {
     "how-to-spot-a-fake-nnpc-recruitment": "2026-07-24",
     "official-gov-ng-recruitment-portals-the-verified-list-for-2026": "2026-07-26",
+    "documents-to-prepare-before-government-recruitment": "2026-12-10",
+    "how-to-write-your-cv-for-nigerian-government-jobs": "2026-12-10",
+    "what-happens-after-you-apply-government-recruitment": "2026-12-10",
   };
   for (const [slug, lastmod] of Object.entries(STATIC_BLOG_ARTICLES)) {
     if (urls.some((u) => u.loc === `/blog/${slug}`)) continue;
