@@ -9,7 +9,7 @@
  * 4. Web Push API: Receives and displays instant recruitment alerts.
  */
 
-const VERSION = "v1.0.0";
+const VERSION = "v1.1.0";
 const STATIC_CACHE = `govalert-static-${VERSION}`;
 const PAGE_CACHE = `govalert-pages-${VERSION}`;
 const OFFLINE_CACHE = `govalert-offline-${VERSION}`;
@@ -18,10 +18,11 @@ const MAX_PAGE_CACHE_SIZE = 50;
 const STATIC_ASSETS = [
   "/",
   "/manifest.json",
-  "/favicon.svg",
-  "/icon-192x192.png",
-  "/icon-512x512.png",
-  "/icon-maskable.png",
+  "/favicon.ico",
+  "/favicon-32.png",
+  "/apple-touch-icon.png",
+  "/icon-192.png",
+  "/icon-512.png",
   "/offline.html",
 ];
 
@@ -166,7 +167,7 @@ self.addEventListener("push", (event) => {
     title: "New Verified Recruitment Alert",
     body: "A new federal government recruitment notice has been verified.",
     url: "/jobs",
-    icon: "/icon-192x192.png",
+    icon: "/icon-192.png",
   };
 
   if (event.data) {
@@ -179,8 +180,8 @@ self.addEventListener("push", (event) => {
 
   const options = {
     body: data.body,
-    icon: data.icon || "/icon-192x192.png",
-    badge: "/icon-192x192.png",
+    icon: data.icon || "/icon-192.png",
+    badge: "/icon-192.png",
     data: { url: data.url || "/jobs" },
     tag: data.tag || `job-alert-${Date.now()}`,
     renotify: true,
