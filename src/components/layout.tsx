@@ -8,7 +8,7 @@ export function Logo() {
     <div className="flex items-center gap-2 shrink-0">
       <Link to="/" className="flex items-center gap-1.5 sm:gap-2 hover:opacity-90 shrink-0">
         <img
-          src="/icon-512.png"
+          src="/apple-touch-icon.png"
           alt="RecruitmentAlert"
           width={32}
           height={32}
