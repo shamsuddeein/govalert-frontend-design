@@ -1,13 +1,18 @@
 import { createClient } from "@libsql/client";
 
-const TURSO_URL = process.env.TURSO_DATABASE_URL || "libsql://alert-shamsuddeein.aws-eu-west-1.turso.io";
-const TURSO_TOKEN = process.env.TURSO_AUTH_TOKEN || "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhIjoicnciLCJpYXQiOjE3ODg3Mzc5NzgsImlkIjoiMDFhMDc5MTctM2EwMS03YWRkLWEzYzAtZGRkYzY5YzA3NTY3Iiwia2lkIjoicXhUVnhLc3dPX3RIb1hrNkxfNUFSZW1mSmIyUVFpaTdOQ2hMM3diZ1RhMCIsInJpZCI6ImZhZTAxOWNkLTgzN2MtNDM3Yi1hOTA5LTU2YzQ0ZDQ1NmUyOCJ9.-RHNptmc-ulJnZD-gokDHNn9_vhpLlg-qH1lVjUaPes8zh3PsWHMdwHxZT3MaSayFbFgkTqXPPJyRGHnqn5nDw";
+const TURSO_URL = process.env.TURSO_DATABASE_URL;
+const TURSO_TOKEN = process.env.TURSO_AUTH_TOKEN;
+
+if (!TURSO_URL || !TURSO_TOKEN) {
+  console.error("TURSO_DATABASE_URL and TURSO_AUTH_TOKEN environment variables must be set");
+  process.exit(1);
+}
 
 async function runMigration() {
   console.log("=================================================");
   console.log(" GovAlert Database Migration -> Turso Cloud");
   console.log("=================================================");
-  console.log(`Target: ${TURSO_URL}\n`);
+  console.log("Target: configured Turso database\n");
 
   const local = createClient({ url: "file:./users.db" });
   const remote = createClient({ url: TURSO_URL, authToken: TURSO_TOKEN });
