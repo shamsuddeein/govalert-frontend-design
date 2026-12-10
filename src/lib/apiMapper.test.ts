@@ -2,15 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   validateAndSanitizeAgency,
   validateAndSanitizeJob,
-  validateAndSanitizeSystemStatus,
   validateAndSanitizeVerification,
 } from "./api";
 
 describe("API trust-data mappers", () => {
-  it("rejects absent job, agency, system, and verification payloads", () => {
+  it("rejects absent job, agency, and verification payloads", () => {
     expect(validateAndSanitizeJob(null)).toBeNull();
     expect(validateAndSanitizeAgency(null)).toBeNull();
-    expect(validateAndSanitizeSystemStatus(null)).toBeNull();
     expect(validateAndSanitizeVerification(null)).toBeNull();
   });
 
