@@ -23,7 +23,7 @@ function ContactPage() {
     const isScam = inquiryType === "scam";
     const subjectLine = isScam ? "Scam report: " + subject : "RecruitmentAlert enquiry";
     const body = ["Name: " + name, "Email: " + email, "", message].join("\n");
-    window.location.href = "mailto:talktoshamsuddeen@gmail.com?subject=" + encodeURIComponent(subjectLine) + "&body=" + encodeURIComponent(body);
+    window.location.href = "mailto:contact@recruitmentalert.com.ng?subject=" + encodeURIComponent(subjectLine) + "&body=" + encodeURIComponent(body);
     setMailed(true);
   };
 
