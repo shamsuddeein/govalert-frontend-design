@@ -645,6 +645,7 @@ function EditAlertModal({
     requirements: alert.requirements || "",
     source_url: alert.source_url || "",
     status: alert.status || "PENDING",
+    event_type: alert.event_type || "RECRUITMENT_OPEN",
     trust_score: alert.trust_score ?? 70,
     admin_notes: alert.admin_notes || "",
   });
@@ -741,6 +742,26 @@ function EditAlertModal({
                 className="w-full bg-background border border-border rounded-[6px] p-2.5 text-foreground font-mono text-xs focus:outline-none focus:border-[#0e311d]"
               />
             </div>
+          </div>
+
+          <div className="space-y-1">
+            <label className="font-semibold text-muted-foreground block">Event Category</label>
+            <select
+              value={formData.event_type}
+              onChange={(e) => setFormData({ ...formData, event_type: e.target.value })}
+              className="w-full bg-background border border-border rounded-[6px] p-2.5 text-foreground font-sans text-xs focus:outline-none focus:border-[#0e311d] cursor-pointer"
+            >
+              <option value="RECRUITMENT_OPEN">Recruitment Open</option>
+              <option value="DEADLINE_EXTENDED">Deadline Extended</option>
+              <option value="SHORTLIST_PUBLISHED">Shortlist Published</option>
+              <option value="RECRUITMENT_CLOSED">Recruitment Closed</option>
+              <option value="BROADCAST">Official Broadcast</option>
+              <option value="OTHER">General Update</option>
+            </select>
+            <p className="text-[11px] text-muted-foreground">
+              Choose "Recruitment Closed" to show the CLOSED badge on the public job page and listings.
+              The alert stays published — its workflow Status above does not change.
+            </p>
           </div>
 
           <div className="space-y-1">
