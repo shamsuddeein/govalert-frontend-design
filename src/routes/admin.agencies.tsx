@@ -356,14 +356,12 @@ function AgencyFormModal({
       vetted_score: Number(vettedScore),
       description: description.trim(),
       is_active: isActive,
+      portal_url: portalUrl.trim(),
     };
 
     try {
       if (agency) {
         await adminApi.updateAgency(agency.id, payload);
-      if (agency.portal_id != null && portalUrl.trim() !== (agency.portal_url || "")) {
-        await adminApi.updatePortal(agency.portal_id, { url: portalUrl.trim() });
-      }
         toast.success(`Agency '${acronym}' updated successfully.`);
       } else {
         await adminApi.createAgency(payload);
@@ -466,21 +464,20 @@ function AgencyFormModal({
       />
     </div>
 
-    {agency && agency.portal_id != null && (
-      <div className="space-y-1">
-        <label className="block font-sans text-muted-foreground font-semibold">Portal URL</label>
-        <input
-          type="url"
-          value={portalUrl}
-          onChange={(e) => setPortalUrl(e.target.value)}
-          placeholder="https://example.gov.ng/"
-          className="w-full px-3 py-2 bg-background border border-border rounded-[6px] text-foreground font-mono focus:outline-none focus:border-primary"
-        />
-        <p className="text-[10px] text-muted-foreground font-sans">
-          Updates the agency main portal in the portals table.
-        </p>
-      </div>
-    )}
+    <div className="space-y-1">
+      <label className="block font-sans text-muted-foreground font-semibold">Portal URL</label>
+      <input
+        type="url"
+        value={portalUrl}
+        onChange={(e) => setPortalUrl(e.target.value)}
+        placeholder="https://example.gov.ng/"
+        className="w-full px-3 py-2 bg-background border border-border rounded-[6px] text-foreground font-mono focus:outline-none focus:border-primary"
+      />
+      <p className="text-[10px] text-muted-foreground font-sans">
+        The agency's official portal address. Saved in the portals table, where the public
+        directory reads it from — including for agencies that have no portal yet.
+      </p>
+    </div>
 
 
         <div className="space-y-1">
