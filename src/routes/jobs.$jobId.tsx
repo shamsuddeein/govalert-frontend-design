@@ -1,5 +1,5 @@
 import { createFileRoute, Link, notFound, useRouter } from "@tanstack/react-router";
-import { useState, useEffect } from "react";
+import React, { useState, useEffect } from "react";
 import { Nav, Footer, Divider } from "../components/layout";
 import { StatusBadge, type Status } from "./index";
 import { safeFormatDate, safeFormatDateTime, shortDeadline, closingLabel } from "../lib/formatDate";
@@ -13,23 +13,124 @@ import { jobCover } from "../lib/jobCovers";
 import { Bookmark, Check } from "lucide-react";
 import { ShareButtons } from "../components/ShareButtons";
 import { linkifyText } from "../components/linkifyText";
+import { structuredJobDescriptions } from "../lib/jobStructuredContent";
 
+// Inline **bold** plus linkify (labelled form links stay labelled).
+function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
+  const nodes: React.ReactNode[] = [];
+  const parts = text.split(/\*\*([^*]+)\*\*/g);
+  parts.forEach((part, idx) => {
+    if (!part) return;
+    if (idx % 2 === 1) {
+      nodes.push(
+        <strong key={`${keyPrefix}-b${idx}`} className="font-semibold text-foreground">
+          {linkifyText(part, `${keyPrefix}-b${idx}`)}
+        </strong>,
+      );
+    } else {
+      nodes.push(...linkifyText(part, `${keyPrefix}-${idx}`));
+    }
+  });
+  return nodes;
+}
+
+// Job descriptions are written structured — short intro, clear
+// headings, numbered steps, bullet checklists, calm grey callouts —
+// never a wall of extracted advert text (his order 2026-12-10).
+// Supported lines: "## " / "### " headings, "- " bullets,
+// "1. " steps, "> " callout/address blocks, **bold**, bare links
+// (linkified with labels). Plain paragraphs still render as before.
 function renderFormattedDescription(rawText: string | undefined | null) {
   if (!rawText || !rawText.trim()) {
     return null;
   }
 
   const cleanText = rawText.replace(/\\n/g, "\n").replace(/\r\n/g, "\n").trim();
-  const lines = cleanText
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
+  const lines = cleanText.split("\n").map((line) => line.trim());
+
+  const elements: React.ReactNode[] = [];
+  let listItems: string[] = [];
+  let listOrdered = false;
+  let calloutLines: string[] = [];
+  let key = 0;
+
+  const flushList = () => {
+    if (listItems.length === 0) return;
+    const items = listItems.map((item, idx) => (
+      <li key={idx}>{renderInline(item, `desc-li-${key}-${idx}`)}</li>
+    ));
+    elements.push(
+      listOrdered ? (
+        <ol key={`ol-${key++}`} className="list-decimal pl-6 space-y-2">
+          {items}
+        </ol>
+      ) : (
+        <ul key={`ul-${key++}`} className="list-disc pl-6 space-y-2">
+          {items}
+        </ul>
+      ),
+    );
+    listItems = [];
+  };
+
+  const flushCallout = () => {
+    if (calloutLines.length === 0) return;
+    elements.push(
+      <div
+        key={`callout-${key++}`}
+        className="rounded-2xl bg-[#f5f5f7] dark:bg-white/5 px-5 py-4 text-[14px] leading-relaxed"
+      >
+        {calloutLines.map((line, idx) => (
+          <p key={idx}>{renderInline(line, `desc-callout-${key}-${idx}`)}</p>
+        ))}
+      </div>,
+    );
+    calloutLines = [];
+  };
+
+  for (const line of lines) {
+    if (!line) {
+      flushList();
+      flushCallout();
+      continue;
+    }
+    if (line.startsWith("### ")) {
+      flushList();
+      flushCallout();
+      elements.push(
+        <h4 key={`h4-${key++}`} className="pt-2 text-[15px] font-bold tracking-tight text-foreground">
+          {renderInline(line.slice(4), `desc-h4-${key}`)}
+        </h4>,
+      );
+    } else if (line.startsWith("## ")) {
+      flushList();
+      flushCallout();
+      elements.push(
+        <h3 key={`h3-${key++}`} className="pt-3 text-[17px] font-bold tracking-tight text-foreground">
+          {renderInline(line.slice(3), `desc-h3-${key}`)}
+        </h3>,
+      );
+    } else if (line.startsWith("> ")) {
+      flushList();
+      calloutLines.push(line.slice(2));
+    } else if (line.startsWith("- ") || /^\d+\.\s+/.test(line)) {
+      flushCallout();
+      const ordered = /^\d+\.\s+/.test(line);
+      if (listItems.length > 0 && ordered !== listOrdered) flushList();
+      listOrdered = ordered;
+      listItems.push(line.replace(/^(-|\d+\.)\s+/, ""));
+    } else {
+      flushList();
+      flushCallout();
+      elements.push(<p key={`p-${key++}`}>{renderInline(line, `desc-p-${key}`)}</p>);
+    }
+  }
+  flushList();
+  flushCallout();
 
   return (
-    <div className="mt-4 space-y-4 text-[14px] leading-relaxed text-foreground/90 font-sans">
-      {lines.map((line, idx) => (
-        <p key={idx}>{linkifyText(line, `desc-${idx}`)}</p>
-      ))}
+    <div className="mt-4 space-y-4 text-[15px] leading-[1.7] text-foreground/90 font-sans">
+      {elements}
     </div>
   );
 }
@@ -392,6 +493,14 @@ function JobDetailPage() {
   })();
   const sourceLabel = paperOnly && sourceHost ? `Announcement on ${sourceHost}` : `${job.agency_acronym} Portal`;
 
+  // Structured description: database text wins once it carries its
+  // own headings; until then the structured version in
+  // jobStructuredContent.ts replaces the empty/wall-of-text original.
+  const dbDescription = job.description || "";
+  const structuredDescription = dbDescription.includes("## ")
+    ? dbDescription
+    : structuredJobDescriptions[job.ref] || dbDescription;
+  const usingStructuredContent = structuredDescription !== dbDescription;
   const positionItems = splitPositions(job.positions);
   const requirementLines = splitRequirementLines(job.requirements);
 
@@ -653,9 +762,9 @@ function JobDetailPage() {
         {/* RECRUITMENT DETAILS SECTION */}
         <section>
           <h2 className="text-[22px] font-bold tracking-tight text-foreground">Recruitment Details</h2>
-          {renderFormattedDescription(job.description)}
+          {renderFormattedDescription(structuredDescription)}
 
-          {positionItems.length >= 2 ? (
+          {!usingStructuredContent && positionItems.length >= 2 ? (
             <>
               <h3 className="mt-6 text-[13px] font-semibold text-foreground">Positions</h3>
               <ul className="mt-3 list-disc pl-5 space-y-2 text-[14px] text-muted-foreground">
@@ -664,14 +773,14 @@ function JobDetailPage() {
                 ))}
               </ul>
             </>
-          ) : positionItems.length === 1 ? (
+          ) : !usingStructuredContent && positionItems.length === 1 ? (
             <>
               <h3 className="mt-6 text-[13px] font-semibold text-foreground">Positions</h3>
               <p className="mt-3 text-[14px] leading-relaxed text-muted-foreground">{linkifyText(job.positions, "positions")}</p>
             </>
           ) : null}
 
-          {requirementLines.length > 0 && (
+          {!usingStructuredContent && requirementLines.length > 0 && (
             <>
               <h3 className="mt-6 text-[13px] font-semibold text-foreground">Requirements</h3>
               <ul className="mt-3 list-disc pl-5 space-y-2 text-[14px] text-muted-foreground">
@@ -682,7 +791,7 @@ function JobDetailPage() {
             </>
           )}
 
-          {!job.description?.trim() && positionItems.length === 0 && requirementLines.length === 0 && (
+          {!structuredDescription?.trim() && positionItems.length === 0 && requirementLines.length === 0 && (
             <p className="mt-4 text-sm text-muted-foreground leading-relaxed">No detailed description provided for this recruitment notice.</p>
           )}
           
@@ -802,3 +911,4 @@ function JobDetailPage() {
     </div>
   );
 }
+
