@@ -1,7 +1,7 @@
 {
   "name": "RecruitmentAlert",
   "short_name": "RecruitmentAlert",
-  "description": "Real-time monitoring and verification across 42 Nigerian federal MDA recruitment portals. Instant job alerts for NNPC, Customs, EFCC, Immigration, and Civil Service.",
+  "description": "Verified Nigerian government recruitment alerts — official source and real closing date on every listing.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -23,6 +23,12 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
