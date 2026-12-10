@@ -83,7 +83,7 @@ export function TermsOfServicePage() {
         <section className="mt-12 border-t pt-10">
           <h2 className="text-2xl font-bold tracking-tight">Questions Regarding Terms of Service?</h2>
           <p className="mt-4 text-base leading-relaxed">
-            Email: <a href="mailto:talktoshamsuddeen@gmail.com" className="font-medium text-foreground underline decoration-muted-foreground underline-offset-4">talktoshamsuddeen@gmail.com</a>
+            Email: <a href="mailto:contact@recruitmentalert.com.ng" className="font-medium text-foreground underline decoration-muted-foreground underline-offset-4">contact@recruitmentalert.com.ng</a>
           </p>
         </section>
 
