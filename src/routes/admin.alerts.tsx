@@ -121,7 +121,7 @@ function AdminAlertsComponent() {
       </div>
 
       {/* 1. Stat Cards Header */}
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="bg-card border border-border rounded-[8px] p-4 space-y-1 shadow-sm">
           <div className="flex items-center justify-between text-muted-foreground text-xs font-sans font-semibold">
             <span>Pending Review</span>
@@ -153,6 +153,15 @@ function AdminAlertsComponent() {
             {stats ? (stats.rejected_total ?? stats.rejected_today) : ":"}
           </div>
           <div className="text-[11px] text-muted-foreground font-sans">Flagged false / fake</div>
+        </div>
+
+        <div className="bg-card border border-border rounded-[8px] p-4 space-y-1 shadow-sm">
+          <div className="flex items-center justify-between text-muted-foreground text-xs font-sans font-semibold">
+            <span>Held Total</span>
+            <AlertTriangle className="h-4 w-4 text-[color:var(--warning)]" />
+          </div>
+          <div className="text-2xl font-bold font-sans text-foreground">{stats ? (stats.held_count ?? 0) : ":"}</div>
+          <div className="text-[11px] text-muted-foreground font-sans">Waiting for official evidence</div>
         </div>
 
       </div>

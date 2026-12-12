@@ -31,3 +31,5 @@ describe("unconfirmed closing dates (FPE)", () => {
     expect(closingLabel("2026-12-23", "23 December 2026")).toBe("23 Dec 2026");
   });
 });
+
+describe("closing calendar date",()=>{it("does not roll UNIZIK 4 Jan to 5",()=>{expect(closingLabel("2027-01-04T23:30:00Z","4 January 2027")).toBe("4 Jan 2027")})});

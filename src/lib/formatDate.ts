@@ -104,7 +104,9 @@ export function unconfirmedApplyBefore(
 // (homepage, /jobs, search, agency page, job detail) so no surface
 // states a firmer date than another.
 export function closingLabel(closingDate: string | null | undefined, deadline: string | null | undefined): string {
-  if (closingDate) return safeFormatDate(closingDate);
+  // Closing dates are calendar dates: UNIZIK stored late 4 Jan UTC
+  // rolled to 5 Jan in Lagos. Use the date part, never convert.
+  if (closingDate) return safeFormatDate(closingDate.slice(0, 10));
   const applyBefore = unconfirmedApplyBefore(closingDate, deadline);
   if (applyBefore) return `Exact closing unconfirmed — apply well before ${applyBefore}`;
   return shortDeadline(deadline);
