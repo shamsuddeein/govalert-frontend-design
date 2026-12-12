@@ -15,6 +15,7 @@ import { adminApi, AdminAgency } from "../lib/adminApi";
 import { cn } from "../lib/utils";
 import { AccessibleModal } from "../components/AccessibleModal";
 import { ImageUpload } from "../components/admin/ImageUpload";
+import { agencyLogoIsInitialsFallback } from "../lib/agencyLogos";
 
 export const Route = createFileRoute("/admin/agencies")({
   component: AdminAgenciesComponent,
@@ -477,8 +478,20 @@ function AgencyFormModal({
       label="Agency logo / crest"
       currentUrl={agency?.logo_url}
       onChange={setLogoDataUrl}
-      hint="Official crest on a plain background. Stored in the database and shown across the site."
+      hint="Genuine official logo from the organisation's official website only — never a random image. Stored in the database and shown across the site."
     />
+
+    {!logoDataUrl && agencyLogoIsInitialsFallback(acronym, logoUrl) && (
+      <p
+        role="alert"
+        className="rounded-[6px] bg-amber-500/10 border border-amber-500/40 px-3 py-2 text-amber-700 dark:text-amber-400 font-sans"
+      >
+        Logo warning: this agency has no official logo yet, so the site
+        shows a generic initials tile. Initials are a temporary fallback
+        only — get the genuine logo from the organisation's official
+        website and upload it here before publishing its listings.
+      </p>
+    )}
 
     <div className="space-y-1">
       <label className="block font-sans text-muted-foreground font-semibold">Portal URL</label>

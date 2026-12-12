@@ -8,12 +8,28 @@
 // only — these are the agencies' marks, not RecruitmentAlert branding,
 // and their presence does not imply endorsement.
 //
-// Keys are the agency acronym lowercased, matching agencies.acronym
-// in the database (NCoS -> ncos, FMEnv -> fmenv, Army -> army).
+// PERMANENT RULE — AGENCY LOGO MANAGEMENT (Human Owner, 2026-12-12):
+// every agency must carry its genuine official logo wherever one can
+// be reliably obtained from the organisation's official website.
+// Never substitute generic initials for an available official logo,
+// never use random Google images or unofficial branding. If no
+// official logo can be verified, the initials tile is a temporary
+// fallback only and must be flagged for review (admin warns on it).
+// This file + public/agencies/ is the central logo library, reused
+// on job pages, agency profiles and listings. Publishing checklist:
+// docs/agency-logo-library.md.
+//
+// Keys are the agency acronym slugified, matching agencies.acronym
+// in the database (NCoS -> ncos, FMEnv -> fmenv, Army -> army,
+// "Bauchi JSC" -> bauchi-jsc).
 
 const LOCAL_LOGO_SLUGS = new Set([
   "army",
   "asceta",
+  // Bauchi State Judicial Service Commission — official site logo
+  // (coat of arms) from jsc.bu.gov.ng wp-content/uploads/2025/03/
+  // download-2.jpeg, verified via the site's WP API site_logo.
+  "bauchi-jsc",
   "cbn",
   "cdcfib",
   "credicorp",
@@ -80,7 +96,30 @@ const LOCAL_LOGO_SLUGS = new Set([
 const DARK_CHIP_SLUGS = new Set(["nscdc", "fmoe", "nuc"]);
 
 export function agencyLogoSlug(acronym: string | null | undefined): string {
-  return (acronym || "").trim().toLowerCase();
+  return (acronym || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+export function hasLocalAgencyLogo(
+  acronym: string | null | undefined,
+): boolean {
+  return LOCAL_LOGO_SLUGS.has(agencyLogoSlug(acronym));
+}
+
+// True when an agency would render the generic initials tile: no
+// admin-maintained logo_url and no genuine logo in the central
+// library. Admin surfaces this as a warning — initials are a
+// temporary fallback to flag for review, never the finished state.
+export function agencyLogoIsInitialsFallback(
+  acronym: string | null | undefined,
+  logoUrl: string | null | undefined,
+): boolean {
+  const url = (logoUrl || "").trim();
+  if (url && !url.includes("logo.clearbit.com")) return false;
+  return !hasLocalAgencyLogo(acronym);
 }
 
 export function localAgencyLogoUrl(
