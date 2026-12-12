@@ -442,6 +442,15 @@ async function ensurePrivateSectorCategory() {
       sql: "UPDATE agencies SET logo_url = '/agencies/nb.svg', updated_at = CURRENT_TIMESTAMP WHERE slug = 'nigerian-breweries' AND (logo_url IS NULL OR logo_url = '')",
       args: [],
     });
+    // Bauchi JSC (0040-GA) shipped with the generic "BAUC" initials
+    // tile. Its genuine official logo (coat of arms, the site logo
+    // on jsc.bu.gov.ng) is now self-hosted at
+    // /agencies/bauchi-jsc.svg — permanent agency-logo rule,
+    // Human Owner 2026-12-12 (see src/lib/agencyLogos.ts).
+    await client.execute({
+      sql: "UPDATE agencies SET logo_url = '/agencies/bauchi-jsc.svg', updated_at = CURRENT_TIMESTAMP WHERE slug = 'bauchi-jsc' AND (logo_url IS NULL OR logo_url = '')",
+      args: [],
+    });
     await client.execute({
       sql: "UPDATE alerts SET location_state = 'Nationwide', updated_at = CURRENT_TIMESTAMP WHERE id = 39 AND (location_state IS NULL OR location_state = 'Federal') AND location LIKE '%geographical mobility%'",
       args: [],

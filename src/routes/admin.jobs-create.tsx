@@ -21,6 +21,7 @@ import { toast } from "sonner";
 import { adminApi, AdminAgency, AdminPortal } from "../lib/adminApi";
 import { cn } from "../lib/utils";
 import { ImageUpload, composeJobDescription } from "../components/admin/ImageUpload";
+import { agencyLogoIsInitialsFallback } from "../lib/agencyLogos";
 
 export const Route = createFileRoute("/admin/jobs-create")({
   component: AdminJobsCreate,
@@ -382,6 +383,30 @@ function AdminJobsCreate() {
               </div>
             )}
           </div>
+
+          {/* Agency logo check — permanent rule (Human Owner 2026-12-12):
+              genuine official logo before publishing; initials tile is a
+              temporary fallback to flag, never the finished state. */}
+          {((!isCustomAgency &&
+            selectedAgency &&
+            agencyLogoIsInitialsFallback(selectedAgency.acronym, selectedAgency.logo_url)) ||
+            (isCustomAgency &&
+              customAgencyAcronym.trim() &&
+              agencyLogoIsInitialsFallback(customAgencyAcronym, ""))) && (
+            <p
+              role="alert"
+              className="rounded-[8px] bg-amber-500/10 border border-amber-500/40 px-4 py-3 text-xs text-amber-700 dark:text-amber-400 font-sans flex items-start gap-2"
+            >
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+              <span>
+                Logo warning: this agency has no official logo in the
+                library, so its listing will show a generic initials tile.
+                Get the genuine logo from the organisation's official
+                website and add it in Admin → Agencies before publishing —
+                initials are a temporary fallback only.
+              </span>
+            </p>
+          )}
 
           {/* Section 2: Event Type & Job Details */}
           <div className="bg-card border border-border rounded-[10px] p-5 space-y-5 shadow-sm">
