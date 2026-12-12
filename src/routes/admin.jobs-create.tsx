@@ -88,7 +88,7 @@ function AdminJobsCreate() {
   const [requirements, setRequirements] = useState<string>("");
   const [sourceUrl, setSourceUrl] = useState<string>("");
   const [contentExcerpt, setContentExcerpt] = useState<string>("");
-  const [trustScore, setTrustScore] = useState<number>(100);
+  const [trustScore, setTrustScore] = useState<number>(0); // never default to 100 — score is earned by evidence
   const [status, setStatus] = useState<"APPROVED" | "PENDING" | "HELD">("PENDING");
   const [notifySubscribers, setNotifySubscribers] = useState<boolean>(false);
   // Structured content fields (Admin System): one field per section,
@@ -144,9 +144,8 @@ function AdminJobsCreate() {
         setPortals(data);
         if (data.length > 0) {
           setSelectedPortalId(data[0].id);
-          if (!sourceUrl && data[0].url) {
-            setSourceUrl(data[0].url);
-          }
+          // Never auto-fill the source URL with the portal homepage:
+          // the editor must paste the exact announcement page.
         } else {
           setSelectedPortalId("");
         }
@@ -181,6 +180,25 @@ function AdminJobsCreate() {
     if (!sourceUrl.trim()) {
       toast.error("Official source URL is required — link the exact announcement page.");
       return;
+    }
+    try {
+      const u = new URL(sourceUrl.trim());
+      if ((u.pathname === "/" || u.pathname === "") && !u.search) {
+        toast.error("That is an agency homepage, not the exact announcement page.");
+        return;
+      }
+    } catch { toast.error("Official source URL is not a valid URL."); return; }
+    if (status === "APPROVED") {
+      const missing: string[] = [];
+      if (!closingDate && !deadline.trim()) missing.push("closing date/deadline");
+      if (!advertDate) missing.push("advert published date");
+      if (!intro.trim() && !composedDescription.trim()) missing.push("intro/description");
+      if (!whoCanApply.trim()) missing.push("who can apply");
+      if (!howToApply.trim()) missing.push("how to apply");
+      if (missing.length) {
+        toast.error(`Cannot publish — missing: ${missing.join(", ")}. Save as PENDING draft instead.`);
+        return;
+      }
     }
 
     setSubmitting(true);
@@ -276,8 +294,8 @@ function AdminJobsCreate() {
         {/* Form Column */}
         <form onSubmit={handleSubmit} className="lg:col-span-7 space-y-6">
           {/* Section 1: Agency & Target */}
-          <div className="bg-card border border-border rounded-[10px] p-5 space-y-4 shadow-sm">
-            <div className="flex items-center justify-between border-b border-border pb-3">
+          <details open className="bg-card border border-border rounded-[10px] p-5 shadow-sm [&>*:not(summary)]:mt-4">
+            <summary className="flex items-center justify-between border-b border-border pb-3 cursor-pointer list-none min-h-[44px]">
               <div className="flex items-center gap-2 text-sm font-bold text-foreground">
                 <Building2 className="h-4 w-4 text-[#0a5c38] dark:text-[#3fb68e]" />
                 <span>1. Agency & Destination</span>
@@ -289,7 +307,7 @@ function AdminJobsCreate() {
               >
                 {isCustomAgency ? "← Select Tracked Agency" : "+ Custom / External Agency"}
               </button>
-            </div>
+            </summary>
 
             {isCustomAgency ? (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -382,7 +400,7 @@ function AdminJobsCreate() {
                 </div>
               </div>
             )}
-          </div>
+          </details>
 
           {/* Agency logo check — permanent rule (Human Owner 2026-12-12):
               genuine official logo before publishing; initials tile is a
@@ -409,11 +427,11 @@ function AdminJobsCreate() {
           )}
 
           {/* Section 2: Event Type & Job Details */}
-          <div className="bg-card border border-border rounded-[10px] p-5 space-y-5 shadow-sm">
-            <div className="flex items-center gap-2 text-sm font-bold text-foreground border-b border-border pb-3">
+          <details open className="bg-card border border-border rounded-[10px] p-5 shadow-sm [&>*:not(summary)]:mt-4">
+            <summary className="flex items-center gap-2 text-sm font-bold text-foreground border-b border-border pb-3 cursor-pointer list-none min-h-[44px]">
               <Briefcase className="h-4 w-4 text-[#0a5c38] dark:text-[#3fb68e]" />
               <span>2. Event Classification & Job Content</span>
-            </div>
+            </summary>
 
             {/* Event Type Selector Pills */}
             <div className="space-y-2">
@@ -565,14 +583,14 @@ function AdminJobsCreate() {
               onChange={setCoverDataUrl}
               hint="Clean flat illustration, Nigerian people, white background, emerald accent, no text or logos."
             />
-          </div>
+          </details>
 
           {/* Section 3: Publishing Options & Dispatch */}
-          <div className="bg-card border border-border rounded-[10px] p-5 space-y-4 shadow-sm">
-            <div className="flex items-center gap-2 text-sm font-bold text-foreground border-b border-border pb-3">
+          <details open className="bg-card border border-border rounded-[10px] p-5 shadow-sm [&>*:not(summary)]:mt-4">
+            <summary className="flex items-center gap-2 text-sm font-bold text-foreground border-b border-border pb-3 cursor-pointer list-none min-h-[44px]">
               <ShieldCheck className="h-4 w-4 text-[#0a5c38] dark:text-[#3fb68e]" />
               <span>3. Trust Score & Publishing Controls</span>
-            </div>
+            </summary>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
               {/* Status Radio */}
@@ -638,7 +656,7 @@ function AdminJobsCreate() {
                 />
                 <span className="text-[11px] text-muted-foreground block">
                   {trustScore >= 90
-                    ? "Verified Official Government Alert"
+                    ? "90+ — verified only with evidence: approved + official source + verified date"
                     : trustScore >= 70
                     ? "Likely Official"
                     : "Unconfirmed / Custom Notice"}
@@ -668,6 +686,32 @@ function AdminJobsCreate() {
                 </label>
               </div>
             )}
+          </details>
+
+          {/* Final review — publishing checklist (Owner rule 2026-12-12) */}
+          <div className="bg-card border border-border rounded-[10px] p-5 space-y-3 shadow-sm">
+            <div className="flex items-center gap-2 text-sm font-bold text-foreground border-b border-border pb-3">
+              <CheckCircle2 className="h-4 w-4 text-[#0a5c38] dark:text-[#3fb68e]" />
+              <span>4. Final Review Before Publishing</span>
+            </div>
+            <ul className="text-xs space-y-1.5 font-sans">
+              {[
+                ["Agency selected", Boolean(isCustomAgency ? customAgencyName.trim() : selectedAgencyId)],
+                ["Official logo (not initials)", !((!isCustomAgency && selectedAgency && agencyLogoIsInitialsFallback(selectedAgency.acronym, selectedAgency.logo_url)) || isCustomAgency)],
+                ["Headline", Boolean(title.trim())],
+                ["Exact official announcement URL (not homepage)", Boolean(sourceUrl.trim())],
+                ["Advert published date", Boolean(advertDate)],
+                ["Real closing date / deadline", Boolean(closingDate || deadline.trim())],
+                ["Who can apply", Boolean(whoCanApply.trim())],
+                ["How to apply", Boolean(howToApply.trim())],
+              ].map(([label, ok]) => (
+                <li key={String(label)} className="flex items-center gap-2">
+                  <span aria-hidden>{ok ? "✓" : "○"}</span>
+                  <span className={ok ? "text-foreground" : "text-muted-foreground"}>{label}{ok ? "" : " — missing"}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="text-[11px] text-muted-foreground">APPROVED is blocked until essentials are complete. A trust score alone never labels a listing verified — evidence does.</p>
           </div>
         </form>
 
@@ -763,7 +807,7 @@ function AdminJobsCreate() {
             <div className="pt-3 border-t border-border flex items-center justify-between text-xs">
               <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-semibold text-[11px]">
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                <span>{trustScore}% {trustScore >= 90 ? "Verified Official" : trustScore >= 70 ? "Likely Official — not fully verified" : "Unconfirmed"}</span>
+                <span>{trustScore}% {trustScore >= 90 ? "Verified only if evidence complete" : trustScore >= 70 ? "Likely Official — not fully verified" : "Unconfirmed"}</span>
               </div>
               <span className="text-[11px] text-muted-foreground font-mono">Ref: 0043-GA</span>
             </div>

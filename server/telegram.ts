@@ -49,7 +49,7 @@ if (bot) {
         message += `📌 *${item.title}*\n`;
         if (item.positions) message += `💼 Positions: ${item.positions}\n`;
         if (item.deadline) message += `⏳ Deadline: ${item.deadline}\n`;
-        message += `🔒 Trust score: *${item.trustScore}%*${item.trustScore >= 90 ? " (verified official)" : item.trustScore >= 70 ? " (likely official, not fully verified)" : " (unconfirmed)"}\n`;
+        message += `🔒 Trust score: *${item.trustScore}%*${item.trustScore >= 70 ? " (likely official, not fully verified)" : " (unconfirmed)"}\n`;
         message += `🔗 [Apply on Official Portal](${item.sourceUrl})\n\n`;
       }
 
@@ -134,7 +134,7 @@ export async function broadcastAlert(
     `🏛️ *Agency:* ${agencyName}\n` +
     `📌 *Announcement:* ${alertTitle}\n` +
     (options.deadline ? `⏳ *Deadline:* ${options.deadline}\n` : "") +
-    `🛡️ *Trust score:* ${trustScore}%${trustScore >= 90 ? " (verified official source)" : trustScore >= 70 ? " (likely official, not fully verified)" : " (unconfirmed)"}\n\n` +
+    `🛡️ *Trust score:* ${trustScore}% — checked against the official source on our page\n\n` +
     `👉 [See details and how to apply](${jobPageUrl})\n\n` +
     `_RecruitmentAlert • Evidence-first verification_`;
 
