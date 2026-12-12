@@ -4,12 +4,14 @@ import { Nav, Footer } from "../components/layout";
 import { StatusBadge, JobsEmptyState, type Status } from "./index";
 import { api, ApiAgency, validateAndSanitizeAgency } from "../lib/api";
 import { fetchAgencyDetailForSsr, fetchAgencyJobsForSsr } from "../lib/ssr-data";
-import { safeFormatDate, safeFormatDateTime, shortDeadline } from "../lib/formatDate";
+import { safeFormatDate, closingLabel, daysLeftLabel, isJobClosed } from "../lib/formatDate";
 
 import { OfficialSourceLink } from "../components/OfficialSourceLink";
 import { AgencyCrest } from "../components/AgencyCrest";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
+import { jobSlug } from "../lib/jobSlug";
+import { ShareButtons } from "../components/ShareButtons";
 
 // Jobs arrive as API rows; the agency page shows a small mapped shape.
 function mapAgencyJob(j: any) {
@@ -24,6 +26,7 @@ function mapAgencyJob(j: any) {
     state: j.location_state,
     createdAt: j.published_at,
     positions: j.positions || "Multiple Positions",
+    closingDate: j.closing_date || null,
   };
 }
 
@@ -171,8 +174,22 @@ function AgencyProfilePage() {
   const fallbackDescription = `The ${agency.name} (${agency.acronym}) is a Nigerian ${agency.category || 'government'} institution. This page carries its official portal address so job seekers can avoid fraudulent look-alike recruitment sites.`;
   const agencyDescription = agency.description && agency.description.trim().length > 20 ? agency.description.trim() : fallbackDescription;
 
-  const pageTitle = `${agency.acronym} Recruitment: Official Portal Address | RecruitmentAlert`;
-  const pageMetaDescription = `The official recruitment portal address for ${agency.name} (${agency.acronym}). Always apply on the official site — never through a link that asks for payment.`;
+  const openJobs = activeJobs.filter((job) => !isJobClosed(job.status === "new" ? "verified" : job.status, job.closingDate));
+  const isRecruiting = openJobs.length > 0;
+  const statusAnswer = isRecruiting
+    ? `Yes — ${openJobs.length} verified ${agency.acronym} opening${openJobs.length === 1 ? " is" : "s are"} currently listed on RecruitmentAlert, with the official application link and real closing date below.`
+    : `No verified ${agency.acronym} opening is currently listed on RecruitmentAlert. That is not a promise the agency will never recruit — check the official portal linked below, and never pay anyone claiming a hidden form or shortlist.`;
+  const pageTitle = `Is ${agency.acronym} Recruiting Now? ${agency.acronym} Recruitment & Official Portal | RecruitmentAlert`;
+  const pageMetaDescription = `${statusAnswer} Official ${agency.name} portal address and verified recruitment status. Government recruitment is free.`;
+  const faqSchema = {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      { "@type": "Question", "name": `Is ${agency.acronym} recruiting now?`, "acceptedAnswer": { "@type": "Answer", "text": statusAnswer } },
+      { "@type": "Question", "name": `Is ${agency.acronym} recruitment free?`, "acceptedAnswer": { "@type": "Answer", "text": "Yes. Government recruitment is free. Never pay for a form, shortlist or application slot." } },
+      { "@type": "Question", "name": `Where is the official ${agency.acronym} recruitment portal?`, "acceptedAnswer": { "@type": "Answer", "text": agency.portal_url ? `The official portal linked on this page is ${agency.portal_url}. Always confirm you are on the official site before entering your details.` : `Use the official ${agency.name} website linked from this page and confirm the address before entering your details.` } },
+    ],
+  };
 
   const govtOrgSchema = {
     "@context": "https://schema.org",
@@ -215,7 +232,7 @@ function AgencyProfilePage() {
         title={pageTitle}
         description={pageMetaDescription}
         canonicalUrl={`/agencies/${agency.slug || agency.acronym.toLowerCase()}`}
-        jsonLd={[govtOrgSchema, breadcrumbSchema]}
+        jsonLd={[govtOrgSchema, breadcrumbSchema, faqSchema]}
       />
       <Nav />
       <main className="mx-auto w-full max-w-[720px] px-4 sm:px-6 py-12">
@@ -248,6 +265,17 @@ function AgencyProfilePage() {
           />
         </div>
 
+        <div className="mt-6">
+          <ShareButtons title={`Is ${agency.acronym} recruiting now?`} path={`/agencies/${agency.slug || agency.acronym.toLowerCase()}`} />
+        </div>
+
+        <section aria-label="Recruitment status" className="mt-8 rounded-[18px] bg-muted/50 dark:bg-muted/20 px-5 py-5 sm:px-6">
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Recruitment status</p>
+          <h2 className="mt-1 text-[20px] font-bold tracking-tight text-foreground">Is {agency.acronym} recruiting now?</h2>
+          <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">{statusAnswer}</p>
+          <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground"><span className="font-bold text-foreground">Government recruitment is free.</span> Never pay for a form, a shortlist, or an application.</p>
+        </section>
+
         <Divider />
 
         {/* ACTIVE RECRUITMENTS */}
@@ -259,7 +287,7 @@ function AgencyProfilePage() {
                 <Link
                   key={job.id}
                   to="/jobs/$jobId"
-                  params={{ jobId: job.id }}
+                  params={{ jobId: jobSlug(job.title, job.id) }}
                   className="group flex flex-col justify-between py-6 cursor-pointer md:flex-row md:items-center"
                 >
                   <div className="flex-1 min-w-0">
@@ -273,7 +301,7 @@ function AgencyProfilePage() {
                   </div>
                   <div className="mt-3 shrink-0 md:mt-0 md:pl-6 md:text-right">
                     <div className="font-sans text-[11px] uppercase tracking-wide text-muted-foreground">Deadline</div>
-                    <div className="mt-1 text-[15px] font-bold tracking-tight text-foreground">{shortDeadline(job.deadline)}</div>
+                    <div className="mt-1 text-[15px] font-bold tracking-tight text-foreground">{closingLabel(job.closingDate, job.deadline)}{daysLeftLabel(job.closingDate) && !isJobClosed(job.status, job.closingDate) ? <span className="ml-2 text-[12px] font-bold text-[#0a5c38] dark:text-[#3fb68e]">· {daysLeftLabel(job.closingDate)}</span> : null}</div>
                   </div>
                 </Link>
               ))}

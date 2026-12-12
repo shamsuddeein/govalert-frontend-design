@@ -4,11 +4,12 @@ import { Nav, Footer } from "../components/layout";
 import { agenciesData } from "../lib/agenciesData";
 import { api, ApiJob, validateAndSanitizeJob } from "../lib/api";
 import { fetchJobsListForSsr, fetchAgenciesListForSsr } from "../lib/ssr-data";
-import { safeFormatDate, closingLabel, isJobClosed } from "../lib/formatDate";
+import { safeFormatDate, closingLabel, isJobClosed, daysLeftLabel } from "../lib/formatDate";
 import { AgencyLogo } from "../components/AgencyLogo";
 import { OfficialSourceLink } from "../components/OfficialSourceLink";
 import { SeoHead } from "../components/SeoHead";
 import { toast } from "sonner";
+import { jobSlug } from "../lib/jobSlug";
 
 export const Route = createFileRoute("/")({
   // Load the listings on the server so the first HTML already carries
@@ -58,6 +59,7 @@ export function mapApiJobToJob(j: ApiJob): Job {
     positions: "Multiple",
     closingDate: j.closing_date || null,
     officialUrl: j.official_url || j.source_url,
+    locationState: j.location_state || "",
   };
 }
 
@@ -540,6 +542,19 @@ function LatestJobs({
           </div>
         </div>
 
+        {(() => {
+          const categories = Array.from(new Set(jobs.map((j) => j.category).filter(Boolean))).sort();
+          if (categories.length < 2) return null;
+          return (
+            <div className="mb-6 flex flex-row items-center gap-[8px] overflow-x-auto pb-1 no-scrollbar" aria-label="Filter by category">
+              <button type="button" onClick={() => setSelectedCategory(null)} className={`shrink-0 rounded-full px-3.5 py-2 text-[13px] border transition-colors cursor-pointer ${selectedCategory === null ? "bg-[#0a5c38] text-white border-[#0a5c38] dark:bg-[#3fb68e] dark:text-[#0c1015]" : "bg-white dark:bg-transparent text-foreground border-border hover:bg-[#f5f5f7] dark:hover:bg-white/[0.08]"}`}>All categories</button>
+              {categories.map((category) => (
+                <button key={category} type="button" onClick={() => setSelectedCategory(selectedCategory === category ? null : category)} className={`shrink-0 rounded-full px-3.5 py-2 text-[13px] border transition-colors cursor-pointer ${selectedCategory === category ? "bg-[#0a5c38] text-white border-[#0a5c38] dark:bg-[#3fb68e] dark:text-[#0c1015]" : "bg-white dark:bg-transparent text-foreground border-border hover:bg-[#f5f5f7] dark:hover:bg-white/[0.08]"}`}>{category}</button>
+              ))}
+            </div>
+          );
+        })()}
+
         {loading ? (
           <div className="grid grid-cols-[minmax(0,1fr)] gap-6 md:grid-cols-2 lg:grid-cols-3 items-start">
             {Array.from({ length: hasFilters ? 6 : 2 }).map((_, i) => (
@@ -587,6 +602,7 @@ function LatestJobs({
                         </p>
                         <p className="mt-1 text-[17px] font-bold tracking-tight text-foreground">
                           {closingLabel(job.closingDate, job.deadline)}
+                          {!isClosed && daysLeftLabel(job.closingDate) ? <span className="ml-2 text-[13px] font-bold text-[#0a5c38] dark:text-[#3fb68e]">· {daysLeftLabel(job.closingDate)}</span> : null}
                         </p>
                         <p className="mt-1.5">
                           <OfficialSourceLink url={portalUrl} agencyShort={job.agencyShort || job.agency} label="Official source" />
@@ -596,7 +612,7 @@ function LatestJobs({
                     <div className="mt-3">
                       <Link
                         to="/jobs/$jobId"
-                        params={{ jobId: job.id }}
+                        params={{ jobId: jobSlug(job.title, job.id) }}
                         className="text-sm font-medium text-[#0a5c38] dark:text-[#3fb68e] hover:underline underline-offset-4"
                       >
                         View details{" "}<span aria-hidden="true">›</span>
@@ -657,17 +673,35 @@ function ClosingSoon({ jobs, loading }: { jobs: Job[]; loading: boolean }) {
         <p className="mt-1 text-sm text-muted-foreground">Open listings in order of confirmed closing date.</p>
         <div className="mt-6 flex flex-col divide-y divide-border border-t border-b border-border">
           {soon.map((job) => (
-            <Link key={job.id} to="/jobs/$jobId" params={{ jobId: job.id }} className="group grid grid-cols-[minmax(0,1fr)] gap-2 py-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-10">
+            <Link key={job.id} to="/jobs/$jobId" params={{ jobId: jobSlug(job.title, job.id) }} className="group grid grid-cols-[minmax(0,1fr)] gap-2 py-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-10">
               <span className="min-w-0">
                 <span className="block text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground truncate">{job.agency}</span>
                 <span className="mt-1 block text-[17px] font-bold leading-snug text-foreground group-hover:underline underline-offset-4">{job.title}</span>
               </span>
               <span className="shrink-0 sm:text-right">
                 <span className="block text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Closing date</span>
-                <span className="mt-1 block text-[17px] font-bold tracking-tight text-foreground">{closingLabel(job.closingDate, job.deadline)}</span>
+                <span className="mt-1 block text-[17px] font-bold tracking-tight text-foreground">{closingLabel(job.closingDate, job.deadline)}{daysLeftLabel(job.closingDate) ? <span className="ml-2 text-[13px] font-bold text-[#0a5c38] dark:text-[#3fb68e]">· {daysLeftLabel(job.closingDate)}</span> : null}</span>
               </span>
             </Link>
           ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function EmailCapture() {
+  return (
+    <section className="py-8 sm:py-12 bg-background font-sans">
+      <div className="mx-auto max-w-[1184px] px-4 sm:px-6">
+        <div className="rounded-[18px] bg-[#f5f5f7] dark:bg-white/[0.04] px-5 py-6 sm:px-8">
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Alerts</p>
+          <h2 className="mt-1 text-[24px] sm:text-[28px] font-bold tracking-tight text-foreground">Never miss a closing date</h2>
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">Telegram alerts are live now. Email alerts have not started yet — leave your email and we will tell you when they launch. No payment, ever.</p>
+          <div className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-start">
+            <KeywordSubscriptionForm queryText="all openings" />
+            <a href="https://t.me/RecruitmentAlertch" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[48px] items-center justify-center rounded-full bg-[#0a5c38] px-6 text-[15px] font-semibold text-white transition-colors hover:bg-[#084d2f] dark:bg-[#3fb68e] dark:text-[#06231a]">Get Telegram alerts ›</a>
+          </div>
         </div>
       </div>
     </section>
@@ -773,6 +807,7 @@ export function Index() {
         <Hero searchQuery={searchQuery} setSearchQuery={setSearchQuery} onTagClick={handleTagClick} />
         <LiveStats jobs={jobs} agencyCount={agencyCount} loading={loading} />
         <FreeNotice />
+        {!searchQuery && !selectedCategory && <ClosingSoon jobs={jobs} loading={loading} />}
         <LatestJobs
           jobs={filteredJobs}
           loading={loading}
@@ -783,8 +818,8 @@ export function Index() {
           selectedCategory={selectedCategory}
           setSelectedCategory={setSelectedCategory}
         />
-        {!searchQuery && !selectedCategory && <ClosingSoon jobs={jobs} loading={loading} />}
-</main>
+        <EmailCapture />
+      </main>
       <Footer />
     </div>
   );

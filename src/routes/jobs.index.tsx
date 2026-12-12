@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { OfficialSourceLink } from "../components/OfficialSourceLink";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
+import { jobSlug } from "../lib/jobSlug";
 
 // One mapping from an API job row to the listing shape, shared by the
 // server loader and the client fetch so both render identical rows.
@@ -463,7 +464,7 @@ function JobsPage() {
 
                           <Link
                             to="/jobs/$jobId"
-                            params={{ jobId: job.id }}
+                            params={{ jobId: jobSlug(job.title, job.id) }}
                             aria-label={`View details for ${job.title} (${job.agencyShort})`}
                             className="inline-flex items-center justify-center h-[44px] px-4 rounded-full border border-[#0a5c38] text-[#0a5c38] dark:border-[#3fb68e] dark:text-[#3fb68e] hover:bg-[#0a5c38] hover:text-white dark:hover:bg-[#3fb68e] dark:hover:text-[#0c1015] text-[13px] font-semibold transition-colors font-sans"
                           >

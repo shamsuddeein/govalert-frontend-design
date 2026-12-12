@@ -8,6 +8,7 @@ import { api, ApiJob, ApiAgency } from "../lib/api";
 import { toast } from "sonner";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
+import { jobSlug } from "../lib/jobSlug";
 import { safeFormatDate, shortDeadline, isJobClosed } from "../lib/formatDate";
 
 export const Route = createFileRoute("/search")({
@@ -350,7 +351,7 @@ function SearchPage() {
               <Link
                 key={job.id}
                 to="/jobs/$jobId"
-                params={{ jobId: job.id }}
+                params={{ jobId: jobSlug(job.title, job.id) }}
                 className="group py-6 cursor-pointer"
               >
                 <div>

@@ -1,6 +1,7 @@
 import { eq, desc } from "drizzle-orm";
 import { db, agencies, alerts, blogPosts } from "../db/index";
 import { BLOG_SLUG_REDIRECTS } from "../src/lib/permanent-redirects";
+import { jobSlug } from "../src/lib/jobSlug";
 
 const SITE_ORIGIN = "https://www.recruitmentalert.com.ng";
 
@@ -59,13 +60,13 @@ export async function handleSitemapRequest(): Promise<Response> {
   ];
 
   const jobRows = await db
-    .select({ id: alerts.id, updatedAt: alerts.updatedAt, createdAt: alerts.createdAt })
+    .select({ id: alerts.id, title: alerts.title, updatedAt: alerts.updatedAt, createdAt: alerts.createdAt })
     .from(alerts)
     .where(eq(alerts.status, "APPROVED"))
     .orderBy(desc(alerts.createdAt));
   for (const job of jobRows) {
     urls.push({
-      loc: `/jobs/${formatRef(job.id)}`,
+      loc: `/jobs/${jobSlug(job.title, formatRef(job.id))}`,
       lastmod: toLastmod(job.updatedAt || job.createdAt, today),
       changefreq: "daily",
       priority: "0.9",
