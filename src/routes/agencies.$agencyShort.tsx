@@ -179,21 +179,25 @@ function AgencyProfilePage() {
   const statusAnswer = isRecruiting
     ? `Yes — ${openJobs.length} verified ${agency.acronym} opening${openJobs.length === 1 ? " is" : "s are"} currently listed on RecruitmentAlert, with the official application link and real closing date below.`
     : `No verified ${agency.acronym} opening is currently listed on RecruitmentAlert. That is not a promise the agency will never recruit — check the official portal linked below, and never pay anyone claiming a hidden form or shortlist.`;
+  const isPrivate = /private/i.test(agency.category || "");
+  const freeAnswer = isPrivate
+    ? `Yes. Application is free on the official ${agency.name} careers page. This is a private company programme, not a government job. Never pay anyone for a form, shortlist or application slot.`
+    : "Yes. Government recruitment is free. Never pay for a form, shortlist or application slot.";
   const pageTitle = `Is ${agency.acronym} Recruiting Now? ${agency.acronym} Recruitment & Official Portal | RecruitmentAlert`;
-  const pageMetaDescription = `${statusAnswer} Official ${agency.name} portal address and verified recruitment status. Government recruitment is free.`;
+  const pageMetaDescription = `${statusAnswer} Official ${agency.name} portal address and verified recruitment status. ${isPrivate ? "Application is free on the official company careers page." : "Government recruitment is free."}`;
   const faqSchema = {
     "@context": "https://schema.org",
     "@type": "FAQPage",
     "mainEntity": [
       { "@type": "Question", "name": `Is ${agency.acronym} recruiting now?`, "acceptedAnswer": { "@type": "Answer", "text": statusAnswer } },
-      { "@type": "Question", "name": `Is ${agency.acronym} recruitment free?`, "acceptedAnswer": { "@type": "Answer", "text": "Yes. Government recruitment is free. Never pay for a form, shortlist or application slot." } },
+      { "@type": "Question", "name": `Is ${agency.acronym} recruitment free?`, "acceptedAnswer": { "@type": "Answer", "text": freeAnswer } },
       { "@type": "Question", "name": `Where is the official ${agency.acronym} recruitment portal?`, "acceptedAnswer": { "@type": "Answer", "text": agency.portal_url ? `The official portal linked on this page is ${agency.portal_url}. Always confirm you are on the official site before entering your details.` : `Use the official ${agency.name} website linked from this page and confirm the address before entering your details.` } },
     ],
   };
 
   const govtOrgSchema = {
     "@context": "https://schema.org",
-    "@type": "GovernmentOrganization",
+    "@type": isPrivate ? "Organization" : "GovernmentOrganization",
     "name": agency.name,
     "alternateName": agency.acronym,
     "url": agency.portal_url || `https://www.recruitmentalert.com.ng/agencies/${agency.acronym.toLowerCase()}`,
@@ -273,7 +277,7 @@ function AgencyProfilePage() {
           <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Recruitment status</p>
           <h2 className="mt-1 text-[20px] font-bold tracking-tight text-foreground">Is {agency.acronym} recruiting now?</h2>
           <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">{statusAnswer}</p>
-          <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground"><span className="font-bold text-foreground">Government recruitment is free.</span> Never pay for a form, a shortlist, or an application.</p>
+          <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">{isPrivate ? <><span className="font-bold text-foreground">Application is free</span> on the official company careers page. This is a private company programme, not a government job. Never pay anyone for this application.</> : <><span className="font-bold text-foreground">Government recruitment is free.</span> Never pay for a form, a shortlist, or an application.</>}</p>
         </section>
 
         <Divider />

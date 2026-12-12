@@ -134,10 +134,10 @@ function AgenciesIndexPage() {
               <span className="pulsing-dot absolute inline-flex h-full w-full rounded-full bg-[#0a5c38] dark:bg-[#3fb68e] opacity-75"></span>
               <span className="relative inline-flex rounded-full h-2 w-2 bg-[#0a5c38] dark:bg-[#3fb68e]"></span>
             </span>
-            <span>{loading ? "Government Agencies" : `${agencies.length} Government Agencies`}</span>
+            <span>{loading ? "Government Agencies" : `${agencies.length} Agencies & Employers`}</span>
           </div>
           <h1 className="text-[clamp(2rem,6vw,2.75rem)] font-bold tracking-tight text-foreground leading-[1.08]">
-            Government Agencies & Portal Directories
+            Agencies, Employers & Portal Directories
           </h1>
           <p className="text-[15px] text-muted-foreground">
             Official recruitment portal addresses for Nigerian federal and state ministries, departments and agencies. Always apply on the official site — never through a link that asks for payment.
@@ -231,7 +231,7 @@ function AgenciesIndexPage() {
             {/* Results count */}
             <div className="mb-6 border-b border-border/40 pb-3 font-sans">
               <p className="text-[13px] text-muted-foreground">
-                <span className="font-semibold text-foreground font-sans">{filteredAgencies.length}</span> registered government agencies
+                <span className="font-semibold text-foreground font-sans">{filteredAgencies.length}</span> registered agencies and employers
               </p>
             </div>
 
