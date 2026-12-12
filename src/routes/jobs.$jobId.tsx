@@ -2,7 +2,7 @@ import { createFileRoute, Link, notFound, redirect, useRouter } from "@tanstack/
 import React, { useState, useEffect } from "react";
 import { Nav, Footer, Divider } from "../components/layout";
 import { StatusBadge, type Status } from "./index";
-import { safeFormatDate, safeFormatDateTime, shortDeadline, closingLabel, daysLeftLabel } from "../lib/formatDate";
+import { safeFormatDate, safeFormatDateTime, closingLabel, daysLeftLabel, unconfirmedApplyBefore } from "../lib/formatDate";
 import { api, ApiJobDetail, isAuthenticated, validateAndSanitizeJob } from "../lib/api";
 import { fetchJobDetailForSsr, fetchJobsListForSsr } from "../lib/ssr-data";
 import { toast } from "sonner";
@@ -232,6 +232,7 @@ interface RelatedJob {
   title: string;
   agency_name: string;
   deadline: string;
+  closing_date: string | null;
 }
 
 // Other currently-open alerts for the foot of the page: everything in
@@ -255,6 +256,7 @@ function deriveRelatedJobs(rows: any[], currentRef: string): RelatedJob[] {
       title: j!.title,
       agency_name: j!.agency_name,
       deadline: j!.deadline,
+      closing_date: j!.closing_date || null,
     }));
 }
 
@@ -475,7 +477,10 @@ function JobDetailPage() {
   const canonicalSlug = jobSlug(job.title, job.ref);
   const daysLeft = daysLeftLabel(job.closing_date);
   const pageTitle = `${job.title} — Closing Date & How to Apply | RecruitmentAlert`;
-  const pageDescription = `${job.title} by ${job.agency_name} (${job.agency_acronym}): closing date ${closingLabel(job.closing_date, job.deadline)}${daysLeft && !isClosed ? ` (${daysLeft})` : ""}, who can apply, positions and the official application link. ${/private/i.test(job.category||"") ? "Application is free on the official company careers page." : "Government recruitment is free."}`;
+  const applyBefore = unconfirmedApplyBefore(job.closing_date, job.deadline);
+  const pageDescription = applyBefore
+    ? `${job.title} by ${job.agency_name} (${job.agency_acronym}): exact closing date unconfirmed — apply well before ${applyBefore}. Who can apply, positions and the official application link. Government recruitment is free.`
+    : `${job.title} by ${job.agency_name} (${job.agency_acronym}): closing date ${closingLabel(job.closing_date, job.deadline)}${daysLeft && !isClosed ? ` (${daysLeft})` : ""}, who can apply, positions and the official application link. ${/private/i.test(job.category||"") ? "Application is free on the official company careers page." : "Government recruitment is free."}`;
 
   // Cover from the database (uploaded/migrated in admin) wins; the
   // legacy registry file is only a fallback.
@@ -548,7 +553,11 @@ function JobDetailPage() {
       "address": {
         "@type": "PostalAddress",
         "addressCountry": "NG",
-        "addressRegion": job.location_state || "Federal",
+        // "Federal"/"Nationwide" are scopes, not regions — omit rather
+        // than claim a region the advert never stated.
+        ...(job.location_state && !/^(federal|nationwide)$/i.test(job.location_state)
+          ? { addressRegion: job.location_state }
+          : {}),
         ...(job.location ? { addressLocality: job.location } : {}),
       }
     }
@@ -584,7 +593,9 @@ function JobDetailPage() {
       q: `When does ${job.title} close?`,
       a: isClosed
         ? `Applications are closed. The closing date was ${closingLabel(job.closing_date, job.deadline)}.`
-        : `It closes ${closingLabel(job.closing_date, job.deadline)}${daysLeft ? ` — ${daysLeft.toLowerCase()}` : ""}. ${job.deadline && job.closing_date ? `Advert wording: ${job.deadline}` : "Confirm the date on the official announcement before applying."}`,
+        : applyBefore
+          ? `The exact closing date is unconfirmed. Apply well before ${applyBefore} and confirm the closing date on the official portal. Advert wording: ${job.deadline}`
+          : `It closes ${closingLabel(job.closing_date, job.deadline)}${daysLeft ? ` — ${daysLeft.toLowerCase()}` : ""}. ${job.deadline && job.closing_date ? `Advert wording: ${job.deadline}` : "Confirm the date on the official announcement before applying."}`,
     },
     {
       q: `Is ${job.agency_acronym} recruitment free?`,
@@ -699,7 +710,7 @@ function JobDetailPage() {
           </div>
           <div>
             <div className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Location</div>
-            <div className="mt-1 font-medium">{job.location_state}</div>
+            <div className="mt-1 font-medium">{job.location || job.location_state}</div>
           </div>
           <div>
             <div className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Positions</div>
@@ -958,7 +969,7 @@ function JobDetailPage() {
                     <p className="mt-1.5 text-[13px] text-muted-foreground font-sans">
                       {related.agency_name}
                       {" · "}
-                      Closes <span className="font-semibold text-foreground">{shortDeadline(related.deadline)}</span>
+                      {related.closing_date ? "Closes " : ""}<span className="font-semibold text-foreground">{closingLabel(related.closing_date, related.deadline)}</span>
                     </p>
                   </Link>
                 ))}

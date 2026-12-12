@@ -40,6 +40,9 @@ const LOCAL_LOGO_SLUGS = new Set([
   "naf",
   "nafdac",
   "navy",
+  // Nigerian Breweries Plc — genuine logo from nbplc.com
+  // (storage/2021/10/nigerian-breweries-plc.svg), self-hosted as nb.svg.
+  "nb",
   "nbte",
   "ncaa",
   "ncc",

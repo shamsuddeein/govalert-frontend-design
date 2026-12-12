@@ -26,6 +26,23 @@ function toLastmod(value: string | null | undefined, fallback: string): string {
   return parsed.toISOString().slice(0, 10);
 }
 
+// Pages whose rendered content changed in a code fix without a
+// database edit (2026-12-12: FPE unconfirmed-deadline wording on
+// 0035-GA, ASCETA Lagos last-verified date on 0036-GA, Nigerian
+// Breweries logo/location/intro on 0039-GA + its agency page).
+// lastmod is floored at the fix date; a later DB update still wins.
+const CONTENT_UPDATED_FLOOR: Record<string, string> = {
+  "0035-GA": "2026-12-12",
+  "0036-GA": "2026-12-12",
+  "0039-GA": "2026-12-12",
+  "nigerian-breweries": "2026-12-12",
+};
+function flooredLastmod(key: string, value: string | null | undefined, fallback: string): string {
+  const lastmod = toLastmod(value, fallback);
+  const floor = CONTENT_UPDATED_FLOOR[key];
+  return floor && floor > lastmod ? floor : lastmod;
+}
+
 type SitemapUrl = {
   loc: string;
   lastmod: string;
@@ -47,9 +64,9 @@ export async function handleSitemapRequest(): Promise<Response> {
     { loc: "/agencies", lastmod: today, changefreq: "daily", priority: "0.9" },
     { loc: "/blog", lastmod: today, changefreq: "daily", priority: "0.9" },
     { loc: "/telegram", lastmod: today, changefreq: "weekly", priority: "0.85" },
-    // /search is deliberately absent: internal search pages are thin and
-    // duplicate, and the page itself is noindex — it has no place in the
-    // sitemap.
+    // /search server-renders the current listings and is indexable;
+    // its content changes with the listings, hence daily.
+    { loc: "/search", lastmod: today, changefreq: "daily", priority: "0.8" },
     { loc: "/verification", lastmod: today, changefreq: "monthly", priority: "0.75" },
     { loc: "/about", lastmod: today, changefreq: "monthly", priority: "0.7" },
     { loc: "/shamsuddeen", lastmod: today, changefreq: "monthly", priority: "0.7" },
@@ -67,7 +84,7 @@ export async function handleSitemapRequest(): Promise<Response> {
   for (const job of jobRows) {
     urls.push({
       loc: `/jobs/${jobSlug(job.title, formatRef(job.id))}`,
-      lastmod: toLastmod(job.updatedAt || job.createdAt, today),
+      lastmod: flooredLastmod(formatRef(job.id), job.updatedAt || job.createdAt, today),
       changefreq: "daily",
       priority: "0.9",
     });
@@ -81,7 +98,7 @@ export async function handleSitemapRequest(): Promise<Response> {
     if (!agency.slug) continue;
     urls.push({
       loc: `/agencies/${agency.slug}`,
-      lastmod: toLastmod(agency.updatedAt, today),
+      lastmod: flooredLastmod(agency.slug, agency.updatedAt, today),
       changefreq: "weekly",
       priority: "0.8",
     });

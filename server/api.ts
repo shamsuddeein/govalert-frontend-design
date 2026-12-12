@@ -413,13 +413,54 @@ let hasEnsuredPrivateSector = false;
 // Nigerian Breweries (0039-GA) is a private company programme; it was
 // created before a Private Sector category existed and landed in
 // Energy and Resources. Correct the agency row idempotently.
+//
+// The same listing also shipped with three data errors, corrected
+// here the same idempotent way (each UPDATE only fires while the
+// wrong value is still present, and bumps updated_at so the sitemap
+// lastmod moves with the fix):
+// - location_state "Federal" — wrong for a private programme whose
+//   own location text says geographical mobility within and outside
+//   Nigeria; the truthful value is "Nationwide".
+// - no agency logo — the genuine logo from nbplc.com is now
+//   self-hosted at /agencies/nb.svg (see src/lib/agencyLogos.ts).
+// - the description/intro opened with the same intro twice in
+//   near-identical paragraphs; merged into one paragraph keeping
+//   every fact (HEINEKEN company, private programme, free to apply).
+const NB_DUPLICATED_INTRO =
+  "Private graduate programme — Nigerian Breweries Plc is recruiting Supply Chain Management Trainees for 2026. This is a private company programme, not a government job. Application is free on the official careers page.\n\nPrivate graduate programme — Nigerian Breweries Plc (a HEINEKEN company) has opened its Supply Chain Management Trainee Programme for 2026. This is a private company programme, not a government job.";
+const NB_MERGED_INTRO =
+  "Private graduate programme — Nigerian Breweries Plc (a HEINEKEN company) has opened its Supply Chain Management Trainee Programme for 2026. This is a private company programme, not a government job. Application is free on the official careers page.";
 async function ensurePrivateSectorCategory() {
   if (hasEnsuredPrivateSector) return;
   try {
     await client.execute({
-      sql: "UPDATE agencies SET category = 'Private Sector' WHERE slug = 'nigerian-breweries' AND category != 'Private Sector'",
+      sql: "UPDATE agencies SET category = 'Private Sector', updated_at = CURRENT_TIMESTAMP WHERE slug = 'nigerian-breweries' AND category != 'Private Sector'",
       args: [],
     });
+    await client.execute({
+      sql: "UPDATE agencies SET logo_url = '/agencies/nb.svg', updated_at = CURRENT_TIMESTAMP WHERE slug = 'nigerian-breweries' AND (logo_url IS NULL OR logo_url = '')",
+      args: [],
+    });
+    await client.execute({
+      sql: "UPDATE alerts SET location_state = 'Nationwide', updated_at = CURRENT_TIMESTAMP WHERE id = 39 AND location_state = 'Federal' AND location LIKE '%geographical mobility%'",
+      args: [],
+    });
+    const nb = await client.execute({
+      sql: "SELECT description, intro FROM alerts WHERE id = 39 LIMIT 1",
+      args: [],
+    });
+    const row = nb.rows[0] as { description?: string; intro?: string } | undefined;
+    if (row && typeof row.description === "string" && row.description.startsWith(NB_DUPLICATED_INTRO)) {
+      await client.execute({
+        sql: "UPDATE alerts SET description = ?, intro = ?, updated_at = CURRENT_TIMESTAMP WHERE id = 39",
+        args: [
+          NB_MERGED_INTRO + row.description.slice(NB_DUPLICATED_INTRO.length),
+          typeof row.intro === "string" && row.intro.startsWith(NB_DUPLICATED_INTRO)
+            ? NB_MERGED_INTRO + row.intro.slice(NB_DUPLICATED_INTRO.length)
+            : row.intro ?? null,
+        ],
+      });
+    }
     hasEnsuredPrivateSector = true;
   } catch (err) {
     console.warn("Failed to ensure Private Sector category:", err);
