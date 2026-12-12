@@ -418,7 +418,8 @@ let hasEnsuredPrivateSector = false;
 // here the same idempotent way (each UPDATE only fires while the
 // wrong value is still present, and bumps updated_at so the sitemap
 // lastmod moves with the fix):
-// - location_state "Federal" — wrong for a private programme whose
+// - location_state unset (API fell back to the portal's "Federal") —
+//   wrong for a private programme whose
 //   own location text says geographical mobility within and outside
 //   Nigeria; the truthful value is "Nationwide".
 // - no agency logo — the genuine logo from nbplc.com is now
@@ -442,7 +443,7 @@ async function ensurePrivateSectorCategory() {
       args: [],
     });
     await client.execute({
-      sql: "UPDATE alerts SET location_state = 'Nationwide', updated_at = CURRENT_TIMESTAMP WHERE id = 39 AND location_state = 'Federal' AND location LIKE '%geographical mobility%'",
+      sql: "UPDATE alerts SET location_state = 'Nationwide', updated_at = CURRENT_TIMESTAMP WHERE id = 39 AND (location_state IS NULL OR location_state = 'Federal') AND location LIKE '%geographical mobility%'",
       args: [],
     });
     const nb = await client.execute({
