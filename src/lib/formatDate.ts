@@ -1,9 +1,15 @@
+// All public dates are Nigerian calendar dates. Timestamps are stored
+// in UTC, so formatting must pin Africa/Lagos: ASCETA was verified
+// 2026-12-09T23:25Z, which is 10 Dec in Lagos — the verification box
+// (UTC on the server) said 9 Dec while the description said 10 Dec.
+const LAGOS = "Africa/Lagos";
+
 export function safeFormatTime(val: string | null | undefined, fallback: string = "Recently"): string {
   if (!val) return fallback;
   const d = new Date(val);
   if (isNaN(d.getTime())) return val;
   try {
-    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    return d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: LAGOS });
   } catch {
     return val;
   }
@@ -16,7 +22,7 @@ export function safeFormatDate(val: string | null | undefined, fallback: string 
   try {
     // "10 Dec 2026" — day first, named month. The locale default
     // rendered "12/10/2026", which Nigerian readers parse as 12 Oct.
-    return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+    return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: LAGOS });
   } catch {
     return val;
   }
@@ -27,7 +33,7 @@ export function safeFormatDateTime(val: string | null | undefined, fallback: str
   const d = new Date(val);
   if (isNaN(d.getTime())) return val;
   try {
-    return d.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+    return d.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: LAGOS });
   } catch {
     return val;
   }
@@ -41,7 +47,7 @@ export function formatBlogDate(val: string | null | undefined, fallback: string 
   const d = new Date(val);
   if (isNaN(d.getTime())) return val;
   try {
-    return d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+    return d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: LAGOS });
   } catch {
     return val;
   }
@@ -60,11 +66,7 @@ export function shortDeadline(val: string | null | undefined): string {
   // shortened to "6 weeks after publication", hiding the actual date).
   const dmy = text.match(/\b(\d{1,2})\s+(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{4})\b/i);
   if (dmy) {
-    const short = `${Number(dmy[1])} ${dmy[2].slice(0, 3)} ${dmy[3]}`;
-    // Short label is the date only — "Closes Apply before …" must
-    // never render. The unconfirmed/earliest-reported qualifier stays
-    // in the full deadline wording on the job detail page.
-    return short;
+    return `${Number(dmy[1])} ${dmy[2].slice(0, 3)} ${dmy[3]}`;
   }
   const mdy = text.match(/\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2}),?\s+(\d{4})\b/i);
   if (mdy) return `${Number(mdy[2])} ${mdy[1].slice(0, 3)} ${mdy[3]}`;
@@ -75,10 +77,36 @@ export function shortDeadline(val: string | null | undefined): string {
   return text;
 }
 
+// An unconfirmed closing date: no hand-entered ISO closing_date, and
+// the advert wording itself only gives an earliest-reported /
+// apply-well-before date (FPE: "Earliest reported closing 29 December
+// 2026; some listings state 3 January 2027. Apply well before
+// 29 December 2026"). That date must never be presented as the
+// confirmed closing date on any surface. Returns the short
+// apply-before date, or null when the closing date is confirmed or
+// no such wording exists.
+export function unconfirmedApplyBefore(
+  closingDate: string | null | undefined,
+  deadline: string | null | undefined,
+): string | null {
+  if (closingDate) return null;
+  const text = (deadline || "").trim();
+  if (!/earliest reported|apply well before|exact closing[^.]*unconfirmed|some listings state/i.test(text)) {
+    return null;
+  }
+  const short = shortDeadline(text);
+  return /\d{4}$/.test(short) ? short : null;
+}
+
 // Card closing label: the hand-entered ISO closing_date is the
-// confirmed date; the free-text deadline is only the fallback.
+// confirmed date; the free-text deadline is only the fallback. An
+// unconfirmed date keeps its qualifier everywhere this label is used
+// (homepage, /jobs, search, agency page, job detail) so no surface
+// states a firmer date than another.
 export function closingLabel(closingDate: string | null | undefined, deadline: string | null | undefined): string {
   if (closingDate) return safeFormatDate(closingDate);
+  const applyBefore = unconfirmedApplyBefore(closingDate, deadline);
+  if (applyBefore) return `Exact closing unconfirmed — apply well before ${applyBefore}`;
   return shortDeadline(deadline);
 }
 

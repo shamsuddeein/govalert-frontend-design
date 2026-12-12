@@ -3,15 +3,45 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import { Nav, Footer } from "../components/layout";
 import { StatusBadge, JobsEmptyState } from "./index";
 import { AgencyLogo } from "../components/AgencyLogo";
-import { api, ApiJob, ApiAgency } from "../lib/api";
+import { api, ApiJob, ApiAgency, validateAndSanitizeJob } from "../lib/api";
+import { fetchJobsListForSsr, fetchAgenciesListForSsr } from "../lib/ssr-data";
 
 import { toast } from "sonner";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 import { jobSlug } from "../lib/jobSlug";
-import { safeFormatDate, shortDeadline, isJobClosed } from "../lib/formatDate";
+import { safeFormatDate, closingLabel, isJobClosed } from "../lib/formatDate";
 
 export const Route = createFileRoute("/search")({
+  // Server-render the current listings (and the agency filter) so the
+  // first HTML is a useful, indexable results page — it used to ship
+  // only "Searching live database..." to crawlers and no-JS readers.
+  // A loader miss returns nulls and the page falls back to its client
+  // fetch; keyword/filter/sort changes fetch exactly as before.
+  loader: async () => {
+    let initialJobs: DisplayJob[] | null = null;
+    let initialCount: number | null = null;
+    let initialAgencies: ApiAgency[] = [];
+    try {
+      const [jobsData, agenciesData] = await Promise.all([
+        fetchJobsListForSsr(),
+        fetchAgenciesListForSsr(),
+      ]);
+      if (jobsData && Array.isArray(jobsData.results)) {
+        initialJobs = jobsData.results
+          .map((raw: any) => validateAndSanitizeJob(raw))
+          .filter((j: ApiJob | null): j is ApiJob => j !== null)
+          .map(mapSearchJob);
+        initialCount = typeof jobsData.count === "number" ? jobsData.count : initialJobs.length;
+      }
+      if (agenciesData && Array.isArray(agenciesData.results)) {
+        initialAgencies = agenciesData.results as ApiAgency[];
+      }
+    } catch {
+      // Client fetch below is the fallback; never block the page.
+    }
+    return { initialJobs, initialCount, initialAgencies };
+  },
   component: SearchPage,
 });
 
@@ -26,7 +56,26 @@ type DisplayJob = {
   detected: string;
   category: string;
   state: string;
+  agencyLogoUrl: string;
 };
+
+// One mapping from an API job row to the result shape, shared by the
+// server loader and the client fetch so both render identical rows.
+function mapSearchJob(j: ApiJob): DisplayJob {
+  return {
+    id: j.ref,
+    agency: j.agency_name,
+    agencyShort: j.agency_acronym,
+    title: j.title,
+    deadline: j.deadline || "Pending",
+    status: isJobClosed(j.status, j.closing_date) ? "closed" : j.status === "new_opening" ? "new" : j.status,
+    closingDate: j.closing_date || null,
+    detected: j.published_at ? safeFormatDate(j.published_at) : "Unknown",
+    category: j.category,
+    state: j.location_state,
+    agencyLogoUrl: j.agency_logo_url || "",
+  };
+}
 
 // Same category vocabulary as /jobs (jobs.index.tsx categoriesList),
 // so a filter value here matches the category stored on a job.
@@ -43,6 +92,7 @@ const CATEGORIES = [
 
 const STATES = [
   "Federal",
+  "Nationwide",
   "Abuja",
   "Lagos",
   "Rivers",
@@ -56,6 +106,7 @@ const STATES = [
 ];
 
 function SearchPage() {
+  const { initialJobs, initialCount, initialAgencies } = Route.useLoaderData();
   const [keyword, setKeyword] = useState("");
   const [debouncedKeyword, setDebouncedKeyword] = useState("");
   const [category, setCategory] = useState("");
@@ -63,14 +114,14 @@ function SearchPage() {
   const [status, setStatus] = useState("");
   const [agency, setAgency] = useState("");
   const [sortBy, setSortBy] = useState("recent");
-  const [agenciesList, setAgenciesList] = useState<ApiAgency[]>([]);
+  const [agenciesList, setAgenciesList] = useState<ApiAgency[]>(initialAgencies);
   const [showAdvanced, setShowAdvanced] = useState(false);
 
-  const [results, setResults] = useState<DisplayJob[]>([]);
-  const [totalCount, setTotalCount] = useState(0);
-  // Start in the loading state: first paint (and SSR HTML) must say
-  // listings are loading, never flash a false "Found 0 / no listings".
-  const [loading, setLoading] = useState(true);
+  const [results, setResults] = useState<DisplayJob[]>(initialJobs ?? []);
+  const [totalCount, setTotalCount] = useState(initialCount ?? 0);
+  // With loader data the SSR HTML already carries the results; only a
+  // loader miss starts in the loading state (never a false "Found 0").
+  const [loading, setLoading] = useState(initialJobs === null);
 
   // Debounce keyword input
   useEffect(() => {
@@ -78,7 +129,7 @@ function SearchPage() {
     return () => clearTimeout(id);
   }, [keyword]);
   const acronyms = useMemo(() => Array.from(new Set(agenciesList.map((a) => a.acronym))).sort(), [agenciesList]);
-  useEffect(() => { const loadAgencies = async () => { try { const res = await api.getAgencies(); if (res && res.results) setAgenciesList(res.results); } catch (e) { console.warn("Failed to load agencies", e); } }; loadAgencies(); }, []);
+  useEffect(() => { if (initialAgencies.length > 0) return; const loadAgencies = async () => { try { const res = await api.getAgencies(); if (res && res.results) setAgenciesList(res.results); } catch (e) { console.warn("Failed to load agencies", e); } }; loadAgencies(); }, [initialAgencies.length]);
 
   const fetchResults = useCallback(async () => {
     setLoading(true);
@@ -95,18 +146,7 @@ function SearchPage() {
       });
 
       if (res && res.results) {
-        const mapped: DisplayJob[] = res.results.map((j: ApiJob) => ({
-          id: j.ref || (j as any).id,
-          agency: j.agency_name,
-          agencyShort: j.agency_acronym,
-          title: j.title,
-          deadline: j.deadline || "Pending",
-          status: isJobClosed(j.status, (j as any).closing_date) ? "closed" : j.status === "new_opening" ? "new" : j.status,
-          closingDate: (j as any).closing_date || null,
-          detected: j.published_at ? safeFormatDate(j.published_at) : "Unknown",
-          category: j.category,
-          state: j.location_state,
-        }));
+        const mapped: DisplayJob[] = res.results.map(mapSearchJob);
         setResults(mapped);
         setTotalCount(res.count);
       } else {
@@ -122,7 +162,12 @@ function SearchPage() {
   }, [debouncedKeyword, category, location, status, agency, sortBy]);
 
   useEffect(() => {
+    // Loader data + untouched filters = the server's results are
+    // already on screen; refetching would only flash the loading line.
+    const isDefaultView = !debouncedKeyword && !category && !location && !status && !agency && sortBy === "recent";
+    if (initialJobs !== null && isDefaultView) return;
     fetchResults();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fetchResults]);
 
   const handleSaveSearchAlert = () => {
@@ -162,14 +207,26 @@ function SearchPage() {
     ]
   };
 
+  const itemListSchema = {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    "name": "Current recruitment openings on RecruitmentAlert",
+    "numberOfItems": results.length,
+    "itemListElement": results.map((job, i) => ({
+      "@type": "ListItem",
+      "position": i + 1,
+      "name": job.title,
+      "url": `https://www.recruitmentalert.com.ng/jobs/${jobSlug(job.title, job.id)}`,
+    })),
+  };
+
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between selection:bg-secondary/25">
       <SeoHead
-        title="Search Nigerian Government Job Listings. RecruitmentAlert"
-        description="Search verified government job openings across Nigerian federal and state ministries, agencies, and commissions by keyword, category, and state."
+        title="Search Nigerian Job Listings — Government & Private Openings | RecruitmentAlert"
+        description="Search current Nigerian recruitment openings by keyword, agency, category and state. Every listing shows its official application link and real closing date."
         canonicalUrl="/search"
-        jsonLd={[breadcrumbSchema]}
-        noindex
+        jsonLd={[breadcrumbSchema, itemListSchema]}
       />
       <Nav />
       <main className="flex-1 mx-auto max-w-7xl w-full px-6 py-12">
@@ -181,7 +238,7 @@ function SearchPage() {
             Advanced Search
           </h1>
           <p className="mt-2 text-xs text-muted-foreground">
-            Refine search fields across vetted ministries, departments, and recruitment timelines.
+            Search current openings across ministries, agencies, commissions and private employers — every listing links to its official application page.
           </p>
         </div>
 
@@ -357,7 +414,10 @@ function SearchPage() {
               >
                 <div>
                   <div className="flex items-start justify-between gap-4">
-                    <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">{job.agency}</span>
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <AgencyLogo short={job.agencyShort} url={job.agencyLogoUrl} size={32} />
+                      <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">{job.agency}</span>
+                    </span>
                     <StatusBadge status={job.status as any} />
                   </div>
 
@@ -380,7 +440,7 @@ function SearchPage() {
                         <rect x="1.5" y="2.5" width="13" height="12" rx="1" />
                         <path d="M1.5 6.5h13M5 1v3M11 1v3" />
                       </svg>
-                      Closes <span className="font-semibold text-foreground">{shortDeadline(job.deadline)}</span>
+                      {job.closingDate ? "Closes " : ""}<span className="font-semibold text-foreground">{closingLabel(job.closingDate, job.deadline)}</span>
                     </span>
                   </div>
                 </div>
