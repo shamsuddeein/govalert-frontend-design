@@ -208,6 +208,26 @@ check("SVG upload refused", svgUpload.status === 400, `status ${svgUpload.status
 const noAuth = await api("/api/v1/admin/alerts/");
 check("admin API requires auth", noAuth.status === 401 || noAuth.status === 403, `status ${noAuth.status}`);
 
+// 16. Admin Alerts tabs filter by status (2026-12-12 bug: every tab
+// listed the same approved jobs) and stats separate total from today.
+for (const status of ["PENDING", "REJECTED", "HELD", "SUPERSEDED"]) {
+  const tab = await api(`/api/v1/admin/alerts/?status=${status}`, { headers: { authorization: `Bearer ${token}` } });
+  const rows = tab.json?.results || [];
+  check(`alerts tab ${status} only returns ${status}`, rows.every((r: any) => r.status === status),
+    `count ${rows.length}`);
+}
+const approvedTab = await api("/api/v1/admin/alerts/?status=APPROVED", { headers: { authorization: `Bearer ${token}` } });
+check("alerts tab APPROVED only returns APPROVED",
+  (approvedTab.json?.results || []).length > 0 &&
+  (approvedTab.json.results as any[]).every((r) => r.status === "APPROVED"),
+  `count ${approvedTab.json?.results?.length}`);
+const stats = await api("/api/v1/admin/alerts/stats/", { headers: { authorization: `Bearer ${token}` } });
+check("alert stats total is separate from today",
+  typeof stats.json?.approved_total === "number" &&
+  stats.json.approved_total >= (approvedTab.json?.results?.length || 0) &&
+  typeof stats.json?.approved_today === "number",
+  `total=${stats.json?.approved_total} today=${stats.json?.approved_today} pending=${stats.json?.pending_count}`);
+
 db.close();
 staticServer.close();
 const failed = results.filter((r) => !r.pass);

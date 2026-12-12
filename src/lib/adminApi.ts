@@ -131,6 +131,10 @@ export interface AdminAlertStats {
   pending_count: number;
   approved_today: number;
   rejected_today: number;
+  approved_total?: number;
+  rejected_total?: number;
+  held_count?: number;
+  superseded_count?: number;
   avg_review_time_minutes: number;
   oldest_pending_age_hours: number;
 }

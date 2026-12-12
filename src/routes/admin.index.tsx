@@ -193,15 +193,15 @@ function AdminIndexComponent() {
               </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">Approved Today:</span>
+              <span className="text-muted-foreground">Approved Total:</span>
               <span className="font-bold text-foreground">
-                {alertStats ? alertStats.approved_today.toLocaleString() : "\u2014"}
+                {alertStats ? (alertStats.approved_total ?? alertStats.approved_today).toLocaleString() : "\u2014"}
               </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">Rejected Today:</span>
+              <span className="text-muted-foreground">Rejected Total:</span>
               <span className="font-bold text-foreground">
-                {alertStats ? alertStats.rejected_today.toLocaleString() : "\u2014"}
+                {alertStats ? (alertStats.rejected_total ?? alertStats.rejected_today).toLocaleString() : "\u2014"}
               </span>
             </div>
           </div>
