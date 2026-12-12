@@ -475,7 +475,7 @@ function JobDetailPage() {
   const canonicalSlug = jobSlug(job.title, job.ref);
   const daysLeft = daysLeftLabel(job.closing_date);
   const pageTitle = `${job.title} — Closing Date & How to Apply | RecruitmentAlert`;
-  const pageDescription = `${job.title} by ${job.agency_name} (${job.agency_acronym}): closing date ${closingLabel(job.closing_date, job.deadline)}${daysLeft && !isClosed ? ` (${daysLeft})` : ""}, who can apply, positions and the official application link. Government recruitment is free.`;
+  const pageDescription = `${job.title} by ${job.agency_name} (${job.agency_acronym}): closing date ${closingLabel(job.closing_date, job.deadline)}${daysLeft && !isClosed ? ` (${daysLeft})` : ""}, who can apply, positions and the official application link. ${/private/i.test(job.category||"") ? "Application is free on the official company careers page." : "Government recruitment is free."}`;
 
   // Cover from the database (uploaded/migrated in admin) wins; the
   // legacy registry file is only a fallback.
@@ -588,7 +588,9 @@ function JobDetailPage() {
     },
     {
       q: `Is ${job.agency_acronym} recruitment free?`,
-      a: "Yes. Government recruitment is free. Never pay anyone for a form, shortlist or application slot.",
+      a: /private/i.test(job.category || "")
+        ? `Yes. Application is free on the official ${job.agency_name} careers page. This is a private company programme, not a government job. Never pay anyone for a form, shortlist or application slot.`
+        : "Yes. Government recruitment is free. Never pay anyone for a form, shortlist or application slot.",
     },
     {
       q: `Who can apply for ${job.title}?`,

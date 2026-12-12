@@ -409,6 +409,23 @@ async function ensureWebTables() {
   }
 }
 
+let hasEnsuredPrivateSector = false;
+// Nigerian Breweries (0039-GA) is a private company programme; it was
+// created before a Private Sector category existed and landed in
+// Energy and Resources. Correct the agency row idempotently.
+async function ensurePrivateSectorCategory() {
+  if (hasEnsuredPrivateSector) return;
+  try {
+    await client.execute({
+      sql: "UPDATE agencies SET category = 'Private Sector' WHERE slug = 'nigerian-breweries' AND category != 'Private Sector'",
+      args: [],
+    });
+    hasEnsuredPrivateSector = true;
+  } catch (err) {
+    console.warn("Failed to ensure Private Sector category:", err);
+  }
+}
+
 async function handleApiRequestInternal(request: Request): Promise<Response | null> {
   const url = new URL(request.url);
   const pathname = url.pathname.replace(/\/$/, "") || "/";
@@ -421,6 +438,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
   // Admin System: schema additions + one-time content migration run
   // lazily on first request (idempotent; see server/content-system.ts).
   await ensureContentMigrated(url.origin);
+  await ensurePrivateSectorCategory();
 
   // Uploaded/migrated images stored in the database.
   if (pathname.startsWith("/api/v1/media/") && method === "GET") {

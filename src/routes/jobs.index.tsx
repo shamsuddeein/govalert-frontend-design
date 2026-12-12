@@ -208,6 +208,7 @@ function JobsPage() {
       "Transport and Infrastructure",
       "Civil Service",
       "Energy and Resources",
+      "Private Sector",
     ];
   }, []);
 

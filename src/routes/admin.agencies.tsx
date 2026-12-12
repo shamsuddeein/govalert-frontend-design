@@ -130,6 +130,7 @@ function AdminAgenciesComponent() {
             <option value="Security and Law Enforcement">Security & Law Enforcement</option>
             <option value="Finance and Revenue">Finance & Revenue</option>
             <option value="Energy and Resources">Utilities & Energy</option>
+            <option value="Private Sector">Private Sector</option>
             <option value="Health">Health & Pharma</option>
             <option value="Education">Education & Research</option>
             <option value="Transport and Infrastructure">Transport & Aviation</option>
@@ -440,6 +441,7 @@ function AgencyFormModal({
               <option value="Civil Service">Civil Service</option>
               <option value="Transport and Infrastructure">Transport and Infrastructure</option>
               <option value="Energy and Resources">Energy and Resources</option>
+                    <option value="Private Sector">Private Sector</option>
               <option value="Finance and Revenue">Finance and Revenue</option>
               <option value="Education">Education</option>
               <option value="Health">Health</option>
