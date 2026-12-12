@@ -1,8 +1,8 @@
-import { createFileRoute, Link, notFound, useRouter } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound, redirect, useRouter } from "@tanstack/react-router";
 import React, { useState, useEffect } from "react";
 import { Nav, Footer, Divider } from "../components/layout";
 import { StatusBadge, type Status } from "./index";
-import { safeFormatDate, safeFormatDateTime, shortDeadline, closingLabel } from "../lib/formatDate";
+import { safeFormatDate, safeFormatDateTime, shortDeadline, closingLabel, daysLeftLabel } from "../lib/formatDate";
 import { api, ApiJobDetail, isAuthenticated, validateAndSanitizeJob } from "../lib/api";
 import { fetchJobDetailForSsr, fetchJobsListForSsr } from "../lib/ssr-data";
 import { toast } from "sonner";
@@ -14,6 +14,7 @@ import { Bookmark, Check } from "lucide-react";
 import { ShareButtons } from "../components/ShareButtons";
 import { linkifyText } from "../components/linkifyText";
 import { structuredJobDescriptions, jobPositionSummaries } from "../lib/jobStructuredContent";
+import { jobSlug, extractJobRef } from "../lib/jobSlug";
 
 // Inline **bold** plus linkify (labelled form links stay labelled).
 function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
@@ -263,9 +264,13 @@ export const Route = createFileRoute("/jobs/$jobId")({
   // miss is a real 404 — the page used to serve a 200 shell and only
   // show "Listing Not Found" after the client fetch failed.
   loader: async ({ params }) => {
-    const raw = await fetchJobDetailForSsr({ data: { ref: params.jobId } });
+    const raw = await fetchJobDetailForSsr({ data: { ref: extractJobRef(params.jobId) } });
     const initialJob = raw ? validateAndSanitizeJob(raw) : null;
     if (!initialJob) throw notFound();
+    const canonicalSlug = jobSlug(initialJob.title, initialJob.ref);
+    if (params.jobId !== canonicalSlug) {
+      throw redirect({ to: "/jobs/$jobId", params: { jobId: canonicalSlug }, statusCode: 301 });
+    }
     // The "More alerts" rows ride the same loader so they are in the
     // first HTML too. null means the list load missed and the client
     // derives them instead; an empty array means none are open.
@@ -306,7 +311,7 @@ function JobDetailPage() {
     setLoading(true);
     setError(null);
     try {
-      const data = await api.getJobDetail(jobId);
+      const data = await api.getJobDetail(extractJobRef(jobId));
       if (data) {
         setJob(data);
         if (isAuthenticated()) {
@@ -384,7 +389,7 @@ function JobDetailPage() {
         try {
           const list = await api.getJobs({ page_size: 100 });
           if (list && Array.isArray(list.results)) {
-            setRelatedJobs(deriveRelatedJobs(list.results, jobId));
+            setRelatedJobs(deriveRelatedJobs(list.results, extractJobRef(jobId)));
           }
         } catch {
           // Related alerts are a nicety; never block the page on them.
@@ -467,8 +472,10 @@ function JobDetailPage() {
   // Breadcrumb: short agency name only — never a mid-word title slice.
   const breadcrumbText = job.agency_acronym || job.agency_name || "MDA";
 
-  const pageTitle = `${job.title} (${job.agency_acronym || 'MDA'}) | RecruitmentAlert`;
-  const pageDescription = `Recruitment notice: ${job.title} by ${job.agency_name} (${job.agency_acronym}). Official application link and the real closing date (${job.deadline || 'Pending'}).`;
+  const canonicalSlug = jobSlug(job.title, job.ref);
+  const daysLeft = daysLeftLabel(job.closing_date);
+  const pageTitle = `${job.title} — Closing Date & How to Apply | RecruitmentAlert`;
+  const pageDescription = `${job.title} by ${job.agency_name} (${job.agency_acronym}): closing date ${closingLabel(job.closing_date, job.deadline)}${daysLeft && !isClosed ? ` (${daysLeft})` : ""}, who can apply, positions and the official application link. Government recruitment is free.`;
 
   // Cover from the database (uploaded/migrated in admin) wins; the
   // legacy registry file is only a fallback.
@@ -501,6 +508,8 @@ function JobDetailPage() {
     ? dbDescription
     : structuredJobDescriptions[job.ref] || dbDescription;
   const usingStructuredContent = structuredDescription !== dbDescription;
+  const descriptionHasSections = /##\s+(positions|requirements|who can apply|how to apply|what to submit)/i.test(structuredDescription || "");
+  const showSeparatePositionsRequirements = !usingStructuredContent && !descriptionHasSections;
   const positionItems = splitPositions(job.positions);
   const requirementLines = splitRequirementLines(job.requirements);
 
@@ -518,7 +527,7 @@ function JobDetailPage() {
     ...(job.closing_date ? { validThrough: job.closing_date } : {}),
     "employmentType": "FULL_TIME",
     ...(cover ? { image: `https://www.recruitmentalert.com.ng${cover.url}` } : {}),
-    "url": `https://www.recruitmentalert.com.ng/jobs/${job.ref}`,
+    "url": `https://www.recruitmentalert.com.ng/jobs/${canonicalSlug}`,
     "identifier": {
       "@type": "PropertyValue",
       "name": "RecruitmentAlert",
@@ -565,9 +574,45 @@ function JobDetailPage() {
         "@type": "ListItem",
         "position": 3,
         "name": breadcrumbText,
-        "item": `https://www.recruitmentalert.com.ng/jobs/${job.ref}`
+        "item": `https://www.recruitmentalert.com.ng/jobs/${canonicalSlug}`
       }
     ]
+  };
+
+  const quickAnswers = [
+    {
+      q: `When does ${job.title} close?`,
+      a: isClosed
+        ? `Applications are closed. The closing date was ${closingLabel(job.closing_date, job.deadline)}.`
+        : `It closes ${closingLabel(job.closing_date, job.deadline)}${daysLeft ? ` — ${daysLeft.toLowerCase()}` : ""}. ${job.deadline && job.closing_date ? `Advert wording: ${job.deadline}` : "Confirm the date on the official announcement before applying."}`,
+    },
+    {
+      q: `Is ${job.agency_acronym} recruitment free?`,
+      a: "Yes. Government recruitment is free. Never pay anyone for a form, shortlist or application slot.",
+    },
+    {
+      q: `Who can apply for ${job.title}?`,
+      a: requirementLines.length > 0
+        ? requirementLines.slice(0, 2).join(" ")
+        : `See the positions and requirements in the recruitment details below, then confirm your eligibility on the official ${job.agency_acronym} announcement.`,
+    },
+    {
+      q: `How do I apply?`,
+      a: isClosed
+        ? "Applications are closed, so there is no application link for this opening. Watch RecruitmentAlert and Telegram for the next verified opening."
+        : paperOnly
+          ? "This is a paper application. Open the official announcement above and follow its submission instructions exactly — there is no online portal for this one."
+          : `Use the official application link on this page (${sourceHost || job.agency_acronym + " portal"}). Do not apply through look-alike sites or anyone asking for payment.`,
+    },
+  ];
+  const faqSchema = {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": quickAnswers.map((item) => ({
+      "@type": "Question",
+      "name": item.q,
+      "acceptedAnswer": { "@type": "Answer", "text": item.a },
+    })),
   };
 
   return (
@@ -575,11 +620,11 @@ function JobDetailPage() {
       <SeoHead
         title={pageTitle}
         description={pageDescription}
-        canonicalUrl={`/jobs/${job.ref}`}
+        canonicalUrl={`/jobs/${canonicalSlug}`}
         {...(cover
           ? { ogImage: `https://www.recruitmentalert.com.ng${cover.url}` }
           : {})}
-        jsonLd={[jobPostingSchema, breadcrumbSchema]}
+        jsonLd={[jobPostingSchema, breadcrumbSchema, faqSchema]}
       />
       <Nav />
       <main id="main-content" tabIndex={-1} className="mx-auto max-w-[720px] px-4 sm:px-6 py-8 sm:py-12 outline-none font-sans">
@@ -623,7 +668,7 @@ function JobDetailPage() {
         </div>
 
         <div className="mt-5">
-          <ShareButtons title={job.title} path={`/jobs/${job.ref}`} />
+          <ShareButtons title={job.title} path={`/jobs/${canonicalSlug}`} />
         </div>
 
         {cover && (
@@ -640,7 +685,7 @@ function JobDetailPage() {
         <div className="mt-6 sm:mt-8 grid grid-cols-1 xs:grid-cols-2 gap-y-4 sm:gap-y-6 gap-x-4 text-[13px] sm:grid-cols-3">
           <div>
             <div className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Deadline</div>
-            <div className="mt-1 font-medium">{closingLabel(job.closing_date, job.deadline)}</div>
+            <div className="mt-1 font-medium">{closingLabel(job.closing_date, job.deadline)}{daysLeft && !isClosed ? <span className="ml-2 font-bold text-[#0a5c38] dark:text-[#3fb68e]">· {daysLeft}</span> : null}</div>
           </div>
           <div>
             <div className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Official source</div>
@@ -685,6 +730,20 @@ function JobDetailPage() {
            {" "}<span aria-hidden="true">›</span>
           </a>
         </div>
+
+        <Divider />
+
+        <section aria-label="Quick answers">
+          <h2 className="text-[22px] font-bold tracking-tight text-foreground">Quick answers</h2>
+          <div className="mt-4 flex flex-col divide-y divide-border border-t border-b border-border">
+            {quickAnswers.map((item) => (
+              <div key={item.q} className="py-4">
+                <h3 className="text-[15px] font-bold text-foreground">{item.q}</h3>
+                <p className="mt-1.5 text-[14px] leading-relaxed text-muted-foreground">{item.a}</p>
+              </div>
+            ))}
+          </div>
+        </section>
 
         <Divider />
 
@@ -764,7 +823,7 @@ function JobDetailPage() {
           <h2 className="text-[22px] font-bold tracking-tight text-foreground">Recruitment Details</h2>
           {renderFormattedDescription(structuredDescription)}
 
-          {!usingStructuredContent && positionItems.length >= 2 ? (
+          {showSeparatePositionsRequirements && positionItems.length >= 2 ? (
             <>
               <h3 className="mt-6 text-[13px] font-semibold text-foreground">Positions</h3>
               <ul className="mt-3 list-disc pl-5 space-y-2 text-[14px] text-muted-foreground">
@@ -773,14 +832,14 @@ function JobDetailPage() {
                 ))}
               </ul>
             </>
-          ) : !usingStructuredContent && positionItems.length === 1 ? (
+          ) : showSeparatePositionsRequirements && positionItems.length === 1 ? (
             <>
               <h3 className="mt-6 text-[13px] font-semibold text-foreground">Positions</h3>
               <p className="mt-3 text-[14px] leading-relaxed text-muted-foreground">{linkifyText(job.positions, "positions")}</p>
             </>
           ) : null}
 
-          {!usingStructuredContent && requirementLines.length > 0 && (
+          {showSeparatePositionsRequirements && requirementLines.length > 0 && (
             <>
               <h3 className="mt-6 text-[13px] font-semibold text-foreground">Requirements</h3>
               <ul className="mt-3 list-disc pl-5 space-y-2 text-[14px] text-muted-foreground">
@@ -888,7 +947,7 @@ function JobDetailPage() {
                   <Link
                     key={related.ref}
                     to="/jobs/$jobId"
-                    params={{ jobId: related.ref }}
+                    params={{ jobId: jobSlug(related.title, related.ref) }}
                     className="group py-5 block"
                   >
                     <h3 className="text-[17px] font-bold text-foreground leading-snug group-hover:underline underline-offset-4">

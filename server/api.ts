@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { db, client, agencies, portals, alerts, blogPosts, auditLogs, keywordSubscriptions, snapshots, recruitmentEvents } from "../db/index";
 import { eq, desc, asc, like, and, sql, or } from "drizzle-orm";
 import { bot, broadcastAlert , broadcastMessage} from "./telegram";
+import { jobSlug } from "../src/lib/jobSlug";
 import {
   ensureContentMigrated,
   getMedia,
@@ -12,8 +13,8 @@ import {
 } from "./content-system";
 
 const SITE_ORIGIN = "https://www.recruitmentalert.com.ng";
-function jobPageUrl(id: number): string {
-  return `${SITE_ORIGIN}/jobs/${formatRef(id)}`;
+function jobPageUrl(id: number, title?: string | null): string {
+  return `${SITE_ORIGIN}/jobs/${jobSlug(title, formatRef(id))}`;
 }
 
 function formatRef(id: number): string {
@@ -1987,7 +1988,7 @@ if (
       let telegram: Awaited<ReturnType<typeof broadcastAlert>> | null = null;
       if (alertRow) {
         const [agencyRow] = await db.select().from(agencies).where(eq(agencies.id, alertRow.agencyId!)).limit(1);
-        telegram = await broadcastAlert(alertRow.title, agencyRow ? agencyRow.name : "Federal Agency", jobPageUrl(alertRow.id), alertRow.trustScore, { deadline: alertRow.deadline });
+        telegram = await broadcastAlert(alertRow.title, agencyRow ? agencyRow.name : "Federal Agency", jobPageUrl(alertRow.id, alertRow.title), alertRow.trustScore, { deadline: alertRow.deadline });
       }
 
       return jsonResponse({ detail: "Alert approved and published.", telegram });
@@ -2027,14 +2028,14 @@ if (
       }).where(eq(alerts.id, id));
       const telegram = body.broadcast === false
         ? { sent: false, dryRun: false, messageId: null, detail: "Broadcast skipped by request." }
-        : await broadcastAlert(existing.title, agencyName, jobPageUrl(id), existing.trustScore, {
+        : await broadcastAlert(existing.title, agencyName, jobPageUrl(id, existing.title), existing.trustScore, {
             dryRun: Boolean(body.dry_run),
             deadline: existing.deadline,
           });
       return jsonResponse({
         detail: "Alert published.",
         ref: formatRef(id),
-        url: jobPageUrl(id),
+        url: jobPageUrl(id, existing.title),
         domain_review_needed: !check.domainMatched,
         telegram,
       });
@@ -2421,7 +2422,7 @@ if (
 
       let telegram: Awaited<ReturnType<typeof broadcastAlert>> | null = null;
       if (body.notify_subscribers && status === "APPROVED" && created.id) {
-        telegram = await broadcastAlert(body.title, agencyName, jobPageUrl(Number(created.id)), trustScore, {
+        telegram = await broadcastAlert(body.title, agencyName, jobPageUrl(Number(created.id), body.title), trustScore, {
           dryRun: Boolean(body.dry_run),
           deadline: body.deadline || null,
         });
