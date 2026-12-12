@@ -370,7 +370,7 @@ function JobsPage() {
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center justify-between border-b border-border pb-4 font-sans text-xs">
                 <div className="flex items-center gap-3">
                   <span className="font-mono text-muted-foreground">
-                    Showing <strong className="text-foreground">{jobs.length}</strong> of <strong className="text-foreground">{totalCount}</strong> listings
+                    Showing <strong className="text-foreground">{jobs.length ? `${(currentPage - 1) * PAGE_SIZE + 1}–${(currentPage - 1) * PAGE_SIZE + jobs.length}` : 0}</strong> of <strong className="text-foreground">{totalCount}</strong> listings
                   </span>
                   {jobs.length > 0 && (search || agency || category || state || status || sortBy !== "recent") && (
                     <button

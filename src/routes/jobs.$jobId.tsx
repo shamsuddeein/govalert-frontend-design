@@ -780,7 +780,7 @@ function JobDetailPage() {
               {job.closing_date && (
                 <div className="min-w-0">
                   <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Confirmed closing date</dt>
-                  <dd className="mt-1 font-medium">{safeFormatDate(job.closing_date)}</dd>
+                  <dd className="mt-1 font-medium">{closingLabel(job.closing_date, job.deadline)}</dd>
                 </div>
               )}
               {job.deadline && (

@@ -37,21 +37,18 @@ function AdminIndexComponent() {
     setLoading(true);
     try {
       const [stats, alertStatsData, agencies, recentAlerts] =
-        await Promise.all([
+        await Promise.allSettled([
           adminApi.getUserStats(),
           adminApi.getAlertStats(),
           adminApi.getAgencies(),
-          adminApi.getAlerts({
-            status: "all",
-            search: "",
-            page: 1,
-            per_page: 5,
-          }),
+          adminApi.getAlerts({ page: 1 }),
         ]);
-      setUserStats(stats);
-      setAlertStats(alertStatsData);
-      setAgencyCount(agencies.length);
-      setAlerts(recentAlerts.results || []);
+      if (stats.status === "fulfilled") setUserStats(stats.value);
+      if (alertStatsData.status === "fulfilled") setAlertStats(alertStatsData.value);
+      if (agencies.status === "fulfilled") setAgencyCount(agencies.value.length);
+      if (recentAlerts.status === "fulfilled") setAlerts((recentAlerts.value.results || []).slice(0, 5));
+      const failed = [stats, alertStatsData, agencies, recentAlerts].find((r) => r.status === "rejected") as PromiseRejectedResult | undefined;
+      if (failed) toast.error(failed.reason?.message || "Some dashboard data failed to load.");
     } catch (e: any) {
       toast.error(e?.message || "Failed to load dashboard statistics.");
     } finally {

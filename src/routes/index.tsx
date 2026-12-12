@@ -498,7 +498,7 @@ function LatestJobs({
   const visibleJobs = hasFilters ? jobs : jobs.slice(0, 2);
 
   return (
-    <section id="recruitments" className="py-8 sm:py-12 bg-background font-sans">
+    <section id="recruitments" className="py-8 sm:py-12 bg-background font-sans scroll-mt-20 min-h-[320px]">
       <div className="mx-auto max-w-[1184px] px-4 sm:px-6">
         <div className="mb-6 flex flex-col justify-between gap-3 md:flex-row md:items-end">
           <div>
@@ -546,7 +546,7 @@ function LatestJobs({
           const categories = Array.from(new Set(jobs.map((j) => j.category).filter(Boolean))).sort();
           if (categories.length < 2) return null;
           return (
-            <div className="mb-6 flex flex-row items-center gap-[8px] overflow-x-auto pb-1 no-scrollbar" aria-label="Filter by category">
+            <div className="mb-6 flex flex-row items-center gap-[8px] overflow-x-auto pb-2 [mask-image:linear-gradient(to_right,black_92%,transparent)]" aria-label="Filter by category">
               <button type="button" onClick={() => setSelectedCategory(null)} className={`shrink-0 rounded-full px-3.5 py-2 text-[13px] border transition-colors cursor-pointer ${selectedCategory === null ? "bg-[#0a5c38] text-white border-[#0a5c38] dark:bg-[#3fb68e] dark:text-[#0c1015]" : "bg-white dark:bg-transparent text-foreground border-border hover:bg-[#f5f5f7] dark:hover:bg-white/[0.08]"}`}>All categories</button>
               {categories.map((category) => (
                 <button key={category} type="button" onClick={() => setSelectedCategory(selectedCategory === category ? null : category)} className={`shrink-0 rounded-full px-3.5 py-2 text-[13px] border transition-colors cursor-pointer ${selectedCategory === category ? "bg-[#0a5c38] text-white border-[#0a5c38] dark:bg-[#3fb68e] dark:text-[#0c1015]" : "bg-white dark:bg-transparent text-foreground border-border hover:bg-[#f5f5f7] dark:hover:bg-white/[0.08]"}`}>{category}</button>
@@ -694,7 +694,7 @@ function EmailCapture() {
   return (
     <section className="py-8 sm:py-12 bg-background font-sans">
       <div className="mx-auto max-w-[1184px] px-4 sm:px-6">
-        <div className="rounded-[18px] bg-[#f5f5f7] dark:bg-white/[0.04] px-5 py-6 sm:px-8">
+        <div className="rounded-[18px] bg-[#f5f5f7] dark:bg-white/[0.04] px-5 py-6 sm:px-8 max-w-3xl">
           <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Alerts</p>
           <h2 className="mt-1 text-[24px] sm:text-[28px] font-bold tracking-tight text-foreground">Never miss a closing date</h2>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">Telegram alerts are live now. Email alerts have not started yet — leave your email and we will tell you when they launch. No payment, ever.</p>

@@ -2020,7 +2020,7 @@ if (
       // tabs listed the same 7 approved jobs).
       const statusFilter = (url.searchParams.get("status") || "").toUpperCase().trim();
       const validStatuses = ["PENDING", "APPROVED", "REJECTED", "HELD", "SUPERSEDED"];
-      if (statusFilter && !validStatuses.includes(statusFilter)) {
+      if (statusFilter && statusFilter !== "ALL" && !validStatuses.includes(statusFilter)) {
         return jsonResponse({ error: `Unknown alert status: ${statusFilter}` }, 400);
       }
       const agencyFilter = (url.searchParams.get("agency") || "").trim();

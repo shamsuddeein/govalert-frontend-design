@@ -117,9 +117,7 @@ function AdminJobsCreate() {
       try {
         const data = await adminApi.getAgencies();
         setAgencies(data);
-        if (data.length > 0) {
-          setSelectedAgencyId(data[0].id);
-        }
+        // No auto-select: final review must reflect a real choice.
       } catch (err: any) {
         toast.error("Failed to load agency list.");
       } finally {
@@ -697,7 +695,7 @@ function AdminJobsCreate() {
             <ul className="text-xs space-y-1.5 font-sans">
               {[
                 ["Agency selected", Boolean(isCustomAgency ? customAgencyName.trim() : selectedAgencyId)],
-                ["Official logo (not initials)", !((!isCustomAgency && selectedAgency && agencyLogoIsInitialsFallback(selectedAgency.acronym, selectedAgency.logo_url)) || isCustomAgency)],
+                ["Official logo (not initials)", Boolean(!isCustomAgency && selectedAgency && !agencyLogoIsInitialsFallback(selectedAgency.acronym, selectedAgency.logo_url))],
                 ["Headline", Boolean(title.trim())],
                 ["Exact official announcement URL (not homepage)", Boolean(sourceUrl.trim())],
                 ["Advert published date", Boolean(advertDate)],
@@ -762,7 +760,7 @@ function AdminJobsCreate() {
             {/* Job Title */}
             <div>
               <h3 className="text-base font-bold text-foreground leading-snug">
-                {title || "Nigeria Customs Service (NCS) 2026 General Recruitment Open"}
+                {title || "Your headline will appear here"}
               </h3>
             </div>
 
@@ -809,7 +807,7 @@ function AdminJobsCreate() {
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 <span>{trustScore}% {trustScore >= 90 ? "Verified only if evidence complete" : trustScore >= 70 ? "Likely Official — not fully verified" : "Unconfirmed"}</span>
               </div>
-              <span className="text-[11px] text-muted-foreground font-mono">Ref: 0043-GA</span>
+              <span className="text-[11px] text-muted-foreground font-mono">Ref: assigned on publish</span>
             </div>
           </div>
         </div>
