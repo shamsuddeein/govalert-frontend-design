@@ -65,8 +65,9 @@ export const fetchAgencyJobsForSsr = createServerFn({ method: "GET" }).handler(
 // receive; a null return means the loader hands over nothing and the
 // page falls back to its existing client fetch.
 export const fetchJobsListForSsr = createServerFn({ method: "GET" }).handler(
-  async () => {
-    return callApi(`/api/v1/jobs`);
+  async ({ data }) => {
+    const search = String((data as { search?: string } | undefined)?.search ?? "").slice(0, 100);
+    return callApi(search ? `/api/v1/jobs?search=${encodeURIComponent(search)}` : `/api/v1/jobs`);
   },
 );
 

@@ -13,18 +13,24 @@ import { jobSlug } from "../lib/jobSlug";
 import { safeFormatDate, closingLabel, isJobClosed } from "../lib/formatDate";
 
 export const Route = createFileRoute("/search")({
+  // Shared/bookmarked search links (?q=UNIZIK) must server-render the
+  // filtered results, not the full list (bug hunt 2026-12-12).
+  validateSearch: (search: Record<string, unknown>) => ({
+    q: String(search.q ?? search.query ?? search.search ?? "").slice(0, 100),
+  }),
+  loaderDeps: ({ search }) => ({ q: search.q }),
   // Server-render the current listings (and the agency filter) so the
   // first HTML is a useful, indexable results page — it used to ship
   // only "Searching live database..." to crawlers and no-JS readers.
   // A loader miss returns nulls and the page falls back to its client
   // fetch; keyword/filter/sort changes fetch exactly as before.
-  loader: async () => {
+  loader: async ({ deps }) => {
     let initialJobs: DisplayJob[] | null = null;
     let initialCount: number | null = null;
     let initialAgencies: ApiAgency[] = [];
     try {
       const [jobsData, agenciesData] = await Promise.all([
-        fetchJobsListForSsr(),
+        fetchJobsListForSsr({ data: { search: deps.q } }),
         fetchAgenciesListForSsr(),
       ]);
       if (jobsData && Array.isArray(jobsData.results)) {
@@ -40,7 +46,7 @@ export const Route = createFileRoute("/search")({
     } catch {
       // Client fetch below is the fallback; never block the page.
     }
-    return { initialJobs, initialCount, initialAgencies };
+    return { initialJobs, initialCount, initialAgencies, initialQuery: deps.q };
   },
   component: SearchPage,
 });
@@ -106,9 +112,9 @@ const STATES = [
 ];
 
 function SearchPage() {
-  const { initialJobs, initialCount, initialAgencies } = Route.useLoaderData();
-  const [keyword, setKeyword] = useState("");
-  const [debouncedKeyword, setDebouncedKeyword] = useState("");
+  const { initialJobs, initialCount, initialAgencies, initialQuery } = Route.useLoaderData();
+  const [keyword, setKeyword] = useState(initialQuery);
+  const [debouncedKeyword, setDebouncedKeyword] = useState(initialQuery);
   const [category, setCategory] = useState("");
   const [location, setLocation] = useState("");
   const [status, setStatus] = useState("");
@@ -164,7 +170,7 @@ function SearchPage() {
   useEffect(() => {
     // Loader data + untouched filters = the server's results are
     // already on screen; refetching would only flash the loading line.
-    const isDefaultView = !debouncedKeyword && !category && !location && !status && !agency && sortBy === "recent";
+    const isDefaultView = debouncedKeyword === initialQuery && !category && !location && !status && !agency && sortBy === "recent";
     if (initialJobs !== null && isDefaultView) return;
     fetchResults();
     // eslint-disable-next-line react-hooks/exhaustive-deps

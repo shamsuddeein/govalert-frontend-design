@@ -4,6 +4,7 @@ import { eq, desc, asc, like, and, sql, or } from "drizzle-orm";
 import { bot, broadcastAlert , broadcastMessage} from "./telegram";
 import { jobSlug } from "../src/lib/jobSlug";
 import { hasVerificationEvidence } from "../src/lib/verification";
+import { isValidEmail } from "../src/lib/validation";
 import {
   ensureContentMigrated,
   getMedia,
@@ -22,6 +23,38 @@ function formatRef(id: number): string {
   return `${id.toString().padStart(4, "0")}-GA`;
 }
 
+// Strict email shape + caps for public forms (bug hunt 2026-12-12:
+// keyword subscriptions accepted "not-an-email" and 5,000-char queries).
+// Generic in-memory rate limit for public POSTs (per serverless instance;
+// a speed bump against flooding, same model as the login throttle).
+const rateBuckets = new Map<string, number[]>();
+function clientIp(request: Request): string {
+  return (request.headers.get("x-forwarded-for") || "").split(",")[0].trim() || request.headers.get("x-real-ip") || request.headers.get("cf-connecting-ip") || "unknown";
+}
+function rateLimited(key: string, max: number, windowMs: number): boolean {
+  const now = Date.now();
+  const recent = (rateBuckets.get(key) || []).filter((t) => now - t < windowMs);
+  if (recent.length >= max) { rateBuckets.set(key, recent); return true; }
+  recent.push(now); rateBuckets.set(key, recent);
+  if (rateBuckets.size > 10000) for (const [k, v] of rateBuckets) if (!v.some((t) => now - t < windowMs)) rateBuckets.delete(k);
+  return false;
+}
+// Never leak internal error detail to clients; log server-side only.
+function serverError(err: unknown): Response {
+  console.error("API error:", err);
+  return jsonResponse({ error: "Something went wrong. Please try again." }, 500);
+}
+// closing_date is an ISO calendar date or null — never prose. FPE's
+// stored value is the advert's "six weeks…" wording; that belongs in
+// deadline/closing_date_text, not a field consumers parse as a date.
+function isoClosingDate(v: unknown): string | null {
+  const m = String(v || "").match(/^(\d{4}-\d{2}-\d{2})/);
+  return m ? m[1] : null;
+}
+function closingDateText(v: unknown): string | null {
+  const t = String(v || "").trim();
+  return t && !isoClosingDate(t) ? t : null;
+}
 function parseRef(ref: string): number | null {
   const match = ref.match(/^(\d+)/);
   return match ? parseInt(match[1], 10) : null;
@@ -108,7 +141,7 @@ function validateOfficialSourceUrl(rawUrl: unknown, officialDomains: string[]): 
   try { parsed = new URL(url); } catch { return { ok: false, error: "Official source URL is not a valid URL." }; }
   if (parsed.protocol !== "https:") return { ok: false, error: "Official source URL must use https." };
   const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
-  if ((parsed.pathname === "/" || parsed.pathname === "") && !parsed.search) {
+  if (parsed.pathname === "/" || parsed.pathname === "" || /^\/(index|home)(\.[a-z]+)?\/?$/i.test(parsed.pathname)) {
     return { ok: false, error: "An agency homepage is not an official source. Link the exact announcement page." };
   }
   const AGGREGATORS = ["blogspot.com", "wordpress.com", "facebook.com", "x.com", "twitter.com", "t.me", "whatsapp.com"];
@@ -330,7 +363,7 @@ function generateTokens(user: { id: number; email: string; username: string; is_
     username: String(user.username || ""),
     isStaff,
     isSuperuser,
-    exp: now + 7 * 24 * 3600,
+    exp: now + 24 * 3600,
     type: "access",
   };
 
@@ -340,7 +373,7 @@ function generateTokens(user: { id: number; email: string; username: string; is_
     username: String(user.username || ""),
     isStaff,
     isSuperuser,
-    exp: now + 30 * 24 * 3600,
+    exp: now + 14 * 24 * 3600,
     type: "refresh",
   };
 
@@ -392,13 +425,15 @@ async function getAuthUser(request: Request): Promise<{ id: number; email: strin
   const token = authHeader.slice(7).trim();
   const payload = verifyToken(token, "access");
   if (!payload) return null;
-  return {
-    id: payload.userId,
-    email: payload.email,
-    username: payload.username,
-    isStaff: payload.isStaff,
-    isSuperuser: payload.isSuperuser,
-  };
+  // DB recheck: staff/superuser/active come from the database, not the
+  // token claim, so demotion or deactivation takes effect immediately
+  // instead of when the token expires.
+  try {
+    const res = await client.execute({ sql: "SELECT id, email, username, is_staff, is_superuser, is_active FROM auth_user WHERE id = ? LIMIT 1", args: [payload.userId] });
+    const u: any = res.rows[0];
+    if (!u || u.is_active === 0) return null;
+    return { id: Number(u.id), email: String(u.email || ""), username: String(u.username || ""), isStaff: Boolean(u.is_staff), isSuperuser: Boolean(u.is_superuser) };
+  } catch { return null; }
 }
 
 async function requireStaffAuth(request: Request): Promise<{ id: number; email: string; username: string; isStaff: boolean; isSuperuser: boolean } | Response> {
@@ -518,6 +553,20 @@ async function ensurePrivateSectorCategory() {
   }
 }
 
+let hasEnsuredBugHuntCleanup = false;
+// Bug-hunt probes (2026-12-12) created junk rows through the then-
+// unvalidated public forms: 2 keyword subscriptions (invalid email /
+// 5,000-char query) and test account user 16 (nobody@example.invalid,
+// non-staff). Delete exactly those, idempotently, on first request.
+async function ensureBugHuntCleanup() {
+  if (hasEnsuredBugHuntCleanup) return;
+  try {
+    await client.execute("DELETE FROM keyword_subscriptions WHERE email NOT LIKE '%@%.%' OR LENGTH(query_text) > 100");
+    await client.execute("DELETE FROM web_users WHERE user_id = 16 AND EXISTS (SELECT 1 FROM auth_user WHERE id = 16 AND email = 'nobody@example.invalid' AND is_staff = 0)");
+    await client.execute("DELETE FROM auth_user WHERE id = 16 AND email = 'nobody@example.invalid' AND is_staff = 0");
+    hasEnsuredBugHuntCleanup = true;
+  } catch (err) { console.warn("Bug-hunt cleanup failed:", err); }
+}
 async function handleApiRequestInternal(request: Request): Promise<Response | null> {
   const url = new URL(request.url);
   const pathname = url.pathname.replace(/\/$/, "") || "/";
@@ -531,6 +580,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
   // lazily on first request (idempotent; see server/content-system.ts).
   await ensureContentMigrated(url.origin);
   await ensurePrivateSectorCategory();
+  await ensureBugHuntCleanup();
 
   // Uploaded/migrated images stored in the database.
   if (pathname.startsWith("/api/v1/media/") && method === "GET") {
@@ -634,7 +684,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         recruitment_history: [],
       });
     } catch (err: any) {
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -647,8 +697,15 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       const agencyFilter = url.searchParams.get("agency") || url.searchParams.get("agency_slug");
       const locationFilter = url.searchParams.get("location");
       const ordering = url.searchParams.get("ordering");
-      const page = Math.max(1, parseInt(url.searchParams.get("page") || "1", 10) || 1);
-      const pageSize = Math.min(100, Math.max(1, parseInt(url.searchParams.get("page_size") || "100", 10) || 100));
+      const ALLOWED_STATUS = ["closed", "verified", "closing_soon", "new_opening", "all"];
+      if (statusFilter && !ALLOWED_STATUS.includes(statusFilter)) return jsonResponse({ detail: `Unknown status filter. Allowed: ${ALLOWED_STATUS.join(", ")}` }, 400);
+      if (ordering && !["published_at", "title", "deadline"].includes(ordering)) return jsonResponse({ detail: "Unknown ordering. Allowed: published_at, title, deadline" }, 400);
+      const pageRaw = url.searchParams.get("page");
+      const sizeRaw = url.searchParams.get("page_size") || url.searchParams.get("limit");
+      if (pageRaw !== null && !/^[1-9]\d*$/.test(pageRaw)) return jsonResponse({ detail: "page must be a positive integer." }, 400);
+      if (sizeRaw !== null && !/^[1-9]\d*$/.test(sizeRaw)) return jsonResponse({ detail: "page_size must be a positive integer." }, 400);
+      const page = pageRaw ? parseInt(pageRaw, 10) : 1;
+      const pageSize = Math.min(100, sizeRaw ? parseInt(sizeRaw, 10) : 100);
 
       const query = db
         .select({
@@ -748,10 +805,11 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           const ac = isClosedAlert(a.eventType, a.closingDate) ? 1 : 0;
           const bc = isClosedAlert(b.eventType, b.closingDate) ? 1 : 0;
           if (ac !== bc) return ac - bc;
-          if (!a.closingDate && !b.closingDate) return 0;
-          if (!a.closingDate) return 1;
-          if (!b.closingDate) return -1;
-          return a.closingDate.localeCompare(b.closingDate);
+          const ad = isoClosingDate(a.closingDate), bd = isoClosingDate(b.closingDate);
+          if (!ad && !bd) return 0;
+          if (!ad) return 1;
+          if (!bd) return -1;
+          return ad.localeCompare(bd);
         });
       }
       const total = filtered.length;
@@ -774,7 +832,8 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         // state-college recruitments.)
         location_state: row.locationState || row.portalLocationState || "Federal",
         location: row.location || null,
-        closing_date: row.closingDate || null,
+        closing_date: isoClosingDate(row.closingDate),
+        closing_date_text: closingDateText(row.closingDate),
         official_url: row.sourceUrl,
         cover_image: row.coverImageUrl || null,
         agency_logo_url: publicAgencyLogoUrl(row.agencyLogoUrl),
@@ -784,7 +843,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       return jsonResponse({ results, count: total });
     } catch (err: any) {
       console.error("Error in /api/v1/jobs:", err);
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -859,7 +918,8 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           is_verified: isPubliclyVerified(row),
           verification_status: publicJobStatus(row),
           deadline: row.deadline || null,
-          closing_date: row.closingDate || null,
+          closing_date: isoClosingDate(row.closingDate),
+        closing_date_text: closingDateText(row.closingDate),
           verified_at: row.verifiedAt || null,
           published_at: row.createdAt || null,
           original_published_date: row.originalPublishedDate || null,
@@ -885,7 +945,8 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         category: row.agencyCategory || "General",
         location_state: row.locationState || row.portalLocationState || "Federal",
         location: row.location || null,
-        closing_date: row.closingDate || null,
+        closing_date: isoClosingDate(row.closingDate),
+        closing_date_text: closingDateText(row.closingDate),
         description: row.description || "",
         intro: row.intro || null,
         cover_image: row.coverImageUrl || null,
@@ -897,7 +958,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         requirements: row.requirements ? row.requirements.split("\n") : ["Valid National Identification Number (NIN)", "Educational and professional certifications"],
       });
     } catch (err: any) {
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -918,7 +979,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         if (!agency?.logoUrl) issues.push({ ref, risk: "medium", issue: "Agency has no official logo (initials fallback)" });
         const missing = missingEssentials(a);
         if (missing.length) issues.push({ ref, risk: "high", issue: `Missing essential: ${missing.join(", ")}` });
-        try { const u = new URL(a.sourceUrl); if ((u.pathname === "/" || u.pathname === "") && !u.search) issues.push({ ref, risk: "high", issue: "Source URL is an agency homepage, not the exact announcement" }); } catch { issues.push({ ref, risk: "high", issue: "Source URL is not a valid URL" }); }
+        try { const u = new URL(a.sourceUrl); if (u.pathname === "/" || u.pathname === "") issues.push({ ref, risk: "high", issue: "Source URL is an agency homepage, not the exact announcement" }); } catch { issues.push({ ref, risk: "high", issue: "Source URL is not a valid URL" }); }
         if (a.closingDate && a.closingDate < lagosToday() && a.eventType !== "RECRUITMENT_CLOSED") issues.push({ ref, risk: "medium", issue: "Closing date passed (shown closed automatically; confirm event type)" });
         if ((a.trustScore ?? 0) >= 90 && !isPubliclyVerified(a) && !isClosedAlert(a.eventType, a.closingDate)) issues.push({ ref, risk: "high", issue: "Trust score 90+ but verification evidence incomplete — public label downgraded to likely" });
         const src = String(a.sourceUrl || "").trim();
@@ -926,7 +987,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         if (src) seenSource.set(src, a.id);
       }
       return jsonResponse({ checked_at: new Date().toISOString(), published: all.filter((x: any) => x.status === "APPROVED").length, issues, note: "Internal evidence audit. External source reachability is checked in hunt runs; some official sites block automated checks (403) while working in a browser." });
-    } catch (err: any) { return jsonResponse({ error: err.message }, 500); }
+    } catch (err: any) { return serverError(err); }
   }
 
   // ─── 5. Audit Log ──────────────────────────────────────────────────────────
@@ -937,7 +998,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       const logs = await db.select().from(auditLogs).orderBy(desc(auditLogs.createdAt)).limit(50);
       return jsonResponse({ results: logs, count: logs.length });
     } catch (err: any) {
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -947,7 +1008,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       const posts = await db.select().from(blogPosts).where(eq(blogPosts.isPublished, true)).orderBy(desc(blogPosts.createdAt));
       return jsonResponse({ results: posts, count: posts.length });
     } catch (err: any) {
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -959,7 +1020,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       if (!post) return jsonResponse({ detail: "Blog post not found" }, 404);
       return jsonResponse(post);
     } catch (err: any) {
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -984,7 +1045,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       }));
       return jsonResponse({ results: formatted, count: formatted.length });
     } catch (err: any) {
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -1050,7 +1111,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         updated_at: created.updated_at || now,
       }, 201);
     } catch (err: any) {
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -1100,7 +1161,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         updated_at: updated.updatedAt || updated.createdAt || new Date().toISOString(),
       });
     } catch (err: any) {
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -1110,30 +1171,25 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       await db.delete(blogPosts).where(eq(blogPosts.id, id));
       return jsonResponse({ detail: "Blog post deleted." });
     } catch (err: any) {
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
   // ─── 7. Keyword Subscriptions ──────────────────────────────────────────────
   if (pathname === "/api/v1/keyword-subscriptions" && method === "POST") {
     try {
-      const body = await request.json();
+      if (rateLimited(`kwsub|${clientIp(request)}`, 10, 60 * 60 * 1000)) return jsonResponse({ detail: "Too many requests. Please try again later." }, 429);
+      const body = await request.json().catch(() => ({}));
       const email = String(body.email || "").trim().toLowerCase();
-      const queryText = String(body.query_text || "").trim();
-
-      if (!email || !queryText) {
-        return jsonResponse({ detail: "Email and search keyword are required." }, 400);
-      }
-
-      await db.insert(keywordSubscriptions).values({
-        email,
-        queryText,
-        isActive: true,
-      });
-
+      const queryText = String(body.query_text || "").trim().replace(/\s+/g, " ");
+      if (!isValidEmail(email)) return jsonResponse({ detail: "Please enter a valid email address." }, 400);
+      if (!queryText || queryText.length > 100) return jsonResponse({ detail: "Search keyword is required (max 100 characters)." }, 400);
+      const existing = await db.select().from(keywordSubscriptions).where(and(eq(keywordSubscriptions.email, email), eq(keywordSubscriptions.queryText, queryText))).limit(1);
+      if (existing.length > 0) return jsonResponse({ detail: "You are already subscribed to alerts for this keyword." }, 200);
+      await db.insert(keywordSubscriptions).values({ email, queryText, isActive: true });
       return jsonResponse({ detail: "Successfully subscribed to keyword alerts!" }, 201);
     } catch (err: any) {
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -1227,7 +1283,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       });
     } catch (err: any) {
       console.error("Error in POST /api/auth/token:", err);
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -1242,10 +1298,11 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       const email = String(body.email || "").toLowerCase().trim();
       const password = String(body.password || "");
 
-      if (!email || !email.includes("@")) {
+      if (rateLimited(`register|${clientIp(request)}`, 5, 60 * 60 * 1000)) return jsonResponse({ detail: "Too many registration attempts. Please try again later." }, 429);
+      if (!isValidEmail(email) || name.length > 100) {
         return jsonResponse({ email: ["Please enter a valid email address."] }, 400);
       }
-      if (!password || password.length < 8) {
+      if (!password || password.length < 8 || password.length > 128) {
         return jsonResponse({ password: ["Password must be at least 8 characters long."] }, 400);
       }
 
@@ -1254,7 +1311,8 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         args: [email],
       });
       if (existing.rows.length > 0) {
-        return jsonResponse({ email: ["A user with this email already exists."] }, 400);
+        // Generic: never confirm whether an email is registered.
+        return jsonResponse({ detail: "Unable to register with these details. If you already have an account, please sign in." }, 400);
       }
 
       const nameParts = name.split(" ").filter(Boolean);
@@ -1304,7 +1362,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       );
     } catch (err: any) {
       console.error("Error in POST /api/auth/register:", err);
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -1342,7 +1400,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         access: newTokens.access,
       });
     } catch (err: any) {
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -1439,7 +1497,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       });
     } catch (err: any) {
       console.error("Error in POST /api/auth/google:", err);
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -1496,7 +1554,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         });
       } catch (err: any) {
         console.error("Error in GET /api/auth/me:", err);
-        return jsonResponse({ error: err.message }, 500);
+        return serverError(err);
       }
     }
 
@@ -1563,7 +1621,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         });
       } catch (err: any) {
         console.error("Error in PATCH /api/auth/me:", err);
-        return jsonResponse({ error: err.message }, 500);
+        return serverError(err);
       }
     }
   }
@@ -1612,7 +1670,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       return jsonResponse({ detail: "Password changed successfully." });
     } catch (err: any) {
       console.error("Error in /api/auth/password/change:", err);
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -1645,7 +1703,7 @@ if (
     return jsonResponse(watchers);
   } catch (err: any) {
     console.error("Error in GET /api/v1/me/keyword-watchers:", err);
-    return jsonResponse({ error: err.message }, 500);
+    return serverError(err);
   }
 }
 if (
@@ -1680,7 +1738,7 @@ if (
     return jsonResponse({ detail: "Keyword alert removed." });
   } catch (err: any) {
     console.error("Error in DELETE /api/v1/me/keyword-watchers:", err);
-    return jsonResponse({ error: err.message }, 500);
+    return serverError(err);
   }
 }
 // 8.8 Saved Jobs
@@ -1714,7 +1772,8 @@ if (
         category: String(row.agency_category || "General"),
         location_state: String(row.location_state || "Federal"),
         location: row.location ? String(row.location) : null,
-        closing_date: row.closing_date ? String(row.closing_date) : null,
+        closing_date: isoClosingDate(row.closing_date),
+        closing_date_text: closingDateText(row.closing_date),
         official_url: String(row.source_url || ""),
         portal_status: normalizePortalStatus({ status: row.portal_status, lastCheckedAt: row.portal_last_checked || null }),
         portal_last_checked: row.portal_last_checked || null,
@@ -1724,7 +1783,7 @@ if (
       return jsonResponse(results);
     } catch (err: any) {
       console.error("Error in GET /api/v1/me/saved-jobs:", err);
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -1761,7 +1820,7 @@ if (
       return jsonResponse({ detail: "Job saved successfully.", ref }, 201);
     } catch (err: any) {
       console.error("Error in POST /api/v1/me/saved-jobs:", err);
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -1787,7 +1846,7 @@ if (
       return jsonResponse({ detail: "Job removed from saved list.", ref: refPart });
     } catch (err: any) {
       console.error("Error in DELETE /api/v1/me/saved-jobs:", err);
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -1867,7 +1926,7 @@ if (
       });
       return jsonResponse({ detail: "All notifications marked as read.", updated_count: Number(updateRes.rowsAffected || 0) });
     } catch (err: any) {
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -1892,7 +1951,7 @@ if (
           });
           return jsonResponse({ detail: "Notification marked as read.", id });
         } catch (err: any) {
-          return jsonResponse({ error: err.message }, 500);
+          return serverError(err);
         }
       }
 
@@ -1909,7 +1968,7 @@ if (
           });
           return jsonResponse({ detail: "Notification deleted.", id });
         } catch (err: any) {
-          return jsonResponse({ error: err.message }, 500);
+          return serverError(err);
         }
       }
     }
@@ -2009,7 +2068,7 @@ if (
         oldest_pending_age_hours: oldestPendingAgeHours,
       });
     } catch (err: any) {
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -2083,7 +2142,8 @@ if (
         location_state: a.locationState || "",
         location: a.location || "",
         description: a.description || "",
-        closing_date: a.closingDate || null,
+        closing_date: isoClosingDate(a.closingDate),
+          closing_date_text: closingDateText(a.closingDate),
         positions: a.positions || "Cadre Openings",
         requirements: a.requirements || "Standard Requirements",
         source_url: a.sourceUrl,
@@ -2114,7 +2174,7 @@ if (
 
       return jsonResponse({ results: formatted, count: formatted.length });
     } catch (err: any) {
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -2141,7 +2201,7 @@ if (
 
       return jsonResponse({ detail: "Alert approved and published.", telegram });
     } catch (err: any) {
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -2189,7 +2249,7 @@ if (
         telegram,
       });
     } catch (err: any) {
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -2199,7 +2259,7 @@ if (
       await db.update(alerts).set({ status: "REJECTED", isVerified: false, updatedAt: new Date().toISOString() }).where(eq(alerts.id, id));
       return jsonResponse({ detail: "Alert marked as rejected/fake." });
     } catch (err: any) {
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -2209,7 +2269,7 @@ if (
       await db.update(alerts).set({ status: "HELD", isVerified: false, updatedAt: new Date().toISOString() }).where(eq(alerts.id, id));
       return jsonResponse({ detail: "Alert held for supervisor review." });
     } catch (err: any) {
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -2269,7 +2329,8 @@ if (
         location_state: a.locationState || "",
         location: a.location || "",
         description: a.description || "",
-        closing_date: a.closingDate || null,
+        closing_date: isoClosingDate(a.closingDate),
+          closing_date_text: closingDateText(a.closingDate),
         positions: a.positions || "Cadre Openings",
         requirements: a.requirements || "Standard Requirements",
         source_url: a.sourceUrl,
@@ -2298,7 +2359,7 @@ if (
         recruitment_event: null,
       });
     } catch (err: any) {
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -2424,7 +2485,8 @@ if (
         location_state: a.locationState || "",
         location: a.location || "",
         description: a.description || "",
-        closing_date: a.closingDate || null,
+        closing_date: isoClosingDate(a.closingDate),
+          closing_date_text: closingDateText(a.closingDate),
         positions: a.positions || "Cadre Openings",
         requirements: a.requirements || "Standard Requirements",
         source_url: a.sourceUrl,
@@ -2453,7 +2515,7 @@ if (
         recruitment_event: null,
       });
     } catch (err: any) {
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -2470,7 +2532,7 @@ if (
       await db.delete(alerts).where(eq(alerts.id, id));
       return jsonResponse({ detail: "Alert deleted permanently.", id });
     } catch (err: any) {
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -2633,7 +2695,7 @@ if (
         },
       }, 201);
     } catch (err: any) {
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -2711,7 +2773,7 @@ if (
       return jsonResponse(results);
     } catch (err: any) {
       console.error("Error in /api/v1/admin/agencies:", err);
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -2766,7 +2828,7 @@ if (
 
       return jsonResponse(created, 201);
     } catch (err: any) {
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -2826,7 +2888,7 @@ if (
       const [updated] = await db.select().from(agencies).where(eq(agencies.id, id)).limit(1);
       return jsonResponse(updated);
     } catch (err: any) {
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -2836,7 +2898,7 @@ if (
       await db.update(agencies).set({ isActive: false }).where(eq(agencies.id, id));
       return jsonResponse({ detail: "Agency deactivated.", is_active: false });
     } catch (err: any) {
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -2895,7 +2957,7 @@ if (
 
       return jsonResponse(mapped);
     } catch (err: any) {
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -2933,7 +2995,7 @@ if (
         created_at: updated.createdAt,
       });
     } catch (err: any) {
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -3062,7 +3124,7 @@ if (
         daily_trend_7_days: dailyTrend,
       });
     } catch (err: any) {
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -3108,7 +3170,7 @@ if (
         },
       });
     } catch (err: any) {
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -3220,7 +3282,7 @@ if (
         count: totalCount,
       });
     } catch (err: any) {
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -3248,7 +3310,7 @@ if (
       }
       return jsonResponse({ status: "success", is_active: newActive });
     } catch (err: any) {
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
   // Delete a web user (staff only)
@@ -3270,7 +3332,7 @@ if (
         ]);
       return jsonResponse({ ok: true, id: userId });
     } catch (err: any) {
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -3299,7 +3361,7 @@ if (
 
       return jsonResponse(mapped);
     } catch (err: any) {
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -3333,7 +3395,7 @@ if (
         total_delivered: 1,
       });
     } catch (err: any) {
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
@@ -3354,7 +3416,7 @@ if (
       return jsonResponse({ ok: true });
     } catch (err: any) {
       console.error("Telegram webhook error:", err);
-      return jsonResponse({ error: err.message }, 500);
+      return serverError(err);
     }
   }
 
