@@ -69,7 +69,7 @@ function AdminAlertsComponent() {
     setLoading(true);
     try {
       const res = await adminApi.getAlerts({ status });
-      setAlerts(res.results || []);
+      setAlerts((res.results || []).filter((a) => a.status === status));
     } catch (err: any) {
       toast.error(err?.message || "Failed to load alerts.");
     } finally {
@@ -135,22 +135,22 @@ function AdminAlertsComponent() {
 
         <div className="bg-card border border-border rounded-[8px] p-4 space-y-1 shadow-sm">
           <div className="flex items-center justify-between text-muted-foreground text-xs font-sans font-semibold">
-            <span>Approved Today</span>
+            <span>Approved Total</span>
             <CheckCircle2 className="h-4 w-4 text-[#0e311d] dark:text-[#d3ab56]" />
           </div>
           <div className="text-2xl font-bold font-sans text-[#0e311d] dark:text-[#d3ab56]">
-            {stats ? stats.approved_today : ":"}
+            {stats ? (stats.approved_total ?? stats.approved_today) : ":"}
           </div>
           <div className="text-[11px] text-muted-foreground font-sans">Verified & dispatched</div>
         </div>
 
         <div className="bg-card border border-border rounded-[8px] p-4 space-y-1 shadow-sm">
           <div className="flex items-center justify-between text-muted-foreground text-xs font-sans font-semibold">
-            <span>Rejected Today</span>
+            <span>Rejected Total</span>
             <XCircle className="h-4 w-4 text-destructive" />
           </div>
           <div className="text-2xl font-bold font-sans text-destructive">
-            {stats ? stats.rejected_today : ":"}
+            {stats ? (stats.rejected_total ?? stats.rejected_today) : ":"}
           </div>
           <div className="text-[11px] text-muted-foreground font-sans">Flagged false / fake</div>
         </div>

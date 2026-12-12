@@ -1829,6 +1829,22 @@ if (
       const pending = allAlerts.filter((a) => a.status === "PENDING");
       const approved = allAlerts.filter((a) => a.status === "APPROVED");
       const rejected = allAlerts.filter((a) => a.status === "REJECTED");
+      // "Today" means the Africa/Lagos calendar day. SQLite
+      // CURRENT_TIMESTAMP values carry no zone and are UTC; ISO values
+      // from JS already carry one. Totals are reported separately so a
+      // total is never labelled as today's count.
+      const lagosDateOf = (value?: string | null): string | null => {
+        if (!value) return null;
+        const raw = String(value).trim();
+        const parsed = new Date(/(Z|[+-]\d{2}:?\d{2})$/.test(raw) ? raw : `${raw.replace(" ", "T")}Z`);
+        if (Number.isNaN(parsed.getTime())) return null;
+        return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(parsed);
+      };
+      const today = lagosToday();
+      const approvedToday = approved.filter(
+        (a) => lagosDateOf(a.verifiedAt) === today || lagosDateOf(a.updatedAt) === today && lagosDateOf(a.createdAt) === today,
+      );
+      const rejectedToday = rejected.filter((a) => lagosDateOf(a.updatedAt) === today);
 
       let oldestPendingAgeHours = 0;
       if (pending.length > 0) {
@@ -1841,8 +1857,12 @@ if (
 
       return jsonResponse({
         pending_count: pending.length,
-        approved_today: approved.length,
-        rejected_today: rejected.length,
+        approved_today: approvedToday.length,
+        rejected_today: rejectedToday.length,
+        approved_total: approved.length,
+        rejected_total: rejected.length,
+        held_count: allAlerts.filter((a) => a.status === "HELD").length,
+        superseded_count: allAlerts.filter((a) => a.status === "SUPERSEDED").length,
         avg_review_time_minutes: null, // no review-time records are kept yet
         oldest_pending_age_hours: oldestPendingAgeHours,
       });
@@ -1853,7 +1873,17 @@ if (
 
   if (pathname === "/api/v1/admin/alerts" && method === "GET") {
     try {
-      const allAlerts = await db
+      // Honour ?status= — the admin tabs each ask for one status and
+      // must never receive every alert (bug seen 2026-12-12: all five
+      // tabs listed the same 7 approved jobs).
+      const statusFilter = (url.searchParams.get("status") || "").toUpperCase().trim();
+      const validStatuses = ["PENDING", "APPROVED", "REJECTED", "HELD", "SUPERSEDED"];
+      if (statusFilter && !validStatuses.includes(statusFilter)) {
+        return jsonResponse({ error: `Unknown alert status: ${statusFilter}` }, 400);
+      }
+      const agencyFilter = (url.searchParams.get("agency") || "").trim();
+      const aiFilter = (url.searchParams.get("ai_classification") || "").toUpperCase().trim();
+      const rows = await db
         .select({
           id: alerts.id,
           title: alerts.title,
@@ -1892,6 +1922,12 @@ if (
         .leftJoin(portals, eq(alerts.portalId, portals.id))
         .orderBy(desc(alerts.createdAt));
 
+      const allAlerts = rows.filter(
+        (a) =>
+          (!statusFilter || a.status === statusFilter) &&
+          (!agencyFilter || a.agencyAcronym === agencyFilter || a.agencyName === agencyFilter) &&
+          (!aiFilter || (a.aiClassification || "").toUpperCase() === aiFilter),
+      );
       const formatted = allAlerts.map((a) => ({
         id: a.id,
         title: a.title,
@@ -1945,7 +1981,7 @@ if (
     try {
       const [toApprove] = await db.select().from(alerts).where(eq(alerts.id, id)).limit(1);
       const trustOk = (toApprove?.trustScore ?? 0) >= 90;
-      await db.update(alerts).set({ status: "APPROVED", isVerified: trustOk, verifiedAt: trustOk ? new Date().toISOString() : null }).where(eq(alerts.id, id));
+      await db.update(alerts).set({ status: "APPROVED", isVerified: trustOk, verifiedAt: trustOk ? new Date().toISOString() : null, updatedAt: new Date().toISOString() }).where(eq(alerts.id, id));
 
       const [alertRow] = await db.select().from(alerts).where(eq(alerts.id, id)).limit(1);
       let telegram: Awaited<ReturnType<typeof broadcastAlert>> | null = null;
@@ -2010,7 +2046,7 @@ if (
   if (pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)\/reject/) && method === "POST") {
     const id = parseInt(pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)/)![1], 10);
     try {
-      await db.update(alerts).set({ status: "REJECTED", isVerified: false }).where(eq(alerts.id, id));
+      await db.update(alerts).set({ status: "REJECTED", isVerified: false, updatedAt: new Date().toISOString() }).where(eq(alerts.id, id));
       return jsonResponse({ detail: "Alert marked as rejected/fake." });
     } catch (err: any) {
       return jsonResponse({ error: err.message }, 500);
@@ -2020,7 +2056,7 @@ if (
   if (pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)\/hold/) && method === "POST") {
     const id = parseInt(pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)/)![1], 10);
     try {
-      await db.update(alerts).set({ status: "HELD" }).where(eq(alerts.id, id));
+      await db.update(alerts).set({ status: "HELD", updatedAt: new Date().toISOString() }).where(eq(alerts.id, id));
       return jsonResponse({ detail: "Alert held for supervisor review." });
     } catch (err: any) {
       return jsonResponse({ error: err.message }, 500);
