@@ -38,6 +38,7 @@ const CATEGORIES = [
   "Transport and Infrastructure",
   "Civil Service",
   "Energy and Resources",
+  "Private Sector",
 ];
 
 const STATES = [
