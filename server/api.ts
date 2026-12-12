@@ -3,6 +3,7 @@ import { db, client, agencies, portals, alerts, blogPosts, auditLogs, keywordSub
 import { eq, desc, asc, like, and, sql, or } from "drizzle-orm";
 import { bot, broadcastAlert , broadcastMessage} from "./telegram";
 import { jobSlug } from "../src/lib/jobSlug";
+import { hasVerificationEvidence } from "../src/lib/verification";
 import {
   ensureContentMigrated,
   getMedia,
@@ -37,21 +38,57 @@ function isClosedAlert(eventType?: string | null, closingDate?: string | null): 
   if (eventType === "RECRUITMENT_CLOSED") return true;
   return Boolean(closingDate && closingDate < lagosToday());
 }
-// Public verification label. "verified" requires BOTH editorial approval
-// (status APPROVED) AND a trust score of 90+ — the same band the admin
-// form calls "Verified Official". 70-89 is "likely" (likely official, not
-// fully verified); below that the listing is still being checked. Editorial
-// approval alone never makes a listing "verified" in public.
-function publicJobStatus(row: { eventType?: string | null; closingDate?: string | null; trustScore?: number | null; status?: string | null }): string {
+// Public verification label — EVIDENCE, not score alone (Owner rule
+// 2026-12-12). "verified" requires ALL of: editorial approval (APPROVED),
+// trust score 90+, the stored is_verified evidence flag, a verified_at
+// timestamp, and a direct official source URL. A high score by itself
+// never makes a listing verified; missing evidence downgrades to
+// "likely". Pending/held/rejected listings are never public at all.
+type EvidenceRow = { eventType?: string | null; closingDate?: string | null; trustScore?: number | null; status?: string | null; isVerified?: boolean | number | null; verifiedAt?: string | null; sourceUrl?: string | null };
+function isPubliclyVerified(row: EvidenceRow): boolean {
+  return hasVerificationEvidence(row);
+}
+function publicJobStatus(row: EvidenceRow): string {
   if (isClosedAlert(row.eventType, row.closingDate)) return "closed";
-  const trust = row.trustScore ?? 0;
-  const approved = !row.status || row.status === "APPROVED";
-  if (approved && trust >= 90) return "verified";
-  if (trust >= 70) return "likely";
+  if (isPubliclyVerified(row)) return "verified";
+  if ((row.trustScore ?? 0) >= 70) return "likely";
   return "updating";
 }
-function isPubliclyVerified(row: { trustScore?: number | null; status?: string | null; isVerified?: boolean | number | null }): boolean {
-  return Boolean(row.isVerified) && (!row.status || row.status === "APPROVED") && (row.trustScore ?? 0) >= 90;
+// Essential fields before an alert may go public. Drafts (PENDING/HELD)
+// may be incomplete; APPROVED may not.
+function missingEssentials(a: { title?: unknown; sourceUrl?: unknown; closingDate?: unknown; deadline?: unknown; originalPublishedDate?: unknown; description?: unknown; intro?: unknown }): string[] {
+  const missing: string[] = [];
+  if (!String(a.title || "").trim()) missing.push("title");
+  if (!String(a.sourceUrl || "").trim()) missing.push("official source URL");
+  if (!String(a.closingDate || "").trim() && !String(a.deadline || "").trim()) missing.push("closing date/deadline");
+  if (!String(a.originalPublishedDate || "").trim()) missing.push("advert published date");
+  if (!String(a.description || "").trim() && !String(a.intro || "").trim()) missing.push("description/intro");
+  return missing;
+}
+// Telegram delivery record + duplicate prevention, stored in the
+// existing audit_logs table (no schema change). A broadcast is only
+// reported sent when Telegram returned a message id; that record also
+// blocks accidental duplicate announcements for the same alert.
+async function telegramAlreadySent(alertId: number): Promise<boolean> {
+  const rows = await db.select().from(auditLogs).where(eq(auditLogs.action, "TELEGRAM_BROADCAST_SENT")).catch(() => []);
+  return rows.some((r: any) => String(r.details || "").includes(`alert:${alertId} `) || String(r.details || "").endsWith(`alert:${alertId}`));
+}
+async function recordTelegram(alertId: number, result: { sent: boolean; dryRun: boolean; messageId: number | null; detail: string }) {
+  if (result.dryRun) return;
+  await db.insert(auditLogs).values({
+    action: result.sent ? "TELEGRAM_BROADCAST_SENT" : "TELEGRAM_BROADCAST_FAILED",
+    details: `alert:${alertId} message_id:${result.messageId ?? "none"} ${result.detail}`,
+    actor: "Admin publish",
+    createdAt: new Date().toISOString(),
+  }).catch(() => {});
+}
+async function broadcastOnce(alertId: number, title: string, agencyName: string, url: string, trustScore: number, deadline?: string | null, force = false) {
+  if (!force && (await telegramAlreadySent(alertId))) {
+    return { sent: false, dryRun: false, messageId: null, detail: "Duplicate prevented: this alert was already broadcast to Telegram (delivery record exists). Pass force_broadcast to resend deliberately." };
+  }
+  const result = await broadcastAlert(title, agencyName, url, trustScore, { deadline });
+  await recordTelegram(alertId, result);
+  return result;
 }
 
 // Official source URL validation for published alerts. The URL must be an
@@ -71,8 +108,12 @@ function validateOfficialSourceUrl(rawUrl: unknown, officialDomains: string[]): 
   try { parsed = new URL(url); } catch { return { ok: false, error: "Official source URL is not a valid URL." }; }
   if (parsed.protocol !== "https:") return { ok: false, error: "Official source URL must use https." };
   const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
-  if (host === "gov.ng" && (parsed.pathname === "/" || parsed.pathname === "")) {
-    return { ok: false, error: "A generic gov.ng homepage is not an official source. Link the exact announcement page." };
+  if ((parsed.pathname === "/" || parsed.pathname === "") && !parsed.search) {
+    return { ok: false, error: "An agency homepage is not an official source. Link the exact announcement page." };
+  }
+  const AGGREGATORS = ["blogspot.com", "wordpress.com", "facebook.com", "x.com", "twitter.com", "t.me", "whatsapp.com"];
+  if (AGGREGATORS.some((d) => host === d || host.endsWith("." + d))) {
+    return { ok: false, error: `Source host ${host} is a social/aggregator site, not an official announcement page.` };
   }
   const domains = officialDomains.map((d) => d.toLowerCase().replace(/^www\./, "").trim()).filter(Boolean);
   const matched = [...domains, ...SHARED_OFFICIAL_HOSTS].some((d) => host === d || host.endsWith("." + d));
@@ -619,6 +660,8 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           eventType: alerts.eventType,
           sourceUrl: alerts.sourceUrl,
           trustScore: alerts.trustScore,
+          isVerified: alerts.isVerified,
+          verifiedAt: alerts.verifiedAt,
           createdAt: alerts.createdAt,
           locationState: alerts.locationState,
           location: alerts.location,
@@ -800,7 +843,9 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         .where(eq(alerts.id, id))
         .limit(1);
 
-      if (!row) return jsonResponse({ detail: "Job not found" }, 404);
+      // Pending/held/rejected/superseded listings are never public,
+      // not even by direct ID link.
+      if (!row || row.status !== "APPROVED") return jsonResponse({ detail: "Job not found" }, 404);
 
       if (isVerification) {
         // Evidence only: every field below is a real stored value; unknown
@@ -857,6 +902,33 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
   }
 
   
+  // ─── 4b. Admin content audit: published-listing quality issues ──────
+  if (pathname === "/api/v1/admin/content-audit" && method === "GET") {
+    const staffAuth = await requireStaffAuth(request);
+    if (staffAuth instanceof Response) return staffAuth;
+    try {
+      const all = await db.select().from(alerts);
+      const agencyRows = await db.select().from(agencies);
+      const agencyById = new Map(agencyRows.map((a: any) => [a.id, a]));
+      const issues: any[] = [];
+      const seenSource = new Map<string, number>();
+      for (const a of all.filter((x: any) => x.status === "APPROVED")) {
+        const ref = formatRef(a.id);
+        const agency: any = a.agencyId ? agencyById.get(a.agencyId) : null;
+        if (!agency?.logoUrl) issues.push({ ref, risk: "medium", issue: "Agency has no official logo (initials fallback)" });
+        const missing = missingEssentials(a);
+        if (missing.length) issues.push({ ref, risk: "high", issue: `Missing essential: ${missing.join(", ")}` });
+        try { const u = new URL(a.sourceUrl); if ((u.pathname === "/" || u.pathname === "") && !u.search) issues.push({ ref, risk: "high", issue: "Source URL is an agency homepage, not the exact announcement" }); } catch { issues.push({ ref, risk: "high", issue: "Source URL is not a valid URL" }); }
+        if (a.closingDate && a.closingDate < lagosToday() && a.eventType !== "RECRUITMENT_CLOSED") issues.push({ ref, risk: "medium", issue: "Closing date passed (shown closed automatically; confirm event type)" });
+        if ((a.trustScore ?? 0) >= 90 && !isPubliclyVerified(a) && !isClosedAlert(a.eventType, a.closingDate)) issues.push({ ref, risk: "high", issue: "Trust score 90+ but verification evidence incomplete — public label downgraded to likely" });
+        const src = String(a.sourceUrl || "").trim();
+        if (src && seenSource.has(src)) issues.push({ ref, risk: "medium", issue: `Duplicate source URL with ${formatRef(seenSource.get(src)!)}` });
+        if (src) seenSource.set(src, a.id);
+      }
+      return jsonResponse({ checked_at: new Date().toISOString(), published: all.filter((x: any) => x.status === "APPROVED").length, issues, note: "Internal evidence audit. External source reachability is checked in hunt runs; some official sites block automated checks (403) while working in a browser." });
+    } catch (err: any) { return jsonResponse({ error: err.message }, 500); }
+  }
+
   // ─── 5. Audit Log ──────────────────────────────────────────────────────────
   if (pathname === "/api/v1/audit-log" && method === "GET") {
     const staffAuth = await requireStaffAuth(request);
@@ -2050,6 +2122,13 @@ if (
     const id = parseInt(pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)/)![1], 10);
     try {
       const [toApprove] = await db.select().from(alerts).where(eq(alerts.id, id)).limit(1);
+      if (!toApprove) return jsonResponse({ detail: "Alert not found." }, 404);
+      const missingApprove = missingEssentials(toApprove);
+      if (missingApprove.length) return jsonResponse({ error: `Cannot publish — missing essential information: ${missingApprove.join(", ")}.` }, 400);
+      let approveDomains: string[] = [];
+      if (toApprove.agencyId) { const [ag] = await db.select().from(agencies).where(eq(agencies.id, toApprove.agencyId)).limit(1); if (ag) approveDomains = parseOfficialDomains(ag.officialDomains); }
+      const approveCheck = validateOfficialSourceUrl(toApprove.sourceUrl, approveDomains);
+      if (!approveCheck.ok) return jsonResponse({ error: approveCheck.error }, 400);
       const trustOk = (toApprove?.trustScore ?? 0) >= 90;
       await db.update(alerts).set({ status: "APPROVED", isVerified: trustOk, verifiedAt: trustOk ? new Date().toISOString() : null, updatedAt: new Date().toISOString() }).where(eq(alerts.id, id));
 
@@ -2057,7 +2136,7 @@ if (
       let telegram: Awaited<ReturnType<typeof broadcastAlert>> | null = null;
       if (alertRow) {
         const [agencyRow] = await db.select().from(agencies).where(eq(agencies.id, alertRow.agencyId!)).limit(1);
-        telegram = await broadcastAlert(alertRow.title, agencyRow ? agencyRow.name : "Federal Agency", jobPageUrl(alertRow.id, alertRow.title), alertRow.trustScore, { deadline: alertRow.deadline });
+        telegram = await broadcastOnce(alertRow.id, alertRow.title, agencyRow ? agencyRow.name : "Federal Agency", jobPageUrl(alertRow.id, alertRow.title), alertRow.trustScore, alertRow.deadline);
       }
 
       return jsonResponse({ detail: "Alert approved and published.", telegram });
@@ -2086,6 +2165,8 @@ if (
       }
       const check = validateOfficialSourceUrl(existing.sourceUrl, domains);
       if (!check.ok) return jsonResponse({ error: check.error }, 400);
+      const missingPublish = missingEssentials(existing);
+      if (missingPublish.length) return jsonResponse({ error: `Cannot publish — missing essential information: ${missingPublish.join(", ")}.` }, 400);
       const trustOk = (existing.trustScore ?? 0) >= 90;
       const now = new Date().toISOString();
       await db.update(alerts).set({
@@ -2097,10 +2178,9 @@ if (
       }).where(eq(alerts.id, id));
       const telegram = body.broadcast === false
         ? { sent: false, dryRun: false, messageId: null, detail: "Broadcast skipped by request." }
-        : await broadcastAlert(existing.title, agencyName, jobPageUrl(id, existing.title), existing.trustScore, {
-            dryRun: Boolean(body.dry_run),
-            deadline: existing.deadline,
-          });
+        : body.dry_run
+          ? await broadcastAlert(existing.title, agencyName, jobPageUrl(id, existing.title), existing.trustScore, { dryRun: true, deadline: existing.deadline })
+          : await broadcastOnce(id, existing.title, agencyName, jobPageUrl(id, existing.title), existing.trustScore, existing.deadline, Boolean(body.force_broadcast));
       return jsonResponse({
         detail: "Alert published.",
         ref: formatRef(id),
@@ -2126,7 +2206,7 @@ if (
   if (pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)\/hold/) && method === "POST") {
     const id = parseInt(pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)/)![1], 10);
     try {
-      await db.update(alerts).set({ status: "HELD", updatedAt: new Date().toISOString() }).where(eq(alerts.id, id));
+      await db.update(alerts).set({ status: "HELD", isVerified: false, updatedAt: new Date().toISOString() }).where(eq(alerts.id, id));
       return jsonResponse({ detail: "Alert held for supervisor review." });
     } catch (err: any) {
       return jsonResponse({ error: err.message }, 500);
@@ -2426,6 +2506,18 @@ if (
         return jsonResponse({ error: sourceCheck.error }, 400);
       }
       const sourceUrl = sourceCheck.ok ? sourceCheck.url : String(body.source_url || "").trim();
+      if (status === "APPROVED") {
+        const missingCreate = missingEssentials({ title: body.title, sourceUrl, closingDate: body.closing_date, deadline: body.deadline, originalPublishedDate: body.original_published_date, description: body.description, intro: body.intro });
+        if (missingCreate.length) return jsonResponse({ error: `Cannot publish — missing essential information: ${missingCreate.join(", ")}. Save as PENDING/HELD draft instead.` }, 400);
+      }
+      // Duplicate prevention: same official source, or same agency +
+      // same normalised title, already in the system.
+      if (!body.allow_duplicate && sourceUrl) {
+        const existingAlerts = await db.select().from(alerts).catch(() => []);
+        const norm = (t: unknown) => String(t || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+        const dup = existingAlerts.find((a: any) => ["APPROVED", "PENDING", "HELD"].includes(a.status) && (String(a.sourceUrl || "").trim() === sourceUrl || (agencyId && a.agencyId === agencyId && norm(a.title) === norm(body.title))));
+        if (dup) return jsonResponse({ error: `Possible duplicate of existing alert ${formatRef(dup.id)} (${dup.status}): ${dup.title}. Edit that listing, or pass allow_duplicate if this is genuinely a separate announcement.` }, 409);
+      }
       const domainReviewNeeded = status === "APPROVED" && sourceCheck.ok && !sourceCheck.domainMatched;
 
       const insertRes = await client.execute({
@@ -2491,10 +2583,9 @@ if (
 
       let telegram: Awaited<ReturnType<typeof broadcastAlert>> | null = null;
       if (body.notify_subscribers && status === "APPROVED" && created.id) {
-        telegram = await broadcastAlert(body.title, agencyName, jobPageUrl(Number(created.id), body.title), trustScore, {
-          dryRun: Boolean(body.dry_run),
-          deadline: body.deadline || null,
-        });
+        telegram = body.dry_run
+          ? await broadcastAlert(body.title, agencyName, jobPageUrl(Number(created.id), body.title), trustScore, { dryRun: true, deadline: body.deadline || null })
+          : await broadcastOnce(Number(created.id), body.title, agencyName, jobPageUrl(Number(created.id), body.title), trustScore, body.deadline || null);
       }
 
       return jsonResponse({
