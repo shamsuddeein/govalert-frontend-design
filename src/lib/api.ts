@@ -125,6 +125,10 @@ export const setAuthTokens = (tokens: ApiAuthTokens) => {
 export const clearAuthTokens = () => {
   localStorage.removeItem("recruitmentalert_access_token");
   localStorage.removeItem("recruitmentalert_refresh_token");
+  // Legacy keys are still read as fallback — clear them too, or
+  // logout silently keeps the old session alive.
+  localStorage.removeItem("govalert_access_token");
+  localStorage.removeItem("govalert_refresh_token");
 };
 
 export const isAuthenticated = (): boolean => Boolean(getAuthToken());

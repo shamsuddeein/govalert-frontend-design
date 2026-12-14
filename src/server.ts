@@ -86,11 +86,8 @@ export default {
       } catch (apiError: any) {
         console.error("API Error in handleApiRequest:", apiError);
         return new Response(
-          JSON.stringify({
-            error: "API Execution Error",
-            message: apiError?.message || String(apiError),
-            stack: apiError?.stack,
-          }),
+          // Never leak internal error detail/stack to clients.
+          JSON.stringify({ error: "Something went wrong. Please try again." }),
           {
             status: 500,
             headers: { "content-type": "application/json; charset=utf-8" },
@@ -118,13 +115,9 @@ export default {
       return await normalizeCatastrophicSsrResponse(response);
     } catch (error: any) {
       console.error("Critical SSR Error:", error);
-      const errMsg = error?.stack || error?.message || String(error);
       return new Response(renderErrorPage(), {
         status: 500,
-        headers: {
-          "content-type": "text/html; charset=utf-8",
-          "x-error-message": encodeURIComponent(errMsg.slice(0, 1000)),
-        },
+        headers: { "content-type": "text/html; charset=utf-8" },
       });
     }
   },

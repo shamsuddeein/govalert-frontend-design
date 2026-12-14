@@ -297,6 +297,10 @@ export const clearAdminTokens = () => {
     localStorage.removeItem("recruitmentalert_admin_access_token");
     localStorage.removeItem("recruitmentalert_admin_refresh_token");
     localStorage.removeItem("recruitmentalert_admin_user");
+    // Legacy fallback keys must go too, or logout does not log out.
+    localStorage.removeItem("govalert_admin_access_token");
+    localStorage.removeItem("govalert_admin_refresh_token");
+    localStorage.removeItem("govalert_admin_user");
   }
 };
 
@@ -515,37 +519,6 @@ export const adminApi = {
     return adminRequest<{ detail: string; id: number }>(`/alerts/${id}/`, {
       method: "DELETE",
     }) as Promise<{ detail: string; id: number }>;
-  },
-
-  createAlert: async (data: {
-    agency_id: number;
-    portal_id?: number | null;
-    title: string;
-    event_type: string;
-    positions?: string;
-    deadline?: string;
-    location_state?: string;
-    location?: string;
-    description?: string;
-    closing_date?: string | null;
-    requirements?: string;
-    source_url?: string;
-    content_excerpt?: string;
-    trust_score?: number;
-    status?: "APPROVED" | "PENDING" | "HELD";
-    notify_subscribers?: boolean;
-    intro?: string;
-    apply_url?: string;
-    positions_summary?: string;
-    original_published_date?: string | null;
-    last_checked_at?: string | null;
-    cover_image?: string;
-    cover_data_url?: string;
-  }): Promise<{ detail: string; alert: AdminAlert }> => {
-    return adminRequest<{ detail: string; alert: AdminAlert }>("/alerts/", {
-      method: "POST",
-      body: JSON.stringify(data),
-    }) as Promise<{ detail: string; alert: AdminAlert }>;
   },
 
   publishAlert: async (
@@ -799,10 +772,10 @@ export const adminApi = {
     custom_agency_name?: string;
     custom_agency_acronym?: string;
     custom_category?: string;
-  }): Promise<{ detail: string; alert: AdminAlertRecord }> => {
-    return adminRequest<{ detail: string; alert: AdminAlertRecord }>("/alerts/", {
+  }): Promise<{ detail: string; alert: AdminAlert }> => {
+    return adminRequest<{ detail: string; alert: AdminAlert }>("/alerts/", {
       method: "POST",
       body: JSON.stringify(data),
-    });
+    }) as Promise<{ detail: string; alert: AdminAlert }>;
   },
 };

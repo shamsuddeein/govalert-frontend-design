@@ -1,8 +1,11 @@
 import { Bot, webhookCallback } from "grammy";
 import { db, alerts, agencies } from "../db/index";
 import { eq, desc } from "drizzle-orm";
+import { escapeTelegramMarkdown } from "../src/lib/telegramMarkdown";
 
 const token = process.env.TELEGRAM_BOT_TOKEN;
+
+const esc = escapeTelegramMarkdown;
 export const bot = token ? new Bot(token) : null;
 
 if (bot) {
@@ -45,12 +48,12 @@ if (bot) {
 
       let message = `🛡️ *Latest Checked Government Recruitments:*\n\n`;
       for (const item of recentAlerts) {
-        message += `🏛️ *${item.agencyName || "Federal Agency"}*\n`;
-        message += `📌 *${item.title}*\n`;
-        if (item.positions) message += `💼 Positions: ${item.positions}\n`;
-        if (item.deadline) message += `⏳ Deadline: ${item.deadline}\n`;
+        message += `🏛️ *${esc(item.agencyName || "Federal Agency")}*\n`;
+        message += `📌 *${esc(item.title)}*\n`;
+        if (item.positions) message += `💼 Positions: ${esc(item.positions)}\n`;
+        if (item.deadline) message += `⏳ Deadline: ${esc(item.deadline)}\n`;
         message += `🔒 Trust score: *${item.trustScore}%*${item.trustScore >= 70 ? " (likely official, not fully verified)" : " (unconfirmed)"}\n`;
-        message += `🔗 [Apply on Official Portal](${item.sourceUrl})\n\n`;
+        message += `🔗 [Apply on Official Portal](${String(item.sourceUrl || "").replace(/\)/g, "%29")})\n\n`;
       }
 
       await ctx.reply(message, { parse_mode: "Markdown", link_preview_options: { is_disabled: true } });
@@ -70,7 +73,7 @@ if (bot) {
 
       let msg = `🏛️ *Agencies tracked (${agencyList.length} shown):*\n\n`;
       for (const a of agencyList) {
-        msg += `• *${a.acronym}* - ${a.name} (${a.category})\n`;
+        msg += `• *${esc(a.acronym)}* - ${esc(a.name)} (${esc(a.category)})\n`;
       }
       msg += `\n_View all agencies on https://www.recruitmentalert.com.ng/agencies_`;
       await ctx.reply(msg, { parse_mode: "Markdown" });
@@ -106,7 +109,7 @@ if (bot) {
       return domains.some((d) => { const dd = d.toLowerCase().replace(/^www\./, ""); return host === dd || host.endsWith("." + dd); });
     });
     if (matched) {
-      await ctx.reply(`✅ *REGISTERED OFFICIAL DOMAIN*\n\n\`${host}\` is in our registry as an official domain for *${matched.acronym}*. Still confirm the announcement on that site and never pay to apply.`, { parse_mode: "Markdown" });
+      await ctx.reply(`✅ *REGISTERED OFFICIAL DOMAIN*\n\n\`${host}\` is in our registry as an official domain for *${esc(matched.acronym)}*. Still confirm the announcement on that site and never pay to apply.`, { parse_mode: "Markdown" });
     } else if (host.endsWith(".gov.ng")) {
       await ctx.reply(`🟡 *GOVERNMENT DOMAIN — CONFIRM THE ANNOUNCEMENT*\n\n\`${host}\` is a .gov.ng domain, which is a strong official signal, but it is not in our agency registry. Confirm the recruitment on the agency's own site before applying, and never pay to apply.`, { parse_mode: "Markdown" });
     } else {
@@ -131,9 +134,9 @@ export async function broadcastAlert(
   const channelId = process.env.TELEGRAM_CHANNEL_ID;
   const msg =
     `🚨 *NEW RECRUITMENT ALERT*\n\n` +
-    `🏛️ *Agency:* ${agencyName}\n` +
-    `📌 *Announcement:* ${alertTitle}\n` +
-    (options.deadline ? `⏳ *Deadline:* ${options.deadline}\n` : "") +
+    `🏛️ *Agency:* ${esc(agencyName)}\n` +
+    `📌 *Announcement:* ${esc(alertTitle)}\n` +
+    (options.deadline ? `⏳ *Deadline:* ${esc(options.deadline)}\n` : "") +
     `🛡️ *Trust score:* ${trustScore}% — checked against the official source on our page\n\n` +
     `👉 [See details and how to apply](${jobPageUrl})\n\n` +
     `_RecruitmentAlert • Evidence-first verification_`;
