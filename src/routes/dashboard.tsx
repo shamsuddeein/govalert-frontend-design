@@ -15,9 +15,15 @@ export const Route = createFileRoute("/dashboard")({
 function DashboardPage() {
   const navigate = useNavigate(); const adminUser = getAdminUser(); const isStaff = Boolean(adminUser?.is_staff || adminUser?.is_superuser);
 
-  const [activeTab, setActiveTab] = useState<"saved" | "notifications" | "alerts" | "profile" | "settings">(
-    "saved"
-  );
+  const [activeTab, setActiveTab] = useState<"saved" | "notifications" | "alerts" | "profile" | "settings">(() => {
+    if (typeof window !== "undefined") {
+      const tab = new URLSearchParams(window.location.search).get("tab");
+      if (tab === "notifications" || tab === "alerts" || tab === "profile" || tab === "settings") return tab;
+    }
+    return "saved";
+  });
+  const [newKeyword, setNewKeyword] = useState("");
+  const [addingKeyword, setAddingKeyword] = useState(false);
   const [savedJobs, setSavedJobs] = useState<any[]>([]);
   const [keywordWatchers, setKeywordWatchers] = useState<ApiKeywordWatcher[]>([]);
   const [removingWatcherId, setRemovingWatcherId] = useState<number | null>(null);
@@ -239,7 +245,7 @@ function DashboardPage() {
                 </svg>
                 Notifications
               </span>
-              {notifications.some((n) => n.unread) && (
+              {notifications.some((n) => !n.is_read) && (
                 <span className="size-2 rounded-full bg-[#b45309]" />
               )}
             </button>
@@ -391,8 +397,28 @@ function DashboardPage() {
               </h3>
             </div>
             <p className="text-sm text-muted-foreground">
-              Email alerts have not started. New verified alerts are posted on Telegram meanwhile.
+              When a new opening matches your keyword, we email you and add it to your Notifications tab. "all openings" matches every new job.
             </p>
+            <form
+              className="flex flex-col gap-2 sm:flex-row"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const keyword = newKeyword.trim();
+                if (!keyword || !profileForm.email) return;
+                setAddingKeyword(true);
+                try {
+                  await api.subscribeKeyword(profileForm.email, keyword);
+                  setKeywordWatchers(await api.getMyKeywordWatchers());
+                  setNewKeyword("");
+                  toast.success("Keyword alert added.");
+                } catch (err: any) {
+                  toast.error(err?.message || "Could not add that keyword alert.");
+                } finally { setAddingKeyword(false); }
+              }}
+            >
+              <input value={newKeyword} onChange={(e) => setNewKeyword(e.target.value)} placeholder="e.g. customs, nursing, Kaduna, all openings" maxLength={100} className="flex-1 rounded-full border border-border bg-background px-4 py-2.5 text-sm outline-none focus:border-[#0a5c38] dark:focus:border-[#3fb68e]" />
+              <button type="submit" disabled={addingKeyword || !newKeyword.trim()} className="inline-flex h-[42px] items-center justify-center rounded-full bg-[#0a5c38] px-5 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer">{addingKeyword ? "Adding…" : "Add alert"}</button>
+            </form>
             {keywordWatchers.length > 0 ? (
               <div className="space-y-3">
                 {keywordWatchers.map((w) => (
@@ -499,7 +525,7 @@ function DashboardPage() {
                 ) : (
                   <div className="rounded-[18px] border border-dashed border-border p-12 text-center space-y-2">
                     <p className="text-sm font-semibold text-primary">No Notifications Yet</p>
-                    <p className="text-sm text-muted-foreground">Verified alerts are posted on the website and on the Telegram channel. Notifications inside this dashboard are not switched on.</p>
+                    <p className="text-sm text-muted-foreground">New openings will appear here as soon as they are published. Add a keyword alert to also get them by email.</p>
                   </div>
                 )}
               </section>

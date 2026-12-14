@@ -31,12 +31,15 @@ and a deadline is never calculated from the date we republished it.
   job seekers, not copied from aggregators.
 - **User accounts** — register/sign in (email + password, or Google), save
   jobs, and manage a profile from the dashboard.
-- **Telegram alerts** — published alerts are broadcast to
-  [@RecruitmentAlertch](https://t.me/RecruitmentAlertch). Broadcasts link to
-  the RecruitmentAlert job page; the official application link lives on that
-  page. **Email alerts and in-dashboard notifications are not switched on
-  yet** — the site says so plainly wherever they are mentioned, and emails
-  left for launch are only saved, not mailed.
+- **Alerts** — when a job is first published, it is broadcast to Telegram
+  [@RecruitmentAlertch](https://t.me/RecruitmentAlertch), added to every
+  registered user's dashboard Notifications tab, and emailed to keyword
+  subscribers whose keyword matches (the homepage "all openings" capture
+  matches every job). Each channel is deduplicated per job. Email sends
+  through Resend when `RESEND_API_KEY` is set; without it, deliveries are
+  queued in `email_deliveries` and can be sent later with
+  `POST /api/v1/admin/notifications/retry-email` — never reported sent
+  before a provider accepts them.
 - **PWA** — installable, with offline fallback page and web-push plumbing
   (push stays disabled without VAPID keys).
 
@@ -137,6 +140,9 @@ For local work you can point `TURSO_DATABASE_URL` at a local file
 | `TELEGRAM_BOT_TOKEN` | Broadcasts/bot | Bot token from @BotFather |
 | `TELEGRAM_CHANNEL_ID` | Broadcasts | Channel that receives alert broadcasts |
 | `TELEGRAM_SECRET_TOKEN` | Webhook | Webhook secret; the webhook is rejected without it |
+| `RESEND_API_KEY` | Email alerts | Resend API key; without it job-alert emails queue for retry |
+| `EMAIL_FROM` | Optional | Sender, default `RecruitmentAlert <alerts@recruitmentalert.com.ng>` (domain must be verified in Resend) |
+| `EMAIL_REPLY_TO` | Optional | Reply-to, default `contact@recruitmentalert.com.ng` |
 | `VAPID_PUBLIC_KEY` | Optional | Web push stays disabled without it |
 
 See [`.env.example`](.env.example) for the template. Real values live only in
