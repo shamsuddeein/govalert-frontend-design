@@ -127,8 +127,8 @@ export function KeywordSubscriptionForm({ queryText }: { queryText: string }) {
     setSubmitting(true);
     try {
       await api.subscribeKeyword(email.trim(), queryText.trim() || "all openings");
-      setConfirmedMessage("Your email has been saved. Email alerts have not started yet — alerts are meanwhile posted on the Telegram channel.");
-      toast.success("Email saved — email alerts have not started yet.");
+      setConfirmedMessage("You are subscribed. When a matching opening is published, we will email you the closing date and official source.");
+      toast.success("Subscribed to email alerts.");
     } catch (err: any) {
       setErrorMsg(err.message || "Failed to create subscription. Please try again.");
     } finally {
@@ -155,9 +155,9 @@ export function KeywordSubscriptionForm({ queryText }: { queryText: string }) {
   return (
     <div className="w-full max-w-md space-y-2.5 font-sans text-left bg-muted/30 border border-border p-4 rounded-[8px]">
       <p className="text-xs font-semibold text-foreground text-center sm:text-left">
-        Leave your email and we will tell you when email alerts start.
+        Get an email when a matching opening is published.
       </p>
-      <p className="text-xs text-muted-foreground text-center sm:text-left">Email alerts have not started yet — your email is saved for launch. To remove it, contact us via the Contact page.</p>
+      <p className="text-xs text-muted-foreground text-center sm:text-left">One email per matching opening, with the real closing date. To stop, reply to any alert email or contact us.</p>
 
       <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row items-stretch gap-2">
         <input
@@ -708,7 +708,7 @@ function EmailCapture() {
         <div className="rounded-[18px] bg-[#f5f5f7] dark:bg-white/[0.04] px-5 py-6 sm:px-8 max-w-3xl">
           <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Alerts</p>
           <h2 className="mt-1 text-[24px] sm:text-[28px] font-bold tracking-tight text-foreground">Never miss a closing date</h2>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">Telegram alerts are live now. Email alerts have not started yet — leave your email and we will tell you when they launch. No payment, ever.</p>
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">Get every new opening by email and Telegram, with the real closing date and official source. No payment, ever.</p>
           <div className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-start">
             <KeywordSubscriptionForm queryText="all openings" />
             <a href="https://t.me/RecruitmentAlertch" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[48px] items-center justify-center rounded-full bg-[#0a5c38] px-6 text-[15px] font-semibold text-white transition-colors hover:bg-[#084d2f] dark:bg-[#3fb68e] dark:text-[#06231a]">Get Telegram alerts ›</a>

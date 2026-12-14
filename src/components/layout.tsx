@@ -165,6 +165,7 @@ export function Nav() {
               <>
                 <Link
                   to="/dashboard"
+                  search={{ tab: "notifications" } as any}
                   className="relative inline-flex items-center justify-center size-9 rounded-full bg-muted/60 text-muted-foreground hover:text-primary hover:bg-muted transition-colors cursor-pointer"
                   title="In-Dashboard Notifications"
                 >

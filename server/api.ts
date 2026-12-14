@@ -6,6 +6,8 @@ import { jobSlug } from "../src/lib/jobSlug";
 import { hasVerificationEvidence } from "../src/lib/verification";
 import { isValidEmail } from "../src/lib/validation";
 import { facetCounts, locationMatches, searchMatches } from "../src/lib/jobFilters";
+import { keywordMatches } from "../src/lib/notificationLogic";
+import { sendJobEmail } from "./email";
 import {
   ensureContentMigrated,
   getMedia,
@@ -131,6 +133,104 @@ async function broadcastOnce(alertId: number, title: string, agencyName: string,
   }
   const result = await broadcastAlert(title, agencyName, url, trustScore, { deadline });
   await recordTelegram(alertId, result);
+  return result;
+}
+
+
+// ─── Job notifications: dashboard + keyword email ─────────────────────
+// On a job's first transition to APPROVED: every active registered user
+// gets one in-dashboard notification, and every active keyword
+// subscription matching the job gets one email. Both are deduplicated
+// per (alert, user/email) so re-publishing never double-notifies.
+// Email needs RESEND_API_KEY; without it deliveries stay "queued"
+// (honest, retryable via POST /api/v1/admin/notifications/retry-email)
+// instead of being reported sent.
+let hasEnsuredNotificationTables = false;
+async function ensureNotificationTables() {
+  if (hasEnsuredNotificationTables) return;
+  await ensureWebTables();
+  const cols = await client.execute("PRAGMA table_info(web_notifications)").catch(() => ({ rows: [] as any[] }));
+  if (!cols.rows.some((r: any) => r.name === "alert_id")) {
+    await client.execute("ALTER TABLE web_notifications ADD COLUMN alert_id integer").catch(() => {});
+  }
+  await client.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_web_notifications_user_alert ON web_notifications(user_id, alert_id) WHERE alert_id IS NOT NULL").catch(() => {});
+  await client.execute(`CREATE TABLE IF NOT EXISTS email_deliveries (
+    id integer NOT NULL PRIMARY KEY AUTOINCREMENT,
+    alert_id integer NOT NULL,
+    email text NOT NULL,
+    keyword text,
+    status text NOT NULL DEFAULT 'queued',
+    detail text,
+    created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    sent_at datetime,
+    UNIQUE(alert_id, email)
+  )`).catch(() => {});
+  hasEnsuredNotificationTables = true;
+}
+
+export type NotificationDispatchResult = {
+  dashboard_created: number;
+  email_matched: number;
+  email_sent: number;
+  email_queued: number;
+  email_failed: number;
+  email_configured: boolean;
+};
+
+async function dispatchJobNotifications(
+  alert: { id: number; title: string; deadline?: string | null; positions?: string | null; location?: string | null; locationState?: string | null; description?: string | null },
+  agencyName: string,
+): Promise<NotificationDispatchResult> {
+  const result: NotificationDispatchResult = { dashboard_created: 0, email_matched: 0, email_sent: 0, email_queued: 0, email_failed: 0, email_configured: Boolean(process.env.RESEND_API_KEY) };
+  try {
+    await ensureNotificationTables();
+    const url = jobPageUrl(alert.id, alert.title);
+    const targetPath = url.replace(SITE_ORIGIN, "");
+    const body = `${agencyName} is recruiting.${alert.deadline ? ` Closing: ${alert.deadline}.` : ""}`;
+    const inserted = await client.execute({
+      sql: `INSERT OR IGNORE INTO web_notifications (user_id, title, body, notification_type, target_url, is_read, alert_id)
+            SELECT id, ?, ?, 'NEW_JOB', ?, 0, ? FROM auth_user WHERE is_active = 1`,
+      args: [alert.title, body, targetPath, alert.id],
+    });
+    result.dashboard_created = Number(inserted.rowsAffected || 0);
+
+    const haystack = [alert.title, agencyName, alert.positions, alert.location, alert.locationState, alert.description].filter(Boolean).join(" ");
+    const subs = await client.execute("SELECT id, email, query_text FROM keyword_subscriptions WHERE is_active = 1").catch(() => ({ rows: [] as any[] }));
+    const byEmail = new Map<string, string>();
+    for (const sub of subs.rows as any[]) {
+      const email = String(sub.email || "").trim().toLowerCase();
+      if (!email || !keywordMatches(String(sub.query_text || ""), haystack)) continue;
+      if (!byEmail.has(email)) byEmail.set(email, String(sub.query_text || ""));
+      await client.execute({ sql: "UPDATE keyword_subscriptions SET last_matched_at = CURRENT_TIMESTAMP WHERE id = ?", args: [sub.id] }).catch(() => {});
+    }
+    result.email_matched = byEmail.size;
+    for (const [email, keyword] of byEmail) {
+      const claim = await client.execute({
+        sql: "INSERT OR IGNORE INTO email_deliveries (alert_id, email, keyword, status) VALUES (?, ?, ?, 'queued')",
+        args: [alert.id, email, keyword],
+      });
+      if (Number(claim.rowsAffected || 0) === 0) continue; // already handled for this job
+      const sent = await sendJobEmail(email, { title: alert.title, agencyName, url, deadline: alert.deadline, keyword });
+      if (sent.sent) {
+        result.email_sent += 1;
+        await client.execute({ sql: "UPDATE email_deliveries SET status = 'sent', detail = ?, sent_at = CURRENT_TIMESTAMP WHERE alert_id = ? AND email = ?", args: [sent.id || "sent", alert.id, email] }).catch(() => {});
+      } else if (!sent.configured) {
+        result.email_queued += 1;
+        await client.execute({ sql: "UPDATE email_deliveries SET detail = ? WHERE alert_id = ? AND email = ?", args: [sent.detail, alert.id, email] }).catch(() => {});
+      } else {
+        result.email_failed += 1;
+        await client.execute({ sql: "UPDATE email_deliveries SET status = 'failed', detail = ? WHERE alert_id = ? AND email = ?", args: [sent.detail, alert.id, email] }).catch(() => {});
+      }
+    }
+    await db.insert(auditLogs).values({
+      action: "JOB_NOTIFICATIONS_DISPATCHED",
+      details: `alert:${alert.id} dashboard:${result.dashboard_created} email_matched:${result.email_matched} email_sent:${result.email_sent} email_queued:${result.email_queued} email_failed:${result.email_failed}`,
+      actor: "Admin publish",
+      createdAt: new Date().toISOString(),
+    }).catch(() => {});
+  } catch (err) {
+    console.error("dispatchJobNotifications failed:", err);
+  }
   return result;
 }
 
@@ -2068,6 +2168,22 @@ if (
     }
   }
 
+
+  // Retry queued/failed job-alert emails (e.g. after RESEND_API_KEY is set).
+  if (pathname === "/api/v1/admin/notifications/retry-email" && method === "POST") {
+    try {
+      await ensureNotificationTables();
+      const pending = await client.execute("SELECT d.id, d.alert_id, d.email, d.keyword, a.title, a.deadline, ag.name AS agency_name FROM email_deliveries d JOIN alerts a ON a.id = d.alert_id LEFT JOIN agencies ag ON ag.id = a.agency_id WHERE d.status IN ('queued','failed') ORDER BY d.id ASC LIMIT 200").catch(() => ({ rows: [] as any[] }));
+      let sentCount = 0, failedCount = 0;
+      for (const row of pending.rows as any[]) {
+        const sent = await sendJobEmail(String(row.email), { title: String(row.title), agencyName: String(row.agency_name || "Federal Agency"), url: jobPageUrl(Number(row.alert_id), String(row.title)), deadline: row.deadline, keyword: row.keyword || undefined });
+        if (sent.sent) { sentCount += 1; await client.execute({ sql: "UPDATE email_deliveries SET status='sent', detail=?, sent_at=CURRENT_TIMESTAMP WHERE id=?", args: [sent.id || "sent", row.id] }).catch(() => {}); }
+        else if (sent.configured) { failedCount += 1; await client.execute({ sql: "UPDATE email_deliveries SET status='failed', detail=? WHERE id=?", args: [sent.detail, row.id] }).catch(() => {}); }
+      }
+      return jsonResponse({ detail: "Email retry complete.", attempted: pending.rows.length, sent: sentCount, failed: failedCount, email_configured: Boolean(process.env.RESEND_API_KEY) });
+    } catch (err: any) { return serverError(err); }
+  }
+
   // ─── 9. Admin Alerts Review Queue & Stats ──────────────────────────────────
   if (pathname === "/api/v1/admin/alerts/stats" && method === "GET") {
     try {
@@ -2236,16 +2352,20 @@ if (
       const approveCheck = validateOfficialSourceUrl(toApprove.sourceUrl, approveDomains);
       if (!approveCheck.ok) return jsonResponse({ error: approveCheck.error }, 400);
       const trustOk = (toApprove?.trustScore ?? 0) >= 90;
+      const wasApproved = toApprove.status === "APPROVED";
       await db.update(alerts).set({ status: "APPROVED", isVerified: trustOk, verifiedAt: trustOk ? new Date().toISOString() : null, updatedAt: new Date().toISOString() }).where(eq(alerts.id, id));
 
       const [alertRow] = await db.select().from(alerts).where(eq(alerts.id, id)).limit(1);
       let telegram: Awaited<ReturnType<typeof broadcastAlert>> | null = null;
+      let notifications: NotificationDispatchResult | null = null;
       if (alertRow) {
         const [agencyRow] = await db.select().from(agencies).where(eq(agencies.id, alertRow.agencyId!)).limit(1);
-        telegram = await broadcastOnce(alertRow.id, alertRow.title, agencyRow ? agencyRow.name : "Federal Agency", jobPageUrl(alertRow.id, alertRow.title), alertRow.trustScore, alertRow.deadline);
+        const agencyName = agencyRow ? agencyRow.name : "Federal Agency";
+        telegram = await broadcastOnce(alertRow.id, alertRow.title, agencyName, jobPageUrl(alertRow.id, alertRow.title), alertRow.trustScore, alertRow.deadline);
+        if (!wasApproved) notifications = await dispatchJobNotifications(alertRow, agencyName);
       }
 
-      return jsonResponse({ detail: "Alert approved and published.", telegram });
+      return jsonResponse({ detail: "Alert approved and published.", telegram, notifications });
     } catch (err: any) {
       return serverError(err);
     }
@@ -2287,12 +2407,16 @@ if (
         : body.dry_run
           ? await broadcastAlert(existing.title, agencyName, jobPageUrl(id, existing.title), existing.trustScore, { dryRun: true, deadline: existing.deadline })
           : await broadcastOnce(id, existing.title, agencyName, jobPageUrl(id, existing.title), existing.trustScore, existing.deadline, Boolean(body.force_broadcast));
+      const notifications = existing.status !== "APPROVED" && body.broadcast !== false && !body.dry_run
+        ? await dispatchJobNotifications(existing, agencyName)
+        : null;
       return jsonResponse({
         detail: "Alert published.",
         ref: formatRef(id),
         url: jobPageUrl(id, existing.title),
         domain_review_needed: !check.domainMatched,
         telegram,
+        notifications,
       });
     } catch (err: any) {
       return serverError(err);
@@ -2494,6 +2618,15 @@ if (
       if (!updateData.isVerified) updateData.verifiedAt = null;
       updateData.updatedAt = new Date().toISOString();
       await db.update(alerts).set(updateData).where(eq(alerts.id, id));
+      if (existing.status !== "APPROVED" && nextStatus === "APPROVED") {
+        const mergedAlert: any = { ...existing, ...updateData, id };
+        let patchAgencyName = "Federal Agency";
+        if (mergedAlert.agencyId) {
+          const [agencyRow] = await db.select().from(agencies).where(eq(agencies.id, mergedAlert.agencyId)).limit(1);
+          if (agencyRow) patchAgencyName = agencyRow.name;
+        }
+        await dispatchJobNotifications(mergedAlert, patchAgencyName);
+      }
       const [a] = await db
         .select({
           id: alerts.id,
@@ -2707,16 +2840,24 @@ if (
       }
 
       let telegram: Awaited<ReturnType<typeof broadcastAlert>> | null = null;
+      let notifications: NotificationDispatchResult | null = null;
       if (body.notify_subscribers && status === "APPROVED" && created.id) {
         telegram = body.dry_run
           ? await broadcastAlert(body.title, agencyName, jobPageUrl(Number(created.id), body.title), trustScore, { dryRun: true, deadline: body.deadline || null })
           : await broadcastOnce(Number(created.id), body.title, agencyName, jobPageUrl(Number(created.id), body.title), trustScore, body.deadline || null);
+        if (!body.dry_run) {
+          notifications = await dispatchJobNotifications(
+            { id: Number(created.id), title: body.title, deadline: body.deadline || null, positions: body.positions, location: body.location, locationState: body.location_state, description: body.description },
+            agencyName,
+          );
+        }
       }
 
       return jsonResponse({
         detail: isVerified ? "Job post created and verified." : "Job post created. It is not labelled verified until approved with a trust score of 90 or more.",
         domain_review_needed: domainReviewNeeded,
         telegram,
+        notifications,
         alert: {
           id: created.id,
           title: created.title,
