@@ -764,7 +764,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       }
 
       if (locationFilter) {
-        filtered = filtered.filter((r) => locationMatches(locationFilter, r.locationState, r.portalLocationState, r.location));
+        filtered = filtered.filter((r) => locationMatches(locationFilter, r.locationState || r.portalLocationState, null, r.location));
       }
       if (statusFilter) {
         const today = lagosToday();
