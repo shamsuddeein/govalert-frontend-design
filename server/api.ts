@@ -16,6 +16,15 @@ import {
 } from "./content-system";
 
 const SITE_ORIGIN = "https://www.recruitmentalert.com.ng";
+// Google ID tokens are only accepted when issued for THIS client
+// (aud check). Client IDs are public identifiers, not secrets; the
+// fallback matches the frontend default in src/lib/googleAuth.tsx so
+// login keeps working if the env var is unset, and GOOGLE_CLIENT_ID
+// overrides it when the OAuth client changes.
+const GOOGLE_CLIENT_ID =
+  process.env.GOOGLE_CLIENT_ID ||
+  process.env.VITE_GOOGLE_CLIENT_ID ||
+  "161621432417-5tghsaflem2av3tm1njlmt252d04eahr.apps.googleusercontent.com";
 function jobPageUrl(id: number, title?: string | null): string {
   return `${SITE_ORIGIN}/jobs/${jobSlug(title, formatRef(id))}`;
 }
@@ -1033,7 +1042,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
     
     const slug = pathname.replace("/api/v1/blog/", "").split("/")[0];
     try {
-      const [post] = await db.select().from(blogPosts).where(eq(blogPosts.slug, slug)).limit(1);
+      const [post] = await db.select().from(blogPosts).where(and(eq(blogPosts.slug, slug), eq(blogPosts.isPublished, true))).limit(1);
       if (!post) return jsonResponse({ detail: "Blog post not found" }, 404);
       return jsonResponse(post);
     } catch (err: any) {
@@ -1445,6 +1454,18 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       const email = String(googleData.email || "").toLowerCase().trim();
       const googleSub = String(googleData.sub || "");
 
+      // tokeninfo only proves Google issued the token to SOME client.
+      // Require: issued for our client (aud), Google issuer, unexpired,
+      // verified email, and a subject id — otherwise a token minted
+      // for any other app (or an unverified-email account) could sign
+      // in as / take over a local account with the same email.
+      const emailVerified = googleData.email_verified === true || googleData.email_verified === "true";
+      const issuerOk = ["accounts.google.com", "https://accounts.google.com"].includes(String(googleData.iss || ""));
+      const expOk = Number(googleData.exp || 0) * 1000 > Date.now();
+      if (String(googleData.aud || "") !== GOOGLE_CLIENT_ID || !issuerOk || !expOk || !emailVerified || !googleSub) {
+        return jsonResponse({ detail: "Invalid or expired Google token." }, 401);
+      }
+
       if (!email) {
         return jsonResponse({ detail: "Google account does not provide a valid email." }, 400);
       }
@@ -1455,6 +1476,9 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       });
 
       let user: any = userRes.rows[0];
+      if (user && (user.is_active === 0 || user.is_active === false)) {
+        return jsonResponse({ detail: "This account has been deactivated." }, 403);
+      }
       if (!user) {
         const firstName = String(googleData.given_name || (googleData.name || "").split(" ")[0] || "User");
         const lastName = String(googleData.family_name || (googleData.name || "").split(" ").slice(1).join(" ") || "");
@@ -1492,6 +1516,10 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           args: [user.id, googleSub],
         });
       } else {
+        const linkedSub = String(webUserRes.rows[0].google_sub || "");
+        if (linkedSub && linkedSub !== googleSub) {
+          return jsonResponse({ detail: "This account is linked to a different Google account." }, 403);
+        }
         await client.execute({
           sql: "UPDATE web_users SET google_sub = ?, auth_provider = 'google', updated_at = CURRENT_TIMESTAMP WHERE user_id = ?",
           args: [googleSub, user.id],
@@ -1772,7 +1800,7 @@ if (
               JOIN alerts a ON s.alert_id = a.id
               LEFT JOIN agencies ag ON a.agency_id = ag.id
               LEFT JOIN portals p ON a.portal_id = p.id
-              WHERE s.webuser_id = ?
+              WHERE s.webuser_id = ? AND a.status = 'APPROVED'
               ORDER BY s.id DESC`,
         args: [webUser.id],
       });
@@ -1783,7 +1811,7 @@ if (
         agency_acronym: String(row.agency_acronym || "MDA"),
         agency_slug: String(row.agency_slug || "mda"),
         deadline: String(row.deadline || "Open until filled"),
-        status: publicJobStatus({ eventType: row.event_type, closingDate: row.closing_date, trustScore: Number(row.trust_score || 0), status: row.status }) as any,
+        status: publicJobStatus({ eventType: row.event_type, closingDate: row.closing_date, trustScore: Number(row.trust_score || 0), status: row.status, isVerified: row.is_verified, verifiedAt: row.verified_at, sourceUrl: row.source_url }) as any,
         positions: String(row.positions || "Positions Available"),
         published_at: String(row.created_at || new Date().toISOString()),
         category: String(row.agency_category || "General"),
@@ -1817,7 +1845,7 @@ if (
         return jsonResponse({ detail: "Invalid job reference." }, 400);
       }
       const alertCheck = await client.execute({
-        sql: "SELECT id FROM alerts WHERE id = ? LIMIT 1",
+        sql: "SELECT id FROM alerts WHERE id = ? AND status = 'APPROVED' LIMIT 1",
         args: [alertId],
       });
       if (alertCheck.rows.length === 0) {
@@ -2121,6 +2149,7 @@ if (
           aiConfidence: alerts.aiConfidence,
           aiRedFlags: alerts.aiRedFlags,
           isVerified: alerts.isVerified,
+          verifiedAt: alerts.verifiedAt,
           adminNotes: alerts.adminNotes,
           coverImageUrl: alerts.coverImageUrl,
           applyUrl: alerts.applyUrl,
@@ -2142,7 +2171,7 @@ if (
 
       const allAlerts = rows.filter(
         (a) =>
-          (!statusFilter || a.status === statusFilter) &&
+          (!statusFilter || statusFilter === "ALL" || a.status === statusFilter) &&
           (!agencyFilter || a.agencyAcronym === agencyFilter || a.agencyName === agencyFilter) &&
           (!aiFilter || (a.aiClassification || "").toUpperCase() === aiFilter),
       );
@@ -2175,7 +2204,7 @@ if (
         event_type: a.eventType,
         is_verified: a.isVerified,
         verified_by: null, // verifier identity is not recorded per alert yet
-        verified_at: a.createdAt,
+        verified_at: a.verifiedAt || null,
         admin_notes: a.adminNotes || "",
         cover_image: a.coverImageUrl || null,
         apply_url: a.applyUrl || null,
@@ -2313,6 +2342,7 @@ if (
           aiConfidence: alerts.aiConfidence,
           aiRedFlags: alerts.aiRedFlags,
           isVerified: alerts.isVerified,
+          verifiedAt: alerts.verifiedAt,
           adminNotes: alerts.adminNotes,
           coverImageUrl: alerts.coverImageUrl,
           applyUrl: alerts.applyUrl,
@@ -2362,7 +2392,7 @@ if (
         event_type: a.eventType,
         is_verified: a.isVerified,
         verified_by: null, // verifier identity is not recorded per alert yet
-        verified_at: a.createdAt,
+        verified_at: a.verifiedAt || null,
         admin_notes: a.adminNotes || "",
         cover_image: a.coverImageUrl || null,
         apply_url: a.applyUrl || null,
@@ -2427,6 +2457,21 @@ if (
         updateData.coverImageUrl = await storeMedia("job-cover", formatRef(id), parsed.mimeType, parsed.dataBase64);
       }
       if (body.agency_id !== undefined) updateData.agencyId = body.agency_id ? Number(body.agency_id) : null;
+      if (updateData.status !== undefined && !["PENDING", "APPROVED", "REJECTED", "HELD", "SUPERSEDED"].includes(String(updateData.status))) {
+        return jsonResponse({ error: `Unknown alert status: ${updateData.status}` }, 400);
+      }
+      if (updateData.trustScore !== undefined && (!Number.isFinite(Number(updateData.trustScore)) || Number(updateData.trustScore) < 0 || Number(updateData.trustScore) > 100)) {
+        return jsonResponse({ error: "trust_score must be between 0 and 100." }, 400);
+      }
+      // Approving through PATCH must pass the same essential-fields
+      // gate as the approve/publish endpoints — no back door.
+      if ((updateData.status ?? existing.status) === "APPROVED") {
+        const merged = { ...existing, ...updateData };
+        const missingPatch = missingEssentials(merged);
+        if (missingPatch.length) {
+          return jsonResponse({ error: `Cannot publish — missing essential information: ${missingPatch.join(", ")}.` }, 400);
+        }
+      }
       // Source URL / verification integrity on edit: an APPROVED alert must
       // keep an exact official source URL matching the agency's registered
       // domains, and is_verified follows APPROVED + trust >= 90.
@@ -2469,6 +2514,7 @@ if (
           aiConfidence: alerts.aiConfidence,
           aiRedFlags: alerts.aiRedFlags,
           isVerified: alerts.isVerified,
+          verifiedAt: alerts.verifiedAt,
           adminNotes: alerts.adminNotes,
           coverImageUrl: alerts.coverImageUrl,
           applyUrl: alerts.applyUrl,
@@ -2518,7 +2564,7 @@ if (
         event_type: a.eventType,
         is_verified: a.isVerified,
         verified_by: null, // verifier identity is not recorded per alert yet
-        verified_at: a.createdAt,
+        verified_at: a.verifiedAt || null,
         admin_notes: a.adminNotes || "",
         cover_image: a.coverImageUrl || null,
         apply_url: a.applyUrl || null,
@@ -3310,6 +3356,10 @@ if (
     try {
       let newActive = true;
       if (userType === "web") {
+        const actor = await getAuthUser(request);
+        if (actor && actor.id === rawId) {
+          return jsonResponse({ error: "You cannot suspend your own account." }, 403);
+        }
         const cur = await client.execute({ sql: "SELECT is_active FROM auth_user WHERE id = ?", args: [rawId] });
         const currentActive = Boolean(cur.rows[0]?.is_active);
         newActive = !currentActive;
@@ -3343,10 +3393,31 @@ if (
       if (target.is_staff === 1 || target.is_staff === true || target.is_superuser === 1 || target.is_superuser === true) {
         return jsonResponse({ error: "Staff and superuser accounts cannot be deleted" }, 403);
       }
-      await client.batch([
+      // Remove every dependent row, not just the login: saved jobs,
+      // notifications, push subscriptions and the web profile would
+      // otherwise orphan (and FKs without CASCADE can block delete).
+      // Tables are checked first so a missing legacy table cannot
+      // fail the whole batch.
+      const existingTables = new Set(
+        ((await client.execute("SELECT name FROM sqlite_master WHERE type = 'table'").catch(() => ({ rows: [] }))).rows as any[]).map((r) => String(r.name)),
+      );
+      const deletes: { sql: string; args: any[] }[] = [
         { sql: "DELETE FROM keyword_subscriptions WHERE email = ?", args: [target.email] },
-        { sql: "DELETE FROM auth_user WHERE id = ?", args: [userId] },
-        ]);
+      ];
+      if (existingTables.has("web_users_saved_jobs")) {
+        deletes.push({ sql: "DELETE FROM web_users_saved_jobs WHERE webuser_id IN (SELECT id FROM web_users WHERE user_id = ?)", args: [userId] });
+      }
+      if (existingTables.has("web_notifications")) {
+        deletes.push({ sql: "DELETE FROM web_notifications WHERE user_id = ?", args: [userId] });
+      }
+      if (existingTables.has("push_subscriptions")) {
+        deletes.push({ sql: "DELETE FROM push_subscriptions WHERE user_id = ?", args: [userId] });
+      }
+      if (existingTables.has("web_users")) {
+        deletes.push({ sql: "DELETE FROM web_users WHERE user_id = ?", args: [userId] });
+      }
+      deletes.push({ sql: "DELETE FROM auth_user WHERE id = ?", args: [userId] });
+      await client.batch(deletes);
       return jsonResponse({ ok: true, id: userId });
     } catch (err: any) {
       return serverError(err);
@@ -3423,7 +3494,17 @@ if (
     const secretToken = request.headers.get("X-Telegram-Bot-Api-Secret-Token");
     const expectedSecret = process.env.TELEGRAM_SECRET_TOKEN;
 
-    if (expectedSecret && secretToken !== expectedSecret) {
+    // Fail closed: without a configured secret anyone could POST
+    // forged Telegram updates. Set TELEGRAM_SECRET_TOKEN (and the
+    // same value as secret_token in setWebhook) to enable the bot.
+    if (!expectedSecret) {
+      return jsonResponse({ error: "Telegram webhook secret not configured" }, 503);
+    }
+    const secretOk =
+      typeof secretToken === "string" &&
+      secretToken.length === expectedSecret.length &&
+      crypto.timingSafeEqual(Buffer.from(secretToken), Buffer.from(expectedSecret));
+    if (!secretOk) {
       return jsonResponse({ error: "Unauthorized" }, 401);
     }
 
