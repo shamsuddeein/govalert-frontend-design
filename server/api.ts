@@ -637,6 +637,17 @@ async function ensurePrivateSectorCategory() {
       sql: "UPDATE agencies SET logo_url = '/agencies/bauchi-jsc.svg', updated_at = CURRENT_TIMESTAMP WHERE slug = 'bauchi-jsc' AND (logo_url IS NULL OR logo_url = '')",
       args: [],
     });
+    // Fortune University + OgunTEACh (0041/0042-GA) shipped with
+    // initials tiles. Genuine official logos now self-hosted —
+    // permanent agency-logo rule (see src/lib/agencyLogos.ts).
+    await client.execute({
+      sql: "UPDATE agencies SET logo_url = '/agencies/fortune-university.svg', updated_at = CURRENT_TIMESTAMP WHERE slug = 'fortune-university' AND (logo_url IS NULL OR logo_url = '')",
+      args: [],
+    });
+    await client.execute({
+      sql: "UPDATE agencies SET logo_url = '/agencies/ogunteach.svg', updated_at = CURRENT_TIMESTAMP WHERE slug = 'ogunteach' AND (logo_url IS NULL OR logo_url = '')",
+      args: [],
+    });
     await client.execute({
       sql: "UPDATE alerts SET location_state = 'Nationwide', updated_at = CURRENT_TIMESTAMP WHERE id = 39 AND (location_state IS NULL OR location_state = 'Federal') AND location LIKE '%geographical mobility%'",
       args: [],
