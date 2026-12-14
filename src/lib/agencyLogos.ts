@@ -47,6 +47,10 @@ const LOCAL_LOGO_SLUGS = new Set([
   "fmoh",
   "fmw",
   "fpe",
+  // Fortune University, Magama — official emblem from
+  // fortuneuniversity.edu.ng/themes/custom/fortune/images/brand/
+  // logo-emblem-160.png (acronym "Fortune University").
+  "fortune-university",
   "frsc",
   "fuek",
   "fuhso",
@@ -75,6 +79,9 @@ const LOCAL_LOGO_SLUGS = new Set([
   "nmdpra",
   "nnpc",
   "noh",
+  // OgunTEACh — Ogun State official logo from ogunstate.gov.ng/logo.png
+  // (state programme; no separate OgunTEACh mark on its portal).
+  "ogunteach",
   "npa",
   "npc",
   "npf",
