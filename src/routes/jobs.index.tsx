@@ -3,7 +3,7 @@ import { useState, useMemo, useEffect } from "react";
 import { Nav, Footer } from "../components/layout";
 import { AgencyLogo } from "../components/AgencyLogo";
 import { StatusBadge, JobCardSkeleton, JobsEmptyState, JobsErrorState, type Job, type Status } from "./index";
-import { api, ApiAgency, ApiJob, isAuthenticated, validateAndSanitizeJob } from "../lib/api";
+import { api, ApiAgency, ApiJob, JobListCounts, JobListFacets, isAuthenticated, validateAndSanitizeJob } from "../lib/api";
 import { fetchJobsListForSsr } from "../lib/ssr-data";
 import { safeFormatDate, closingLabel, isJobClosed } from "../lib/formatDate";
 
@@ -44,26 +44,32 @@ export const Route = createFileRoute("/jobs/")({
   loader: async () => {
     let initialJobs: Job[] | null = null;
     let initialCount: number | null = null;
+    let initialCounts: JobListCounts | null = null;
+    let initialFacets: JobListFacets | null = null;
     try {
-      const data = await fetchJobsListForSsr();
+      const data = await fetchJobsListForSsr({ data: { pageSize: 12 } });
       if (data && Array.isArray(data.results)) {
         initialJobs = data.results
           .map((raw: any) => validateAndSanitizeJob(raw))
           .filter((j: ApiJob | null): j is ApiJob => j !== null)
           .map(mapListJob);
         initialCount = typeof data.count === "number" ? data.count : initialJobs.length;
+        initialCounts = data.counts ?? null;
+        initialFacets = data.facets ?? null;
       }
     } catch {
       // The client fetch below is the fallback; never block the page.
     }
-    return { initialJobs, initialCount };
+    return { initialJobs, initialCount, initialCounts, initialFacets };
   },
   component: JobsPage,
 });
 
 function JobsPage() {
-  const { initialJobs, initialCount } = Route.useLoaderData();
+  const { initialJobs, initialCount, initialCounts, initialFacets } = Route.useLoaderData();
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  useEffect(() => { const id = setTimeout(() => setDebouncedSearch(search.trim()), 300); return () => clearTimeout(id); }, [search]);
   const [agency, setAgency] = useState("");
   const [category, setCategory] = useState("");
   const [state, setState] = useState("");
@@ -73,19 +79,20 @@ function JobsPage() {
   const [isMobile, setIsMobile] = useState(false);
 
   useEffect(() => {
-    const handleResize = () => {
-      setIsMobile(window.innerWidth < 640);
-    };
+    const handleResize = () => setIsMobile(window.innerWidth < 640);
     handleResize();
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
   }, []);
 
-  // Responsive PAGE_SIZE: 12 on desktop, 8 on mobile
-  const PAGE_SIZE = isMobile ? 8 : 12;
+  // One page size everywhere: SSR, desktop and mobile must agree or
+  // the count/pagination lie (9 listings showed a phantom page 2).
+  const PAGE_SIZE = 12;
 
   const [jobs, setJobs] = useState<Job[]>(initialJobs ?? []);
   const [totalCount, setTotalCount] = useState(initialCount ?? 0);
+  const [counts, setCounts] = useState<JobListCounts | null>(initialCounts);
+  const [facets, setFacets] = useState<JobListFacets | null>(initialFacets);
   const [savedRefMap, setSavedRefMap] = useState<Record<string, boolean>>({});
   const [agenciesList, setAgenciesList] = useState<ApiAgency[]>([]);
   const [loading, setLoading] = useState(initialJobs === null);
@@ -142,12 +149,14 @@ function JobsPage() {
     }
   };
 
+  const fetchSeq = useMemo(() => ({ current: 0 }), []);
   const fetchJobs = async () => {
+    const seq = ++fetchSeq.current;
     setLoading(true);
     setError(null);
     try {
       const res = await api.getPublicJobs({
-        search,
+        search: debouncedSearch,
         agency,
         category,
         state,
@@ -157,17 +166,21 @@ function JobsPage() {
         pageSize: PAGE_SIZE,
       });
 
+      if (seq !== fetchSeq.current) return; // stale response
       if (res && res.results) {
         setJobs(res.results.map(mapListJob));
         setTotalCount(res.count);
+        if (res.counts) setCounts(res.counts);
+        if (res.facets) setFacets(res.facets);
       } else {
         setError("Failed to fetch recruitment listings.");
       }
     } catch (err: any) {
+      if (seq !== fetchSeq.current) return;
       console.warn("Error loading jobs:", err);
       setError("Network connection issue while loading jobs.");
     } finally {
-      setLoading(false);
+      if (seq === fetchSeq.current) setLoading(false);
     }
   };
 
@@ -177,42 +190,35 @@ function JobsPage() {
     // skeletons over them. Any filter/search/sort/page change fetches
     // exactly as before.
     const isDefaultView =
-      !search && !agency && !category && !state && !status && sortBy === "recent" && currentPage === 1;
+      !debouncedSearch && !agency && !category && !state && !status && sortBy === "recent" && currentPage === 1;
     if (initialJobs !== null && isDefaultView) return;
     fetchJobs();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, agency, category, state, status, sortBy, currentPage, PAGE_SIZE]);
+  }, [debouncedSearch, agency, category, state, status, sortBy, currentPage]);
 
   // Reset to page 1 whenever filters change
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, agency, category, state, status, sortBy]);
+  }, [debouncedSearch, agency, category, state, status, sortBy]);
 
   const agencies = useMemo(() => {
-    if (agenciesList.length > 0) {
-      return Array.from(new Set(agenciesList.map((a) => a.acronym))).sort();
-    }
+    if (facets && Object.keys(facets.agencies).length > 0) return Object.keys(facets.agencies).sort();
+    if (agenciesList.length > 0) return Array.from(new Set(agenciesList.map((a) => a.acronym))).sort();
     return Array.from(new Set(jobs.map((j) => j.agencyShort))).sort();
-  }, [agenciesList, jobs]);
+  }, [facets, agenciesList, jobs]);
 
   const states = useMemo(() => {
-    return Array.from(new Set(["Federal", "Abuja", "Lagos", "Rivers", "Kano", "Kaduna", "Oyo", "Enugu", "Delta", "Anambra", "Borno", ...jobs.map((j) => j.locationState)])).filter(Boolean).sort();
-  }, [jobs]);
+    if (facets && Object.keys(facets.locations).length > 0) return Object.keys(facets.locations).sort();
+    return Array.from(new Set(jobs.map((j) => j.locationState))).filter(Boolean).sort();
+  }, [facets, jobs]);
 
   const categoriesList = useMemo(() => {
-    return [
-      "Security and Law Enforcement",
-      "Finance and Revenue",
-      "Education",
-      "Health",
-      "Transport and Infrastructure",
-      "Civil Service",
-      "Energy and Resources",
-      "Private Sector",
-    ];
-  }, []);
+    if (facets && Object.keys(facets.categories).length > 0) return Object.keys(facets.categories).sort();
+    return Array.from(new Set(jobs.map((j) => j.category))).filter(Boolean).sort();
+  }, [facets, jobs]);
 
-  const totalPages = Math.ceil(totalCount / PAGE_SIZE);
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+  useEffect(() => { if (currentPage > totalPages) setCurrentPage(totalPages); }, [currentPage, totalPages]);
 
   const handlePageChange = (newPage: number) => {
     setCurrentPage(newPage);
@@ -314,7 +320,7 @@ function JobsPage() {
             >
               <option value="">All Agencies</option>
               {agencies.map((acronym) => (
-                <option key={acronym} value={acronym}>{acronym}</option>
+                <option key={acronym} value={acronym}>{acronym}{facets?.agencies[acronym] ? ` (${facets.agencies[acronym]})` : ""}</option>
               ))}
             </select>
 
@@ -325,7 +331,7 @@ function JobsPage() {
             >
               <option value="">All Categories</option>
               {categoriesList.map((cat) => (
-                <option key={cat} value={cat}>{cat}</option>
+                <option key={cat} value={cat}>{cat}{facets?.categories[cat] ? ` (${facets.categories[cat]})` : ""}</option>
               ))}
             </select>
 
@@ -336,7 +342,7 @@ function JobsPage() {
             >
               <option value="">All Locations</option>
               {states.map((st) => (
-                <option key={st} value={st}>{st}</option>
+                <option key={st} value={st}>{st}{facets?.locations[st] ? ` (${facets.locations[st]})` : ""}</option>
               ))}
             </select>
 
@@ -345,11 +351,13 @@ function JobsPage() {
               onChange={(e) => setStatus(e.target.value)}
               className="w-full min-w-0 rounded-[6px] border border-border bg-background p-2 text-foreground outline-none cursor-pointer focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
             >
-              <option value="">All Statuses</option>
-              <option value="new_opening">New Opening</option>
-              <option value="verified">Verified Active</option>
-              <option value="closing_soon">Closing Soon</option>
-              <option value="closed">Closed</option>
+              <option value="">All Statuses{counts ? ` (${counts.total})` : ""}</option>
+              <option value="open">Open{counts ? ` (${counts.open})` : ""}</option>
+              <option value="new_opening">New Opening{counts ? ` (${counts.new_opening})` : ""}</option>
+              <option value="verified">Verified Active{counts ? ` (${counts.verified})` : ""}</option>
+              <option value="likely">Likely Official{counts ? ` (${counts.likely})` : ""}</option>
+              <option value="closing_soon">Closing Soon{counts ? ` (${counts.closing_soon})` : ""}</option>
+              <option value="closed">Closed{counts ? ` (${counts.closed})` : ""}</option>
             </select>
           </div>
         </div>
@@ -372,7 +380,7 @@ function JobsPage() {
                   <span className="font-mono text-muted-foreground">
                     Showing <strong className="text-foreground">{jobs.length ? `${(currentPage - 1) * PAGE_SIZE + 1}–${(currentPage - 1) * PAGE_SIZE + jobs.length}` : 0}</strong> of <strong className="text-foreground">{totalCount}</strong> listings
                   </span>
-                  {jobs.length > 0 && (search || agency || category || state || status || sortBy !== "recent") && (
+                  {(search || agency || category || state || status || sortBy !== "recent") && (
                     <button
                       onClick={handleClearFilters}
                       className="text-xs font-semibold text-destructive hover:underline cursor-pointer font-mono"

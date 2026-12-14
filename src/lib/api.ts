@@ -63,6 +63,10 @@ export interface ApiJob {
 }
 export type ApiJobDetail = ApiJob;
 
+export interface JobListCounts { total: number; open: number; closed: number; verified: number; likely: number; closing_soon: number; new_opening: number }
+export interface JobListFacets { categories: Record<string, number>; locations: Record<string, number>; agencies: Record<string, number> }
+export interface JobListResponse { results: ApiJob[]; count: number; counts?: JobListCounts; facets?: JobListFacets }
+
 export interface ApiKeywordWatcher {
   id: number;
   keyword: string;
@@ -330,24 +334,26 @@ export const api = {
     page?: number;
     agency?: string;
     agency_slug?: string;
-  }): Promise<{ results: ApiJob[]; count: number } | null> => {
+  }): Promise<JobListResponse | null> => {
     const q = new URLSearchParams();
     q.set("page_size", String(params?.page_size || 20));
     if (params?.page) q.set("page", String(params.page));
-    if (params?.search) q.set("search", params.search);
+    if (params?.search?.trim()) q.set("search", params.search.trim());
     if (params?.category) q.set("category", params.category);
     if (params?.location) q.set("location", params.location);
     if (params?.status) q.set("status", params.status);
     if (params?.ordering) q.set("ordering", params.ordering);
     if (params?.agency) q.set("agency", params.agency);
     if (params?.agency_slug) q.set("agency_slug", params.agency_slug);
-    const res = await request<{ results: any[]; count: number }>(`/jobs/?${q.toString()}`);
+    const res = await request<{ results: any[]; count: number; counts?: JobListCounts; facets?: JobListFacets }>(`/jobs/?${q.toString()}`);
     if (!res || !Array.isArray(res.results)) {
       return { results: [], count: 0 };
     }
     return {
       results: res.results.map(validateAndSanitizeJob).filter((job): job is ApiJob => job !== null),
       count: typeof res.count === "number" ? res.count : res.results.length,
+      counts: res.counts,
+      facets: res.facets,
     };
   },
 
@@ -383,13 +389,13 @@ export const api = {
     sortBy?: string;
     page?: number;
     pageSize?: number;
-  }): Promise<{ results: ApiJob[]; count: number } | null> => {
+  }): Promise<JobListResponse | null> => {
     return api.getJobs({
       search: params?.search,
       category: params?.category,
       location: params?.state,
       status: params?.status,
-      ordering: params?.sortBy === "recent" ? "-published_at" : params?.sortBy === "oldest" ? "published_at" : params?.sortBy === "alpha" ? "title" : params?.sortBy === "deadline" ? "deadline" : undefined,
+      ordering: params?.sortBy === "recent" ? undefined : params?.sortBy === "oldest" ? "published_at" : params?.sortBy === "alpha" ? "title" : params?.sortBy === "deadline" ? "deadline" : undefined,
       page: params?.page,
       page_size: params?.pageSize,
       agency: params?.agency,

@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import { Nav, Footer } from "../components/layout";
 import { StatusBadge, JobsEmptyState } from "./index";
 import { AgencyLogo } from "../components/AgencyLogo";
-import { api, ApiJob, ApiAgency, validateAndSanitizeJob } from "../lib/api";
+import { api, ApiJob, ApiAgency, JobListCounts, JobListFacets, validateAndSanitizeJob } from "../lib/api";
 import { fetchJobsListForSsr, fetchAgenciesListForSsr } from "../lib/ssr-data";
 
 import { toast } from "sonner";
@@ -27,10 +27,12 @@ export const Route = createFileRoute("/search")({
   loader: async ({ deps }) => {
     let initialJobs: DisplayJob[] | null = null;
     let initialCount: number | null = null;
+    let initialCounts: JobListCounts | null = null;
+    let initialFacets: JobListFacets | null = null;
     let initialAgencies: ApiAgency[] = [];
     try {
       const [jobsData, agenciesData] = await Promise.all([
-        fetchJobsListForSsr({ data: { search: deps.q } }),
+        fetchJobsListForSsr({ data: { search: deps.q, pageSize: 50 } }),
         fetchAgenciesListForSsr(),
       ]);
       if (jobsData && Array.isArray(jobsData.results)) {
@@ -39,6 +41,8 @@ export const Route = createFileRoute("/search")({
           .filter((j: ApiJob | null): j is ApiJob => j !== null)
           .map(mapSearchJob);
         initialCount = typeof jobsData.count === "number" ? jobsData.count : initialJobs.length;
+        initialCounts = jobsData.counts ?? null;
+        initialFacets = jobsData.facets ?? null;
       }
       if (agenciesData && Array.isArray(agenciesData.results)) {
         initialAgencies = agenciesData.results as ApiAgency[];
@@ -46,7 +50,7 @@ export const Route = createFileRoute("/search")({
     } catch {
       // Client fetch below is the fallback; never block the page.
     }
-    return { initialJobs, initialCount, initialAgencies, initialQuery: deps.q };
+    return { initialJobs, initialCount, initialCounts, initialFacets, initialAgencies, initialQuery: deps.q };
   },
   component: SearchPage,
 });
@@ -83,36 +87,9 @@ function mapSearchJob(j: ApiJob): DisplayJob {
   };
 }
 
-// Same category vocabulary as /jobs (jobs.index.tsx categoriesList),
-// so a filter value here matches the category stored on a job.
-const CATEGORIES = [
-  "Security and Law Enforcement",
-  "Finance and Revenue",
-  "Education",
-  "Health",
-  "Transport and Infrastructure",
-  "Civil Service",
-  "Energy and Resources",
-  "Private Sector",
-];
-
-const STATES = [
-  "Federal",
-  "Nationwide",
-  "Abuja",
-  "Lagos",
-  "Rivers",
-  "Kano",
-  "Kaduna",
-  "Oyo",
-  "Enugu",
-  "Delta",
-  "Anambra",
-  "Borno",
-];
 
 function SearchPage() {
-  const { initialJobs, initialCount, initialAgencies, initialQuery } = Route.useLoaderData();
+  const { initialJobs, initialCount, initialCounts, initialFacets, initialAgencies, initialQuery } = Route.useLoaderData();
   const [keyword, setKeyword] = useState(initialQuery);
   const [debouncedKeyword, setDebouncedKeyword] = useState(initialQuery);
   const [category, setCategory] = useState("");
@@ -125,6 +102,12 @@ function SearchPage() {
 
   const [results, setResults] = useState<DisplayJob[]>(initialJobs ?? []);
   const [totalCount, setTotalCount] = useState(initialCount ?? 0);
+  const [counts, setCounts] = useState<JobListCounts | null>(initialCounts);
+  const [facets, setFacets] = useState<JobListFacets | null>(initialFacets);
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 50;
+  const categories = useMemo(() => facets ? Object.keys(facets.categories).sort() : [], [facets]);
+  const locations = useMemo(() => facets ? Object.keys(facets.locations).sort() : [], [facets]);
   // With loader data the SSR HTML already carries the results; only a
   // loader miss starts in the loading state (never a false "Found 0").
   const [loading, setLoading] = useState(initialJobs === null);
@@ -134,10 +117,13 @@ function SearchPage() {
     const id = setTimeout(() => setDebouncedKeyword(keyword), 400);
     return () => clearTimeout(id);
   }, [keyword]);
-  const acronyms = useMemo(() => Array.from(new Set(agenciesList.map((a) => a.acronym))).sort(), [agenciesList]);
+  const acronyms = useMemo(() => facets && Object.keys(facets.agencies).length > 0 ? Object.keys(facets.agencies).sort() : Array.from(new Set(agenciesList.map((a) => a.acronym))).sort(), [facets, agenciesList]);
+  useEffect(() => { setPage(1); }, [debouncedKeyword, category, location, status, agency, sortBy]);
   useEffect(() => { if (initialAgencies.length > 0) return; const loadAgencies = async () => { try { const res = await api.getAgencies(); if (res && res.results) setAgenciesList(res.results); } catch (e) { console.warn("Failed to load agencies", e); } }; loadAgencies(); }, [initialAgencies.length]);
 
+  const fetchSeq = useMemo(() => ({ current: 0 }), []);
   const fetchResults = useCallback(async () => {
+    const seq = ++fetchSeq.current;
     setLoading(true);
     try {
       const res = await api.getPublicJobs({
@@ -147,30 +133,34 @@ function SearchPage() {
         status: status || undefined,
         agency: agency || undefined,
         sortBy,
-        page: 1,
-        pageSize: 50,
+        page,
+        pageSize: PAGE_SIZE,
       });
 
+      if (seq !== fetchSeq.current) return;
       if (res && res.results) {
         const mapped: DisplayJob[] = res.results.map(mapSearchJob);
         setResults(mapped);
         setTotalCount(res.count);
+        if (res.counts) setCounts(res.counts);
+        if (res.facets) setFacets(res.facets);
       } else {
         setResults([]);
         setTotalCount(0);
       }
     } catch {
+      if (seq !== fetchSeq.current) return;
       setResults([]);
       setTotalCount(0);
     } finally {
-      setLoading(false);
+      if (seq === fetchSeq.current) setLoading(false);
     }
-  }, [debouncedKeyword, category, location, status, agency, sortBy]);
+  }, [debouncedKeyword, category, location, status, agency, sortBy, page, fetchSeq]);
 
   useEffect(() => {
     // Loader data + untouched filters = the server's results are
     // already on screen; refetching would only flash the loading line.
-    const isDefaultView = debouncedKeyword === initialQuery && !category && !location && !status && !agency && sortBy === "recent";
+    const isDefaultView = debouncedKeyword === initialQuery && !category && !location && !status && !agency && sortBy === "recent" && page === 1;
     if (initialJobs !== null && isDefaultView) return;
     fetchResults();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -301,7 +291,7 @@ function SearchPage() {
             {/* Advanced Filters Expandable Grid */}
             {(
               <div className={`${showAdvanced ? "grid" : "hidden"} sm:grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2 md:grid-cols-4 border-t border-border pt-4 mt-1`}>
-                <div className="flex flex-col gap-1.5"><label className="text-[10px] font-sans font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">Agency</label><select id="search-agency" value={agency} onChange={(e) => setAgency(e.target.value)} className="h-[44px] w-full rounded-[10px] border border-border bg-background px-3 text-xs text-foreground"><option value="" className="bg-card text-foreground">{acronyms.length === 0 ? "Loading agencies…" : "All Agencies"}</option>{acronyms.map((a) => (<option key={a} value={a} className="bg-card text-foreground">{a}</option>))}</select></div>
+                <div className="flex flex-col gap-1.5"><label className="text-[10px] font-sans font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">Agency</label><select id="search-agency" value={agency} onChange={(e) => setAgency(e.target.value)} className="h-[44px] w-full rounded-[10px] border border-border bg-background px-3 text-xs text-foreground"><option value="" className="bg-card text-foreground">{acronyms.length === 0 ? "Loading agencies…" : "All Agencies"}</option>{acronyms.map((a) => (<option key={a} value={a} className="bg-card text-foreground">{a}{facets?.agencies[a] ? ` (${facets.agencies[a]})` : ""}</option>))}</select></div>
                 <div className="flex flex-col gap-1.5">
                   <label className="text-[10px] font-sans font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
                     {/* Briefcase */}
@@ -319,9 +309,9 @@ function SearchPage() {
                     className="h-[44px] w-full rounded-[10px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-[#0a5c38] dark:focus:border-[#3fb68e] cursor-pointer"
                   >
                     <option value="" className="bg-card text-foreground">All Categories</option>
-                    {CATEGORIES.map((cat) => (
+                    {categories.map((cat) => (
                       <option key={cat} value={cat} className="bg-card text-foreground">
-                        {cat}
+                        {cat}{facets?.categories[cat] ? ` (${facets.categories[cat]})` : ""}
                       </option>
                     ))}
                   </select>
@@ -343,9 +333,9 @@ function SearchPage() {
                     className="h-[44px] w-full rounded-[10px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-[#0a5c38] dark:focus:border-[#3fb68e] cursor-pointer"
                   >
                     <option value="" className="bg-card text-foreground">All Locations</option>
-                    {STATES.map((st) => (
+                    {locations.map((st) => (
                       <option key={st} value={st} className="bg-card text-foreground">
-                        {st}
+                        {st}{facets?.locations[st] ? ` (${facets.locations[st]})` : ""}
                       </option>
                     ))}
                   </select>
@@ -368,11 +358,13 @@ function SearchPage() {
                     onChange={(e) => setStatus(e.target.value)}
                     className="h-[44px] w-full rounded-[10px] border border-border bg-background px-3 text-xs text-foreground outline-none focus:border-[#0a5c38] dark:focus:border-[#3fb68e] cursor-pointer"
                   >
-                    <option value="" className="bg-card text-foreground">All Statuses</option>
-                    <option value="new_opening" className="bg-card text-foreground">New Opening</option>
-                    <option value="verified" className="bg-card text-foreground">Verified Active</option>
-                    <option value="closing_soon" className="bg-card text-foreground">Closing Soon</option>
-                    <option value="closed" className="bg-card text-foreground">Closed</option>
+                    <option value="" className="bg-card text-foreground">All Statuses{counts ? ` (${counts.total})` : ""}</option>
+                    <option value="open" className="bg-card text-foreground">Open{counts ? ` (${counts.open})` : ""}</option>
+                    <option value="new_opening" className="bg-card text-foreground">New Opening{counts ? ` (${counts.new_opening})` : ""}</option>
+                    <option value="verified" className="bg-card text-foreground">Verified Active{counts ? ` (${counts.verified})` : ""}</option>
+                    <option value="likely" className="bg-card text-foreground">Likely Official{counts ? ` (${counts.likely})` : ""}</option>
+                    <option value="closing_soon" className="bg-card text-foreground">Closing Soon{counts ? ` (${counts.closing_soon})` : ""}</option>
+                    <option value="closed" className="bg-card text-foreground">Closed{counts ? ` (${counts.closed})` : ""}</option>
                   </select>
                 </div>
 
@@ -470,6 +462,15 @@ function SearchPage() {
         ) : !loading ? (
           <JobsEmptyState searchQuery={debouncedKeyword} onClear={hasActiveFilters ? handleReset : undefined} />
         ) : null}
+        {!loading && totalCount > PAGE_SIZE && (
+          <div className="mt-8 flex items-center justify-between text-xs text-muted-foreground">
+            <span>Showing {(page - 1) * PAGE_SIZE + 1}–{(page - 1) * PAGE_SIZE + results.length} of {totalCount}</span>
+            <span className="flex gap-2">
+              <button disabled={page <= 1} onClick={() => setPage(page - 1)} className="h-[44px] px-4 rounded-full border border-border disabled:opacity-40 cursor-pointer">← Previous</button>
+              <button disabled={page * PAGE_SIZE >= totalCount} onClick={() => setPage(page + 1)} className="h-[44px] px-4 rounded-full border border-border disabled:opacity-40 cursor-pointer">Next ›</button>
+            </span>
+          </div>
+        )}
       </main>
       <Footer />
     </div>

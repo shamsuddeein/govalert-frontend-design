@@ -66,8 +66,11 @@ export const fetchAgencyJobsForSsr = createServerFn({ method: "GET" }).handler(
 // page falls back to its existing client fetch.
 export const fetchJobsListForSsr = createServerFn({ method: "GET" }).handler(
   async ({ data }) => {
-    const search = String((data as { search?: string } | undefined)?.search ?? "").slice(0, 100);
-    return callApi(search ? `/api/v1/jobs?search=${encodeURIComponent(search)}` : `/api/v1/jobs`);
+    const search = String((data as { search?: string } | undefined)?.search ?? "").trim().slice(0, 100);
+    const pageSize = Math.min(100, Math.max(1, Number((data as { pageSize?: number } | undefined)?.pageSize) || 100));
+    const qs = new URLSearchParams({ page_size: String(pageSize) });
+    if (search) qs.set("search", search);
+    return callApi(`/api/v1/jobs?${qs.toString()}`);
   },
 );
 
