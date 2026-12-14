@@ -6,6 +6,7 @@ import {
   useRouter,
   HeadContent,
   Scripts,
+  type ErrorComponentProps,
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
 
@@ -40,15 +41,21 @@ function NotFoundComponent() {
   );
 }
 
-function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
+function ErrorComponent({ error, reset }: ErrorComponentProps) {
   console.error("Root Route Error:", error);
   const router = useRouter();
+  const errorMessage =
+    error instanceof Error
+      ? error.message
+      : typeof error === "string"
+        ? error
+        : "";
 
   const isChunkError =
-    error?.message &&
-    (error.message.toLowerCase().includes("dynamically imported module") ||
-      error.message.toLowerCase().includes("failed to fetch") ||
-      error.message.toLowerCase().includes("importing a module script failed"));
+    Boolean(errorMessage) &&
+    (errorMessage.toLowerCase().includes("dynamically imported module") ||
+      errorMessage.toLowerCase().includes("failed to fetch") ||
+      errorMessage.toLowerCase().includes("importing a module script failed"));
 
   const handleTryAgain = () => {
     if (isChunkError) {
@@ -70,9 +77,9 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
             ? "RecruitmentAlert was updated with new features. Please reload the page to get the latest version."
             : "Something went wrong on our end. You can try refreshing or head back home."}
         </p>
-        {import.meta.env.DEV && error?.message && (
+        {import.meta.env.DEV && errorMessage && (
           <div className="mt-3 p-3 text-xs font-mono text-red-600 bg-red-50 dark:bg-red-950/40 dark:text-red-400 rounded-[6px] border border-red-200 dark:border-red-900 text-left overflow-auto max-h-32">
-            {error.message}
+            {errorMessage}
           </div>
         )}
         <div className="mt-6 flex flex-wrap justify-center gap-2 font-sans">
