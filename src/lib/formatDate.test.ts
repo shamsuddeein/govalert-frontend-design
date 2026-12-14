@@ -10,6 +10,10 @@ describe("safeFormatDate", () => {
     expect(safeFormatDate("2026-12-09T23:25:32.730Z")).toBe("10 Dec 2026");
   });
 
+  it("normalizes SQLite space-separated UTC timestamps identically across engines", () => {
+    expect(safeFormatDate("2026-12-09 23:25:32")).toBe("10 Dec 2026");
+  });
+
   it("keeps a plain closing date on its own day", () => {
     expect(safeFormatDate("2026-12-23")).toBe("23 Dec 2026");
   });

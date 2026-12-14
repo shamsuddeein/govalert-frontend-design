@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { promisify } from "node:util";
 import { db, client, agencies, portals, alerts, blogPosts, auditLogs, keywordSubscriptions, snapshots, recruitmentEvents } from "../db/index";
 import { eq, desc, asc, like, and, sql, or } from "drizzle-orm";
 import { bot, broadcastAlert , broadcastMessage} from "./telegram";
@@ -6,7 +7,8 @@ import { jobSlug } from "../src/lib/jobSlug";
 import { hasVerificationEvidence } from "../src/lib/verification";
 import { isValidEmail } from "../src/lib/validation";
 import { facetCounts, locationMatches, searchMatches } from "../src/lib/jobFilters";
-import { keywordMatches } from "../src/lib/notificationLogic";
+import { keywordMatches, escapeHtml } from "../src/lib/notificationLogic";
+import { agencyLogoIsInitialsFallback } from "../src/lib/agencyLogos";
 import { sendJobEmail } from "./email";
 import {
   ensureContentMigrated,
@@ -16,6 +18,11 @@ import {
   MEDIA_KINDS,
   type MediaKind,
 } from "./content-system";
+
+const pbkdf2Async = promisify(crypto.pbkdf2);
+const DUMMY_PBKDF2_HASH = `pbkdf2_sha256$600000$dummySalt00000000000000$${"A".repeat(43)}=`;
+const VALID_SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const VALID_ALERT_STATUSES = ["PENDING", "APPROVED", "REJECTED", "HELD", "SUPERSEDED"] as const;
 
 const SITE_ORIGIN = "https://www.recruitmentalert.com.ng";
 // Google ID tokens are only accepted when issued for THIS client
@@ -41,7 +48,17 @@ function formatRef(id: number): string {
 // a speed bump against flooding, same model as the login throttle).
 const rateBuckets = new Map<string, number[]>();
 function clientIp(request: Request): string {
-  return (request.headers.get("x-forwarded-for") || "").split(",")[0].trim() || request.headers.get("x-real-ip") || request.headers.get("cf-connecting-ip") || "unknown";
+  // Prefer proxy-stamped headers (Vercel / Cloudflare) over spoofable
+  // leftmost X-Forwarded-For values; fall back to rightmost hop.
+  const vercelFwd = (request.headers.get("x-vercel-forwarded-for") || "").split(",").pop()?.trim();
+  const cfIp = (request.headers.get("cf-connecting-ip") || "").trim();
+  const realIp = (request.headers.get("x-real-ip") || "").trim();
+  const xffParts = (request.headers.get("x-forwarded-for") || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const rightmostXff = xffParts.length > 0 ? xffParts[xffParts.length - 1] : "";
+  return vercelFwd || cfIp || realIp || rightmostXff || "unknown";
 }
 function rateLimited(key: string, max: number, windowMs: number): boolean {
   const now = Date.now();
@@ -50,6 +67,101 @@ function rateLimited(key: string, max: number, windowMs: number): boolean {
   recent.push(now); rateBuckets.set(key, recent);
   if (rateBuckets.size > 10000) for (const [k, v] of rateBuckets) if (!v.some((t) => now - t < windowMs)) rateBuckets.delete(k);
   return false;
+}
+function isValidCalendarIsoDate(raw: string): boolean {
+  const m = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return false;
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const d = Number(m[3]);
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;
+}
+function isSafeExternalHttpUrl(raw: unknown): boolean {
+  const s = String(raw || "").trim();
+  if (!s) return true;
+  try {
+    const u = new URL(s);
+    return u.protocol === "https:" || u.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+function isSafeImageRef(raw: unknown): boolean {
+  const s = String(raw || "").trim();
+  if (!s) return true;
+  if (s.startsWith("/api/v1/media/") || s.startsWith("/agencies/") || s.startsWith("/jobs/") || s.startsWith("/blog/")) {
+    return !s.includes("..");
+  }
+  return isSafeExternalHttpUrl(s);
+}
+function isSafePushEndpoint(raw: string): boolean {
+  if (!raw || raw.length > 2048) return false;
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== "https:") return false;
+    const h = u.hostname.toLowerCase();
+    if (
+      h === "localhost" ||
+      h.endsWith(".local") ||
+      h.endsWith(".internal") ||
+      /^(127\.|10\.|192\.168\.|169\.254\.|0\.|172\.(1[6-9]|2\d|3[01])\.|\[?::1\]?|\[?fe80:|\[?fc|\[?fd)/i.test(h)
+    ) {
+      return false;
+    }
+    return h.includes(".");
+  } catch {
+    return false;
+  }
+}
+function parseJsonStringArray(raw: unknown): string[] {
+  if (!raw) return [];
+  if (Array.isArray(raw)) return raw.map(String);
+  try {
+    const parsed = JSON.parse(String(raw));
+    return Array.isArray(parsed) ? parsed.map(String) : [];
+  } catch {
+    return [];
+  }
+}
+function slugifyClean(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+function lagosDateOf(value?: string | null): string | null {
+  if (!value) return null;
+  const raw = String(value).trim();
+  if (!raw) return null;
+  const normalized = /(Z|[+-]\d{2}:?\d{2})$/.test(raw) ? raw : `${raw.replace(" ", "T")}Z`;
+  const parsed = new Date(normalized);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(parsed);
+}
+function signUnsubscribeToken(email: string): string {
+  return crypto
+    .createHmac("sha256", requireJwtSecret())
+    .update(`unsub:${email.toLowerCase().trim()}`)
+    .digest("base64url");
+}
+function buildUnsubscribeUrl(email: string): string {
+  const norm = email.toLowerCase().trim();
+  try {
+    const token = signUnsubscribeToken(norm);
+    return `${SITE_ORIGIN}/api/v1/keyword-subscriptions/unsubscribe?email=${encodeURIComponent(norm)}&token=${encodeURIComponent(token)}`;
+  } catch {
+    return `${SITE_ORIGIN}/contact`;
+  }
+}
+async function recordAdminAudit(action: string, details: string, actor: string, ip: string): Promise<void> {
+  await db.insert(auditLogs).values({
+    action,
+    details,
+    actor,
+    ipAddress: ip,
+    createdAt: new Date().toISOString(),
+  }).catch(() => {});
 }
 // Never leak internal error detail to clients; log server-side only.
 function serverError(err: unknown): Response {
@@ -79,9 +191,10 @@ function parseRef(ref: string): number | null {
 function lagosToday(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date());
 }
-function isClosedAlert(eventType?: string | null, closingDate?: string | null): boolean {
+function isClosedAlert(eventType?: string | null, closingDate?: string | null, todayStr?: string): boolean {
   if (eventType === "RECRUITMENT_CLOSED") return true;
-  return Boolean(closingDate && closingDate < lagosToday());
+  const iso = isoClosingDate(closingDate);
+  return Boolean(iso && iso < (todayStr || lagosToday()));
 }
 // Public verification label — EVIDENCE, not score alone (Owner rule
 // 2026-12-12). "verified" requires ALL of: editorial approval (APPROVED),
@@ -115,24 +228,43 @@ function missingEssentials(a: { title?: unknown; sourceUrl?: unknown; closingDat
 // reported sent when Telegram returned a message id; that record also
 // blocks accidental duplicate announcements for the same alert.
 async function telegramAlreadySent(alertId: number): Promise<boolean> {
-  const rows = await db.select().from(auditLogs).where(eq(auditLogs.action, "TELEGRAM_BROADCAST_SENT")).catch(() => []);
-  return rows.some((r: any) => String(r.details || "").includes(`alert:${alertId} `) || String(r.details || "").endsWith(`alert:${alertId}`));
+  const res = await client.execute({
+    sql: `SELECT id FROM audit_logs WHERE action = 'TELEGRAM_BROADCAST_SENT' AND (details LIKE ? OR details LIKE ?) LIMIT 1`,
+    args: [`%alert:${alertId} %`, `%alert:${alertId}`],
+  }).catch(() => ({ rows: [] as any[] }));
+  return res.rows.length > 0;
 }
-async function recordTelegram(alertId: number, result: { sent: boolean; dryRun: boolean; messageId: number | null; detail: string }) {
+async function recordTelegram(
+  alertId: number,
+  result: { sent: boolean; dryRun: boolean; messageId: number | null; detail: string },
+  actor = "Admin publish",
+  ipAddress: string | null = null,
+) {
   if (result.dryRun) return;
   await db.insert(auditLogs).values({
     action: result.sent ? "TELEGRAM_BROADCAST_SENT" : "TELEGRAM_BROADCAST_FAILED",
     details: `alert:${alertId} message_id:${result.messageId ?? "none"} ${result.detail}`,
-    actor: "Admin publish",
+    actor,
+    ipAddress,
     createdAt: new Date().toISOString(),
   }).catch(() => {});
 }
-async function broadcastOnce(alertId: number, title: string, agencyName: string, url: string, trustScore: number, deadline?: string | null, force = false) {
+async function broadcastOnce(
+  alertId: number,
+  title: string,
+  agencyName: string,
+  url: string,
+  trustScore: number,
+  deadline?: string | null,
+  force = false,
+  actor = "Admin publish",
+  ipAddress: string | null = null,
+) {
   if (!force && (await telegramAlreadySent(alertId))) {
     return { sent: false, dryRun: false, messageId: null, detail: "Duplicate prevented: this alert was already broadcast to Telegram (delivery record exists). Pass force_broadcast to resend deliberately." };
   }
   const result = await broadcastAlert(title, agencyName, url, trustScore, { deadline });
-  await recordTelegram(alertId, result);
+  await recordTelegram(alertId, result, actor, ipAddress);
   return result;
 }
 
@@ -145,27 +277,33 @@ async function broadcastOnce(alertId: number, title: string, agencyName: string,
 // Email needs RESEND_API_KEY; without it deliveries stay "queued"
 // (honest, retryable via POST /api/v1/admin/notifications/retry-email)
 // instead of being reported sent.
-let hasEnsuredNotificationTables = false;
+let notificationTablesPromise: Promise<void> | null = null;
 async function ensureNotificationTables() {
-  if (hasEnsuredNotificationTables) return;
-  await ensureWebTables();
-  const cols = await client.execute("PRAGMA table_info(web_notifications)").catch(() => ({ rows: [] as any[] }));
-  if (!cols.rows.some((r: any) => r.name === "alert_id")) {
-    await client.execute("ALTER TABLE web_notifications ADD COLUMN alert_id integer").catch(() => {});
+  if (!notificationTablesPromise) {
+    notificationTablesPromise = (async () => {
+      await ensureWebTables();
+      const cols = await client.execute("PRAGMA table_info(web_notifications)");
+      if (!cols.rows.some((r: any) => r.name === "alert_id")) {
+        await client.execute("ALTER TABLE web_notifications ADD COLUMN alert_id integer");
+      }
+      await client.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_web_notifications_user_alert ON web_notifications(user_id, alert_id) WHERE alert_id IS NOT NULL");
+      await client.execute(`CREATE TABLE IF NOT EXISTS email_deliveries (
+        id integer NOT NULL PRIMARY KEY AUTOINCREMENT,
+        alert_id integer NOT NULL,
+        email text NOT NULL,
+        keyword text,
+        status text NOT NULL DEFAULT 'queued',
+        detail text,
+        created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        sent_at datetime,
+        UNIQUE(alert_id, email)
+      )`);
+    })().catch((err) => {
+      notificationTablesPromise = null;
+      throw err;
+    });
   }
-  await client.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_web_notifications_user_alert ON web_notifications(user_id, alert_id) WHERE alert_id IS NOT NULL").catch(() => {});
-  await client.execute(`CREATE TABLE IF NOT EXISTS email_deliveries (
-    id integer NOT NULL PRIMARY KEY AUTOINCREMENT,
-    alert_id integer NOT NULL,
-    email text NOT NULL,
-    keyword text,
-    status text NOT NULL DEFAULT 'queued',
-    detail text,
-    created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    sent_at datetime,
-    UNIQUE(alert_id, email)
-  )`).catch(() => {});
-  hasEnsuredNotificationTables = true;
+  return notificationTablesPromise;
 }
 
 export type NotificationDispatchResult = {
@@ -180,6 +318,8 @@ export type NotificationDispatchResult = {
 async function dispatchJobNotifications(
   alert: { id: number; title: string; deadline?: string | null; positions?: string | null; location?: string | null; locationState?: string | null; description?: string | null },
   agencyName: string,
+  actor = "Admin publish",
+  ipAddress: string | null = null,
 ): Promise<NotificationDispatchResult> {
   const result: NotificationDispatchResult = { dashboard_created: 0, email_matched: 0, email_sent: 0, email_queued: 0, email_failed: 0, email_configured: Boolean(process.env.RESEND_API_KEY) };
   try {
@@ -197,35 +337,87 @@ async function dispatchJobNotifications(
     const haystack = [alert.title, agencyName, alert.positions, alert.location, alert.locationState, alert.description].filter(Boolean).join(" ");
     const subs = await client.execute("SELECT id, email, query_text FROM keyword_subscriptions WHERE is_active = 1").catch(() => ({ rows: [] as any[] }));
     const byEmail = new Map<string, string>();
+    const matchedSubIds: number[] = [];
     for (const sub of subs.rows as any[]) {
       const email = String(sub.email || "").trim().toLowerCase();
       if (!email || !keywordMatches(String(sub.query_text || ""), haystack)) continue;
       if (!byEmail.has(email)) byEmail.set(email, String(sub.query_text || ""));
-      await client.execute({ sql: "UPDATE keyword_subscriptions SET last_matched_at = CURRENT_TIMESTAMP WHERE id = ?", args: [sub.id] }).catch(() => {});
+      matchedSubIds.push(Number(sub.id));
+    }
+    if (matchedSubIds.length > 0) {
+      const placeholders = matchedSubIds.map(() => "?").join(",");
+      await client.execute({
+        sql: `UPDATE keyword_subscriptions SET last_matched_at = CURRENT_TIMESTAMP WHERE id IN (${placeholders})`,
+        args: matchedSubIds,
+      }).catch(() => {});
     }
     result.email_matched = byEmail.size;
+
+    // Insert all queued deliveries first, then send in bounded concurrent
+    // batches within a 12-second budget so serverless publish never 504s.
+    const toSend: Array<{ email: string; keyword: string }> = [];
     for (const [email, keyword] of byEmail) {
       const claim = await client.execute({
         sql: "INSERT OR IGNORE INTO email_deliveries (alert_id, email, keyword, status) VALUES (?, ?, ?, 'queued')",
         args: [alert.id, email, keyword],
       });
-      if (Number(claim.rowsAffected || 0) === 0) continue; // already handled for this job
-      const sent = await sendJobEmail(email, { title: alert.title, agencyName, url, deadline: alert.deadline, keyword });
-      if (sent.sent) {
-        result.email_sent += 1;
-        await client.execute({ sql: "UPDATE email_deliveries SET status = 'sent', detail = ?, sent_at = CURRENT_TIMESTAMP WHERE alert_id = ? AND email = ?", args: [sent.id || "sent", alert.id, email] }).catch(() => {});
-      } else if (!sent.configured) {
-        result.email_queued += 1;
-        await client.execute({ sql: "UPDATE email_deliveries SET detail = ? WHERE alert_id = ? AND email = ?", args: [sent.detail, alert.id, email] }).catch(() => {});
-      } else {
-        result.email_failed += 1;
-        await client.execute({ sql: "UPDATE email_deliveries SET status = 'failed', detail = ? WHERE alert_id = ? AND email = ?", args: [sent.detail, alert.id, email] }).catch(() => {});
+      if (Number(claim.rowsAffected || 0) > 0) toSend.push({ email, keyword });
+    }
+
+    if (!process.env.RESEND_API_KEY) {
+      result.email_queued = toSend.length;
+    } else {
+      const deadlineMs = Date.now() + 12000;
+      const BATCH_SIZE = 5;
+      for (let i = 0; i < toSend.length; i += BATCH_SIZE) {
+        if (Date.now() > deadlineMs) {
+          result.email_queued += toSend.length - i;
+          break;
+        }
+        const slice = toSend.slice(i, i + BATCH_SIZE);
+        await Promise.all(
+          slice.map(async ({ email, keyword }) => {
+            const locked = await client.execute({
+              sql: "UPDATE email_deliveries SET status = 'sending' WHERE alert_id = ? AND email = ? AND status = 'queued'",
+              args: [alert.id, email],
+            }).catch(() => ({ rowsAffected: 0 }));
+            if (Number(locked.rowsAffected || 0) === 0) return;
+            const sent = await sendJobEmail(email, {
+              title: alert.title,
+              agencyName,
+              url,
+              deadline: alert.deadline,
+              keyword,
+              unsubscribeUrl: buildUnsubscribeUrl(email),
+            });
+            if (sent.sent) {
+              result.email_sent += 1;
+              await client.execute({
+                sql: "UPDATE email_deliveries SET status = 'sent', detail = ?, sent_at = CURRENT_TIMESTAMP WHERE alert_id = ? AND email = ?",
+                args: [sent.id || "sent", alert.id, email],
+              }).catch(() => {});
+            } else if (!sent.configured) {
+              result.email_queued += 1;
+              await client.execute({
+                sql: "UPDATE email_deliveries SET status = 'queued', detail = ? WHERE alert_id = ? AND email = ?",
+                args: [sent.detail, alert.id, email],
+              }).catch(() => {});
+            } else {
+              result.email_failed += 1;
+              await client.execute({
+                sql: "UPDATE email_deliveries SET status = 'failed', detail = ? WHERE alert_id = ? AND email = ?",
+                args: [sent.detail, alert.id, email],
+              }).catch(() => {});
+            }
+          }),
+        );
       }
     }
     await db.insert(auditLogs).values({
       action: "JOB_NOTIFICATIONS_DISPATCHED",
       details: `alert:${alert.id} dashboard:${result.dashboard_created} email_matched:${result.email_matched} email_sent:${result.email_sent} email_queued:${result.email_queued} email_failed:${result.email_failed}`,
-      actor: "Admin publish",
+      actor,
+      ipAddress,
       createdAt: new Date().toISOString(),
     }).catch(() => {});
   } catch (err) {
@@ -396,13 +588,7 @@ const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const loginFailures = new Map<string, number[]>();
 
 function loginThrottleKey(request: Request, username: string): string {
-  const forwarded = request.headers.get("x-forwarded-for") || "";
-  const ip =
-    forwarded.split(",")[0].trim() ||
-    request.headers.get("x-real-ip") ||
-    request.headers.get("cf-connecting-ip") ||
-    "unknown";
-  return `${ip}|${username}`;
+  return `${clientIp(request)}|${username}`;
 }
 
 function pruneLoginFailures(key: string, now: number): number[] {
@@ -433,21 +619,44 @@ interface TokenPayload {
   username: string;
   isStaff: boolean;
   isSuperuser: boolean;
+  ver?: number;
+  iat?: number;
   exp: number;
   type: "access" | "refresh";
 }
 
-function verifyPassword(password: string, encoded: string): boolean {
-  if (!encoded) return false;
+let authTokenVersionPromise: Promise<boolean> | null = null;
+async function ensureAuthTokenVersionColumn(): Promise<boolean> {
+  if (!authTokenVersionPromise) {
+    authTokenVersionPromise = (async () => {
+      const cols = await client.execute("PRAGMA table_info(auth_user)").catch(() => ({ rows: [] as any[] }));
+      if (cols.rows.length === 0) return false;
+      if (!cols.rows.some((r: any) => r.name === "token_version")) {
+        await client.execute("ALTER TABLE auth_user ADD COLUMN token_version integer NOT NULL DEFAULT 0");
+      }
+      return true;
+    })().catch((err) => {
+      authTokenVersionPromise = null;
+      console.warn("Could not ensure auth_user.token_version:", err);
+      return false;
+    });
+  }
+  return authTokenVersionPromise;
+}
+
+async function verifyPassword(password: string, encoded: string): Promise<boolean> {
+  if (!encoded || password.length > 128) return false;
   if (encoded.startsWith("pbkdf2_sha256$")) {
     const parts = encoded.split("$");
     if (parts.length !== 4) return false;
     const [, iterationsStr, salt, hash] = parts;
     const iterations = parseInt(iterationsStr, 10);
-    if (isNaN(iterations)) return false;
-    const computed = crypto.pbkdf2Sync(password, salt, iterations, 32, "sha256").toString("base64");
+    if (isNaN(iterations) || iterations < 1 || iterations > 2000000) return false;
+    const computed = (await pbkdf2Async(password, salt, iterations, 32, "sha256")).toString("base64");
     try {
-      return crypto.timingSafeEqual(Buffer.from(computed), Buffer.from(hash));
+      const a = Buffer.from(computed);
+      const b = Buffer.from(hash);
+      return a.length === b.length && crypto.timingSafeEqual(a, b);
     } catch {
       return false;
     }
@@ -455,17 +664,18 @@ function verifyPassword(password: string, encoded: string): boolean {
   return false;
 }
 
-function hashPassword(password: string): string {
+async function hashPassword(password: string): Promise<string> {
   const iterations = 600000;
   const salt = crypto.randomBytes(16).toString("base64").replace(/\+/g, ".").replace(/=/g, "");
-  const hash = crypto.pbkdf2Sync(password, salt, iterations, 32, "sha256").toString("base64");
+  const hash = (await pbkdf2Async(password, salt, iterations, 32, "sha256")).toString("base64");
   return `pbkdf2_sha256$${iterations}$${salt}$${hash}`;
 }
 
-function generateTokens(user: { id: number; email: string; username: string; is_staff?: boolean | number; is_superuser?: boolean | number }) {
+function generateTokens(user: { id: number; email: string; username: string; is_staff?: boolean | number; is_superuser?: boolean | number; token_version?: number | null }) {
   const now = Math.floor(Date.now() / 1000);
   const isStaff = Boolean(user.is_staff);
   const isSuperuser = Boolean(user.is_superuser);
+  const ver = Number(user.token_version || 0);
 
   const accessPayload: TokenPayload = {
     userId: Number(user.id),
@@ -473,6 +683,8 @@ function generateTokens(user: { id: number; email: string; username: string; is_
     username: String(user.username || ""),
     isStaff,
     isSuperuser,
+    ver,
+    iat: now,
     exp: now + 24 * 3600,
     type: "access",
   };
@@ -483,6 +695,8 @@ function generateTokens(user: { id: number; email: string; username: string; is_
     username: String(user.username || ""),
     isStaff,
     isSuperuser,
+    ver,
+    iat: now,
     exp: now + 14 * 24 * 3600,
     type: "refresh",
   };
@@ -509,11 +723,17 @@ function verifyToken(token: string, expectedType?: "access" | "refresh"): TokenP
     const parts = token.split(".");
     if (parts.length !== 3) return null;
     const [header, body, sig] = parts;
+    const parsedHeader = JSON.parse(Buffer.from(header, "base64url").toString("utf-8")) as { alg?: unknown; typ?: unknown };
+    if (parsedHeader.alg !== "HS256" || parsedHeader.typ !== "JWT") {
+      return null;
+    }
     const expectedSig = crypto
       .createHmac("sha256", requireJwtSecret())
       .update(`${header}.${body}`)
       .digest("base64url");
-    if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig))) {
+    const sigBuf = Buffer.from(sig);
+    const expectedBuf = Buffer.from(expectedSig);
+    if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
       return null;
     }
     const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf-8")) as TokenPayload;
@@ -535,13 +755,20 @@ async function getAuthUser(request: Request): Promise<{ id: number; email: strin
   const token = authHeader.slice(7).trim();
   const payload = verifyToken(token, "access");
   if (!payload) return null;
-  // DB recheck: staff/superuser/active come from the database, not the
-  // token claim, so demotion or deactivation takes effect immediately
-  // instead of when the token expires.
+  // DB recheck: staff/superuser/active/token_version come from the
+  // database, so demotion, deactivation, logout, or password change
+  // takes effect immediately instead of when the token expires.
   try {
-    const res = await client.execute({ sql: "SELECT id, email, username, is_staff, is_superuser, is_active FROM auth_user WHERE id = ? LIMIT 1", args: [payload.userId] });
+    const hasVer = await ensureAuthTokenVersionColumn();
+    const res = await client.execute({
+      sql: hasVer
+        ? "SELECT id, email, username, is_staff, is_superuser, is_active, token_version FROM auth_user WHERE id = ? LIMIT 1"
+        : "SELECT id, email, username, is_staff, is_superuser, is_active FROM auth_user WHERE id = ? LIMIT 1",
+      args: [payload.userId],
+    });
     const u: any = res.rows[0];
     if (!u || u.is_active === 0) return null;
+    if (hasVer && Number(u.token_version || 0) !== Number(payload.ver || 0)) return null;
     return { id: Number(u.id), email: String(u.email || ""), username: String(u.username || ""), isStaff: Boolean(u.is_staff), isSuperuser: Boolean(u.is_superuser) };
   } catch { return null; }
 }
@@ -553,7 +780,7 @@ async function requireStaffAuth(request: Request): Promise<{ id: number; email: 
   return authUser;
 }
 
-async function getOrCreateWebUser(authUserId: number, email: string) {
+async function getOrCreateWebUser(authUserId: number, _email: string) {
   const webUserRes = await client.execute({
     sql: "SELECT * FROM web_users WHERE user_id = ? LIMIT 1",
     args: [authUserId],
@@ -562,10 +789,10 @@ async function getOrCreateWebUser(authUserId: number, email: string) {
     return webUserRes.rows[0];
   }
   await client.execute({
-    sql: `INSERT INTO web_users (phone, categories_of_interest, created_at, updated_at, user_id, auth_provider, google_sub)
+    sql: `INSERT OR IGNORE INTO web_users (phone, categories_of_interest, created_at, updated_at, user_id, auth_provider, google_sub)
           VALUES ('', '[]', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?, 'email', '')`,
     args: [authUserId],
-  });
+  }).catch(() => undefined);
   const newWebUserRes = await client.execute({
     sql: "SELECT * FROM web_users WHERE user_id = ? LIMIT 1",
     args: [authUserId],
@@ -688,6 +915,31 @@ async function ensureBugHuntCleanup() {
     hasEnsuredBugHuntCleanup = true;
   } catch (err) { console.warn("Bug-hunt cleanup failed:", err); }
 }
+const STARTUP_PATCH_MARKER = "startup-patches-v2";
+let startupPatchesPromise: Promise<void> | null = null;
+function ensureStartupDataPatches(): Promise<void> {
+  if (!startupPatchesPromise) {
+    startupPatchesPromise = (async () => {
+      const done = await client.execute({
+        sql: "SELECT name FROM content_migrations WHERE name = ? LIMIT 1",
+        args: [STARTUP_PATCH_MARKER],
+      }).catch(() => ({ rows: [] as any[] }));
+      if (done.rows.length > 0) return;
+
+      await ensurePrivateSectorCategory();
+      await ensureBugHuntCleanup();
+      await client.execute({
+        sql: "INSERT INTO content_migrations (name, detail, applied_at) VALUES (?, ?, ?) ON CONFLICT(name) DO NOTHING",
+        args: [STARTUP_PATCH_MARKER, "private-sector-and-bughunt-cleanup", new Date().toISOString()],
+      }).catch(() => {});
+    })().catch((err) => {
+      startupPatchesPromise = null;
+      console.warn("Startup data patches failed:", err);
+    });
+  }
+  return startupPatchesPromise;
+}
+
 async function handleApiRequestInternal(request: Request): Promise<Response | null> {
   const url = new URL(request.url);
   const pathname = url.pathname.replace(/\/$/, "") || "/";
@@ -697,39 +949,60 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
     return jsonResponse({ ok: true });
   }
 
-  // Admin System: schema additions + one-time content migration run
-  // lazily on first request (idempotent; see server/content-system.ts).
-  await ensureContentMigrated(url.origin);
-  await ensurePrivateSectorCategory();
-  await ensureBugHuntCleanup();
-
-  // Uploaded/migrated images stored in the database.
+  // Uploaded/migrated images stored in the database — fast path without
+  // waiting on unrelated startup data patches.
   if (pathname.startsWith("/api/v1/media/") && method === "GET") {
     const parts = pathname.replace("/api/v1/media/", "").split("/");
-    const kind = decodeURIComponent(parts[0] || "");
-    const key = decodeURIComponent(parts.slice(1).join("/") || "");
+    let kind = "";
+    let key = "";
+    try {
+      kind = decodeURIComponent(parts[0] || "");
+      key = decodeURIComponent(parts.slice(1).join("/") || "");
+    } catch {
+      return jsonResponse({ error: "Invalid media path." }, 400);
+    }
     if (!(MEDIA_KINDS as readonly string[]).includes(kind) || !key) {
       return jsonResponse({ error: "Unknown media." }, 404);
     }
     const media = await getMedia(kind, key);
     if (!media) return jsonResponse({ error: "Media not found." }, 404);
+    const etag = `"${crypto.createHash("sha1").update(media.updatedAt || media.dataBase64.slice(0, 64)).digest("hex").slice(0, 16)}"`;
+    const cacheControl = url.searchParams.has("v")
+      ? "public, max-age=31536000, immutable"
+      : "public, max-age=86400";
+    if (request.headers.get("if-none-match") === etag) {
+      return new Response(null, {
+        status: 304,
+        headers: {
+          ETag: etag,
+          "Cache-Control": cacheControl,
+          "X-Content-Type-Options": "nosniff",
+          "Content-Security-Policy": "default-src 'none'; sandbox",
+        },
+      });
+    }
     const bytes = Buffer.from(media.dataBase64, "base64");
     return new Response(bytes, {
       status: 200,
       headers: {
         "Content-Type": media.mimeType,
+        ETag: etag,
         // Versioned URLs (?v=) make long caching safe; unversioned
         // requests revalidate within a day.
-        "Cache-Control": url.searchParams.has("v")
-          ? "public, max-age=31536000, immutable"
-          : "public, max-age=86400",
+        "Cache-Control": cacheControl,
         "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "default-src 'none'; sandbox",
       },
     });
   }
 
+  // Admin System: schema additions + one-time content migration run
+  // lazily on first request (idempotent; see server/content-system.ts).
+  await ensureContentMigrated();
+  await ensureStartupDataPatches();
+
   // Admin routes require a signed-in staff account (login/refresh excepted).
+  let currentStaffAuth: { id: number; email: string; username: string; isStaff: boolean; isSuperuser: boolean } | null = null;
   if (
     pathname.startsWith("/api/v1/admin/") &&
     pathname !== "/api/v1/admin/auth/login" &&
@@ -737,21 +1010,47 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
   ) {
     const staffAuth = await requireStaffAuth(request);
     if (staffAuth instanceof Response) return staffAuth;
+    currentStaffAuth = staffAuth;
   }
 
   // ─── 1. Public Agencies Endpoints ──────────────────────────────────────────
   if (pathname === "/api/v1/agencies" && method === "GET") {
     try {
-      const allAgencies = await db.select().from(agencies).where(eq(agencies.isActive, true));
-      const allPortals = await db.select().from(portals);
-      const allAlerts = await db.select().from(alerts).where(eq(alerts.status, "APPROVED"));
+      const today = lagosToday();
+      const [allAgencies, allPortals, allAlerts] = await Promise.all([
+        db.select().from(agencies).where(eq(agencies.isActive, true)),
+        db.select({
+          agencyId: portals.agencyId,
+          url: portals.url,
+          isActive: portals.isActive,
+          status: portals.status,
+          healthStatus: portals.healthStatus,
+        }).from(portals),
+        db.select({
+          agencyId: alerts.agencyId,
+          eventType: alerts.eventType,
+          closingDate: alerts.closingDate,
+        }).from(alerts).where(eq(alerts.status, "APPROVED")),
+      ]);
+
+      const portalsByAgency = new Map<number, typeof allPortals>();
+      for (const p of allPortals) {
+        if (p.agencyId == null) continue;
+        const list = portalsByAgency.get(p.agencyId) || [];
+        list.push(p);
+        portalsByAgency.set(p.agencyId, list);
+      }
+      const openCounts = new Map<number, number>();
+      for (const a of allAlerts) {
+        if (a.agencyId == null || isClosedAlert(a.eventType, a.closingDate, today)) continue;
+        openCounts.set(a.agencyId, (openCounts.get(a.agencyId) || 0) + 1);
+      }
 
       const results = allAgencies.map((agency) => {
-        const agencyPortals = allPortals.filter((p) => p.agencyId === agency.id);
+        const agencyPortals = portalsByAgency.get(agency.id) || [];
         const mainPortal = agencyPortals.find(p => p.isActive && (p.status?.toLowerCase() === "online" || p.healthStatus?.toLowerCase() === "online"))
           || agencyPortals.find(p => p.isActive)
           || agencyPortals[0];
-        const activeJobs = allAlerts.filter((a) => a.agencyId === agency.id && !isClosedAlert(a.eventType, a.closingDate)).length;
 
         return {
           id: agency.id,
@@ -762,7 +1061,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           description: agency.description || "Official Nigerian government institution.",
           category: agency.category,
           portal_url: mainPortal ? mainPortal.url : "",
-          jobs_available: activeJobs,
+          jobs_available: openCounts.get(agency.id) || 0,
           official_domains: parseOfficialDomains(agency.officialDomains),
         };
       });
@@ -775,18 +1074,40 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
   }
 
   if (pathname.startsWith("/api/v1/agencies/") && method === "GET") {
-    const rawKey = pathname.replace("/api/v1/agencies/", "").split("/")[0].trim();
+    let rawKey = "";
+    try {
+      rawKey = decodeURIComponent(pathname.replace("/api/v1/agencies/", "").split("/")[0]).trim();
+    } catch {
+      return jsonResponse({ detail: "Invalid agency key" }, 400);
+    }
     try {
       const lower = rawKey.toLowerCase();
-      const allAgencies = await db.select().from(agencies).where(eq(agencies.isActive, true));
-      const agency = allAgencies.find(
-        (a) => a.slug.toLowerCase() === lower || a.acronym.toLowerCase() === lower
-      );
+      const [agency] = await db
+        .select()
+        .from(agencies)
+        .where(
+          and(
+            eq(agencies.isActive, true),
+            or(sql`LOWER(${agencies.slug}) = ${lower}`, sql`LOWER(${agencies.acronym}) = ${lower}`),
+          ),
+        )
+        .limit(1);
       if (!agency) return jsonResponse({ detail: "Agency not found" }, 404);
 
-      const agencyPortals = await db.select().from(portals).where(eq(portals.agencyId, agency.id));
-      const agencyAlerts = await db.select().from(alerts).where(and(eq(alerts.agencyId, agency.id), eq(alerts.status, "APPROVED")));
-      const activeJobs = agencyAlerts.filter((a) => !isClosedAlert(a.eventType, a.closingDate));
+      const today = lagosToday();
+      const [agencyPortals, agencyAlerts] = await Promise.all([
+        db.select({
+          url: portals.url,
+          isActive: portals.isActive,
+          status: portals.status,
+          healthStatus: portals.healthStatus,
+        }).from(portals).where(eq(portals.agencyId, agency.id)),
+        db.select({
+          eventType: alerts.eventType,
+          closingDate: alerts.closingDate,
+        }).from(alerts).where(and(eq(alerts.agencyId, agency.id), eq(alerts.status, "APPROVED"))),
+      ]);
+      const activeJobs = agencyAlerts.filter((a) => !isClosedAlert(a.eventType, a.closingDate, today));
       const mainPortal = agencyPortals.find(p => p.isActive && (p.status?.toLowerCase() === "online" || p.healthStatus?.toLowerCase() === "online"))
         || agencyPortals.find(p => p.isActive)
         || agencyPortals[0];
@@ -899,7 +1220,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           if (statusFilter === "open") return st !== "closed";
           if (statusFilter === "verified") return st === "verified";
           if (statusFilter === "likely") return st === "likely";
-          if (statusFilter === "closing_soon") return st !== "closed" && inDays(r.closingDate, 14);
+          if (statusFilter === "closing_soon") return st !== "closed" && inDays(isoClosingDate(r.closingDate), 14);
           if (statusFilter === "new_opening") {
             if (st === "closed" || !r.createdAt) return false;
             return (Date.now() - Date.parse(r.createdAt)) / 86400000 <= 7;
@@ -958,9 +1279,9 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         agency_name: row.agencyName || "Federal Ministry",
         agency_acronym: row.agencyAcronym || "MDA",
         agency_slug: row.agencySlug || "mda",
-        deadline: row.deadline || "Open until filled",
+        deadline: row.deadline || null,
         status: publicJobStatus(row),
-        positions: row.positions || "Cadre Vacancies",
+        positions: row.positions || null,
         published_at: row.createdAt || new Date().toISOString(),
         category: row.agencyCategory || "General",
         // Real location where it is known; the portal's state is the
@@ -1072,12 +1393,12 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         agency_acronym: row.agencyAcronym || "MDA",
         agency_slug: row.agencySlug || "mda",
         agency_logo_url: publicAgencyLogoUrl(row.agencyLogoUrl),
-        deadline: row.deadline || "See Official Gazette",
+        deadline: row.deadline || null,
         status: publicJobStatus(row),
         is_verified: isPubliclyVerified(row),
         verified_at: row.verifiedAt || null,
         updated_at: row.updatedAt || null,
-        positions: row.positions || "Various Cadres",
+        positions: row.positions || null,
         published_at: row.createdAt || new Date().toISOString(),
         category: row.agencyCategory || "General",
         location_state: row.locationState || row.portalLocationState || "Federal",
@@ -1092,7 +1413,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         last_checked_at: row.lastCheckedAt || null,
         positions_summary: row.positionsSummary || null,
         official_url: row.sourceUrl,
-        requirements: row.requirements ? row.requirements.split("\n") : ["Valid National Identification Number (NIN)", "Educational and professional certifications"],
+        requirements: row.requirements ? row.requirements.split("\n").map((s) => s.trim()).filter(Boolean) : [],
       });
     } catch (err: any) {
       return serverError(err);
@@ -1110,15 +1431,17 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       const agencyById = new Map(agencyRows.map((a: any) => [a.id, a]));
       const issues: any[] = [];
       const seenSource = new Map<string, number>();
+      const today = lagosToday();
       for (const a of all.filter((x: any) => x.status === "APPROVED")) {
         const ref = formatRef(a.id);
         const agency: any = a.agencyId ? agencyById.get(a.agencyId) : null;
-        if (!agency?.logoUrl) issues.push({ ref, risk: "medium", issue: "Agency has no official logo (initials fallback)" });
+        if (agencyLogoIsInitialsFallback(agency?.acronym, agency?.logoUrl)) issues.push({ ref, risk: "medium", issue: "Agency has no official logo (initials fallback)" });
         const missing = missingEssentials(a);
         if (missing.length) issues.push({ ref, risk: "high", issue: `Missing essential: ${missing.join(", ")}` });
         try { const u = new URL(a.sourceUrl); if (u.pathname === "/" || u.pathname === "") issues.push({ ref, risk: "high", issue: "Source URL is an agency homepage, not the exact announcement" }); } catch { issues.push({ ref, risk: "high", issue: "Source URL is not a valid URL" }); }
-        if (a.closingDate && a.closingDate < lagosToday() && a.eventType !== "RECRUITMENT_CLOSED") issues.push({ ref, risk: "medium", issue: "Closing date passed (shown closed automatically; confirm event type)" });
-        if ((a.trustScore ?? 0) >= 90 && !isPubliclyVerified(a) && !isClosedAlert(a.eventType, a.closingDate)) issues.push({ ref, risk: "high", issue: "Trust score 90+ but verification evidence incomplete — public label downgraded to likely" });
+        const isoClose = isoClosingDate(a.closingDate);
+        if (isoClose && isoClose < today && a.eventType !== "RECRUITMENT_CLOSED") issues.push({ ref, risk: "medium", issue: "Closing date passed (shown closed automatically; confirm event type)" });
+        if ((a.trustScore ?? 0) >= 90 && !isPubliclyVerified(a) && !isClosedAlert(a.eventType, a.closingDate, today)) issues.push({ ref, risk: "high", issue: "Trust score 90+ but verification evidence incomplete — public label downgraded to likely" });
         const src = String(a.sourceUrl || "").trim();
         if (src && seenSource.has(src)) issues.push({ ref, risk: "medium", issue: `Duplicate source URL with ${formatRef(seenSource.get(src)!)}` });
         if (src) seenSource.set(src, a.id);
@@ -1190,21 +1513,33 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
     try {
       const body = await request.json();
       const title = String(body.title || "").trim();
-      const slug = String(body.slug || title.toLowerCase().replace(/[^a-z0-9]+/g, "-")).trim();
+      const slug = slugifyClean(String(body.slug || title).trim());
+      if (!title) return jsonResponse({ error: "Blog title is required." }, 400);
+      if (!slug || !VALID_SLUG_RE.test(slug)) return jsonResponse({ error: "Blog slug must use letters, numbers, and hyphens only." }, 400);
       const excerpt = String(body.excerpt || "").trim() || title;
       const content = String(body.content || "").trim();
+      if (!content) return jsonResponse({ error: "Blog content is required." }, 400);
       const category = String(body.category || "Scam Prevention").trim();
       const author = String(body.author || "Shamsuddeen Yusuf").trim();
       const readTime = String(body.read_time || "5 min read").trim();
       const isPublished = body.is_published ?? true;
 
       const now = new Date().toISOString();
-      // Cover upload: stored in media_assets keyed by slug.
+      const rawPub = String(body.published_date || "").trim();
+      const publishedDate = rawPub && !Number.isNaN(Date.parse(rawPub)) ? rawPub : now;
+      // Cover upload: validate before DB write.
       let coverImageUrl: string | null = String(body.cover_image || "").trim() || null;
+      if (coverImageUrl && !isSafeImageRef(coverImageUrl)) {
+        return jsonResponse({ error: "Invalid cover_image URL." }, 400);
+      }
+      let parsedCover: { mimeType: string; dataBase64: string } | null = null;
       if (body.cover_data_url) {
         const parsed = parseUploadedImage(body.cover_data_url);
         if (!parsed.ok) return jsonResponse({ error: parsed.error }, 400);
-        coverImageUrl = await storeMedia("blog-cover", slug, parsed.mimeType, parsed.dataBase64);
+        parsedCover = parsed;
+      }
+      if (parsedCover) {
+        coverImageUrl = await storeMedia("blog-cover", slug, parsedCover.mimeType, parsedCover.dataBase64);
       }
       const insertRes = await client.execute({
         sql: `INSERT INTO blog_posts (
@@ -1224,7 +1559,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           now,
           content,
           excerpt,
-          now,
+          publishedDate,
           4,
           content,
           coverImageUrl,
@@ -1242,6 +1577,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         category: created.category || category,
         author: created.author || author,
         read_time: created.read_time || readTime,
+        published_date: created.published_date || publishedDate,
         cover_image: created.cover_image_url || coverImageUrl,
         is_published: Boolean(created.is_published),
         created_at: created.created_at || now,
@@ -1252,13 +1588,17 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
     }
   }
 
-  if (pathname.match(/^\/api\/v1\/admin\/blog\/(\d+)/) && (method === "PUT" || method === "PATCH")) {
-    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/blog\/(\d+)/)![1], 10);
+  if (pathname.match(/^\/api\/v1\/admin\/blog\/(\d+)$/) && (method === "PUT" || method === "PATCH")) {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/blog\/(\d+)$/)![1], 10);
     try {
       const body = await request.json();
       const updateData: any = {};
-      if (body.title !== undefined) updateData.title = body.title;
-      if (body.slug !== undefined) updateData.slug = body.slug;
+      if (body.title !== undefined) updateData.title = String(body.title).trim();
+      if (body.slug !== undefined) {
+        const cleaned = slugifyClean(String(body.slug).trim());
+        if (!cleaned || !VALID_SLUG_RE.test(cleaned)) return jsonResponse({ error: "Blog slug must use letters, numbers, and hyphens only." }, 400);
+        updateData.slug = cleaned;
+      }
       if (body.excerpt !== undefined) updateData.excerpt = body.excerpt;
       if (body.content !== undefined) {
         updateData.content = body.content;
@@ -1267,14 +1607,18 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       if (body.category !== undefined) updateData.category = body.category;
       if (body.author !== undefined) updateData.author = body.author;
       if (body.read_time !== undefined) updateData.readTime = body.read_time;
-    if (body.published_date !== undefined) updateData.publishedDate = body.published_date;
+      if (body.published_date !== undefined) updateData.publishedDate = body.published_date;
       if (body.is_published !== undefined) updateData.isPublished = body.is_published;
-      if (body.cover_image !== undefined) updateData.coverImageUrl = String(body.cover_image || "").trim() || null;
+      if (body.cover_image !== undefined) {
+        const img = String(body.cover_image || "").trim() || null;
+        if (img && !isSafeImageRef(img)) return jsonResponse({ error: "Invalid cover_image URL." }, 400);
+        updateData.coverImageUrl = img;
+      }
       if (body.cover_data_url) {
         const [existingPost] = await db.select().from(blogPosts).where(eq(blogPosts.id, id)).limit(1);
         const parsed = parseUploadedImage(body.cover_data_url);
         if (!parsed.ok) return jsonResponse({ error: parsed.error }, 400);
-        const slugForCover = String(body.slug || existingPost?.slug || id);
+        const slugForCover = String(updateData.slug || existingPost?.slug || id);
         updateData.coverImageUrl = await storeMedia("blog-cover", slugForCover, parsed.mimeType, parsed.dataBase64);
       }
       updateData.updatedAt = new Date().toISOString();
@@ -1291,7 +1635,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         category: updated.category || "Scam Prevention",
         author: updated.author || "Shamsuddeen Yusuf",
         read_time: updated.readTime || "5 min read",
-      published_date: updated.publishedDate || updated.createdAt || new Date().toISOString(),
+        published_date: updated.publishedDate || updated.createdAt || new Date().toISOString(),
         cover_image: updated.coverImageUrl || null,
         is_published: Boolean(updated.isPublished),
         created_at: updated.createdAt || new Date().toISOString(),
@@ -1302,17 +1646,47 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
     }
   }
 
-  if (pathname.match(/^\/api\/v1\/admin\/blog\/(\d+)/) && method === "DELETE") {
-    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/blog\/(\d+)/)![1], 10);
+  if (pathname.match(/^\/api\/v1\/admin\/blog\/(\d+)$/) && method === "DELETE") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/blog\/(\d+)$/)![1], 10);
     try {
       await db.delete(blogPosts).where(eq(blogPosts.id, id));
+      await recordAdminAudit("BLOG_DELETED", `blog:${id}`, currentStaffAuth?.username || "admin", clientIp(request));
       return jsonResponse({ detail: "Blog post deleted." });
     } catch (err: any) {
       return serverError(err);
     }
   }
 
-  // ─── 7. Keyword Subscriptions ──────────────────────────────────────────────
+  // ─── 7. Keyword Subscriptions & One-Click Unsubscribe ─────────────────────
+  if (pathname === "/api/v1/keyword-subscriptions/unsubscribe" && (method === "GET" || method === "POST")) {
+    try {
+      const email = String(url.searchParams.get("email") || "").trim().toLowerCase();
+      const token = String(url.searchParams.get("token") || "").trim();
+      if (!isValidEmail(email) || !token) {
+        return jsonResponse({ detail: "Invalid unsubscribe link." }, 400);
+      }
+      const expected = signUnsubscribeToken(email);
+      const a = Buffer.from(token);
+      const b = Buffer.from(expected);
+      if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+        return jsonResponse({ detail: "Invalid or expired unsubscribe link." }, 403);
+      }
+      await client.execute({
+        sql: "UPDATE keyword_subscriptions SET is_active = 0 WHERE LOWER(email) = ?",
+        args: [email],
+      });
+      if (method === "POST") {
+        return jsonResponse({ detail: "Unsubscribed from RecruitmentAlert keyword alerts." });
+      }
+      return new Response(
+        `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Unsubscribed | RecruitmentAlert</title></head><body style="font-family:system-ui,sans-serif;max-width:520px;margin:48px auto;padding:0 20px;color:#111;line-height:1.6"><h1 style="color:#0a5c38">You have been unsubscribed</h1><p>Email alerts for <strong>${escapeHtml(email)}</strong> have been turned off. You will no longer receive keyword alert emails from RecruitmentAlert.</p><p><a href="${SITE_ORIGIN}" style="color:#0a5c38">Return to RecruitmentAlert</a></p></body></html>`,
+        { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } },
+      );
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
   if (pathname === "/api/v1/keyword-subscriptions" && method === "POST") {
     try {
       if (rateLimited(`kwsub|${clientIp(request)}`, 10, 60 * 60 * 1000)) return jsonResponse({ detail: "Too many requests. Please try again later." }, 429);
@@ -1321,10 +1695,19 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       const queryText = String(body.query_text || "").trim().replace(/\s+/g, " ");
       if (!isValidEmail(email)) return jsonResponse({ detail: "Please enter a valid email address." }, 400);
       if (!queryText || queryText.length > 100) return jsonResponse({ detail: "Search keyword is required (max 100 characters)." }, 400);
-      const existing = await db.select().from(keywordSubscriptions).where(and(eq(keywordSubscriptions.email, email), eq(keywordSubscriptions.queryText, queryText))).limit(1);
-      if (existing.length > 0) return jsonResponse({ detail: "You are already subscribed to alerts for this keyword." }, 200);
-      await db.insert(keywordSubscriptions).values({ email, queryText, isActive: true });
-      return jsonResponse({ detail: "Successfully subscribed to keyword alerts!" }, 201);
+      const existing = await client.execute({
+        sql: "SELECT id, is_active FROM keyword_subscriptions WHERE LOWER(email) = ? AND query_text = ? LIMIT 1",
+        args: [email, queryText],
+      });
+      if (existing.rows.length > 0) {
+        if (!existing.rows[0].is_active) {
+          await client.execute({ sql: "UPDATE keyword_subscriptions SET is_active = 1 WHERE id = ?", args: [existing.rows[0].id] });
+        }
+      } else {
+        await db.insert(keywordSubscriptions).values({ email, queryText, isActive: true });
+      }
+      // Uniform status & message prevents unauthenticated subscription enumeration.
+      return jsonResponse({ detail: "Alert preference saved! You will be notified when matching openings are published." }, 200);
     } catch (err: any) {
       return serverError(err);
     }
@@ -1348,36 +1731,47 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       if (!rawUser || !password) {
         return jsonResponse({ detail: "Please provide both email/username and password." }, 400);
       }
+      if (password.length > 128) {
+        return jsonResponse({ detail: "No active account found with the given credentials" }, 401);
+      }
 
       const throttleKey = loginThrottleKey(request, rawUser);
-      if (isLoginThrottled(throttleKey)) {
+      const acctThrottleKey = `acct_login|${rawUser}`;
+      if (isLoginThrottled(throttleKey) || isLoginThrottled(acctThrottleKey)) {
         return jsonResponse({ detail: "Too many failed login attempts. Please try again later." }, 429);
       }
 
+      await ensureAuthTokenVersionColumn();
       // Query auth_user by email or username
       const userRes = await client.execute({
         sql: "SELECT * FROM auth_user WHERE LOWER(email) = ? OR LOWER(username) = ? LIMIT 1",
         args: [rawUser, rawUser],
       });
 
-      let user: any = userRes.rows[0];
-
+      const user: any = userRes.rows[0];
       let authenticated = false;
 
       if (user) {
         const storedPass = String(user.password || "");
-        if (verifyPassword(password, storedPass)) {
+        if (await verifyPassword(password, storedPass)) {
           authenticated = true;
         }
+      } else {
+        // Equalize timing so attackers cannot enumerate registered emails/usernames.
+        await verifyPassword(password, DUMMY_PBKDF2_HASH);
       }
 
       if (!authenticated || !user) {
         recordLoginFailure(throttleKey);
+        recordLoginFailure(acctThrottleKey);
         return jsonResponse({ detail: "No active account found with the given credentials" }, 401);
       }
 
       if (user.is_active === 0) {
         return jsonResponse({ detail: "This account has been deactivated." }, 403);
+      }
+      if (pathname === "/api/v1/admin/auth/login" && !user.is_staff) {
+        return jsonResponse({ detail: "Staff access required." }, 403);
       }
 
       if (user.id) {
@@ -1402,6 +1796,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       }
 
       loginFailures.delete(throttleKey);
+      loginFailures.delete(acctThrottleKey);
       const tokens = generateTokens(user);
       return jsonResponse({
         access: tokens.access,
@@ -1456,8 +1851,9 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       const firstName = nameParts[0] || email.split("@")[0];
       const lastName = nameParts.slice(1).join(" ") || "";
       const baseUsername = email.split("@")[0].replace(/[^a-zA-Z0-9_]/g, "_").slice(0, 30);
-      const username = `${baseUsername}_${Math.random().toString(36).substring(2, 6)}`;
-      const passHash = hashPassword(password);
+      const username = `${baseUsername}_${crypto.randomBytes(3).toString("hex")}`;
+      const passHash = await hashPassword(password);
+      await ensureAuthTokenVersionColumn();
 
       const insertRes = await client.execute({
         sql: `INSERT INTO auth_user (password, last_login, is_superuser, username, last_name, email, is_staff, is_active, date_joined, first_name)
@@ -1512,6 +1908,9 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
     method === "POST"
   ) {
     try {
+      if (rateLimited(`refresh|${clientIp(request)}`, 60, 15 * 60 * 1000)) {
+        return jsonResponse({ detail: "Too many refresh requests. Please try again later." }, 429);
+      }
       const body = await request.json().catch(() => ({}));
       const refreshToken = String(body.refresh || "");
       if (!refreshToken) {
@@ -1521,18 +1920,25 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       if (!payload) {
         return jsonResponse({ detail: "Token is invalid or expired." }, 401);
       }
+      const hasVer = await ensureAuthTokenVersionColumn();
       const userRes = await client.execute({
         sql: "SELECT * FROM auth_user WHERE id = ? LIMIT 1",
         args: [payload.userId],
       });
-      const user = userRes.rows[0];
+      const user = userRes.rows[0] as any;
       if (!user) {
         return jsonResponse({ detail: "User not found." }, 401);
       }
-      if ((user as any).is_active === 0) {
+      if (user.is_active === 0) {
         return jsonResponse({ detail: "This account has been deactivated." }, 403);
       }
-      const newTokens = generateTokens(user as any);
+      if (hasVer && Number(user.token_version || 0) !== Number(payload.ver || 0)) {
+        return jsonResponse({ detail: "Token has been revoked. Please sign in again." }, 401);
+      }
+      if (pathname === "/api/v1/admin/auth/refresh" && !user.is_staff) {
+        return jsonResponse({ detail: "Staff access required." }, 403);
+      }
+      const newTokens = generateTokens(user);
       return jsonResponse({
         access: newTokens.access,
       });
@@ -1548,6 +1954,9 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
     method === "POST"
   ) {
     try {
+      if (rateLimited(`google_auth|${clientIp(request)}`, 20, 15 * 60 * 1000)) {
+        return jsonResponse({ detail: "Too many sign-in attempts. Please try again later." }, 429);
+      }
       const body = await request.json().catch(() => ({}));
       const idToken = String(body.id_token || body.credential || body.token || "").trim();
       if (!idToken) {
@@ -1555,7 +1964,8 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       }
 
       const googleRes = await fetch(
-        `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`
+        `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`,
+        { signal: AbortSignal.timeout(5000) },
       );
       if (!googleRes.ok) {
         return jsonResponse({ detail: "Invalid or expired Google token." }, 401);
@@ -1581,6 +1991,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         return jsonResponse({ detail: "Google account does not provide a valid email." }, 400);
       }
 
+      const hasVer = await ensureAuthTokenVersionColumn();
       let userRes = await client.execute({
         sql: "SELECT * FROM auth_user WHERE LOWER(email) = ? LIMIT 1",
         args: [email],
@@ -1590,12 +2001,14 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       if (user && (user.is_active === 0 || user.is_active === false)) {
         return jsonResponse({ detail: "This account has been deactivated." }, 403);
       }
+      let isNewAccount = false;
       if (!user) {
+        isNewAccount = true;
         const firstName = String(googleData.given_name || (googleData.name || "").split(" ")[0] || "User");
         const lastName = String(googleData.family_name || (googleData.name || "").split(" ").slice(1).join(" ") || "");
         const baseUsername = email.split("@")[0].replace(/[^a-zA-Z0-9_]/g, "_").slice(0, 30);
-        const username = `${baseUsername}_${Math.random().toString(36).substring(2, 6)}`;
-        const dummyPass = hashPassword(crypto.randomBytes(32).toString("hex"));
+        const username = `${baseUsername}_${crypto.randomBytes(3).toString("hex")}`;
+        const dummyPass = await hashPassword(crypto.randomBytes(32).toString("hex"));
 
         const insertRes = await client.execute({
           sql: `INSERT INTO auth_user (password, last_login, is_superuser, username, last_name, email, is_staff, is_active, date_joined, first_name)
@@ -1608,29 +2021,53 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           args: [newUserId],
         });
         user = userRes.rows[0];
-      } else {
-        await client.execute({
-          sql: "UPDATE auth_user SET last_login = CURRENT_TIMESTAMP WHERE id = ?",
-          args: [user.id],
-        });
       }
 
       const webUserRes = await client.execute({
         sql: "SELECT * FROM web_users WHERE user_id = ? LIMIT 1",
         args: [user.id],
       });
+      const existingSub = String(webUserRes.rows[0]?.google_sub || "");
+
+      // Prevent silent OAuth linking of staff accounts or pre-account takeover:
+      // 1) Staff/superuser accounts created with password cannot be auto-linked via Google.
+      // 2) For an existing non-staff password account not yet linked to Google,
+      //    invalidate its unverified local password and bump token_version when
+      //    Google verifies email ownership so a pre-registering attacker loses access.
+      if (!isNewAccount && !existingSub) {
+        if (user.is_staff || user.is_superuser) {
+          return jsonResponse({ detail: "Staff accounts must sign in with email and password." }, 403);
+        }
+        const replacementHash = await hashPassword(crypto.randomBytes(32).toString("hex"));
+        if (hasVer) {
+          await client.execute({
+            sql: "UPDATE auth_user SET password = ?, token_version = COALESCE(token_version, 0) + 1, last_login = CURRENT_TIMESTAMP WHERE id = ?",
+            args: [replacementHash, user.id],
+          });
+          user = { ...user, token_version: Number(user.token_version || 0) + 1 };
+        } else {
+          await client.execute({
+            sql: "UPDATE auth_user SET password = ?, last_login = CURRENT_TIMESTAMP WHERE id = ?",
+            args: [replacementHash, user.id],
+          });
+        }
+      } else if (!isNewAccount) {
+        if (existingSub !== googleSub) {
+          return jsonResponse({ detail: "This account is linked to a different Google account." }, 403);
+        }
+        await client.execute({
+          sql: "UPDATE auth_user SET last_login = CURRENT_TIMESTAMP WHERE id = ?",
+          args: [user.id],
+        });
+      }
 
       if (webUserRes.rows.length === 0) {
         await client.execute({
-          sql: `INSERT INTO web_users (phone, categories_of_interest, created_at, updated_at, user_id, auth_provider, google_sub)
+          sql: `INSERT OR IGNORE INTO web_users (phone, categories_of_interest, created_at, updated_at, user_id, auth_provider, google_sub)
                 VALUES ('', '[]', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?, 'google', ?)`,
           args: [user.id, googleSub],
         });
       } else {
-        const linkedSub = String(webUserRes.rows[0].google_sub || "");
-        if (linkedSub && linkedSub !== googleSub) {
-          return jsonResponse({ detail: "This account is linked to a different Google account." }, 403);
-        }
         await client.execute({
           sql: "UPDATE web_users SET google_sub = ?, auth_provider = 'google', updated_at = CURRENT_TIMESTAMP WHERE user_id = ?",
           args: [googleSub, user.id],
@@ -1657,11 +2094,25 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
     }
   }
 
-  // 8.5 Logout
+  // 8.5 Logout (revokes active access/refresh tokens server-side)
   if (
     (pathname === "/api/auth/logout" || pathname === "/api/v1/auth/logout") &&
     method === "POST"
   ) {
+    try {
+      const authUser = await getAuthUser(request);
+      if (authUser) {
+        const hasVer = await ensureAuthTokenVersionColumn();
+        if (hasVer) {
+          await client.execute({
+            sql: "UPDATE auth_user SET token_version = COALESCE(token_version, 0) + 1 WHERE id = ?",
+            args: [authUser.id],
+          }).catch(() => {});
+        }
+      }
+    } catch {
+      // Logout should still succeed cleanly for already-expired clients
+    }
     return jsonResponse({ detail: "Successfully logged out." });
   }
 
@@ -1723,24 +2174,27 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         const body = await request.json().catch(() => ({}));
 
         if (body.first_name !== undefined || body.last_name !== undefined) {
+          const fn = body.first_name !== undefined ? String(body.first_name).trim().slice(0, 80) : null;
+          const ln = body.last_name !== undefined ? String(body.last_name).trim().slice(0, 80) : null;
           await client.execute({
             sql: `UPDATE auth_user 
                   SET first_name = COALESCE(?, first_name),
                       last_name = COALESCE(?, last_name)
                   WHERE id = ?`,
-            args: [
-              body.first_name !== undefined ? String(body.first_name).trim() : null,
-              body.last_name !== undefined ? String(body.last_name).trim() : null,
-              authUser.id,
-            ],
+            args: [fn, ln, authUser.id],
           });
         }
 
         const webUser: any = await getOrCreateWebUser(authUser.id, authUser.email);
-        const newPhone = body.phone !== undefined ? String(body.phone).trim() : String(webUser?.phone || "");
+        const newPhone = body.phone !== undefined ? String(body.phone).trim().slice(0, 30) : String(webUser?.phone || "");
         let newCategoriesStr = String(webUser?.categories_of_interest || "[]");
         if (body.categories_of_interest !== undefined) {
-          const catArr = Array.isArray(body.categories_of_interest) ? body.categories_of_interest : [];
+          const catArr = Array.isArray(body.categories_of_interest)
+            ? body.categories_of_interest
+                .map((c: unknown) => String(c || "").trim().slice(0, 64))
+                .filter(Boolean)
+                .slice(0, 30)
+            : [];
           newCategoriesStr = JSON.stringify(catArr);
         }
 
@@ -1792,6 +2246,9 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       if (!authUser) {
         return jsonResponse({ detail: "Authentication credentials were not provided." }, 401);
       }
+      if (rateLimited(`pwchange|${authUser.id}`, 10, 15 * 60 * 1000)) {
+        return jsonResponse({ detail: "Too many password change attempts. Please try again later." }, 429);
+      }
       const body = await request.json().catch(() => ({}));
       const oldPassword = String(body.old_password || "");
       const newPassword = String(body.new_password || "");
@@ -1799,10 +2256,14 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       if (!oldPassword || !newPassword) {
         return jsonResponse({ detail: "Both old and new passwords are required." }, 400);
       }
+      if (oldPassword.length > 128 || newPassword.length > 128) {
+        return jsonResponse({ detail: "Password must be at most 128 characters long." }, 400);
+      }
       if (newPassword.length < 8) {
         return jsonResponse({ detail: "New password must be at least 8 characters long." }, 400);
       }
 
+      const hasVer = await ensureAuthTokenVersionColumn();
       const userRes = await client.execute({
         sql: "SELECT * FROM auth_user WHERE id = ? LIMIT 1",
         args: [authUser.id],
@@ -1812,18 +2273,32 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         return jsonResponse({ detail: "User not found." }, 404);
       }
 
-      const isOldValid = verifyPassword(oldPassword, String(user.password || ""));
+      const isOldValid = await verifyPassword(oldPassword, String(user.password || ""));
       if (!isOldValid) {
         return jsonResponse({ detail: "Current password is incorrect." }, 400);
       }
 
-      const newHash = hashPassword(newPassword);
-      await client.execute({
-        sql: "UPDATE auth_user SET password = ? WHERE id = ?",
-        args: [newHash, user.id],
-      });
+      const newHash = await hashPassword(newPassword);
+      const nextVersion = Number(user.token_version || 0) + 1;
+      if (hasVer) {
+        await client.execute({
+          sql: "UPDATE auth_user SET password = ?, token_version = ? WHERE id = ?",
+          args: [newHash, nextVersion, user.id],
+        });
+      } else {
+        await client.execute({
+          sql: "UPDATE auth_user SET password = ? WHERE id = ?",
+          args: [newHash, user.id],
+        });
+      }
+      const freshTokens = generateTokens({ ...user, token_version: hasVer ? nextVersion : 0 });
+      await recordAdminAudit("PASSWORD_CHANGED", `user:${user.id}`, authUser.username, clientIp(request));
 
-      return jsonResponse({ detail: "Password changed successfully." });
+      return jsonResponse({
+        detail: "Password changed successfully.",
+        access: freshTokens.access,
+        refresh: freshTokens.refresh,
+      });
     } catch (err: any) {
       console.error("Error in /api/auth/password/change:", err);
       return serverError(err);
@@ -1847,7 +2322,7 @@ if (
     }
     const email = String(authUser.email || "").toLowerCase();
     const rowsRes = await client.execute({
-      sql: "SELECT id, email, query_text, is_active, created_at FROM keyword_subscriptions WHERE email = ? ORDER BY id DESC",
+      sql: "SELECT id, email, query_text, is_active, created_at FROM keyword_subscriptions WHERE LOWER(email) = ? ORDER BY id DESC",
       args: [email],
     });
     const watchers = rowsRes.rows.map((row: any) => ({
@@ -1876,19 +2351,20 @@ if (
       );
     }
     const email = String(authUser.email || "").toLowerCase();
-    const id = Number(pathname.split("/").filter(Boolean).pop());
-    if (!id) {
+    const idRaw = pathname.split("/").filter(Boolean).pop() || "";
+    if (!/^[1-9]\d*$/.test(idRaw)) {
       return jsonResponse({ detail: "Invalid keyword watcher." }, 400);
     }
+    const id = parseInt(idRaw, 10);
     const found = await client.execute({
-      sql: "SELECT id FROM keyword_subscriptions WHERE id = ? AND email = ? LIMIT 1",
+      sql: "SELECT id FROM keyword_subscriptions WHERE id = ? AND LOWER(email) = ? LIMIT 1",
       args: [id, email],
     });
     if (found.rows.length === 0) {
       return jsonResponse({ detail: "Keyword watcher not found." }, 404);
     }
     await client.execute({
-      sql: "DELETE FROM keyword_subscriptions WHERE id = ? AND email = ?",
+      sql: "DELETE FROM keyword_subscriptions WHERE id = ? AND LOWER(email) = ?",
       args: [id, email],
     });
     return jsonResponse({ detail: "Keyword alert removed." });
@@ -2019,8 +2495,10 @@ if (
       }
 
       const unreadOnly = url.searchParams.get("unread") === "true";
-      const page = Math.max(1, parseInt(url.searchParams.get("page") || "1", 10));
-      const pageSize = Math.min(100, Math.max(1, parseInt(url.searchParams.get("page_size") || "50", 10)));
+      const pageParsed = parseInt(url.searchParams.get("page") || "1", 10);
+      const sizeParsed = parseInt(url.searchParams.get("page_size") || "50", 10);
+      const page = Number.isFinite(pageParsed) && pageParsed > 0 ? pageParsed : 1;
+      const pageSize = Number.isFinite(sizeParsed) && sizeParsed > 0 ? Math.min(100, sizeParsed) : 50;
       const offset = (page - 1) * pageSize;
 
       const countSql = unreadOnly
@@ -2146,36 +2624,49 @@ if (
     method === "POST"
   ) {
     try {
+      if (rateLimited(`pushsub|${clientIp(request)}`, 20, 60 * 60 * 1000)) {
+        return jsonResponse({ detail: "Too many requests. Please try again later." }, 429);
+      }
       const authUser = await getAuthUser(request);
       const body = await request.json().catch(() => ({}));
-      const endpoint = String(body.endpoint || "");
-      const p256dh = String(body.keys?.p256dh || "");
-      const auth = String(body.keys?.auth || "");
-      const userAgent = request.headers.get("user-agent") || "Browser";
+      const endpoint = String(body.endpoint || "").trim();
+      const p256dh = String(body.keys?.p256dh || "").trim();
+      const auth = String(body.keys?.auth || "").trim();
+      const userAgent = (request.headers.get("user-agent") || "Browser").slice(0, 300);
 
-      if (endpoint) {
-        let webUserId: number | null = null;
-        if (authUser) {
-          const webUser: any = await getOrCreateWebUser(authUser.id, authUser.email);
-          webUserId = webUser?.id ? Number(webUser.id) : null;
-        }
-
-        await client.execute({
-          sql: `INSERT INTO push_subscriptions (endpoint, p256dh, auth, is_active, user_agent, created_at, updated_at, user_id)
-                VALUES (?, ?, ?, 1, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?)
-                ON CONFLICT(endpoint) DO UPDATE SET 
-                  p256dh = excluded.p256dh,
-                  auth = excluded.auth,
-                  is_active = 1,
-                  updated_at = CURRENT_TIMESTAMP,
-                  user_id = COALESCE(excluded.user_id, push_subscriptions.user_id)`,
-          args: [endpoint, p256dh, auth, userAgent, webUserId],
-        });
+      if (!isSafePushEndpoint(endpoint) || !p256dh || p256dh.length > 256 || !auth || auth.length > 128) {
+        return jsonResponse({ detail: "Invalid push subscription payload." }, 400);
       }
+
+      let webUserId: number | null = null;
+      if (authUser) {
+        const webUser: any = await getOrCreateWebUser(authUser.id, authUser.email);
+        webUserId = webUser?.id ? Number(webUser.id) : null;
+      }
+
+      const existing = await client.execute({
+        sql: "SELECT user_id FROM push_subscriptions WHERE endpoint = ? LIMIT 1",
+        args: [endpoint],
+      });
+      if (existing.rows.length > 0 && existing.rows[0].user_id != null && Number(existing.rows[0].user_id) !== webUserId) {
+        return jsonResponse({ detail: "Subscription already linked to another account." }, 403);
+      }
+
+      await client.execute({
+        sql: `INSERT INTO push_subscriptions (endpoint, p256dh, auth, is_active, user_agent, created_at, updated_at, user_id)
+              VALUES (?, ?, ?, 1, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?)
+              ON CONFLICT(endpoint) DO UPDATE SET 
+                p256dh = excluded.p256dh,
+                auth = excluded.auth,
+                is_active = 1,
+                updated_at = CURRENT_TIMESTAMP,
+                user_id = COALESCE(excluded.user_id, push_subscriptions.user_id)`,
+        args: [endpoint, p256dh, auth, userAgent, webUserId],
+      });
       return jsonResponse({ detail: "Subscribed to push notifications." });
     } catch (err: any) {
       console.error("Error in /push/subscribe:", err);
-      return jsonResponse({ detail: "Push subscription registered." });
+      return serverError(err);
     }
   }
 
@@ -2184,46 +2675,73 @@ if (
   if (pathname === "/api/v1/admin/notifications/retry-email" && method === "POST") {
     try {
       await ensureNotificationTables();
-      const pending = await client.execute("SELECT d.id, d.alert_id, d.email, d.keyword, a.title, a.deadline, ag.name AS agency_name FROM email_deliveries d JOIN alerts a ON a.id = d.alert_id LEFT JOIN agencies ag ON ag.id = a.agency_id WHERE d.status IN ('queued','failed') ORDER BY d.id ASC LIMIT 200").catch(() => ({ rows: [] as any[] }));
-      let sentCount = 0, failedCount = 0;
-      for (const row of pending.rows as any[]) {
-        const sent = await sendJobEmail(String(row.email), { title: String(row.title), agencyName: String(row.agency_name || "Federal Agency"), url: jobPageUrl(Number(row.alert_id), String(row.title)), deadline: row.deadline, keyword: row.keyword || undefined });
-        if (sent.sent) { sentCount += 1; await client.execute({ sql: "UPDATE email_deliveries SET status='sent', detail=?, sent_at=CURRENT_TIMESTAMP WHERE id=?", args: [sent.id || "sent", row.id] }).catch(() => {}); }
-        else if (sent.configured) { failedCount += 1; await client.execute({ sql: "UPDATE email_deliveries SET status='failed', detail=? WHERE id=?", args: [sent.detail, row.id] }).catch(() => {}); }
+      const pending = await client.execute("SELECT d.id, d.alert_id, d.email, d.keyword, a.title, a.deadline, ag.name AS agency_name FROM email_deliveries d JOIN alerts a ON a.id = d.alert_id LEFT JOIN agencies ag ON ag.id = a.agency_id WHERE d.status IN ('queued','failed') ORDER BY d.id ASC LIMIT 100").catch(() => ({ rows: [] as any[] }));
+      let sentCount = 0, failedCount = 0, attemptedCount = 0;
+      const rows = pending.rows as any[];
+      const deadlineMs = Date.now() + 15000;
+      for (let i = 0; i < rows.length; i += 5) {
+        if (Date.now() > deadlineMs) break;
+        const slice = rows.slice(i, i + 5);
+        await Promise.all(
+          slice.map(async (row) => {
+            const claim = await client.execute({
+              sql: "UPDATE email_deliveries SET status = 'sending' WHERE id = ? AND status IN ('queued','failed')",
+              args: [row.id],
+            }).catch(() => ({ rowsAffected: 0 }));
+            if (Number(claim.rowsAffected || 0) === 0) return;
+            attemptedCount += 1;
+            const emailAddr = String(row.email);
+            const sent = await sendJobEmail(emailAddr, {
+              title: String(row.title),
+              agencyName: String(row.agency_name || "Federal Agency"),
+              url: jobPageUrl(Number(row.alert_id), String(row.title)),
+              deadline: row.deadline,
+              keyword: row.keyword || undefined,
+              unsubscribeUrl: buildUnsubscribeUrl(emailAddr),
+            });
+            if (sent.sent) {
+              sentCount += 1;
+              await client.execute({ sql: "UPDATE email_deliveries SET status='sent', detail=?, sent_at=CURRENT_TIMESTAMP WHERE id=?", args: [sent.id || "sent", row.id] }).catch(() => {});
+            } else if (sent.configured) {
+              failedCount += 1;
+              await client.execute({ sql: "UPDATE email_deliveries SET status='failed', detail=? WHERE id=?", args: [sent.detail, row.id] }).catch(() => {});
+            } else {
+              await client.execute({ sql: "UPDATE email_deliveries SET status='queued', detail=? WHERE id=?", args: [sent.detail, row.id] }).catch(() => {});
+            }
+          }),
+        );
       }
-      return jsonResponse({ detail: "Email retry complete.", attempted: pending.rows.length, sent: sentCount, failed: failedCount, email_configured: Boolean(process.env.RESEND_API_KEY) });
+      return jsonResponse({ detail: "Email retry complete.", attempted: attemptedCount, sent: sentCount, failed: failedCount, email_configured: Boolean(process.env.RESEND_API_KEY) });
     } catch (err: any) { return serverError(err); }
   }
 
   // ─── 9. Admin Alerts Review Queue & Stats ──────────────────────────────────
   if (pathname === "/api/v1/admin/alerts/stats" && method === "GET") {
     try {
-      const allAlerts = await db.select().from(alerts);
+      const allAlerts = await db
+        .select({
+          status: alerts.status,
+          verifiedAt: alerts.verifiedAt,
+          updatedAt: alerts.updatedAt,
+          createdAt: alerts.createdAt,
+        })
+        .from(alerts);
       const pending = allAlerts.filter((a) => a.status === "PENDING");
       const approved = allAlerts.filter((a) => a.status === "APPROVED");
       const rejected = allAlerts.filter((a) => a.status === "REJECTED");
-      // "Today" means the Africa/Lagos calendar day. SQLite
-      // CURRENT_TIMESTAMP values carry no zone and are UTC; ISO values
-      // from JS already carry one. Totals are reported separately so a
-      // total is never labelled as today's count.
-      const lagosDateOf = (value?: string | null): string | null => {
-        if (!value) return null;
-        const raw = String(value).trim();
-        const parsed = new Date(/(Z|[+-]\d{2}:?\d{2})$/.test(raw) ? raw : `${raw.replace(" ", "T")}Z`);
-        if (Number.isNaN(parsed.getTime())) return null;
-        return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(parsed);
-      };
       const today = lagosToday();
       const approvedToday = approved.filter(
-        (a) => lagosDateOf(a.verifiedAt) === today || lagosDateOf(a.updatedAt) === today && lagosDateOf(a.createdAt) === today,
+        (a) => lagosDateOf(a.verifiedAt) === today || (lagosDateOf(a.updatedAt) === today && lagosDateOf(a.createdAt) === today),
       );
       const rejectedToday = rejected.filter((a) => lagosDateOf(a.updatedAt) === today);
 
       let oldestPendingAgeHours = 0;
       if (pending.length > 0) {
         const oldestTime = pending.reduce((min, a) => {
-          const t = new Date(a.createdAt || Date.now()).getTime();
-          return t < min ? t : min;
+          const raw = String(a.createdAt || "").trim();
+          const norm = raw ? (/(Z|[+-]\d{2}:?\d{2})$/.test(raw) ? raw : `${raw.replace(" ", "T")}Z`) : "";
+          const t = norm ? Date.parse(norm) : Date.now();
+          return !Number.isNaN(t) && t < min ? t : min;
         }, Date.now());
         oldestPendingAgeHours = Math.max(0, Math.round((Date.now() - oldestTime) / (1000 * 3600)));
       }
@@ -2326,7 +2844,7 @@ if (
         trust_score_overridden_at: null,
         ai_classification: a.aiClassification || "UNCERTAIN",
         ai_confidence: a.aiConfidence ?? null,
-        ai_red_flags: a.aiRedFlags ? JSON.parse(a.aiRedFlags) : [],
+        ai_red_flags: parseJsonStringArray(a.aiRedFlags),
         status: a.status,
         event_type: a.eventType,
         is_verified: a.isVerified,
@@ -2351,30 +2869,49 @@ if (
     }
   }
 
-  if (pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)\/approve/) && method === "POST") {
-    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)/)![1], 10);
+  if (pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)\/approve$/) && method === "POST") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)\/approve$/)![1], 10);
     try {
+      const body = await request.json().catch(() => ({}));
       const [toApprove] = await db.select().from(alerts).where(eq(alerts.id, id)).limit(1);
       if (!toApprove) return jsonResponse({ detail: "Alert not found." }, 404);
       const missingApprove = missingEssentials(toApprove);
       if (missingApprove.length) return jsonResponse({ error: `Cannot publish — missing essential information: ${missingApprove.join(", ")}.` }, 400);
       let approveDomains: string[] = [];
-      if (toApprove.agencyId) { const [ag] = await db.select().from(agencies).where(eq(agencies.id, toApprove.agencyId)).limit(1); if (ag) approveDomains = parseOfficialDomains(ag.officialDomains); }
+      let agencyName = "Federal Agency";
+      if (toApprove.agencyId) {
+        const [ag] = await db.select().from(agencies).where(eq(agencies.id, toApprove.agencyId)).limit(1);
+        if (ag) {
+          approveDomains = parseOfficialDomains(ag.officialDomains);
+          agencyName = ag.name;
+        }
+      }
       const approveCheck = validateOfficialSourceUrl(toApprove.sourceUrl, approveDomains);
       if (!approveCheck.ok) return jsonResponse({ error: approveCheck.error }, 400);
       const trustOk = (toApprove?.trustScore ?? 0) >= 90;
       const wasApproved = toApprove.status === "APPROVED";
-      await db.update(alerts).set({ status: "APPROVED", isVerified: trustOk, verifiedAt: trustOk ? new Date().toISOString() : null, updatedAt: new Date().toISOString() }).where(eq(alerts.id, id));
+      const now = new Date().toISOString();
+      const approvePatch: Record<string, any> = {
+        status: "APPROVED",
+        isVerified: trustOk,
+        verifiedAt: trustOk ? (toApprove.verifiedAt || now) : null,
+        updatedAt: now,
+      };
+      if (body.admin_notes !== undefined && String(body.admin_notes).trim() !== "") {
+        approvePatch.adminNotes = String(body.admin_notes).trim();
+      }
+      await db.update(alerts).set(approvePatch).where(eq(alerts.id, id));
 
       const [alertRow] = await db.select().from(alerts).where(eq(alerts.id, id)).limit(1);
+      const actor = currentStaffAuth?.username || "admin";
+      const ip = clientIp(request);
       let telegram: Awaited<ReturnType<typeof broadcastAlert>> | null = null;
       let notifications: NotificationDispatchResult | null = null;
       if (alertRow) {
-        const [agencyRow] = await db.select().from(agencies).where(eq(agencies.id, alertRow.agencyId!)).limit(1);
-        const agencyName = agencyRow ? agencyRow.name : "Federal Agency";
-        telegram = await broadcastOnce(alertRow.id, alertRow.title, agencyName, jobPageUrl(alertRow.id, alertRow.title), alertRow.trustScore, alertRow.deadline);
-        if (!wasApproved) notifications = await dispatchJobNotifications(alertRow, agencyName);
+        telegram = await broadcastOnce(alertRow.id, alertRow.title, agencyName, jobPageUrl(alertRow.id, alertRow.title), alertRow.trustScore, alertRow.deadline, false, actor, ip);
+        if (!wasApproved) notifications = await dispatchJobNotifications(alertRow, agencyName, actor, ip);
       }
+      await recordAdminAudit("ALERT_APPROVED", `alert:${id}`, actor, ip);
 
       return jsonResponse({ detail: "Alert approved and published.", telegram, notifications });
     } catch (err: any) {
@@ -2385,8 +2922,8 @@ if (
   // One publish button: approve + Telegram broadcast to our page.
   // Body may carry { dry_run: true } to build the message without
   // sending (local tests), or { broadcast: false } to publish quietly.
-  if (pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)\/publish/) && method === "POST") {
-    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)/)![1], 10);
+  if (pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)\/publish$/) && method === "POST") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)\/publish$/)![1], 10);
     try {
       const body = await request.json().catch(() => ({}));
       const [existing] = await db.select().from(alerts).where(eq(alerts.id, id)).limit(1);
@@ -2413,14 +2950,20 @@ if (
         lastCheckedAt: now,
         updatedAt: now,
       }).where(eq(alerts.id, id));
+      const actor = currentStaffAuth?.username || "admin";
+      const ip = clientIp(request);
       const telegram = body.broadcast === false
         ? { sent: false, dryRun: false, messageId: null, detail: "Broadcast skipped by request." }
         : body.dry_run
           ? await broadcastAlert(existing.title, agencyName, jobPageUrl(id, existing.title), existing.trustScore, { dryRun: true, deadline: existing.deadline })
-          : await broadcastOnce(id, existing.title, agencyName, jobPageUrl(id, existing.title), existing.trustScore, existing.deadline, Boolean(body.force_broadcast));
-      const notifications = existing.status !== "APPROVED" && body.broadcast !== false && !body.dry_run
-        ? await dispatchJobNotifications(existing, agencyName)
+          : await broadcastOnce(id, existing.title, agencyName, jobPageUrl(id, existing.title), existing.trustScore, existing.deadline, Boolean(body.force_broadcast), actor, ip);
+      // Quietly publishing (broadcast: false) skips Telegram channel spam
+      // while still notifying registered dashboard/email subscribers unless
+      // dry_run or notify_subscribers: false is explicitly requested.
+      const notifications = existing.status !== "APPROVED" && body.notify_subscribers !== false && !body.dry_run
+        ? await dispatchJobNotifications(existing, agencyName, actor, ip)
         : null;
+      await recordAdminAudit("ALERT_PUBLISHED", `alert:${id} dry_run:${Boolean(body.dry_run)}`, actor, ip);
       return jsonResponse({
         detail: "Alert published.",
         ref: formatRef(id),
@@ -2434,20 +2977,32 @@ if (
     }
   }
 
-  if (pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)\/reject/) && method === "POST") {
-    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)/)![1], 10);
+  if (pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)\/reject$/) && method === "POST") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)\/reject$/)![1], 10);
     try {
-      await db.update(alerts).set({ status: "REJECTED", isVerified: false, updatedAt: new Date().toISOString() }).where(eq(alerts.id, id));
+      const body = await request.json().catch(() => ({}));
+      const [existing] = await db.select({ id: alerts.id }).from(alerts).where(eq(alerts.id, id)).limit(1);
+      if (!existing) return jsonResponse({ detail: "Alert not found." }, 404);
+      const patch: Record<string, any> = { status: "REJECTED", isVerified: false, verifiedAt: null, updatedAt: new Date().toISOString() };
+      if (body.admin_notes !== undefined) patch.adminNotes = String(body.admin_notes || "").trim();
+      await db.update(alerts).set(patch).where(eq(alerts.id, id));
+      await recordAdminAudit("ALERT_REJECTED", `alert:${id}`, currentStaffAuth?.username || "admin", clientIp(request));
       return jsonResponse({ detail: "Alert marked as rejected/fake." });
     } catch (err: any) {
       return serverError(err);
     }
   }
 
-  if (pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)\/hold/) && method === "POST") {
-    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)/)![1], 10);
+  if (pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)\/hold$/) && method === "POST") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)\/hold$/)![1], 10);
     try {
-      await db.update(alerts).set({ status: "HELD", isVerified: false, updatedAt: new Date().toISOString() }).where(eq(alerts.id, id));
+      const body = await request.json().catch(() => ({}));
+      const [existing] = await db.select({ id: alerts.id }).from(alerts).where(eq(alerts.id, id)).limit(1);
+      if (!existing) return jsonResponse({ detail: "Alert not found." }, 404);
+      const patch: Record<string, any> = { status: "HELD", isVerified: false, verifiedAt: null, updatedAt: new Date().toISOString() };
+      if (body.admin_notes !== undefined) patch.adminNotes = String(body.admin_notes || "").trim();
+      await db.update(alerts).set(patch).where(eq(alerts.id, id));
+      await recordAdminAudit("ALERT_HELD", `alert:${id}`, currentStaffAuth?.username || "admin", clientIp(request));
       return jsonResponse({ detail: "Alert held for supervisor review." });
     } catch (err: any) {
       return serverError(err);
@@ -2522,7 +3077,7 @@ if (
         trust_score_overridden_at: null,
         ai_classification: a.aiClassification || "UNCERTAIN",
         ai_confidence: a.aiConfidence ?? null,
-        ai_red_flags: a.aiRedFlags ? JSON.parse(a.aiRedFlags) : [],
+        ai_red_flags: parseJsonStringArray(a.aiRedFlags),
         status: a.status,
         event_type: a.eventType,
         is_verified: a.isVerified,
@@ -2563,36 +3118,52 @@ if (
         // date is a hand-entered fact — never auto-derived from the
         // free-text deadline, and never parsed out of it.
         const raw = String(body.closing_date || "").trim();
-        if (raw !== "" && !/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
-          return jsonResponse({ error: "closing_date must be an ISO date (YYYY-MM-DD) or empty." }, 400);
+        if (raw !== "" && !isValidCalendarIsoDate(raw)) {
+          return jsonResponse({ error: "closing_date must be a valid ISO date (YYYY-MM-DD) or empty." }, 400);
         }
         updateData.closingDate = raw || null;
       }
       if (body.requirements !== undefined) updateData.requirements = body.requirements;
-      if (body.source_url !== undefined) updateData.sourceUrl = body.source_url;
+      if (body.source_url !== undefined) {
+        const src = String(body.source_url || "").trim();
+        if (src && !isSafeExternalHttpUrl(src)) {
+          return jsonResponse({ error: "source_url must be a valid http(s) URL." }, 400);
+        }
+        updateData.sourceUrl = src;
+      }
       if (body.status !== undefined) updateData.status = body.status;
       if (body.event_type !== undefined) updateData.eventType = body.event_type;
       if (body.trust_score !== undefined) updateData.trustScore = body.trust_score;
       if (body.admin_notes !== undefined) updateData.adminNotes = body.admin_notes;
       if (body.intro !== undefined) updateData.intro = String(body.intro || "").trim() || null;
-      if (body.apply_url !== undefined) updateData.applyUrl = String(body.apply_url || "").trim() || null;
+      if (body.apply_url !== undefined) {
+        const apply = String(body.apply_url || "").trim() || null;
+        if (apply && !isSafeExternalHttpUrl(apply)) {
+          return jsonResponse({ error: "apply_url must be a valid http(s) URL." }, 400);
+        }
+        updateData.applyUrl = apply;
+      }
       if (body.positions_summary !== undefined) updateData.positionsSummary = String(body.positions_summary || "").trim() || null;
       if (body.original_published_date !== undefined) {
         const raw = String(body.original_published_date || "").trim();
-        if (raw !== "" && !/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
-          return jsonResponse({ error: "original_published_date must be an ISO date (YYYY-MM-DD) or empty." }, 400);
+        if (raw !== "" && !isValidCalendarIsoDate(raw)) {
+          return jsonResponse({ error: "original_published_date must be a valid ISO date (YYYY-MM-DD) or empty." }, 400);
         }
         updateData.originalPublishedDate = raw || null;
       }
       if (body.last_checked_at !== undefined) updateData.lastCheckedAt = String(body.last_checked_at || "").trim() || null;
-      if (body.cover_image !== undefined) updateData.coverImageUrl = String(body.cover_image || "").trim() || null;
+      if (body.cover_image !== undefined) {
+        const img = String(body.cover_image || "").trim() || null;
+        if (img && !isSafeImageRef(img)) return jsonResponse({ error: "Invalid cover_image URL." }, 400);
+        updateData.coverImageUrl = img;
+      }
       if (body.cover_data_url) {
         const parsed = parseUploadedImage(body.cover_data_url);
         if (!parsed.ok) return jsonResponse({ error: parsed.error }, 400);
         updateData.coverImageUrl = await storeMedia("job-cover", formatRef(id), parsed.mimeType, parsed.dataBase64);
       }
       if (body.agency_id !== undefined) updateData.agencyId = body.agency_id ? Number(body.agency_id) : null;
-      if (updateData.status !== undefined && !["PENDING", "APPROVED", "REJECTED", "HELD", "SUPERSEDED"].includes(String(updateData.status))) {
+      if (updateData.status !== undefined && !(VALID_ALERT_STATUSES as readonly string[]).includes(String(updateData.status))) {
         return jsonResponse({ error: `Unknown alert status: ${updateData.status}` }, 400);
       }
       if (updateData.trustScore !== undefined && (!Number.isFinite(Number(updateData.trustScore)) || Number(updateData.trustScore) < 0 || Number(updateData.trustScore) > 100)) {
@@ -2609,11 +3180,13 @@ if (
       }
       // Source URL / verification integrity on edit: an APPROVED alert must
       // keep an exact official source URL matching the agency's registered
-      // domains, and is_verified follows APPROVED + trust >= 90.
+      // domains. Drafts (PENDING/HELD/REJECTED) may be edited even before a
+      // final official source URL is confirmed, as long as no dangerous URL
+      // protocol is supplied.
       const nextStatus = updateData.status ?? existing.status;
       const nextTrust = Number(updateData.trustScore ?? existing.trustScore ?? 0);
       const nextSource = updateData.sourceUrl ?? existing.sourceUrl;
-      if (nextStatus === "APPROVED" || body.source_url !== undefined) {
+      if (nextStatus === "APPROVED") {
         let domains: string[] = [];
         const domainAgencyId = updateData.agencyId ?? existing.agencyId;
         if (domainAgencyId) {
@@ -2703,7 +3276,7 @@ if (
         trust_score_overridden_at: null,
         ai_classification: a.aiClassification || "UNCERTAIN",
         ai_confidence: a.aiConfidence ?? null,
-        ai_red_flags: a.aiRedFlags ? JSON.parse(a.aiRedFlags) : [],
+        ai_red_flags: parseJsonStringArray(a.aiRedFlags),
         status: a.status,
         event_type: a.eventType,
         is_verified: a.isVerified,
@@ -2729,14 +3302,23 @@ if (
   if (pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)$/) && method === "DELETE") {
     const id = parseInt(pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)$/)![1], 10);
     try {
-      const [existing] = await db.select().from(alerts).where(eq(alerts.id, id)).limit(1);
+      const [existing] = await db.select({ id: alerts.id }).from(alerts).where(eq(alerts.id, id)).limit(1);
       if (!existing) return jsonResponse({ detail: "Alert not found." }, 404);
-      // Legacy tables reference alerts through foreign keys with no ON DELETE
-      // CASCADE, so dependent rows must be removed before the alert itself.
-      for (const table of ["alert_actions", "alert_reports", "notifications", "web_users_saved_jobs", "telegram_job_watches"]) {
-        await client.execute({ sql: `DELETE FROM "${table}" WHERE alert_id = ?`, args: [id] });
+      const existingTables = new Set(
+        ((await client.execute("SELECT name FROM sqlite_master WHERE type = 'table'").catch(() => ({ rows: [] }))).rows as any[]).map((r) => String(r.name)),
+      );
+      const deletes: { sql: string; args: any[] }[] = [];
+      for (const table of ["alert_actions", "alert_reports", "notifications", "web_users_saved_jobs", "telegram_job_watches", "web_notifications", "email_deliveries"]) {
+        if (existingTables.has(table)) {
+          deletes.push({ sql: `DELETE FROM "${table}" WHERE alert_id = ?`, args: [id] });
+        }
       }
-      await db.delete(alerts).where(eq(alerts.id, id));
+      if (existingTables.has("media_assets")) {
+        deletes.push({ sql: "DELETE FROM media_assets WHERE kind = 'job-cover' AND owner_key = ?", args: [formatRef(id)] });
+      }
+      deletes.push({ sql: "DELETE FROM alerts WHERE id = ?", args: [id] });
+      await client.batch(deletes);
+      await recordAdminAudit("ALERT_DELETED", `alert:${id}`, currentStaffAuth?.username || "admin", clientIp(request));
       return jsonResponse({ detail: "Alert deleted permanently.", id });
     } catch (err: any) {
       return serverError(err);
@@ -2746,9 +3328,44 @@ if (
   if (pathname === "/api/v1/admin/alerts" && method === "POST") {
     try {
       const body = await request.json();
+      const title = String(body.title || "").trim();
+      if (!title) return jsonResponse({ error: "Alert title is required." }, 400);
+      const status = String(body.status || "PENDING").trim();
+      if (!(VALID_ALERT_STATUSES as readonly string[]).includes(status)) {
+        return jsonResponse({ error: `Unknown alert status: ${status}` }, 400);
+      }
+      const trustScore = Number(body.trust_score ?? 0);
+      if (!Number.isFinite(trustScore) || trustScore < 0 || trustScore > 100) {
+        return jsonResponse({ error: "trust_score must be between 0 and 100." }, 400);
+      }
+      const closingDateRaw = String(body.closing_date || "").trim();
+      if (closingDateRaw && !isValidCalendarIsoDate(closingDateRaw)) {
+        return jsonResponse({ error: "closing_date must be a valid ISO date (YYYY-MM-DD) or empty." }, 400);
+      }
+      const origPubRaw = String(body.original_published_date || "").trim();
+      if (origPubRaw && !isValidCalendarIsoDate(origPubRaw)) {
+        return jsonResponse({ error: "original_published_date must be a valid ISO date (YYYY-MM-DD) or empty." }, 400);
+      }
+      const applyUrlRaw = String(body.apply_url || "").trim() || null;
+      if (applyUrlRaw && !isSafeExternalHttpUrl(applyUrlRaw)) {
+        return jsonResponse({ error: "apply_url must be a valid http(s) URL." }, 400);
+      }
+      const coverImageRaw = String(body.cover_image || "").trim() || null;
+      if (coverImageRaw && !isSafeImageRef(coverImageRaw)) {
+        return jsonResponse({ error: "Invalid cover_image URL." }, 400);
+      }
+      // Validate uploaded cover BEFORE creating any DB rows so failed
+      // image uploads never leave orphan alerts behind.
+      let parsedCover: { mimeType: string; dataBase64: string } | null = null;
+      if (body.cover_data_url) {
+        const parsed = parseUploadedImage(body.cover_data_url);
+        if (!parsed.ok) return jsonResponse({ error: parsed.error }, 400);
+        parsedCover = parsed;
+      }
+
       let agencyId = body.agency_id ? Number(body.agency_id) : null;
-      let agencyName = body.custom_agency_name || "Federal Agency";
-      let agencyAcronym = body.custom_agency_acronym || "MDA";
+      let agencyName = String(body.custom_agency_name || "").trim() || "Federal Agency";
+      let agencyAcronym = String(body.custom_agency_acronym || "").trim() || "MDA";
       let officialDomains: string[] = [];
 
       if (agencyId) {
@@ -2758,36 +3375,97 @@ if (
           agencyAcronym = agencyRow.acronym;
           officialDomains = parseOfficialDomains(agencyRow.officialDomains);
         }
+      } else if (String(body.custom_agency_name || "").trim()) {
+        // Persist custom/external agency so the alert doesn't lose its agency on reload.
+        const customName = String(body.custom_agency_name).trim();
+        const customAcronym = String(body.custom_agency_acronym || customName.slice(0, 12)).trim();
+        const customSlug = slugifyClean(customAcronym || customName) || `agency-${Date.now()}`;
+        const existingCustom = await db
+          .select()
+          .from(agencies)
+          .where(or(sql`LOWER(${agencies.slug}) = ${customSlug}`, sql`LOWER(${agencies.acronym}) = ${customAcronym.toLowerCase()}`))
+          .limit(1);
+        if (existingCustom.length > 0) {
+          agencyId = existingCustom[0].id;
+          agencyName = existingCustom[0].name;
+          agencyAcronym = existingCustom[0].acronym;
+          officialDomains = parseOfficialDomains(existingCustom[0].officialDomains);
+        } else {
+          let initialDomains: string[] = [];
+          try {
+            const u = new URL(String(body.source_url || "").trim());
+            if (u.protocol === "https:") initialDomains = [u.hostname.toLowerCase().replace(/^www\./, "")];
+          } catch { /* optional */ }
+          const [createdAg] = await db
+            .insert(agencies)
+            .values({
+              name: customName,
+              acronym: customAcronym,
+              slug: customSlug,
+              category: String(body.custom_category || "OTHER").trim(),
+              description: "",
+              officialDomains: JSON.stringify(initialDomains),
+              isActive: true,
+              logoUrl: "",
+              subscriberCount: 0,
+              totalAlertsSent: 0,
+              avgConfidenceScore: 0,
+              falsePositives: 0,
+              scamDomainsBlocked: 0,
+              vettedScore: 0,
+              createdAt: new Date().toISOString(),
+              updatedAt: new Date().toISOString(),
+            })
+            .returning();
+          if (createdAg) {
+            agencyId = createdAg.id;
+            agencyName = createdAg.name;
+            agencyAcronym = createdAg.acronym;
+            officialDomains = initialDomains;
+          }
+        }
       }
 
       const now = new Date().toISOString();
-      const status = body.status || "PENDING";
-      const trustScore = Number(body.trust_score ?? 0);
       // Editorial approval is not verification: is_verified requires
       // APPROVED status AND trust >= 90 (see publicJobStatus).
       const isVerified = status === "APPROVED" && trustScore >= 90;
 
       // Published (APPROVED) alerts must carry their exact official source
       // URL, validated against the agency's registered domains. Drafts may
-      // be saved without one, but never with a fabricated fallback.
-      const sourceCheck = validateOfficialSourceUrl(body.source_url, officialDomains);
+      // be saved without one, but never with a dangerous URI scheme.
+      const rawSource = String(body.source_url || "").trim();
+      if (rawSource && !isSafeExternalHttpUrl(rawSource)) {
+        return jsonResponse({ error: "source_url must be a valid http(s) URL." }, 400);
+      }
+      const sourceCheck = validateOfficialSourceUrl(rawSource, officialDomains);
       if (status === "APPROVED" && !sourceCheck.ok) {
         return jsonResponse({ error: sourceCheck.error }, 400);
       }
-      const sourceUrl = sourceCheck.ok ? sourceCheck.url : String(body.source_url || "").trim();
+      const sourceUrl = sourceCheck.ok ? sourceCheck.url : rawSource;
       if (status === "APPROVED") {
-        const missingCreate = missingEssentials({ title: body.title, sourceUrl, closingDate: body.closing_date, deadline: body.deadline, originalPublishedDate: body.original_published_date, description: body.description, intro: body.intro });
+        const missingCreate = missingEssentials({ title, sourceUrl, closingDate: closingDateRaw, deadline: body.deadline, originalPublishedDate: origPubRaw, description: body.description, intro: body.intro });
         if (missingCreate.length) return jsonResponse({ error: `Cannot publish — missing essential information: ${missingCreate.join(", ")}. Save as PENDING/HELD draft instead.` }, 400);
       }
       // Duplicate prevention: same official source, or same agency +
       // same normalised title, already in the system.
       if (!body.allow_duplicate && sourceUrl) {
-        const existingAlerts = await db.select().from(alerts).catch(() => []);
+        const existingAlerts = await db
+          .select({ id: alerts.id, status: alerts.status, sourceUrl: alerts.sourceUrl, agencyId: alerts.agencyId, title: alerts.title })
+          .from(alerts)
+          .catch(() => []);
         const norm = (t: unknown) => String(t || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-        const dup = existingAlerts.find((a: any) => ["APPROVED", "PENDING", "HELD"].includes(a.status) && (String(a.sourceUrl || "").trim() === sourceUrl || (agencyId && a.agencyId === agencyId && norm(a.title) === norm(body.title))));
+        const dup = existingAlerts.find((a: any) => ["APPROVED", "PENDING", "HELD"].includes(a.status) && (String(a.sourceUrl || "").trim() === sourceUrl || (agencyId && a.agencyId === agencyId && norm(a.title) === norm(title))));
         if (dup) return jsonResponse({ error: `Possible duplicate of existing alert ${formatRef(dup.id)} (${dup.status}): ${dup.title}. Edit that listing, or pass allow_duplicate if this is genuinely a separate announcement.` }, 409);
       }
+      // Verify portal_id actually belongs to the chosen agency before linking.
+      let portalId: number | null = body.portal_id ? Number(body.portal_id) : null;
+      if (portalId && agencyId) {
+        const [portalRow] = await db.select({ id: portals.id, agencyId: portals.agencyId }).from(portals).where(eq(portals.id, portalId)).limit(1);
+        if (!portalRow || portalRow.agencyId !== agencyId) portalId = null;
+      }
       const domainReviewNeeded = status === "APPROVED" && sourceCheck.ok && !sourceCheck.domainMatched;
+      const adminNotesValue = String(body.admin_notes || "").trim();
 
       const insertRes = await client.execute({
         sql: `INSERT INTO alerts (
@@ -2801,16 +3479,16 @@ if (
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
         args: [
           body.event_type || "RECRUITMENT_OPEN",
-          body.title,
-          body.positions || "Positions available",
-          body.deadline || "Open until filled",
+          title,
+          String(body.positions || "").trim() || null,
+          String(body.deadline || "").trim() || null,
           String(body.location_state || "").trim() || null,
           String(body.location || "").trim() || null,
           String(body.description || "").trim() || null,
-          String(body.closing_date || "").trim() || null,
-          body.requirements || "Refer to official portal instructions.",
+          closingDateRaw || null,
+          String(body.requirements || "").trim() || null,
           sourceUrl,
-          body.content_excerpt || body.title,
+          String(body.content_excerpt || "").trim() || title,
           trustScore,
           "MANUAL",
           0,
@@ -2824,15 +3502,15 @@ if (
           now,
           now,
           agencyId,
-          body.portal_id || null,
+          portalId,
           "MANUAL_ADMIN",
-          String(body.admin_notes || ""),
+          adminNotesValue,
           String(body.intro || "").trim() || null,
-          String(body.apply_url || "").trim() || null,
-          String(body.original_published_date || "").trim() || null,
+          applyUrlRaw,
+          origPubRaw || null,
           String(body.last_checked_at || "").trim() || now,
           String(body.positions_summary || "").trim() || null,
-          String(body.cover_image || "").trim() || null,
+          coverImageRaw,
         ],
       });
 
@@ -2840,29 +3518,32 @@ if (
 
       // Cover upload lands in media_assets keyed by the new ref.
       let coverImageUrl: string | null = created.cover_image_url || null;
-      if (created.id && body.cover_data_url) {
-        const parsed = parseUploadedImage(body.cover_data_url);
-        if (!parsed.ok) return jsonResponse({ error: parsed.error }, 400);
-        coverImageUrl = await storeMedia("job-cover", formatRef(Number(created.id)), parsed.mimeType, parsed.dataBase64);
+      if (created.id && parsedCover) {
+        coverImageUrl = await storeMedia("job-cover", formatRef(Number(created.id)), parsedCover.mimeType, parsedCover.dataBase64);
         await client.execute({
           sql: "UPDATE alerts SET cover_image_url = ? WHERE id = ?",
           args: [coverImageUrl, created.id],
         });
       }
 
+      const actor = currentStaffAuth?.username || "admin";
+      const ip = clientIp(request);
       let telegram: Awaited<ReturnType<typeof broadcastAlert>> | null = null;
       let notifications: NotificationDispatchResult | null = null;
       if (body.notify_subscribers && status === "APPROVED" && created.id) {
         telegram = body.dry_run
-          ? await broadcastAlert(body.title, agencyName, jobPageUrl(Number(created.id), body.title), trustScore, { dryRun: true, deadline: body.deadline || null })
-          : await broadcastOnce(Number(created.id), body.title, agencyName, jobPageUrl(Number(created.id), body.title), trustScore, body.deadline || null);
+          ? await broadcastAlert(title, agencyName, jobPageUrl(Number(created.id), title), trustScore, { dryRun: true, deadline: body.deadline || null })
+          : await broadcastOnce(Number(created.id), title, agencyName, jobPageUrl(Number(created.id), title), trustScore, body.deadline || null, false, actor, ip);
         if (!body.dry_run) {
           notifications = await dispatchJobNotifications(
-            { id: Number(created.id), title: body.title, deadline: body.deadline || null, positions: body.positions, location: body.location, locationState: body.location_state, description: body.description },
+            { id: Number(created.id), title, deadline: body.deadline || null, positions: body.positions, location: body.location, locationState: body.location_state, description: body.description },
             agencyName,
+            actor,
+            ip,
           );
         }
       }
+      await recordAdminAudit("ALERT_CREATED", `alert:${created.id} status:${status}`, actor, ip);
 
       return jsonResponse({
         detail: isVerified ? "Job post created and verified." : "Job post created. It is not labelled verified until approved with a trust score of 90 or more.",
@@ -2896,7 +3577,7 @@ if (
           is_verified: Boolean(created.is_verified),
           verified_by: null,
           verified_at: created.verified_at,
-          admin_notes: "Published via Admin Dashboard",
+          admin_notes: created.admin_notes || "",
           cover_image: coverImageUrl,
           apply_url: created.apply_url || null,
           original_published_date: created.original_published_date || null,
@@ -2920,11 +3601,19 @@ if (
       const search = (url.searchParams.get("search") || "").toLowerCase().trim();
       const category = (url.searchParams.get("category") || "").toLowerCase().trim();
 
-      const allAgencies = await db.select().from(agencies);
-      const allPortals = await db.select().from(portals);
-      const allAlerts = await db.select().from(alerts);
-
-      const subsRes = await client.execute("SELECT agency_id, count(*) as c FROM subscriptions WHERE is_active = 1 GROUP BY agency_id").catch(() => ({ rows: [] }));
+      const [allAgencies, allPortals, allAlerts, subsRes] = await Promise.all([
+        db.select().from(agencies),
+        db.select({
+          id: portals.id,
+          agencyId: portals.agencyId,
+          url: portals.url,
+          isActive: portals.isActive,
+          status: portals.status,
+          healthStatus: portals.healthStatus,
+        }).from(portals),
+        db.select({ agencyId: alerts.agencyId }).from(alerts),
+        client.execute("SELECT agency_id, count(*) as c FROM subscriptions WHERE is_active = 1 GROUP BY agency_id").catch(() => ({ rows: [] })),
+      ]);
       const subCounts = new Map<number, number>();
       for (const r of subsRes.rows as any[]) {
         subCounts.set(Number(r.agency_id), Number(r.c));
@@ -2997,10 +3686,35 @@ if (
       const body = await request.json();
       const name = String(body.name || "").trim();
       const acronym = String(body.acronym || "").trim();
-      const slug = String(body.slug || acronym.toLowerCase()).trim();
+      const slug = slugifyClean(String(body.slug || acronym || name).trim());
+      if (!name || !acronym) return jsonResponse({ error: "Agency name and acronym are required." }, 400);
+      if (!slug || !VALID_SLUG_RE.test(slug)) return jsonResponse({ error: "Agency slug must use letters, numbers, and hyphens only." }, 400);
       const category = String(body.category || "OTHER").trim();
       const description = String(body.description || "").trim();
-      const officialDomains = Array.isArray(body.official_domains) ? JSON.stringify(body.official_domains) : JSON.stringify(String(body.official_domains || "").split(",").map((d) => d.trim()).filter(Boolean));
+      const createPortalUrl = String(body.portal_url || "").trim();
+      if (createPortalUrl && !isSafeExternalHttpUrl(createPortalUrl)) {
+        return jsonResponse({ error: "portal_url must be a valid http(s) URL." }, 400);
+      }
+      const rawLogoUrl = String(body.logo_url || "").trim();
+      if (rawLogoUrl && !isSafeImageRef(rawLogoUrl)) {
+        return jsonResponse({ error: "Invalid logo_url." }, 400);
+      }
+      // Validate uploaded logo BEFORE inserting the agency row.
+      let parsedLogo: { mimeType: string; dataBase64: string } | null = null;
+      if (body.logo_data_url) {
+        const parsed = parseUploadedImage(body.logo_data_url);
+        if (!parsed.ok) return jsonResponse({ error: parsed.error }, 400);
+        parsedLogo = parsed;
+      }
+      const officialDomains = Array.isArray(body.official_domains)
+        ? JSON.stringify(body.official_domains.map((d: unknown) => String(d).trim()).filter(Boolean))
+        : JSON.stringify(parseOfficialDomains(String(body.official_domains || "")));
+
+      let logoUrl = rawLogoUrl;
+      if (parsedLogo) {
+        logoUrl = await storeMedia("logo", slug, parsedLogo.mimeType, parsedLogo.dataBase64);
+      }
+      const vettedScoreVal = Number.isFinite(Number(body.vetted_score)) ? Math.max(0, Math.min(100, Number(body.vetted_score))) : 0;
 
       const [created] = await db
         .insert(agencies)
@@ -3013,30 +3727,20 @@ if (
           officialDomains,
           isActive: true,
           // Live tables have no column defaults, so supply every NOT NULL column.
-          logoUrl: String(body.logo_url || ""),
+          logoUrl,
           subscriberCount: 0,
           totalAlertsSent: 0,
-          avgConfidenceScore: 90,
+          avgConfidenceScore: 0,
           falsePositives: 0,
           scamDomainsBlocked: 0,
-          vettedScore: 100,
+          vettedScore: vettedScoreVal,
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
         })
         .returning();
 
-      // Logo upload: stored in media_assets keyed by agency slug.
-      if (created && body.logo_data_url) {
-        const parsed = parseUploadedImage(body.logo_data_url);
-        if (!parsed.ok) return jsonResponse({ error: parsed.error }, 400);
-        const logoUrl = await storeMedia("logo", slug, parsed.mimeType, parsed.dataBase64);
-        await db.update(agencies).set({ logoUrl }).where(eq(agencies.id, created.id));
-        (created as any).logoUrl = logoUrl;
-      }
-
       // A Portal URL on create lands in the portals table, the same place
       // the public agency endpoints read it from.
-      const createPortalUrl = String(body.portal_url || "").trim();
       if (created && createPortalUrl) {
         await db.insert(portals).values(newPortalValues(name, createPortalUrl, created.id));
       }
@@ -3047,14 +3751,18 @@ if (
     }
   }
 
-  if (pathname.match(/^\/api\/v1\/admin\/agencies\/(\d+)/) && method === "PATCH") {
-    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/agencies\/(\d+)/)![1], 10);
+  if (pathname.match(/^\/api\/v1\/admin\/agencies\/(\d+)$/) && method === "PATCH") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/agencies\/(\d+)$/)![1], 10);
     try {
       const body = await request.json();
       const updateData: any = {};
-      if (body.name !== undefined) updateData.name = body.name;
-      if (body.acronym !== undefined) updateData.acronym = body.acronym;
-      if (body.slug !== undefined) updateData.slug = body.slug;
+      if (body.name !== undefined) updateData.name = String(body.name).trim();
+      if (body.acronym !== undefined) updateData.acronym = String(body.acronym).trim();
+      if (body.slug !== undefined) {
+        const cleaned = slugifyClean(String(body.slug).trim());
+        if (!cleaned || !VALID_SLUG_RE.test(cleaned)) return jsonResponse({ error: "Agency slug must use letters, numbers, and hyphens only." }, 400);
+        updateData.slug = cleaned;
+      }
       if (body.category !== undefined) updateData.category = body.category;
       if (body.description !== undefined) updateData.description = body.description;
       if (body.official_domains !== undefined) {
@@ -3066,16 +3774,25 @@ if (
             : parseOfficialDomains(String(body.official_domains))
         );
       }
-      if (body.is_active !== undefined) updateData.isActive = body.is_active;
+      if (body.is_active !== undefined) updateData.isActive = Boolean(body.is_active);
       if (body.vetted_score !== undefined) updateData.vettedScore = body.vetted_score;
-      if (body.logo_url !== undefined) updateData.logoUrl = String(body.logo_url || "").trim();
+      if (body.logo_url !== undefined) {
+        const lu = String(body.logo_url || "").trim();
+        if (lu && !isSafeImageRef(lu)) return jsonResponse({ error: "Invalid logo_url." }, 400);
+        updateData.logoUrl = lu;
+      }
+      if (body.portal_url !== undefined) {
+        const pu = String(body.portal_url || "").trim();
+        if (pu && !isSafeExternalHttpUrl(pu)) return jsonResponse({ error: "portal_url must be a valid http(s) URL." }, 400);
+      }
       if (body.logo_data_url) {
         const [existingAgency] = await db.select().from(agencies).where(eq(agencies.id, id)).limit(1);
         const parsed = parseUploadedImage(body.logo_data_url);
         if (!parsed.ok) return jsonResponse({ error: parsed.error }, 400);
-        const key = String(body.slug || existingAgency?.slug || existingAgency?.acronym || id).toLowerCase();
+        const key = String(updateData.slug || existingAgency?.slug || existingAgency?.acronym || id).toLowerCase();
         updateData.logoUrl = await storeMedia("logo", key, parsed.mimeType, parsed.dataBase64);
       }
+      updateData.updatedAt = new Date().toISOString();
 
       await db.update(agencies).set(updateData).where(eq(agencies.id, id));
 
@@ -3101,16 +3818,18 @@ if (
       }
 
       const [updated] = await db.select().from(agencies).where(eq(agencies.id, id)).limit(1);
+      if (!updated) return jsonResponse({ error: "Agency not found" }, 404);
       return jsonResponse(updated);
     } catch (err: any) {
       return serverError(err);
     }
   }
 
-  if (pathname.match(/^\/api\/v1\/admin\/agencies\/(\d+)/) && method === "DELETE") {
-    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/agencies\/(\d+)/)![1], 10);
+  if (pathname.match(/^\/api\/v1\/admin\/agencies\/(\d+)$/) && method === "DELETE") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/agencies\/(\d+)$/)![1], 10);
     try {
-      await db.update(agencies).set({ isActive: false }).where(eq(agencies.id, id));
+      await db.update(agencies).set({ isActive: false, updatedAt: new Date().toISOString() }).where(eq(agencies.id, id));
+      await recordAdminAudit("AGENCY_DEACTIVATED", `agency:${id}`, currentStaffAuth?.username || "admin", clientIp(request));
       return jsonResponse({ detail: "Agency deactivated.", is_active: false });
     } catch (err: any) {
       return serverError(err);
@@ -3120,6 +3839,7 @@ if (
   // ─── 11. Admin Portals ──────────────────────────────────────────
   if (pathname === "/api/v1/admin/portals" && method === "GET") {
     try {
+      const agencyParam = (url.searchParams.get("agency") || "").trim();
       const allPortals = await db
         .select({
           id: portals.id,
@@ -3134,6 +3854,7 @@ if (
           responseTimeMs: portals.responseTimeMs,
           agencyAcronym: agencies.acronym,
           agencyName: agencies.name,
+          agencySlug: agencies.slug,
           scrapeMethod: portals.scrapeMethod,
           checkIntervalMinutes: portals.checkIntervalMinutes,
           priority: portals.priority,
@@ -3144,7 +3865,19 @@ if (
         .from(portals)
         .leftJoin(agencies, eq(portals.agencyId, agencies.id));
 
-      const mapped = allPortals.map((p) => ({
+      const filteredPortals = agencyParam
+        ? allPortals.filter((p) => {
+            if (/^\d+$/.test(agencyParam)) return p.agencyId === Number(agencyParam);
+            const low = agencyParam.toLowerCase();
+            return (
+              p.agencyAcronym?.toLowerCase() === low ||
+              p.agencySlug?.toLowerCase() === low ||
+              p.agencyName?.toLowerCase() === low
+            );
+          })
+        : allPortals;
+
+      const mapped = filteredPortals.map((p) => ({
         id: p.id,
         agency: p.agencyId || 0,
         name: p.name,
@@ -3177,13 +3910,16 @@ if (
   }
 
   // PATCH /api/v1/admin/portals/{id}
-  if (pathname.startsWith("/api/v1/admin/portals/") && method === "PATCH") {
-    const segments = pathname.split("/").filter(Boolean);
-    const id = parseInt(segments[segments.length - 1], 10);
+  if (pathname.match(/^\/api\/v1\/admin\/portals\/(\d+)$/) && method === "PATCH") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/portals\/(\d+)$/)![1], 10);
     try {
       const body = await request.json();
       const updateData: any = {};
-      if (body.url !== undefined) updateData.url = body.url;
+      if (body.url !== undefined) {
+        const u = String(body.url || "").trim();
+        if (u && !isSafeExternalHttpUrl(u)) return jsonResponse({ error: "url must be a valid http(s) URL." }, 400);
+        updateData.url = u;
+      }
       if (body.name !== undefined) updateData.name = body.name;
       if (body.is_active !== undefined) updateData.isActive = body.is_active;
       if (body.status !== undefined) updateData.status = body.status;
@@ -3216,10 +3952,42 @@ if (
 
   if (pathname === "/api/v1/admin/system-health" && method === "GET") {
     try {
-      const allPortals = await db.select().from(portals);
-      const allSnapshots = await db.select().from(snapshots);
-      const allAlerts = await db.select().from(alerts);
-      const allAgencies = await db.select().from(agencies);
+      const today = lagosToday();
+      const [allPortals, allAgencies, activeCampaignsRes, snapAggRes, failedSnapshotsRes, trendRes] = await Promise.all([
+        db.select().from(portals),
+        db.select({ id: agencies.id, acronym: agencies.acronym }).from(agencies),
+        client.execute("SELECT COUNT(*) AS c FROM alerts WHERE status = 'APPROVED'").catch(() => ({ rows: [{ c: 0 }] })),
+        // Aggregate snapshots in SQL without ever loading snapshots.raw_content HTML blobs into memory.
+        client.execute({
+          sql: `SELECT
+                  COUNT(CASE WHEN substr(created_at, 1, 10) = ? THEN 1 END) AS total_today,
+                  SUM(CASE WHEN substr(created_at, 1, 10) = ? AND status_code = 200 THEN 1 ELSE 0 END) AS ok_today,
+                  SUM(CASE WHEN substr(created_at, 1, 10) = ? AND has_change = 1 THEN 1 ELSE 0 END) AS changes_today,
+                  MAX(created_at) AS last_check_at
+                FROM snapshots`,
+          args: [today, today, today],
+        }).catch(() => ({ rows: [{}] })),
+        client.execute(`
+          SELECT s.id, s.portal_id, s.status_code, s.response_time_ms, s.created_at, p.name as portal_name, a.acronym as agency_acronym
+          FROM snapshots s
+          LEFT JOIN portals p ON s.portal_id = p.id
+          LEFT JOIN agencies a ON p.agency_id = a.id
+          WHERE s.status_code != 200
+          ORDER BY s.created_at DESC
+          LIMIT 10
+        `).catch(() => ({ rows: [] })),
+        client.execute(`
+          SELECT substr(created_at, 1, 10) as day, count(*) as total,
+                 sum(case when status_code = 200 then 1 else 0 end) as success,
+                 sum(case when status_code != 200 then 1 else 0 end) as failed
+          FROM snapshots
+          GROUP BY day
+          ORDER BY day DESC
+          LIMIT 7
+        `).catch(() => ({ rows: [] })),
+      ]);
+
+      const agencyAcronymById = new Map<number, string>(allAgencies.map((a) => [a.id, a.acronym]));
 
       // Portal health counts only portals with a real recorded check.
       // There is no scheduled monitoring worker yet, so unchecked portals
@@ -3232,24 +4000,20 @@ if (
 
       // Check statistics come only from real snapshot records. With no
       // snapshots they are zero/null — never invented.
-      const today = lagosToday();
-      const todaySnapshots = allSnapshots.filter((s) => String(s.createdAt || "").slice(0, 10) === today);
-      const totalChecks = todaySnapshots.length;
-      const successfulChecks = todaySnapshots.filter((s) => s.statusCode === 200).length;
-      const failedChecks = totalChecks - successfulChecks;
+      const agg = (snapAggRes.rows[0] as any) || {};
+      const totalChecks = Number(agg.total_today || 0);
+      const successfulChecks = Number(agg.ok_today || 0);
+      const failedChecks = Math.max(0, totalChecks - successfulChecks);
       const successRate = totalChecks > 0 ? Number(((successfulChecks / totalChecks) * 100).toFixed(1)) : null;
-      const changesDetected = todaySnapshots.filter((s) => Boolean(s.hasChange)).length;
-      const lastCheckAt = allSnapshots.reduce<string | null>((max, s) => {
-        const c = s.createdAt ? String(s.createdAt) : null;
-        return c && (!max || c > max) ? c : max;
-      }, null);
-      const activeCampaigns = allAlerts.filter((a) => a.status === "APPROVED").length;
+      const changesDetected = Number(agg.changes_today || 0);
+      const lastCheckAt = agg.last_check_at ? String(agg.last_check_at) : null;
+      const activeCampaigns = Number((activeCampaignsRes.rows[0] as any)?.c || 0);
 
       // Real portals breakdown
       const portalsBreakdown = allPortals.map((p) => ({
         id: p.id,
         name: p.name,
-        agency_acronym: p.agencyId ? `MDA #${p.agencyId}` : "MDA",
+        agency_acronym: (p.agencyId && agencyAcronymById.get(p.agencyId)) || "MDA",
         url: p.url,
         consecutive_failures: p.consecutiveFailures || 0,
         last_checked_at: p.lastCheckedAt,
@@ -3261,17 +4025,6 @@ if (
         failing_over_24h: (p.consecutiveFailures || 0) > 5,
       }));
 
-      // Real recent failed snapshots
-      const failedSnapshotsRes = await client.execute(`
-        SELECT s.id, s.portal_id, s.status_code, s.response_time_ms, s.created_at, p.name as portal_name, a.acronym as agency_acronym
-        FROM snapshots s
-        LEFT JOIN portals p ON s.portal_id = p.id
-        LEFT JOIN agencies a ON p.agency_id = a.id
-        WHERE s.status_code != 200
-        ORDER BY s.created_at DESC
-        LIMIT 10
-      `).catch(() => ({ rows: [] }));
-
       const recentFailedSnapshots = (failedSnapshotsRes.rows as any[]).map((r: any) => ({
         id: Number(r.id),
         portal_id: r.portal_id ? Number(r.portal_id) : null,
@@ -3282,17 +4035,6 @@ if (
         error_detail: r.status_code ? `HTTP ${r.status_code}` : "No status code recorded",
         timestamp: r.created_at ? String(r.created_at) : null,
       }));
-
-      // Real daily trend 7 days from snapshots
-      const trendRes = await client.execute(`
-        SELECT substr(created_at, 1, 10) as day, count(*) as total,
-               sum(case when status_code = 200 then 1 else 0 end) as success,
-               sum(case when status_code != 200 then 1 else 0 end) as failed
-        FROM snapshots
-        GROUP BY day
-        ORDER BY day DESC
-        LIMIT 7
-      `).catch(() => ({ rows: [] }));
 
       const dailyTrend = (trendRes.rows as any[]).map((r: any) => {
         const tot = Number(r.total || 0);
@@ -3345,9 +4087,11 @@ if (
 
   if (pathname === "/api/v1/admin/users/stats" && method === "GET") {
     try {
-      const authUserRes = await client.execute("SELECT id, is_active, date_joined FROM auth_user").catch(() => ({ rows: [] }));
-      const tgUserRes = await client.execute("SELECT telegram_id, state, joined_at FROM users").catch(() => ({ rows: [] }));
-      const kwSubRes = await client.execute("SELECT id, is_active FROM keyword_subscriptions").catch(() => ({ rows: [] }));
+      const [authUserRes, tgUserRes, kwSubRes] = await Promise.all([
+        client.execute("SELECT id, is_active, date_joined FROM auth_user").catch(() => ({ rows: [] })),
+        client.execute("SELECT telegram_id, state, joined_at FROM users").catch(() => ({ rows: [] })),
+        client.execute("SELECT id, is_active FROM keyword_subscriptions").catch(() => ({ rows: [] })),
+      ]);
 
       const webUsers = authUserRes.rows as any[];
       const tgUsers = tgUserRes.rows as any[];
@@ -3356,11 +4100,8 @@ if (
       const totalWeb = webUsers.length;
       const activeWeb = webUsers.filter((u) => Boolean(u.is_active)).length;
 
-      const lagosDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos", year: "numeric", month: "2-digit", day: "2-digit" }); const todayInLagos = lagosDay.format(new Date());
-      const newWebToday = webUsers.filter((u) => {
-        if (!u.date_joined) return false;
-        return lagosDay.format(new Date(u.date_joined)) === todayInLagos;
-      }).length;
+      const todayInLagos = lagosToday();
+      const newWebToday = webUsers.filter((u) => lagosDateOf(u.date_joined) === todayInLagos).length;
 
       const totalTg = tgUsers.length;
       const activeTg = tgUsers.filter((u) => u.state === "ACTIVE").length;
@@ -3392,14 +4133,19 @@ if (
   if (pathname === "/api/v1/admin/users" && method === "GET") {
     try {
       const searchQuery = (url.searchParams.get("search") || "").toLowerCase().trim();
-      const userTypeFilter = (url.searchParams.get("user_type") || "").toUpperCase().trim();
+      const rawTypeFilter = (url.searchParams.get("user_type") || "").toUpperCase().trim();
+      const userTypeFilter = rawTypeFilter === "KEYWORD" ? "KEYWORD_SUBSCRIBER" : rawTypeFilter;
       const statusFilter = (url.searchParams.get("status") || "").toLowerCase().trim();
-      const page = parseInt(url.searchParams.get("page") || "1", 10);
-      const pageSize = parseInt(url.searchParams.get("page_size") || "20", 10);
+      const pageParsed = parseInt(url.searchParams.get("page") || "1", 10);
+      const sizeParsed = parseInt(url.searchParams.get("page_size") || "20", 10);
+      const page = Number.isFinite(pageParsed) && pageParsed > 0 ? pageParsed : 1;
+      const pageSize = Number.isFinite(sizeParsed) && sizeParsed > 0 ? Math.min(100, sizeParsed) : 20;
 
-      const authUserRes = await client.execute("SELECT id, username, email, is_active, is_staff, is_superuser, date_joined, last_login FROM auth_user").catch(() => ({ rows: [] }));
-      const tgUserRes = await client.execute("SELECT telegram_id, first_name, last_name, username, state, is_admin, receive_alerts, joined_at, last_active_at FROM users").catch(() => ({ rows: [] }));
-      const kwSubRes = await client.execute("SELECT id, email, query_text, is_active, created_at, last_matched_at FROM keyword_subscriptions").catch(() => ({ rows: [] }));
+      const [authUserRes, tgUserRes, kwSubRes] = await Promise.all([
+        client.execute("SELECT id, username, email, is_active, is_staff, is_superuser, date_joined, last_login FROM auth_user").catch(() => ({ rows: [] })),
+        client.execute("SELECT telegram_id, first_name, last_name, username, state, is_admin, receive_alerts, joined_at, last_active_at FROM users").catch(() => ({ rows: [] })),
+        client.execute("SELECT id, email, query_text, is_active, created_at, last_matched_at FROM keyword_subscriptions").catch(() => ({ rows: [] })),
+      ]);
 
       const records: any[] = [];
 
@@ -3501,32 +4247,41 @@ if (
     }
   }
 
-  if (pathname.match(/^\/api\/v1\/admin\/users\/([a-zA-Z_]+)\/(\d+)\/toggle-active/) && method === "PATCH") {
-    const match = pathname.match(/^\/api\/v1\/admin\/users\/([a-zA-Z_]+)\/(\d+)\/toggle-active/)!;
+  if (pathname.match(/^\/api\/v1\/admin\/users\/([a-zA-Z_]+)\/(\d+)\/toggle-active$/) && method === "PATCH") {
+    const match = pathname.match(/^\/api\/v1\/admin\/users\/([a-zA-Z_]+)\/(\d+)\/toggle-active$/)!;
     const userType = match[1].toLowerCase();
     const rawId = parseInt(match[2], 10);
     try {
       let newActive = true;
       if (userType === "web") {
-        const actor = await getAuthUser(request);
-        if (actor && actor.id === rawId) {
+        if (currentStaffAuth && currentStaffAuth.id === rawId) {
           return jsonResponse({ error: "You cannot suspend your own account." }, 403);
         }
-        const cur = await client.execute({ sql: "SELECT is_active FROM auth_user WHERE id = ?", args: [rawId] });
-        const currentActive = Boolean(cur.rows[0]?.is_active);
+        const cur = await client.execute({ sql: "SELECT is_active, is_staff, is_superuser FROM auth_user WHERE id = ? LIMIT 1", args: [rawId] });
+        if (cur.rows.length === 0) return jsonResponse({ error: "User not found." }, 404);
+        const target: any = cur.rows[0];
+        if ((target.is_staff || target.is_superuser) && !currentStaffAuth?.isSuperuser) {
+          return jsonResponse({ error: "Only superusers can suspend or reactivate staff accounts." }, 403);
+        }
+        const currentActive = Boolean(target.is_active);
         newActive = !currentActive;
         await client.execute({ sql: "UPDATE auth_user SET is_active = ? WHERE id = ?", args: [newActive ? 1 : 0, rawId] });
       } else if (userType === "telegram") {
-        const cur = await client.execute({ sql: "SELECT state FROM users WHERE telegram_id = ?", args: [rawId] });
+        const cur = await client.execute({ sql: "SELECT state FROM users WHERE telegram_id = ? LIMIT 1", args: [rawId] });
+        if (cur.rows.length === 0) return jsonResponse({ error: "Telegram user not found." }, 404);
         const currentState = String(cur.rows[0]?.state || "ACTIVE");
         newActive = currentState !== "ACTIVE";
         await client.execute({ sql: "UPDATE users SET state = ? WHERE telegram_id = ?", args: [newActive ? "ACTIVE" : "SUSPENDED", rawId] });
       } else if (userType === "keyword_subscriber") {
-        const cur = await client.execute({ sql: "SELECT is_active FROM keyword_subscriptions WHERE id = ?", args: [rawId] });
+        const cur = await client.execute({ sql: "SELECT is_active FROM keyword_subscriptions WHERE id = ? LIMIT 1", args: [rawId] });
+        if (cur.rows.length === 0) return jsonResponse({ error: "Keyword subscriber not found." }, 404);
         const currentActive = Boolean(cur.rows[0]?.is_active);
         newActive = !currentActive;
         await client.execute({ sql: "UPDATE keyword_subscriptions SET is_active = ? WHERE id = ?", args: [newActive ? 1 : 0, rawId] });
+      } else {
+        return jsonResponse({ error: `Unknown user_type: ${userType}` }, 400);
       }
+      await recordAdminAudit("USER_TOGGLE_ACTIVE", `${userType}:${rawId} active:${newActive}`, currentStaffAuth?.username || "admin", clientIp(request));
       return jsonResponse({ status: "success", is_active: newActive });
     } catch (err: any) {
       return serverError(err);
@@ -3546,16 +4301,17 @@ if (
         return jsonResponse({ error: "Staff and superuser accounts cannot be deleted" }, 403);
       }
       // Remove every dependent row, not just the login: saved jobs,
-      // notifications, push subscriptions and the web profile would
-      // otherwise orphan (and FKs without CASCADE can block delete).
-      // Tables are checked first so a missing legacy table cannot
-      // fail the whole batch.
+      // notifications, push subscriptions, email deliveries and web profile.
+      // Tables are checked first so a missing legacy table cannot fail the batch.
       const existingTables = new Set(
         ((await client.execute("SELECT name FROM sqlite_master WHERE type = 'table'").catch(() => ({ rows: [] }))).rows as any[]).map((r) => String(r.name)),
       );
       const deletes: { sql: string; args: any[] }[] = [
-        { sql: "DELETE FROM keyword_subscriptions WHERE email = ?", args: [target.email] },
+        { sql: "DELETE FROM keyword_subscriptions WHERE LOWER(email) = LOWER(?)", args: [target.email] },
       ];
+      if (existingTables.has("email_deliveries")) {
+        deletes.push({ sql: "DELETE FROM email_deliveries WHERE LOWER(email) = LOWER(?)", args: [target.email] });
+      }
       if (existingTables.has("web_users_saved_jobs")) {
         deletes.push({ sql: "DELETE FROM web_users_saved_jobs WHERE webuser_id IN (SELECT id FROM web_users WHERE user_id = ?)", args: [userId] });
       }
@@ -3563,24 +4319,35 @@ if (
         deletes.push({ sql: "DELETE FROM web_notifications WHERE user_id = ?", args: [userId] });
       }
       if (existingTables.has("push_subscriptions")) {
-        deletes.push({ sql: "DELETE FROM push_subscriptions WHERE user_id = ?", args: [userId] });
+        deletes.push({ sql: "DELETE FROM push_subscriptions WHERE user_id IN (SELECT id FROM web_users WHERE user_id = ?)", args: [userId] });
       }
       if (existingTables.has("web_users")) {
         deletes.push({ sql: "DELETE FROM web_users WHERE user_id = ?", args: [userId] });
       }
       deletes.push({ sql: "DELETE FROM auth_user WHERE id = ?", args: [userId] });
       await client.batch(deletes);
+      await recordAdminAudit("USER_DELETED", `web_user:${userId}`, currentStaffAuth?.username || "admin", clientIp(request));
       return jsonResponse({ ok: true, id: userId });
     } catch (err: any) {
       return serverError(err);
     }
   }
 
-  if (pathname.match(/^\/api\/v1\/admin\/portals\/(\d+)\/history/) && method === "GET") {
-    const portalId = parseInt(pathname.match(/^\/api\/v1\/admin\/portals\/(\d+)\/history/)![1], 10);
+  if (pathname.match(/^\/api\/v1\/admin\/portals\/(\d+)\/history$/) && method === "GET") {
+    const portalId = parseInt(pathname.match(/^\/api\/v1\/admin\/portals\/(\d+)\/history$/)![1], 10);
     try {
       const rows = await db
-        .select()
+        .select({
+          id: snapshots.id,
+          portalId: snapshots.portalId,
+          contentHash: snapshots.contentHash,
+          statusCode: snapshots.statusCode,
+          responseTimeMs: snapshots.responseTimeMs,
+          scrapeMethodUsed: snapshots.scrapeMethodUsed,
+          hasChange: snapshots.hasChange,
+          triggeredAlert: snapshots.triggeredAlert,
+          createdAt: snapshots.createdAt,
+        })
         .from(snapshots)
         .where(eq(snapshots.portalId, portalId))
         .orderBy(desc(snapshots.createdAt))
@@ -3607,28 +4374,29 @@ if (
 
   if (pathname === "/api/v1/admin/broadcast" && method === "POST") {
     try {
-      const body = await request.json();
-          const text = body.text || body.message || "";
-          const subject = body.subject || "";
-          if (!text.trim()) {
-            return jsonResponse({ error: "Broadcast message text is required."}, 400);
-          }
+      const body = await request.json().catch(() => ({}));
+      const text = String(body.text ?? body.message ?? "");
+      const subject = String(body.subject ?? "");
+      if (!text.trim()) {
+        return jsonResponse({ error: "Broadcast message text is required." }, 400);
+      }
 
-          if (!bot || !process.env.TELEGRAM_CHANNEL_ID) {
-            return jsonResponse(
-              { error: "Telegram broadcast is not configured: TELEGRAM_BOT_TOKEN or TELEGRAM_CHANNEL_ID is missing."},
-              503,
-          );
-          }
+      if (!bot || !process.env.TELEGRAM_CHANNEL_ID) {
+        return jsonResponse(
+          { error: "Telegram broadcast is not configured: TELEGRAM_BOT_TOKEN or TELEGRAM_CHANNEL_ID is missing." },
+          503,
+        );
+      }
       try {
         await broadcastMessage(subject, text);
       } catch (e: any) {
         console.error("Telegram broadcast failed:", e);
-        return jsonResponse({ error: "Failed to post broadcast to the Telegram channel."}, 502);
+        return jsonResponse({ error: "Failed to post broadcast to the Telegram channel." }, 502);
       }
+      await recordAdminAudit("TELEGRAM_MANUAL_BROADCAST", `subject:${subject.slice(0, 80)}`, currentStaffAuth?.username || "admin", clientIp(request));
 
       return jsonResponse({
-              status: "success",
+        status: "success",
         channel_posted: true,
         telegram_recipients_count: 1,
         email_recipients_count: 0,
@@ -3688,12 +4456,36 @@ const ALLOWED_CORS_ORIGINS = new Set([
 export async function handleApiRequest(request: Request): Promise<Response | null> {
   const response = await handleApiRequestInternal(request);
   if (!response) return response;
+  const url = new URL(request.url);
+  const pathname = url.pathname.replace(/\/$/, "") || "/";
+  const method = request.method.toUpperCase();
   const origin = request.headers.get("origin") || "";
   const headers = new Headers(response.headers);
   headers.delete("access-control-allow-origin");
+  headers.append("vary", "Origin");
   if (ALLOWED_CORS_ORIGINS.has(origin)) {
     headers.set("access-control-allow-origin", origin);
-    headers.set("vary", "Origin");
+  }
+  if (!headers.has("cache-control")) {
+    const isPrivatePath =
+      pathname.startsWith("/api/auth/") ||
+      pathname.startsWith("/api/v1/auth/") ||
+      pathname.startsWith("/api/v1/admin/") ||
+      pathname.startsWith("/api/v1/me/") ||
+      pathname.startsWith("/api/me/") ||
+      pathname.startsWith("/api/v1/notifications") ||
+      pathname.startsWith("/api/notifications") ||
+      pathname === "/api/v1/audit-log";
+    if (isPrivatePath || method !== "GET") {
+      headers.set("cache-control", "no-store, private");
+    } else if (
+      response.status === 200 &&
+      (pathname.startsWith("/api/v1/jobs") ||
+        pathname.startsWith("/api/v1/agencies") ||
+        pathname.startsWith("/api/v1/blog"))
+    ) {
+      headers.set("cache-control", "public, max-age=30, s-maxage=60, stale-while-revalidate=300");
+    }
   }
   return new Response(response.body, {
     status: response.status,

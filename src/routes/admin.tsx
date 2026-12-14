@@ -11,14 +11,16 @@ import {
   ChevronRight,
   PlusCircle,
   FileText,
+  LayoutDashboard,
 } from "lucide-react";
 import {
   adminApi,
   isAdminAuthenticated,
   getAdminUser,
-  clearAdminTokens,
+  type AdminUser,
 } from "../lib/adminApi";
 import { Logo, ThemeToggle } from "../components/layout";
+import { SeoHead } from "../components/SeoHead";
 import { cn } from "../lib/utils";
 
 export const Route = createFileRoute("/admin")({
@@ -31,49 +33,64 @@ function AdminLayout() {
   const isLoginPage = location.pathname === "/admin/login";
 
   const [pendingCount, setPendingCount] = useState<number>(0);
+  const [apiConnected, setApiConnected] = useState<boolean | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
-  const [user, setUser] = useState(getAdminUser());
+  const [user, setUser] = useState<AdminUser | null>(null);
+  const [authReady, setAuthReady] = useState<boolean>(false);
 
-  // 1. Auth Guard for all /admin/* except /admin/login
+  // 1. Auth Guard for all /admin/* except /admin/login (client-only so SSR never leaks shell)
   useEffect(() => {
-    if (!isLoginPage && !isAdminAuthenticated()) {
-      navigate({ to: "/admin/login" });
+    if (isLoginPage) {
+      setAuthReady(true);
+      return;
     }
+    if (!isAdminAuthenticated()) {
+      setAuthReady(false);
+      navigate({ to: "/admin/login" });
+      return;
+    }
+    setUser(getAdminUser());
+    setAuthReady(true);
   }, [isLoginPage, navigate, location.pathname]);
 
   // 2. Poll pending alerts count every 30 seconds
   useEffect(() => {
-    if (isLoginPage || !isAdminAuthenticated()) return;
+    if (isLoginPage || !authReady || !isAdminAuthenticated()) return;
 
     const fetchStats = async () => {
       try {
-              const stats = await adminApi.getAlertStats().catch(() => null);
+        const stats = await adminApi.getAlertStats();
         if (stats && typeof stats.pending_count === "number") {
           setPendingCount(stats.pending_count);
+          setApiConnected(true);
         }
-      } catch (e) {
-        // Silently handle polling errors
+      } catch {
+        setApiConnected(false);
       }
     };
 
     fetchStats();
     const interval = setInterval(fetchStats, 30000);
     return () => clearInterval(interval);
-  }, [isLoginPage]);
+  }, [isLoginPage, authReady]);
 
   // Sync user state & theme preference on navigation
   useEffect(() => {
     setUser(getAdminUser());
-    const savedTheme = localStorage.getItem("theme");
-    if (savedTheme === "dark") {
-      document.documentElement.classList.add("dark");
-    } else {
-      document.documentElement.classList.remove("dark");
+    try {
+      const savedTheme = localStorage.getItem("theme");
+      if (savedTheme === "dark") {
+        document.documentElement.classList.add("dark");
+      } else {
+        document.documentElement.classList.remove("dark");
+      }
+    } catch {
+      // ignore storage errors
     }
   }, [location.pathname]);
 
-  const handleLogout = () => {
-    clearAdminTokens();
+  const handleLogout = async () => {
+    await adminApi.logout();
     navigate({ to: "/admin/login" });
   };
 
@@ -81,7 +98,26 @@ function AdminLayout() {
     return <Outlet />;
   }
 
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-background text-foreground flex items-center justify-center font-sans">
+        <SeoHead
+          title="Admin Console — RecruitmentAlert"
+          description="RecruitmentAlert editorial console."
+          noindex
+        />
+        <p className="text-xs text-muted-foreground">Checking staff session…</p>
+      </div>
+    );
+  }
+
   const navItems = [
+    {
+      label: "Dashboard",
+      to: "/admin",
+      icon: LayoutDashboard,
+      exact: true,
+    },
     {
       label: "Alert Queue",
       to: "/admin/alerts",
@@ -117,6 +153,11 @@ function AdminLayout() {
 
   return (
     <div className="min-h-screen bg-background dark:bg-[#0a2416] text-foreground font-sans antialiased flex flex-col">
+      <SeoHead
+        title="Admin Console — RecruitmentAlert"
+        description="RecruitmentAlert editorial console."
+        noindex
+      />
       {/* STEP 6: Top Brand Border Indicator (RecruitmentAlert emerald; gold in dark mode) */}
       <div className="h-[3px] w-full bg-[#0e311d] dark:bg-[#d3ab56] shrink-0" />
 
@@ -132,9 +173,11 @@ function AdminLayout() {
           <div className="flex items-center gap-2">
             <ThemeToggle />
             <button
+              type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               className="p-1.5 text-muted-foreground hover:text-foreground rounded-md bg-muted"
               aria-label="Toggle navigation"
+              aria-expanded={mobileMenuOpen}
             >
               {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
@@ -163,7 +206,9 @@ function AdminLayout() {
                 Navigation
               </div>
               {navItems.map((item) => {
-                const isActive = location.pathname.startsWith(item.to);
+                const isActive = item.exact
+                  ? location.pathname === "/admin" || location.pathname === "/admin/"
+                  : location.pathname.startsWith(item.to);
                 const Icon = item.icon;
                 return (
                   <Link
@@ -202,19 +247,23 @@ function AdminLayout() {
             <div className="flex items-center justify-between px-3 py-2 rounded-[6px] bg-card dark:bg-white/5 border border-border dark:border-white/10">
               <div className="overflow-hidden pr-2">
                 <span className="block text-xs font-semibold text-foreground dark:text-white truncate font-sans">
-                  {user?.username || "Admin User"}
+                  {user?.username || "Staff Admin"}
                 </span>
-                <span
-                  title={user?.email || "talktoshamsuddeen@gmail.com"}
-                  className="block text-[11px] text-muted-foreground dark:text-emerald-100/70 font-sans w-full max-w-[130px] whitespace-nowrap overflow-hidden text-ellipsis"
-                >
-                  {user?.email || "talktoshamsuddeen@gmail.com"}
-                </span>
+                {user?.email && (
+                  <span
+                    title={user.email}
+                    className="block text-[11px] text-muted-foreground dark:text-emerald-100/70 font-sans w-full max-w-[130px] whitespace-nowrap overflow-hidden text-ellipsis"
+                  >
+                    {user.email}
+                  </span>
+                )}
               </div>
               <button
+                type="button"
                 onClick={handleLogout}
                 title="Log out"
-                className="p-1.5 text-muted-foreground dark:text-emerald-100/70 hover:text-destructive dark:hover:text-white hover:bg-destructive/10 dark:hover:bg-white/10 rounded transition-colors"
+                aria-label="Log out"
+                className="p-1.5 text-muted-foreground dark:text-emerald-100/70 hover:text-destructive dark:hover:text-white hover:bg-destructive/10 dark:hover:bg-white/10 rounded transition-colors cursor-pointer"
               >
                 <LogOut className="h-4 w-4" />
               </button>
@@ -223,22 +272,38 @@ function AdminLayout() {
         </aside>
 
         {/* Main Content Area */}
-        <main className="flex-1 min-w-0 bg-background dark:bg-[#0a2416] flex flex-col min-h-screen">
+        <main id="main-content" tabIndex={-1} className="flex-1 min-w-0 bg-background dark:bg-[#0a2416] flex flex-col min-h-screen outline-none">
           {/* Top bar header */}
           <header className="h-14 border-b border-border dark:border-[#0a2416] bg-card dark:bg-[#0e311d] px-6 flex items-center justify-between shrink-0">
             <div className="flex items-center gap-2 text-xs font-sans text-muted-foreground dark:text-emerald-100/70">
               <span className="text-muted-foreground dark:text-emerald-100/70 font-medium">Admin</span>
               <ChevronRight className="h-3.5 w-3.5 text-muted-foreground dark:text-emerald-100/70" />
               <span className="text-[#0e311d] dark:text-white font-semibold capitalize">
-                {location.pathname.replace("/admin/", "").replace("-", " ") || "Dashboard"}
+                {location.pathname.replace(/^\/admin\/?/, "").replace("-", " ") || "Dashboard"}
               </span>
             </div>
 
             <div className="flex items-center gap-3 text-xs font-sans">
               <ThemeToggle />
-              <div className="flex items-center gap-2 px-2.5 py-1 rounded-[6px] bg-[#0e311d]/5 dark:bg-white/10 border border-[#0e311d]/20 dark:border-white/20 text-[#0e311d] dark:text-white font-sans text-[11px] font-semibold">
-                <span className="h-2 w-2 rounded-full bg-[#0e311d] dark:bg-[#d3ab56] animate-pulse" />
-                API Connected
+              <div
+                className={cn(
+                  "flex items-center gap-2 px-2.5 py-1 rounded-[6px] border font-sans text-[11px] font-semibold",
+                  apiConnected === false
+                    ? "bg-destructive/10 border-destructive/30 text-destructive"
+                    : "bg-[#0e311d]/5 dark:bg-white/10 border-[#0e311d]/20 dark:border-white/20 text-[#0e311d] dark:text-white"
+                )}
+              >
+                <span
+                  className={cn(
+                    "h-2 w-2 rounded-full",
+                    apiConnected === false
+                      ? "bg-destructive"
+                      : apiConnected === true
+                        ? "bg-[#0a5c38] dark:bg-[#3fb68e]"
+                        : "bg-muted-foreground animate-pulse"
+                  )}
+                />
+                {apiConnected === false ? "API Disconnected" : apiConnected === true ? "API Connected" : "Checking API…"}
               </div>
             </div>
           </header>

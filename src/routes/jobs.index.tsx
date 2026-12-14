@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { Nav, Footer } from "../components/layout";
 import { AgencyLogo } from "../components/AgencyLogo";
 import { StatusBadge, JobCardSkeleton, JobsEmptyState, JobsErrorState, type Job, type Status } from "./index";
@@ -101,9 +101,11 @@ function JobsPage() {
   useEffect(() => {
     const loadAgenciesAndSaved = async () => {
       try {
-        const res = await api.getAgencies();
-        if (res && res.results) {
-          setAgenciesList(res.results);
+        if (!initialFacets || Object.keys(initialFacets.agencies).length === 0) {
+          const res = await api.getAgencies();
+          if (res && res.results) {
+            setAgenciesList(res.results);
+          }
         }
         if (isAuthenticated()) {
           const saved = await api.getSavedJobs();
@@ -116,7 +118,7 @@ function JobsPage() {
       } catch (e) {}
     };
     loadAgenciesAndSaved();
-  }, []);
+  }, [initialFacets]);
 
   const handleToggleBookmark = async (ref: string, e: React.MouseEvent) => {
     e.preventDefault();
@@ -184,22 +186,30 @@ function JobsPage() {
     }
   };
 
+  const hasFilteredRef = useRef(false);
+
   useEffect(() => {
-    // With loader data in hand and untouched filters, the listings on
-    // screen are already the server's — refetching would only flash
-    // skeletons over them. Any filter/search/sort/page change fetches
-    // exactly as before.
+    // With loader data in hand and untouched filters on initial mount,
+    // the listings on screen are already the server's. Once the user
+    // has filtered and later resets back to the default view, restore
+    // initialJobs immediately instead of leaving stale filtered rows.
     const isDefaultView =
       !debouncedSearch && !agency && !category && !state && !status && sortBy === "recent" && currentPage === 1;
-    if (initialJobs !== null && isDefaultView) return;
+    if (initialJobs !== null && isDefaultView) {
+      if (hasFilteredRef.current) {
+        setJobs(initialJobs);
+        setTotalCount(initialCount ?? initialJobs.length);
+        if (initialCounts) setCounts(initialCounts);
+        if (initialFacets) setFacets(initialFacets);
+        setError(null);
+        setLoading(false);
+      }
+      return;
+    }
+    hasFilteredRef.current = true;
     fetchJobs();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debouncedSearch, agency, category, state, status, sortBy, currentPage]);
-
-  // Reset to page 1 whenever filters change
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [debouncedSearch, agency, category, state, status, sortBy]);
 
   const agencies = useMemo(() => {
     if (facets && Object.keys(facets.agencies).length > 0) return Object.keys(facets.agencies).sort();
@@ -209,12 +219,12 @@ function JobsPage() {
 
   const states = useMemo(() => {
     if (facets && Object.keys(facets.locations).length > 0) return Object.keys(facets.locations).sort();
-    return Array.from(new Set(jobs.map((j) => j.locationState))).filter(Boolean).sort();
+    return Array.from(new Set(jobs.map((j) => j.locationState))).filter((s): s is string => Boolean(s)).sort();
   }, [facets, jobs]);
 
   const categoriesList = useMemo(() => {
     if (facets && Object.keys(facets.categories).length > 0) return Object.keys(facets.categories).sort();
-    return Array.from(new Set(jobs.map((j) => j.category))).filter(Boolean).sort();
+    return Array.from(new Set(jobs.map((j) => j.category))).filter((c): c is string => Boolean(c)).sort();
   }, [facets, jobs]);
 
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
@@ -303,9 +313,10 @@ function JobsPage() {
               </svg>
               <input
                 type="text"
+                aria-label="Search job title, keywords, or agency"
                 placeholder="Search job title, keywords, or agency..."
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => { setSearch(e.target.value); setCurrentPage(1); }}
                 className="w-full h-[44px] rounded-full border border-transparent bg-[#f5f5f7] dark:bg-white/[0.08] pl-10 pr-4 text-sm text-foreground outline-none placeholder:text-muted-foreground min-w-0 focus:ring-2 focus:ring-[#0a5c38] dark:focus:ring-[#3fb68e] transition-shadow"
               />
             </div>
@@ -314,8 +325,9 @@ function JobsPage() {
           {/* Filter Dropdowns Grid */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 font-sans text-xs">
             <select
+              aria-label="Filter by agency"
               value={agency}
-              onChange={(e) => setAgency(e.target.value)}
+              onChange={(e) => { setAgency(e.target.value); setCurrentPage(1); }}
               className="w-full min-w-0 rounded-[6px] border border-border bg-background p-2 text-foreground outline-none cursor-pointer focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
             >
               <option value="">All Agencies</option>
@@ -325,8 +337,9 @@ function JobsPage() {
             </select>
 
             <select
+              aria-label="Filter by category"
               value={category}
-              onChange={(e) => setCategory(e.target.value)}
+              onChange={(e) => { setCategory(e.target.value); setCurrentPage(1); }}
               className="w-full min-w-0 rounded-[6px] border border-border bg-background p-2 text-foreground outline-none cursor-pointer focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
             >
               <option value="">All Categories</option>
@@ -336,8 +349,9 @@ function JobsPage() {
             </select>
 
             <select
+              aria-label="Filter by location"
               value={state}
-              onChange={(e) => setState(e.target.value)}
+              onChange={(e) => { setState(e.target.value); setCurrentPage(1); }}
               className="w-full min-w-0 rounded-[6px] border border-border bg-background p-2 text-foreground outline-none cursor-pointer focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
             >
               <option value="">All Locations</option>
@@ -347,8 +361,9 @@ function JobsPage() {
             </select>
 
             <select
+              aria-label="Filter by status"
               value={status}
-              onChange={(e) => setStatus(e.target.value)}
+              onChange={(e) => { setStatus(e.target.value); setCurrentPage(1); }}
               className="w-full min-w-0 rounded-[6px] border border-border bg-background p-2 text-foreground outline-none cursor-pointer focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
             >
               <option value="">All Statuses{counts ? ` (${counts.total})` : ""}</option>
@@ -371,7 +386,7 @@ function JobsPage() {
               ))}
             </div>
           ) : error ? (
-            <JobsErrorState onRetry={fetchJobs} />
+            <JobsErrorState message={error} onRetry={fetchJobs} />
           ) : (
             <div className="space-y-6">
               {/* Header & Sort Bar */}
@@ -392,8 +407,9 @@ function JobsPage() {
                 <div className="flex items-center gap-1.5">
                   <span className="font-mono text-xs">Sort:</span>
                   <select
+                    aria-label="Sort job listings"
                     value={sortBy}
-                    onChange={(e) => setSortBy(e.target.value as any)}
+                    onChange={(e) => { setSortBy(e.target.value as any); setCurrentPage(1); }}
                     className="bg-card border border-border rounded-[6px] px-2 py-1 text-xs font-semibold text-foreground outline-none cursor-pointer font-sans"
                   >
                     <option value="recent" className="bg-card text-foreground">Newest First &darr;</option>

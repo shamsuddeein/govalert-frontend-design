@@ -1,12 +1,48 @@
-import { Bot, webhookCallback } from "grammy";
+import { Bot } from "grammy";
 import { db, alerts, agencies } from "../db/index";
 import { eq, desc } from "drizzle-orm";
 import { escapeTelegramMarkdown } from "../src/lib/telegramMarkdown";
+import { hasVerificationEvidence } from "../src/lib/verification";
+import { jobSlug } from "../src/lib/jobSlug";
 
+const SITE_ORIGIN = "https://www.recruitmentalert.com.ng";
 const token = process.env.TELEGRAM_BOT_TOKEN;
 
 const esc = escapeTelegramMarkdown;
 export const bot = token ? new Bot(token) : null;
+
+function formatRef(id: number): string {
+  return `${id.toString().padStart(4, "0")}-GA`;
+}
+
+function lagosToday(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date());
+}
+
+function isClosed(eventType?: string | null, closingDate?: string | null): boolean {
+  if (eventType === "RECRUITMENT_CLOSED") return true;
+  const iso = String(closingDate || "").match(/^(\d{4}-\d{2}-\d{2})/)?.[1];
+  return Boolean(iso && iso < lagosToday());
+}
+
+function parseRegisteredDomains(raw: string): string[] {
+  const trimmed = raw.trim();
+  if (!trimmed) return [];
+  if (trimmed.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        return parsed.map((d) => String(d).trim().toLowerCase().replace(/^www\./, "").replace(/\.+$/, "")).filter(Boolean);
+      }
+    } catch {
+      // fall through to comma split
+    }
+  }
+  return trimmed
+    .split(",")
+    .map((d) => d.trim().toLowerCase().replace(/^www\./, "").replace(/\.+$/, ""))
+    .filter(Boolean);
+}
 
 if (bot) {
   bot.command("start", async (ctx) => {
@@ -23,6 +59,21 @@ if (bot) {
     );
   });
 
+  bot.command("help", async (ctx) => {
+    await ctx.reply(
+      `🛡️ *How RecruitmentAlert Verifies Announcements*\n\n` +
+      `1. Every notice is traced by hand to the agency's official website or gazette.\n` +
+      `2. We confirm the portal domain against our agency registry and check positions, requirements, and the real closing date.\n` +
+      `3. Official Nigerian government recruitment is free — never pay anyone for a form, shortlist, or slot.\n\n` +
+      `*Commands:*\n` +
+      `• /latest - Recent checked recruitments\n` +
+      `• /agencies - Agencies we track\n` +
+      `• /verify <url> - Check if a portal link matches a registered official domain\n\n` +
+      `Full verification guide: ${SITE_ORIGIN}/verification`,
+      { parse_mode: "Markdown", link_preview_options: { is_disabled: true } },
+    );
+  });
+
   bot.command("latest", async (ctx) => {
     try {
       const recentAlerts = await db
@@ -31,8 +82,13 @@ if (bot) {
           title: alerts.title,
           positions: alerts.positions,
           deadline: alerts.deadline,
+          closingDate: alerts.closingDate,
+          eventType: alerts.eventType,
           sourceUrl: alerts.sourceUrl,
           trustScore: alerts.trustScore,
+          status: alerts.status,
+          isVerified: alerts.isVerified,
+          verifiedAt: alerts.verifiedAt,
           agencyName: agencies.name,
         })
         .from(alerts)
@@ -46,14 +102,26 @@ if (bot) {
         return;
       }
 
-      let message = `🛡️ *Latest Checked Government Recruitments:*\n\n`;
+      let message = `🛡️ *Latest Checked Recruitments:*\n\n`;
       for (const item of recentAlerts) {
+        const closed = isClosed(item.eventType, item.closingDate);
+        const verified = hasVerificationEvidence(item);
+        const detailUrl = `${SITE_ORIGIN}/jobs/${jobSlug(item.title, formatRef(item.id))}`;
+        const statusLabel = closed
+          ? "Applications closed"
+          : verified
+            ? "Verified against official source"
+            : item.trustScore >= 70
+              ? "Likely official (not fully verified)"
+              : "Unconfirmed";
         message += `🏛️ *${esc(item.agencyName || "Federal Agency")}*\n`;
         message += `📌 *${esc(item.title)}*\n`;
         if (item.positions) message += `💼 Positions: ${esc(item.positions)}\n`;
         if (item.deadline) message += `⏳ Deadline: ${esc(item.deadline)}\n`;
-        message += `🔒 Trust score: *${item.trustScore}%*${item.trustScore >= 70 ? " (likely official, not fully verified)" : " (unconfirmed)"}\n`;
-        message += `🔗 [Apply on Official Portal](${String(item.sourceUrl || "").replace(/\)/g, "%29")})\n\n`;
+        message += `🔒 Status: *${esc(statusLabel)}*\n`;
+        message += closed
+          ? `🔗 [View closed archive details](${detailUrl})\n\n`
+          : `🔗 [See details and how to apply](${detailUrl})\n\n`;
       }
 
       await ctx.reply(message, { parse_mode: "Markdown", link_preview_options: { is_disabled: true } });
@@ -84,7 +152,7 @@ if (bot) {
 
   bot.command("verify", async (ctx) => {
     const text = ctx.message?.text || "";
-    const url = text.replace("/verify", "").trim();
+    const url = text.replace(/^\/verify(?:@\S+)?/i, "").trim();
 
     if (!url) {
       await ctx.reply("Please provide a link to verify:\nExample: `/verify https://customs.gov.ng`", { parse_mode: "Markdown" });
@@ -92,8 +160,16 @@ if (bot) {
     }
 
     let host = "";
-    try { host = new URL(url.startsWith("http") ? url : `https://${url}`).hostname.toLowerCase(); } catch { host = ""; }
-    if (!host) {
+    try {
+      host = new URL(url.startsWith("http") ? url : `https://${url}`)
+        .hostname
+        .toLowerCase()
+        .replace(/^www\./, "")
+        .replace(/\.+$/, "");
+    } catch {
+      host = "";
+    }
+    if (!host || !host.includes(".")) {
       await ctx.reply("That does not look like a valid link. Send the full portal URL.", { parse_mode: "Markdown" });
       return;
     }
@@ -103,17 +179,15 @@ if (bot) {
     // careers.nnpcgroup.com), so non-.gov.ng is not automatically a scam.
     const agencyRows = await db.select({ acronym: agencies.acronym, officialDomains: agencies.officialDomains }).from(agencies).catch(() => []);
     const matched = agencyRows.find((a) => {
-      const raw = String(a.officialDomains || "");
-      let domains: string[] = [];
-      try { const parsed = JSON.parse(raw); if (Array.isArray(parsed)) domains = parsed.map(String); } catch { domains = raw.split(",").map((d) => d.trim()); }
-      return domains.some((d) => { const dd = d.toLowerCase().replace(/^www\./, ""); return host === dd || host.endsWith("." + dd); });
+      const domains = parseRegisteredDomains(String(a.officialDomains || ""));
+      return domains.some((dd) => host === dd || host.endsWith("." + dd));
     });
     if (matched) {
-      await ctx.reply(`✅ *REGISTERED OFFICIAL DOMAIN*\n\n\`${host}\` is in our registry as an official domain for *${esc(matched.acronym)}*. Still confirm the announcement on that site and never pay to apply.`, { parse_mode: "Markdown" });
+      await ctx.reply(`✅ *REGISTERED OFFICIAL DOMAIN*\n\n\`${esc(host)}\` is in our registry as an official domain for *${esc(matched.acronym)}*. Still confirm the announcement on that site and never pay to apply.`, { parse_mode: "Markdown" });
     } else if (host.endsWith(".gov.ng")) {
-      await ctx.reply(`🟡 *GOVERNMENT DOMAIN — CONFIRM THE ANNOUNCEMENT*\n\n\`${host}\` is a .gov.ng domain, which is a strong official signal, but it is not in our agency registry. Confirm the recruitment on the agency's own site before applying, and never pay to apply.`, { parse_mode: "Markdown" });
+      await ctx.reply(`🟡 *GOVERNMENT DOMAIN — CONFIRM THE ANNOUNCEMENT*\n\n\`${esc(host)}\` is a .gov.ng domain, which is a strong official signal, but it is not in our agency registry. Confirm the recruitment on the agency's own site before applying, and never pay to apply.`, { parse_mode: "Markdown" });
     } else {
-      await ctx.reply(`⚠️ *NOT IN OUR OFFICIAL REGISTRY*\n\n\`${host}\` does not match any agency domain we have registered. Some official portals use agency domains outside .gov.ng, so check the agency's official website for this link before trusting it. Never pay money to apply.`, { parse_mode: "Markdown" });
+      await ctx.reply(`⚠️ *NOT IN OUR OFFICIAL REGISTRY*\n\n\`${esc(host)}\` does not match any agency domain we have registered. Some official portals use agency domains outside .gov.ng, so check the agency's official website for this link before trusting it. Never pay money to apply.`, { parse_mode: "Markdown" });
     }
   });
 }

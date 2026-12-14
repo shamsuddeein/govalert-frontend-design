@@ -10,10 +10,10 @@ import {
   EyeOff,
   AlertCircle,
   Loader2,
-  Sparkles,
 } from "lucide-react";
 import { adminApi, AdminBlogPostRecord } from "../lib/adminApi";
-import { safeFormatDateTime } from "../lib/formatDate";
+import { parseDateValue, safeFormatDateTime } from "../lib/formatDate";
+import { AccessibleModal } from "../components/AccessibleModal";
 import { ConfirmDialog } from "../components/admin/ConfirmDialog";
 import { ImageUpload } from "../components/admin/ImageUpload";
 
@@ -24,10 +24,10 @@ export const Route = createFileRoute("/admin/blog")({
 // Converts a stored publish timestamp to the YYYY-MM-DD value a date input needs.
 function toDateInputValue(val?: string): string {
   if (!val) return "";
-  const d = new Date(val);
+  const d = parseDateValue(val);
   if (isNaN(d.getTime())) return "";
   const pad = (n: number) => String(n).padStart(2, "0");
-  return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+  return d.getUTCFullYear() + "-" + pad(d.getUTCMonth() + 1) + "-" + pad(d.getUTCDate());
 }
 
 function AdminBlogManagementComponent() {
@@ -312,25 +312,18 @@ function AdminBlogManagementComponent() {
       )}
 
       {/* Modal Form */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-card border border-border rounded-[8px] w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 space-y-5 shadow-xl font-sans">
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <h2 className="text-base font-bold text-foreground">
-                {editingPost ? "Edit Blog Article" : "Create New Blog Article"}
-              </h2>
-              <button
-                onClick={() => setIsModalOpen(false)}
-                className="text-xs font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
-              >
-                Close ✕
-              </button>
-            </div>
-
-            <form onSubmit={handleSubmit} className="space-y-4 text-xs font-sans">
+      <AccessibleModal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        title={editingPost ? "Edit Blog Article" : "Create New Blog Article"}
+        description="Write or update an anti-scam guide or editorial article for RecruitmentAlert."
+        maxWidth="max-w-2xl"
+      >
+            <form onSubmit={handleSubmit} className="space-y-4 text-xs font-sans pt-1">
               <div className="space-y-1">
-                <label className="font-semibold text-foreground uppercase tracking-wider font-mono">Title</label>
+                <label htmlFor="blog-title" className="font-semibold text-foreground uppercase tracking-wider font-mono">Title</label>
                 <input
+                  id="blog-title"
                   type="text"
                   value={formTitle}
                   onChange={(e) => setFormTitle(e.target.value)}
@@ -342,8 +335,9 @@ function AdminBlogManagementComponent() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="font-semibold text-foreground uppercase tracking-wider font-mono">URL Slug</label>
+                  <label htmlFor="blog-slug" className="font-semibold text-foreground uppercase tracking-wider font-mono">URL Slug</label>
                   <input
+                    id="blog-slug"
                     type="text"
                     value={formSlug}
                     onChange={(e) => setFormSlug(e.target.value)}
@@ -353,8 +347,9 @@ function AdminBlogManagementComponent() {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="font-semibold text-foreground uppercase tracking-wider font-mono">Category</label>
+                  <label htmlFor="blog-category" className="font-semibold text-foreground uppercase tracking-wider font-mono">Category</label>
                   <input
+                    id="blog-category"
                     type="text"
                     value={formCategory}
                     onChange={(e) => setFormCategory(e.target.value)}
@@ -366,8 +361,9 @@ function AdminBlogManagementComponent() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="font-semibold text-foreground uppercase tracking-wider font-mono">Author</label>
+                  <label htmlFor="blog-author" className="font-semibold text-foreground uppercase tracking-wider font-mono">Author</label>
                   <input
+                    id="blog-author"
                     type="text"
                     value={formAuthor}
                     onChange={(e) => setFormAuthor(e.target.value)}
@@ -377,8 +373,9 @@ function AdminBlogManagementComponent() {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="font-semibold text-foreground uppercase tracking-wider font-mono">Read Time</label>
+                  <label htmlFor="blog-read-time" className="font-semibold text-foreground uppercase tracking-wider font-mono">Read Time</label>
                   <input
+                    id="blog-read-time"
                     type="text"
                     value={formReadTime}
                     onChange={(e) => setFormReadTime(e.target.value)}
@@ -389,17 +386,19 @@ function AdminBlogManagementComponent() {
               </div>
 
               <div className="space-y-1">
-                <label className="font-semibold text-foreground uppercase tracking-wider font-mono">Publish Date</label>
-      <input
-        type="date"
-        value={formPublishDate}
-        onChange={(e) => setFormPublishDate(e.target.value)}
-        className="w-full p-2.5 bg-background border border-border rounded-[6px] text-xs text-foreground focus:outline-none focus:border-primary font-sans"
-      />
-    </div>
-    <div className="space-y-1">
-      <label className="font-semibold text-foreground uppercase tracking-wider font-mono">Short Excerpt</label>
+                <label htmlFor="blog-publish-date" className="font-semibold text-foreground uppercase tracking-wider font-mono">Publish Date</label>
+                <input
+                  id="blog-publish-date"
+                  type="date"
+                  value={formPublishDate}
+                  onChange={(e) => setFormPublishDate(e.target.value)}
+                  className="w-full p-2.5 bg-background border border-border rounded-[6px] text-xs text-foreground focus:outline-none focus:border-primary font-sans"
+                />
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="blog-excerpt" className="font-semibold text-foreground uppercase tracking-wider font-mono">Short Excerpt</label>
                 <textarea
+                  id="blog-excerpt"
                   rows={2}
                   value={formExcerpt}
                   onChange={(e) => setFormExcerpt(e.target.value)}
@@ -409,8 +408,9 @@ function AdminBlogManagementComponent() {
               </div>
 
               <div className="space-y-1">
-                <label className="font-semibold text-foreground uppercase tracking-wider font-mono">Article Content (Markdown supported)</label>
+                <label htmlFor="blog-content" className="font-semibold text-foreground uppercase tracking-wider font-mono">Article Content (Markdown supported)</label>
                 <textarea
+                  id="blog-content"
                   rows={10}
                   value={formContent}
                   onChange={(e) => setFormContent(e.target.value)}
@@ -458,9 +458,7 @@ function AdminBlogManagementComponent() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </AccessibleModal>
 
       {postToDelete && (
         <ConfirmDialog

@@ -20,24 +20,20 @@ export const Route = createFileRoute("/")({
   loader: async () => {
     let initialJobs: Job[] | null = null;
     let initialCounts: JobListCounts | null = null;
-    try {
-      const data = await fetchJobsListForSsr({ data: { pageSize: 100 } });
-      if (data && Array.isArray(data.results)) {
-        initialJobs = data.results
-          .map((raw: any) => validateAndSanitizeJob(raw))
-          .filter((j: ApiJob | null): j is ApiJob => j !== null)
-          .map(mapApiJobToJob);
-        initialCounts = data.counts ?? null;
-      }
-    } catch {
-      // The client fetch below is the fallback; never block the page.
-    }
     let agencyCount: number | null = null;
-    try {
-      const agencies = await fetchAgenciesListForSsr();
-      if (agencies && Array.isArray(agencies.results)) agencyCount = typeof agencies.count === "number" ? agencies.count : agencies.results.length;
-    } catch {
-      // Stat is omitted when it cannot be derived truthfully.
+    const [jobsRes, agenciesRes] = await Promise.allSettled([
+      fetchJobsListForSsr({ data: { pageSize: 100 } }),
+      fetchAgenciesListForSsr(),
+    ]);
+    if (jobsRes.status === "fulfilled" && jobsRes.value && Array.isArray(jobsRes.value.results)) {
+      initialJobs = jobsRes.value.results
+        .map((raw: any) => validateAndSanitizeJob(raw))
+        .filter((j: ApiJob | null): j is ApiJob => j !== null)
+        .map(mapApiJobToJob);
+      initialCounts = jobsRes.value.counts ?? null;
+    }
+    if (agenciesRes.status === "fulfilled" && agenciesRes.value && Array.isArray(agenciesRes.value.results)) {
+      agencyCount = typeof agenciesRes.value.count === "number" ? agenciesRes.value.count : agenciesRes.value.results.length;
     }
     return { initialJobs, initialCounts, agencyCount };
   },
@@ -141,7 +137,7 @@ export function KeywordSubscriptionForm({ queryText }: { queryText: string }) {
       <div className="w-full max-w-md p-4 bg-[#0a5c38]/10 border border-[#0a5c38]/30 dark:bg-[#3fb68e]/15 dark:border-[#3fb68e]/30 rounded-[8px] text-center space-y-1 font-sans">
         <div className="flex items-center justify-center gap-2 text-[#0a5c38] dark:text-[#3fb68e] font-bold text-xs sm:text-sm">
           <svg className="size-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12c0 4.97-4.03 9-9 9s-9-4.03-9-9 4.03-9 9 9 9 4.03 9 9z" />
+            <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12c0 4.97-4.03 9-9 9s-9-4.03-9-9 4.03-9 9-9 9 4.03 9 9z" />
           </svg>
           Email saved
         </div>
@@ -751,10 +747,12 @@ export function Index() {
     setLoading(true);
     setError(null);
     try {
-          const jobsRes = await api.getJobs({ page_size: 100 });
+      const jobsRes = await api.getJobs({ page_size: 100 });
       if (jobsRes && jobsRes.results) {
         setJobs(jobsRes.results.map(mapApiJobToJob));
         if (jobsRes.counts) setCounts(jobsRes.counts);
+      } else {
+        setError("Failed to connect to RecruitmentAlert servers. Please check your connection.");
       }
     }
       catch (err: any) {
@@ -797,7 +795,7 @@ export function Index() {
             "@type": "Organization",
             "name": "RecruitmentAlert",
             "url": "https://www.recruitmentalert.com.ng",
-            "logo": "https://www.recruitmentalert.com.ng/favicon.ico",
+            "logo": "https://www.recruitmentalert.com.ng/icon-512.png",
             "description": "Verified Nigerian government recruitment alerts — every listing traced to its official source, with its real closing date.",
             "sameAs": ["https://t.me/RecruitmentAlertch"],
           },

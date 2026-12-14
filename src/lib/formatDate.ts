@@ -4,9 +4,20 @@
 // (UTC on the server) said 9 Dec while the description said 10 Dec.
 const LAGOS = "Africa/Lagos";
 
+// SQLite CURRENT_TIMESTAMP strings ("YYYY-MM-DD HH:MM:SS") are UTC with no
+// zone suffix: Safari returns Invalid Date on space-separated timestamps, and
+// Node SSR (UTC) vs browsers (local TZ) diverge unless we append Z explicitly.
+export function parseDateValue(val: string): Date {
+  const trimmed = val.trim();
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(trimmed)) {
+    return new Date(`${trimmed.replace(" ", "T")}Z`);
+  }
+  return new Date(trimmed);
+}
+
 export function safeFormatTime(val: string | null | undefined, fallback: string = "Recently"): string {
   if (!val) return fallback;
-  const d = new Date(val);
+  const d = parseDateValue(val);
   if (isNaN(d.getTime())) return val;
   try {
     return d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: LAGOS });
@@ -17,7 +28,7 @@ export function safeFormatTime(val: string | null | undefined, fallback: string 
 
 export function safeFormatDate(val: string | null | undefined, fallback: string = "Recently"): string {
   if (!val) return fallback;
-  const d = new Date(val);
+  const d = parseDateValue(val);
   if (isNaN(d.getTime())) return val;
   try {
     // "10 Dec 2026" — day first, named month. The locale default
@@ -30,7 +41,7 @@ export function safeFormatDate(val: string | null | undefined, fallback: string 
 
 export function safeFormatDateTime(val: string | null | undefined, fallback: string = "Recently"): string {
   if (!val) return fallback;
-  const d = new Date(val);
+  const d = parseDateValue(val);
   if (isNaN(d.getTime())) return val;
   try {
     return d.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: LAGOS });
@@ -44,7 +55,7 @@ export function safeFormatDateTime(val: string | null | undefined, fallback: str
 // headers and related articles.
 export function formatBlogDate(val: string | null | undefined, fallback: string = ""): string {
   if (!val) return fallback;
-  const d = new Date(val);
+  const d = parseDateValue(val);
   if (isNaN(d.getTime())) return val;
   try {
     return d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: LAGOS });

@@ -16,7 +16,7 @@ export function PrivacyPolicyPage() {
         canonicalUrl="/privacy"
       />
       <Nav />
-      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-3xl px-5 pb-24 sm:px-6 outline-none">
+      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-3xl px-5 pt-10 pb-24 sm:px-6 outline-none">
         <div className="mb-8">
           <BackButton to="/" label="Back to Home" />
         </div>
@@ -27,7 +27,7 @@ export function PrivacyPolicyPage() {
           </p>
           <h1 className="mt-3 text-[clamp(2rem,6vw,2.75rem)] font-bold tracking-tight text-foreground leading-[1.08]">Privacy Policy</h1>
           <p className="mt-4 text-lg leading-relaxed text-muted-foreground">
-            Last Updated: July 25, 2026 • Compliant with the Nigeria Data Protection Act (NDPA 2023) &amp; NDPR 2019.
+            Last Updated: December 14, 2026 • Compliant with the Nigeria Data Protection Act (NDPA 2023) &amp; NDPR 2019.
           </p>
         </header>
 
@@ -60,16 +60,28 @@ export function PrivacyPolicyPage() {
               </thead>
               <tbody className="divide-y">
                 <tr>
-                  <td className="py-3 pr-4 align-top font-medium">Email Address</td>
-                  <td className="py-3 pr-4 align-top">Account creation &amp; keyword job alerts</td>
+                  <td className="py-3 pr-4 align-top font-medium">Account Details (Full Name, Email Address, optional Phone Number, Google Sign-In ID)</td>
+                  <td className="py-3 pr-4 align-top">Account authentication, profile display, and keyword alert delivery</td>
                   <td className="py-3 pr-4 align-top font-medium">Contract (Service fulfillment)</td>
-                  <td className="py-3 align-top">Until account closure + 30 days</td>
+                  <td className="py-3 align-top">Until you request account deletion (processed manually on request)</td>
                 </tr>
                 <tr>
-                  <td className="py-3 pr-4 align-top font-medium">IP Address &amp; Security Logs</td>
-                  <td className="py-3 pr-4 align-top">DDoS prevention, rate-limiting &amp; security</td>
+                  <td className="py-3 pr-4 align-top font-medium">Saved Jobs, Keyword Watchers &amp; In-App Notifications</td>
+                  <td className="py-3 pr-4 align-top">Bookmarking openings and alerting you when matching roles are published</td>
+                  <td className="py-3 pr-4 align-top font-medium">Consent &amp; Contract</td>
+                  <td className="py-3 align-top">Until you remove them in your dashboard, unsubscribe, or delete your account</td>
+                </tr>
+                <tr>
+                  <td className="py-3 pr-4 align-top font-medium">Browser Push Subscriptions &amp; Telegram Bot Chat IDs</td>
+                  <td className="py-3 pr-4 align-top">Delivering optional Web Push or Telegram bot updates you explicitly opt into</td>
+                  <td className="py-3 pr-4 align-top font-medium">Consent</td>
+                  <td className="py-3 align-top">Until you revoke browser notifications or stop/delete your subscription</td>
+                </tr>
+                <tr>
+                  <td className="py-3 pr-4 align-top font-medium">IP Address &amp; Security Metadata</td>
+                  <td className="py-3 pr-4 align-top">Abuse prevention, rate-limiting &amp; platform security</td>
                   <td className="py-3 pr-4 align-top font-medium">Legitimate Interest (Platform safety)</td>
-                  <td className="py-3 align-top">90 days (automatic log rotation)</td>
+                  <td className="py-3 align-top">Ephemeral in-memory rate-limit counters; hosting request logs follow provider retention</td>
                 </tr>
               </tbody>
             </table>
@@ -92,7 +104,7 @@ export function PrivacyPolicyPage() {
               <strong className="font-semibold text-foreground">Right to Erasure (Deletion):</strong> You can request complete deletion of your personal data from our systems.
             </li>
             <li>
-              <strong className="font-semibold text-foreground">Right to Withdraw Consent:</strong> You can stop receiving alerts at any time with one click or command.
+              <strong className="font-semibold text-foreground">Right to Withdraw Consent:</strong> Every keyword alert email includes a one-click unsubscribe link, and you can also remove keyword alerts anytime from your Dashboard.
             </li>
             <li>
               <strong className="font-semibold text-foreground">Right to Object:</strong> You can object to processing based on legitimate interests.
@@ -101,13 +113,25 @@ export function PrivacyPolicyPage() {
         </section>
 
         <section className="mt-12 border-t pt-10">
-          <h2 className="text-2xl font-bold tracking-tight">4. Third-Party Services &amp; Security</h2>
+          <h2 className="text-2xl font-bold tracking-tight">4. Third-Party Infrastructure &amp; Security</h2>
           <p className="mt-4 text-base leading-relaxed">
-            We do not share, rent, or sell your personal data with third-party marketers. We process data strictly using encrypted infrastructure:
+            We do not share, rent, or sell your personal data with third-party marketers. To operate the service reliably, we use the following infrastructure providers strictly as data processors:
           </p>
           <ul className="mt-4 list-disc space-y-2 pl-5 text-base leading-relaxed text-muted-foreground">
             <li>
-              <strong>HTTPS Encryption:</strong> All data between your browser and our servers travels over HTTPS.
+              <strong className="font-semibold text-foreground">HTTPS Encryption:</strong> All data between your browser and our servers travels over HTTPS.
+            </li>
+            <li>
+              <strong className="font-semibold text-foreground">Vercel &amp; Turso (libSQL):</strong> Web hosting, serverless API execution, and encrypted database storage.
+            </li>
+            <li>
+              <strong className="font-semibold text-foreground">Resend:</strong> Transactional email delivery for keyword job alerts you subscribe to.
+            </li>
+            <li>
+              <strong className="font-semibold text-foreground">Google Identity Services:</strong> Optional &ldquo;Sign in with Google&rdquo; authentication when you choose that sign-in method.
+            </li>
+            <li>
+              <strong className="font-semibold text-foreground">Telegram:</strong> Optional alert broadcasting and bot interactions if you join our channel or message <code className="font-mono text-xs">@govalerts_bot</code>.
             </li>
           </ul>
         </section>

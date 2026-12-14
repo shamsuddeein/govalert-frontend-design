@@ -20,9 +20,14 @@ export function loadGoogleGsiScript(): Promise<void> {
       resolve();
       return;
     }
-    const existingScript = document.getElementById("google-gsi-script");
+    const existingScript = document.getElementById("google-gsi-script") as HTMLScriptElement | null;
     if (existingScript) {
-      existingScript.addEventListener("load", () => resolve());
+      if (existingScript.dataset.loaded === "true" || existingScript.dataset.failed === "true") {
+        resolve();
+        return;
+      }
+      existingScript.addEventListener("load", () => resolve(), { once: true });
+      existingScript.addEventListener("error", () => resolve(), { once: true });
       return;
     }
     const script = document.createElement("script");
@@ -30,7 +35,14 @@ export function loadGoogleGsiScript(): Promise<void> {
     script.src = "https://accounts.google.com/gsi/client";
     script.async = true;
     script.defer = true;
-    script.onload = () => resolve();
+    script.onload = () => {
+      script.dataset.loaded = "true";
+      resolve();
+    };
+    script.onerror = () => {
+      script.dataset.failed = "true";
+      resolve();
+    };
     document.head.appendChild(script);
   });
 }
@@ -43,29 +55,38 @@ interface GoogleAuthButtonProps {
 
 export function GoogleAuthButton({ onCredential, text = "continue_with", disabled }: GoogleAuthButtonProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const callbackRef = useRef(onCredential);
+  const lastWidthRef = useRef<number>(0);
+
+  useEffect(() => {
+    callbackRef.current = onCredential;
+  }, [onCredential]);
 
   useEffect(() => {
     let isMounted = true;
+    let resizeTimer: ReturnType<typeof setTimeout> | null = null;
 
-    const renderBtn = () => {
+    const renderBtn = (force = false) => {
       if (!isMounted || !window.google?.accounts?.id || !containerRef.current) return;
+
+      const parent = containerRef.current.parentElement;
+      const availableWidth = parent ? parent.clientWidth : 320;
+      // Google GIS accepts width integers between 200 and 400
+      const buttonWidth = Math.round(Math.min(Math.max(availableWidth, 200), 400));
+      if (!force && buttonWidth === lastWidthRef.current) return;
+      lastWidthRef.current = buttonWidth;
 
       try {
         window.google.accounts.id.initialize({
           client_id: GOOGLE_CLIENT_ID,
           callback: (response: { credential?: string }) => {
             if (response?.credential) {
-              onCredential(response.credential);
+              callbackRef.current(response.credential);
             }
           },
           auto_select: false,
           cancel_on_tap_outside: true,
         });
-
-        const parent = containerRef.current.parentElement;
-        const availableWidth = parent ? parent.clientWidth : 320;
-        // Google GIS accepts width integers between 200 and 400
-        const buttonWidth = Math.min(Math.max(availableWidth, 200), 400);
 
         containerRef.current.innerHTML = "";
         window.google.accounts.id.renderButton(containerRef.current, {
@@ -83,12 +104,13 @@ export function GoogleAuthButton({ onCredential, text = "continue_with", disable
     };
 
     loadGoogleGsiScript().then(() => {
-      renderBtn();
+      renderBtn(true);
     });
 
     const observerTarget = containerRef.current?.parentElement;
     const resizeObserver = new ResizeObserver(() => {
-      renderBtn();
+      if (resizeTimer) clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => renderBtn(false), 150);
     });
 
     if (observerTarget) {
@@ -97,9 +119,10 @@ export function GoogleAuthButton({ onCredential, text = "continue_with", disable
 
     return () => {
       isMounted = false;
+      if (resizeTimer) clearTimeout(resizeTimer);
       resizeObserver.disconnect();
     };
-  }, [onCredential, text]);
+  }, [text]);
 
   return (
     <div className={`w-full flex justify-center my-3 min-h-[44px] max-w-full overflow-hidden ${disabled ? "opacity-50 pointer-events-none" : ""}`}>
@@ -126,34 +149,15 @@ export function initializeGoogleAuth(onCredential: (idToken: string) => void) {
 
 export function triggerGoogleSignIn(onCredential: (idToken: string) => void) {
   loadGoogleGsiScript().then(() => {
-    if (!window.google?.accounts) return;
-
-    if (window.google.accounts.oauth2?.initTokenClient) {
-      const client = window.google.accounts.oauth2.initTokenClient({
-        client_id: GOOGLE_CLIENT_ID,
-        scope: "email profile openid",
-        callback: (tokenResponse: any) => {
-          if (tokenResponse?.access_token) {
-            onCredential(tokenResponse.access_token);
-          } else if (tokenResponse?.id_token) {
-            onCredential(tokenResponse.id_token);
-          }
-        },
-      });
-      client.requestAccessToken();
-      return;
-    }
-
-    if (window.google.accounts.id) {
-      window.google.accounts.id.initialize({
-        client_id: GOOGLE_CLIENT_ID,
-        callback: (response: { credential?: string }) => {
-          if (response?.credential) {
-            onCredential(response.credential);
-          }
-        },
-      });
-      window.google.accounts.id.prompt();
-    }
+    if (!window.google?.accounts?.id) return;
+    window.google.accounts.id.initialize({
+      client_id: GOOGLE_CLIENT_ID,
+      callback: (response: { credential?: string }) => {
+        if (response?.credential) {
+          onCredential(response.credential);
+        }
+      },
+    });
+    window.google.accounts.id.prompt();
   });
 }

@@ -1,10 +1,10 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Nav, Footer } from "../components/layout";
 import { Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../lib/api";
-import { initializeGoogleAuth, triggerGoogleSignIn, GoogleAuthButton } from "../lib/googleAuth";
+import { GoogleAuthButton } from "../lib/googleAuth";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 
@@ -34,10 +34,6 @@ function SignInPage() {
     }
   };
 
-  useEffect(() => {
-    initializeGoogleAuth(handleGoogleCredential);
-  }, []);
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
@@ -54,22 +50,16 @@ function SignInPage() {
     }
   };
 
-  const handleGoogleSignInClick = () => {
-    setGoogleLoading(true);
-    setAuthError(null);
-    triggerGoogleSignIn(handleGoogleCredential);
-    setTimeout(() => setGoogleLoading(false), 8000);
-  };
-
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between selection:bg-secondary/25 font-sans">
       <SeoHead
         title="Sign In — RecruitmentAlert"
         description="Sign in to your RecruitmentAlert account to manage your saved jobs."
         canonicalUrl="/sign-in"
+        noindex
       />
       <Nav />
-      <main className="flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-6 sm:py-12 md:py-16">
+      <main id="main-content" tabIndex={-1} className="flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-6 sm:py-12 md:py-16 outline-none">
         <div className="w-full max-w-md rounded-[18px] bg-white dark:bg-white/[0.04] border border-border p-5 sm:p-8 relative flex flex-col items-center">
           <div className="self-start mb-4">
             <BackButton to="/" label="Back to Home" />
@@ -89,8 +79,9 @@ function SignInPage() {
 
           <form onSubmit={handleSubmit} className="w-full space-y-4">
             <div className="flex flex-col gap-1.5">
-              <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Email</label>
+              <label htmlFor="signin-email" className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Email</label>
               <input
+                id="signin-email"
                 type="email"
                 required
                 placeholder="name@example.com"
@@ -102,7 +93,7 @@ function SignInPage() {
 
             <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between">
-                <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Password</label>
+                <label htmlFor="signin-password" className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Password</label>
                 <Link
                   to="/forgot-password"
                   className="text-xs text-[#0a5c38] dark:text-[#3fb68e] hover:underline font-medium"
@@ -112,6 +103,7 @@ function SignInPage() {
               </div>
               <div className="relative">
                 <input
+                  id="signin-password"
                   type={showPassword ? "text" : "password"}
                   required
                   placeholder="••••••••"
@@ -133,7 +125,7 @@ function SignInPage() {
             <button
               type="submit"
               disabled={loading || googleLoading}
-              className="w-full h-10 inline-flex items-center justify-center rounded-full bg-[#0a5c38] dark:bg-[#3fb68e] text-xs font-bold text-white hover:opacity-90 disabled:opacity-50 transition-all cursor-pointer"
+              className="w-full h-10 inline-flex items-center justify-center rounded-full bg-[#0a5c38] dark:bg-[#3fb68e] text-xs font-bold text-white dark:text-[#0c1015] hover:opacity-90 disabled:opacity-50 transition-all cursor-pointer"
             >
               {loading ? "Verifying..." : "Sign in"}
             </button>

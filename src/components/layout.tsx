@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { isAuthenticated, api } from "../lib/api";
 
 
@@ -27,24 +27,32 @@ interface ThemeToggleProps {
   storageKey?: string;
 }
 
-export function ThemeToggle({ storageKey }: ThemeToggleProps = {}) {
+export function ThemeToggle({ storageKey = "theme" }: ThemeToggleProps = {}) {
   const [theme, setTheme] = useState<"light" | "dark">("light");
 
   useEffect(() => {
-    const savedTheme = localStorage.getItem("theme");
-    if (savedTheme === "dark") {
-      setTheme("dark");
-      document.documentElement.classList.add("dark");
-    } else {
+    try {
+      const savedTheme = localStorage.getItem(storageKey);
+      if (savedTheme === "dark") {
+        setTheme("dark");
+        document.documentElement.classList.add("dark");
+      } else {
+        setTheme("light");
+        document.documentElement.classList.remove("dark");
+      }
+    } catch {
       setTheme("light");
-      document.documentElement.classList.remove("dark");
     }
-  }, []);
+  }, [storageKey]);
 
   const toggleTheme = () => {
     const nextTheme = theme === "light" ? "dark" : "light";
     setTheme(nextTheme);
-    localStorage.setItem("theme", nextTheme);
+    try {
+      localStorage.setItem(storageKey, nextTheme);
+    } catch {
+      // ignore storage errors
+    }
     if (nextTheme === "dark") {
       document.documentElement.classList.add("dark");
     } else {
@@ -95,6 +103,7 @@ export function Nav() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [authed, setAuthed] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
 
   useEffect(() => {
     const isAuthed = isAuthenticated();
@@ -103,8 +112,19 @@ export function Nav() {
       api.getNotifications({ unread: true }).then((res) => {
         if (res) setUnreadCount(res.unread_count || 0);
       });
+    } else {
+      setUnreadCount(0);
     }
-  }, []);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mobileMenuOpen]);
 
   const handleLogout = async () => {
     await api.logout();
@@ -168,6 +188,7 @@ export function Nav() {
                   search={{ tab: "notifications" } as any}
                   className="relative inline-flex items-center justify-center size-9 rounded-full bg-muted/60 text-muted-foreground hover:text-primary hover:bg-muted transition-colors cursor-pointer"
                   title="In-Dashboard Notifications"
+                  aria-label={unreadCount > 0 ? `In-Dashboard Notifications (${unreadCount} unread)` : "In-Dashboard Notifications"}
                 >
                   <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
@@ -391,20 +412,9 @@ export function Footer() {
               <ul className="mt-3 space-y-2.5 text-xs text-muted-foreground">
                 {c.links.map((l) => (
                   <li key={l.label}>
-                    {l.external ? (
-                      <a
-                        href={l.to}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="transition-colors hover:text-foreground hover:underline underline-offset-2"
-                      >
-                        {l.label}
-                      </a>
-                    ) : (
-                      <Link to={l.to} className="transition-colors hover:text-foreground hover:underline underline-offset-2">
-                        {l.label}
-                      </Link>
-                    )}
+                    <Link to={l.to} className="transition-colors hover:text-foreground hover:underline underline-offset-2">
+                      {l.label}
+                    </Link>
                   </li>
                 ))}
               </ul>

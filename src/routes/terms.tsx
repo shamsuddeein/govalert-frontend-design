@@ -16,7 +16,7 @@ export function TermsOfServicePage() {
         canonicalUrl="/terms"
       />
       <Nav />
-      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-3xl px-5 pb-24 sm:px-6 outline-none">
+      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-3xl px-5 pt-10 pb-24 sm:px-6 outline-none">
         <div className="mb-8">
           <BackButton to="/" label="Back to Home" />
         </div>

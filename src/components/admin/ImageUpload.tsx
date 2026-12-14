@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 // Admin image upload: pick a file, it is read as a data URL and sent
 // with the form payload (cover_data_url / logo_data_url). The server
@@ -19,6 +19,11 @@ export function ImageUpload({
   const [preview, setPreview] = useState<string | null>(null);
   const [error, setError] = useState("");
 
+  useEffect(() => {
+    setPreview(null);
+    setError("");
+  }, [currentUrl]);
+
   const shown = preview || currentUrl || "";
 
   return (
@@ -29,10 +34,10 @@ export function ImageUpload({
           <img
             src={shown}
             alt={`${label} preview`}
-            className="h-14 w-24 rounded-[10px] border border-border bg-[#f5f5f7] object-contain"
+            className="h-14 w-24 rounded-[10px] border border-border bg-[#f5f5f7] dark:bg-white/[0.06] object-contain"
           />
         ) : (
-          <span className="flex h-14 w-24 items-center justify-center rounded-[10px] border border-dashed border-border bg-[#f5f5f7] text-[11px] text-muted-foreground">
+          <span className="flex h-14 w-24 items-center justify-center rounded-[10px] border border-dashed border-border bg-[#f5f5f7] dark:bg-white/[0.04] text-[11px] text-muted-foreground">
             No image
           </span>
         )}
@@ -40,7 +45,7 @@ export function ImageUpload({
           <button
             type="button"
             onClick={() => inputRef.current?.click()}
-            className="rounded-full border border-border bg-white px-4 py-2 text-xs font-semibold hover:bg-[#f5f5f7] cursor-pointer"
+            className="rounded-full border border-border bg-background text-foreground px-4 py-2 text-xs font-semibold hover:bg-muted cursor-pointer"
           >
             {shown ? "Replace image" : "Upload image"}
           </button>

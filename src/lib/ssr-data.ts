@@ -26,37 +26,45 @@ async function callApi(path: string): Promise<Record<string, any> | null> {
   }
 }
 
-export const fetchJobDetailForSsr = createServerFn({ method: "GET" }).handler(
-  async ({ data }) => {
-    const ref = String((data as { ref?: string } | undefined)?.ref ?? "");
+export const fetchJobDetailForSsr = createServerFn({ method: "GET" })
+  .validator((data: { ref: string }) => ({ ref: String(data?.ref ?? "") }))
+  .handler(async ({ data }) => {
+    const ref = data.ref;
     if (!ref) return null;
     return callApi(`/api/v1/jobs/${encodeURIComponent(ref)}`);
-  },
-);
+  });
 
-export const fetchBlogPostForSsr = createServerFn({ method: "GET" }).handler(
-  async ({ data }) => {
-    const slug = String((data as { slug?: string } | undefined)?.slug ?? "");
+export const fetchJobVerificationForSsr = createServerFn({ method: "GET" })
+  .validator((data: { ref: string }) => ({ ref: String(data?.ref ?? "") }))
+  .handler(async ({ data }) => {
+    const ref = data.ref;
+    if (!ref) return null;
+    return callApi(`/api/v1/jobs/${encodeURIComponent(ref)}/verification`);
+  });
+
+export const fetchBlogPostForSsr = createServerFn({ method: "GET" })
+  .validator((data: { slug: string }) => ({ slug: String(data?.slug ?? "") }))
+  .handler(async ({ data }) => {
+    const slug = data.slug;
     if (!slug) return null;
     return callApi(`/api/v1/blog/${encodeURIComponent(slug)}`);
-  },
-);
+  });
 
-export const fetchAgencyDetailForSsr = createServerFn({ method: "GET" }).handler(
-  async ({ data }) => {
-    const key = String((data as { key?: string } | undefined)?.key ?? "");
+export const fetchAgencyDetailForSsr = createServerFn({ method: "GET" })
+  .validator((data: { key: string }) => ({ key: String(data?.key ?? "") }))
+  .handler(async ({ data }) => {
+    const key = data.key;
     if (!key) return null;
     return callApi(`/api/v1/agencies/${encodeURIComponent(key)}`);
-  },
-);
+  });
 
-export const fetchAgencyJobsForSsr = createServerFn({ method: "GET" }).handler(
-  async ({ data }) => {
-    const agency = String((data as { agency?: string } | undefined)?.agency ?? "");
+export const fetchAgencyJobsForSsr = createServerFn({ method: "GET" })
+  .validator((data: { agency: string }) => ({ agency: String(data?.agency ?? "") }))
+  .handler(async ({ data }) => {
+    const agency = data.agency;
     if (!agency) return null;
     return callApi(`/api/v1/jobs?agency=${encodeURIComponent(agency)}&page_size=100`);
-  },
-);
+  });
 
 // List pages get the same treatment: the homepage, /jobs and /agencies
 // used to ship empty shells (zero job/agency links, and /agencies even
@@ -64,15 +72,16 @@ export const fetchAgencyJobsForSsr = createServerFn({ method: "GET" }).handler(
 // return the exact { results, count } shape the client list fetches
 // receive; a null return means the loader hands over nothing and the
 // page falls back to its existing client fetch.
-export const fetchJobsListForSsr = createServerFn({ method: "GET" }).handler(
-  async ({ data }) => {
-    const search = String((data as { search?: string } | undefined)?.search ?? "").trim().slice(0, 100);
-    const pageSize = Math.min(100, Math.max(1, Number((data as { pageSize?: number } | undefined)?.pageSize) || 100));
-    const qs = new URLSearchParams({ page_size: String(pageSize) });
-    if (search) qs.set("search", search);
+export const fetchJobsListForSsr = createServerFn({ method: "GET" })
+  .validator((data?: { search?: string; pageSize?: number }) => ({
+    search: String(data?.search ?? "").trim().slice(0, 100),
+    pageSize: Math.min(100, Math.max(1, Number(data?.pageSize) || 100)),
+  }))
+  .handler(async ({ data }) => {
+    const qs = new URLSearchParams({ page_size: String(data.pageSize) });
+    if (data.search) qs.set("search", data.search);
     return callApi(`/api/v1/jobs?${qs.toString()}`);
-  },
-);
+  });
 
 export const fetchAgenciesListForSsr = createServerFn({ method: "GET" }).handler(
   async () => {

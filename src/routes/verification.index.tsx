@@ -7,29 +7,6 @@ export const Route = createFileRoute("/verification/")({
   component: VerificationPage,
 });
 
-const faqList = [
-  {
-    q: "What is RecruitmentAlert Verification?",
-    a: "RecruitmentAlert is an independent alerts service. Every recruitment is traced to the official source and its closing date before it is posted here, to protect job seekers from recruitment scams.",
-  },
-  {
-    q: "How do you verify a portal is authentic?",
-    a: "Each notice is traced to the official source, and the address is confirmed as the agency's real official domain — not a look-alike. The positions, the closing date and the application link are taken from that official announcement. If a notice cannot be confirmed against the official source, it is not published.",
-  },
-  {
-    q: "Is RecruitmentAlert affiliated with the Federal Government?",
-    a: "No. RecruitmentAlert is completely independent. We are not government employees, and we do not sell employment slots. We function solely as a public utility to assure safety and security in recruitment processes.",
-  },
-  {
-    q: "Do I pay to apply for listed jobs?",
-    a: "Absolutely not. Official government recruitments are free of charge. If any portal or recruiter demands payment for registration or medical checks, it is a scam.",
-  },
-  {
-    q: "How do I get alerts on Telegram?",
-    a: "Join the RecruitmentAlert channel on Telegram — t.me/RecruitmentAlertch. Every verified alert is posted there and on this website.",
-  },
-];
-
 const stages = [
   {
     n: 1,
@@ -53,24 +30,11 @@ const stages = [
     n: 4,
     label: "Stage 4",
     title: "Published",
-    body: "The alert is posted here and on the Telegram channel, with a link straight to the official announcement.",
+    body: "The alert is posted here and on the Telegram channel, linking to the RecruitmentAlert verification page with the official source.",
   },
 ];
 
 function VerificationPage() {
-  const faqSchema = {
-    "@context": "https://schema.org",
-    "@type": "FAQPage",
-    mainEntity: faqList.map((f) => ({
-      "@type": "Question",
-      name: f.q,
-      acceptedAnswer: {
-        "@type": "Answer",
-        text: f.a,
-      },
-    })),
-  };
-
   const breadcrumbSchema = {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
@@ -96,10 +60,10 @@ function VerificationPage() {
         title="How RecruitmentAlert Verifies Nigerian Government Recruitment — Trust and Methodology"
         description="How RecruitmentAlert checks every recruitment notice against the official source before posting it, and how to spot recruitment scams."
         canonicalUrl="/verification"
-        jsonLd={[faqSchema, breadcrumbSchema]}
+        jsonLd={breadcrumbSchema}
       />
       <Nav />
-      <main className="mx-auto w-full max-w-3xl px-5 pb-24 sm:px-6">
+      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-3xl px-5 pt-10 pb-24 sm:px-6">
         <div className="mb-8">
           <BackButton to="/" label="Back to Home" />
         </div>

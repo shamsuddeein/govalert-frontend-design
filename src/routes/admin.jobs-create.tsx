@@ -15,7 +15,6 @@ import {
   AlertCircle,
   Eye,
   Megaphone,
-  Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
 import { adminApi, AdminAgency, AdminPortal } from "../lib/adminApi";
@@ -65,6 +64,48 @@ const EVENT_TYPES = [
     badgeBg: "bg-zinc-500/10 text-zinc-600 dark:text-zinc-400 border-zinc-500/30",
   },
 ];
+
+const NIGERIAN_STATES = [
+  "Federal",
+  "Nationwide",
+  "Abia",
+  "Adamawa",
+  "Akwa Ibom",
+  "Anambra",
+  "Bauchi",
+  "Bayelsa",
+  "Benue",
+  "Borno",
+  "Cross River",
+  "Delta",
+  "Ebonyi",
+  "Edo",
+  "Ekiti",
+  "Enugu",
+  "Federal Capital Territory",
+  "Gombe",
+  "Imo",
+  "Jigawa",
+  "Kaduna",
+  "Kano",
+  "Katsina",
+  "Kebbi",
+  "Kogi",
+  "Kwara",
+  "Lagos",
+  "Nasarawa",
+  "Niger",
+  "Ogun",
+  "Ondo",
+  "Osun",
+  "Oyo",
+  "Plateau",
+  "Rivers",
+  "Sokoto",
+  "Taraba",
+  "Yobe",
+  "Zamfara",
+] as const;
 
 function AdminJobsCreate() {
   const navigate = useNavigate();
@@ -139,9 +180,11 @@ function AdminJobsCreate() {
     const fetchPortals = async () => {
       try {
         const data = await adminApi.getPortals({ agency: String(selectedAgencyId) });
-        setPortals(data);
-        if (data.length > 0) {
-          setSelectedPortalId(data[0].id);
+        const agencyIdNum = Number(selectedAgencyId);
+        const filtered = data.filter((p) => !p.agency || Number(p.agency) === agencyIdNum);
+        setPortals(filtered);
+        if (filtered.length > 0) {
+          setSelectedPortalId(filtered[0].id);
           // Never auto-fill the source URL with the portal homepage:
           // the editor must paste the exact announcement page.
         } else {
@@ -300,7 +343,11 @@ function AdminJobsCreate() {
               </div>
               <button
                 type="button"
-                onClick={() => setIsCustomAgency(!isCustomAgency)}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setIsCustomAgency((prev) => !prev);
+                }}
                 className="text-xs font-semibold text-[#0a5c38] dark:text-[#3fb68e] hover:underline cursor-pointer"
               >
                 {isCustomAgency ? "← Select Tracked Agency" : "+ Custom / External Agency"}
@@ -371,7 +418,7 @@ function AdminJobsCreate() {
                       </option>
                       {agencies.map((agency) => (
                         <option key={agency.id} value={agency.id}>
-                          {agency.acronym} : {agency.name}
+                          {agency.acronym} — {agency.name}
                         </option>
                       ))}
                     </select>
@@ -540,10 +587,18 @@ function AdminJobsCreate() {
                 <span className="text-[11px] text-muted-foreground block">From the advert itself — never calculated from our post date.</span>
               </div>
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-foreground">State</label>
-                <input type="text" value={locationState} onChange={(e) => setLocationState(e.target.value)}
-                  placeholder="e.g. Benue State, or Federal"
-                  className="w-full h-10 px-3 rounded-[6px] bg-background border border-border text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-[#0a5c38] font-sans" />
+                <label htmlFor="create-job-state" className="text-xs font-semibold text-foreground">State</label>
+                <select
+                  id="create-job-state"
+                  value={locationState}
+                  onChange={(e) => setLocationState(e.target.value)}
+                  className="w-full h-10 px-3 rounded-[6px] bg-background border border-border text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-[#0a5c38] font-sans cursor-pointer"
+                >
+                  <option value="">— Not set —</option>
+                  {NIGERIAN_STATES.map((st) => (
+                    <option key={st} value={st}>{st}</option>
+                  ))}
+                </select>
               </div>
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-foreground">Location</label>
@@ -678,7 +733,7 @@ function AdminJobsCreate() {
                       Notify Subscribers Immediately
                     </span>
                     <span className="text-[11px] text-muted-foreground block mt-0.5">
-                      Send a Telegram broadcast. Email alerts are not sending yet — keyword subscriptions are only stored.
+                      Post to the Telegram channel and notify matching keyword subscribers via email and dashboard alerts.
                     </span>
                   </div>
                 </label>
@@ -734,14 +789,20 @@ function AdminJobsCreate() {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <div className="h-8 w-8 rounded-full bg-muted border border-border flex items-center justify-center font-bold text-xs text-primary">
-                  {selectedAgency?.acronym?.[0] || "A"}
+                  {(isCustomAgency
+                    ? customAgencyAcronym.trim() || customAgencyName.trim()
+                    : selectedAgency?.acronym || selectedAgency?.name)?.[0]?.toUpperCase() || "A"}
                 </div>
                 <div>
                   <span className="text-xs font-bold text-foreground block">
-                    {selectedAgency?.name || "Select an Agency..."}
+                    {isCustomAgency
+                      ? customAgencyName.trim() || "Custom Agency Name..."
+                      : selectedAgency?.name || "Select an Agency..."}
                   </span>
                   <span className="text-[10px] text-muted-foreground font-mono">
-                    {selectedAgency?.acronym || "AGENCY"}
+                    {isCustomAgency
+                      ? customAgencyAcronym.trim() || "CUSTOM"
+                      : selectedAgency?.acronym || "AGENCY"}
                   </span>
                 </div>
               </div>
@@ -797,7 +858,7 @@ function AdminJobsCreate() {
             {composedDescription && (
               <div className="pt-3 border-t border-border">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Structured description preview</span>
-                <pre className="mt-2 max-h-72 overflow-y-auto whitespace-pre-wrap rounded-[8px] bg-[#f5f5f7] p-3 text-[12px] leading-relaxed text-foreground">{composedDescription}</pre>
+                <pre className="mt-2 max-h-72 overflow-y-auto whitespace-pre-wrap rounded-[8px] bg-[#f5f5f7] dark:bg-white/[0.06] p-3 text-[12px] leading-relaxed text-foreground">{composedDescription}</pre>
               </div>
             )}
 

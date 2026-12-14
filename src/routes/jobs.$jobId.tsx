@@ -2,15 +2,14 @@ import { createFileRoute, Link, notFound, redirect, useRouter } from "@tanstack/
 import React, { useState, useEffect } from "react";
 import { Nav, Footer, Divider } from "../components/layout";
 import { StatusBadge, type Status } from "./index";
-import { safeFormatDate, safeFormatDateTime, closingLabel, daysLeftLabel, unconfirmedApplyBefore } from "../lib/formatDate";
-import { api, ApiJobDetail, isAuthenticated, validateAndSanitizeJob } from "../lib/api";
+import { safeFormatDate, closingLabel, daysLeftLabel, isJobClosed, unconfirmedApplyBefore } from "../lib/formatDate";
+import { api, ApiJobDetail, isAuthenticated, safeExternalUrl, validateAndSanitizeJob } from "../lib/api";
 import { fetchJobDetailForSsr, fetchJobsListForSsr } from "../lib/ssr-data";
 import { toast } from "sonner";
 import { OfficialSourceLink } from "../components/OfficialSourceLink";
 import { AgencyCrest } from "../components/AgencyCrest";
-import { SeoHead } from "../components/SeoHead";
+import { SeoHead, toAbsoluteSiteUrl } from "../components/SeoHead";
 import { jobCover } from "../lib/jobCovers";
-import { Bookmark, Check } from "lucide-react";
 import { ShareButtons } from "../components/ShareButtons";
 import { linkifyText } from "../components/linkifyText";
 import { structuredJobDescriptions, jobPositionSummaries } from "../lib/jobStructuredContent";
@@ -318,7 +317,7 @@ function JobDetailPage() {
         setJob(data);
         if (isAuthenticated()) {
           const savedJobs = await api.getSavedJobs();
-          if (savedJobs && savedJobs.some((j: any) => j.ref === data.ref || j.id === data.id)) {
+          if (savedJobs && savedJobs.some((j) => j.ref === data.ref)) {
             setIsSaved(true);
           }
         }
@@ -363,11 +362,11 @@ function JobDetailPage() {
 
   // When the loader already supplied the job, the only thing left to
   // resolve on the client is the signed-in saved state.
-  const checkSavedState = async (target: ApiJobDetail) => {
+  const checkSavedState = async (target: ApiJobDetail, isCancelled: () => boolean) => {
     if (!isAuthenticated()) return;
     try {
       const savedJobs = await api.getSavedJobs();
-      if (savedJobs && savedJobs.some((j: any) => j.ref === target.ref || j.id === target.id)) {
+      if (!isCancelled() && savedJobs && savedJobs.some((j) => j.ref === target.ref)) {
         setIsSaved(true);
       }
     } catch {
@@ -376,12 +375,23 @@ function JobDetailPage() {
   };
 
   useEffect(() => {
+    let cancelled = false;
+    setJob(initialJob);
+    setRelatedJobs(initialRelated ?? []);
+    setIsSaved(false);
+    setError(null);
+    setLoading(!initialJob);
+
     if (typeof window !== "undefined") {
-      const currentViews = parseInt(sessionStorage.getItem("listing_views_count") || "0", 10);
-      sessionStorage.setItem("listing_views_count", (currentViews + 1).toString());
+      try {
+        const currentViews = parseInt(sessionStorage.getItem("listing_views_count") || "0", 10);
+        sessionStorage.setItem("listing_views_count", (currentViews + 1).toString());
+      } catch {
+        // ignore storage errors
+      }
     }
     if (initialJob) {
-      void checkSavedState(initialJob);
+      void checkSavedState(initialJob, () => cancelled);
     } else {
       fetchJobDetails();
     }
@@ -390,7 +400,7 @@ function JobDetailPage() {
       void (async () => {
         try {
           const list = await api.getJobs({ page_size: 100 });
-          if (list && Array.isArray(list.results)) {
+          if (!cancelled && list && Array.isArray(list.results)) {
             setRelatedJobs(deriveRelatedJobs(list.results, extractJobRef(jobId)));
           }
         } catch {
@@ -398,14 +408,17 @@ function JobDetailPage() {
         }
       })();
     }
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [jobId]);
+  }, [jobId, initialJob, initialRelated]);
 
   if (loading) {
     return (
       <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans">
         <Nav />
-        <main className="flex-1 mx-auto max-w-[1184px] w-full px-4 sm:px-6 py-10 space-y-8">
+        <main id="main-content" tabIndex={-1} className="flex-1 mx-auto max-w-[1184px] w-full px-4 sm:px-6 py-10 space-y-8 outline-none">
           <div className="h-4 w-48 bg-muted rounded animate-pulse" />
           <div className="rounded-[18px] bg-muted/50 dark:bg-muted/20 p-8 animate-pulse space-y-6">
             <div className="flex justify-between items-start">
@@ -430,7 +443,7 @@ function JobDetailPage() {
     return (
       <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans">
         <Nav />
-        <main className="flex-1 mx-auto max-w-[500px] w-full px-4 sm:px-6 py-16 text-center space-y-6">
+        <main id="main-content" tabIndex={-1} className="flex-1 mx-auto max-w-[500px] w-full px-4 sm:px-6 py-16 text-center space-y-6 outline-none">
           <div className="mx-auto grid size-12 place-items-center rounded-full bg-destructive/10 text-destructive">
             <svg className="size-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
@@ -462,12 +475,9 @@ function JobDetailPage() {
     );
   }
 
-  const isClosed =
-    job.status === "closed" ||
-    Boolean(job.closing_date && job.closing_date < new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date())) ||
-    (job.positions && job.positions.toLowerCase().includes("closed")) ||
-    (job.title && job.title.toLowerCase().includes("closed")) ||
-    (job.deadline && job.deadline.toLowerCase().includes("closed"));
+  const isClosed = isJobClosed(job.status, job.closing_date);
+  const safeApplyHref = safeExternalUrl(job.apply_url || job.official_url);
+  const safeSourceHref = safeExternalUrl(job.source_url || job.official_url);
 
   const displayStatus = (isClosed ? "closed" : job.status === "new_opening" ? "new" : job.status) as Status;
 
@@ -523,15 +533,21 @@ function JobDetailPage() {
   // advertisement") is not an ISO date and made the postings ineligible
   // for Google Jobs — it is never converted, only omitted until a real
   // closing date is entered in the admin console.
+  const plainJobSchemaDescription = (structuredDescription || pageDescription)
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/^>\s*/gm, "")
+    .replace(/\*\*(.*?)\*\*/g, "$1")
+    .trim();
+
   const jobPostingSchema = {
     "@context": "https://schema.org",
     "@type": "JobPosting",
     "title": job.title,
-    "description": job.description || pageDescription,
-    "datePosted": job.published_at || new Date().toISOString(),
+    "description": plainJobSchemaDescription,
+    ...(job.published_at ? { datePosted: job.published_at } : {}),
     ...(job.closing_date ? { validThrough: job.closing_date } : {}),
     "employmentType": "FULL_TIME",
-    ...(cover ? { image: `https://www.recruitmentalert.com.ng${cover.url}` } : {}),
+    ...(cover ? { image: toAbsoluteSiteUrl(cover.url) } : {}),
     "url": `https://www.recruitmentalert.com.ng/jobs/${canonicalSlug}`,
     "identifier": {
       "@type": "PropertyValue",
@@ -544,9 +560,9 @@ function JobDetailPage() {
       "alternateName": job.agency_acronym,
       // The organisation's own official portal identifies it; the source
       // URL (often a specific advert page) is the weaker fallback.
-      "url": job.official_url || job.source_url || "https://www.recruitmentalert.com.ng",
-      "sameAs": job.official_url || job.source_url || "https://www.recruitmentalert.com.ng",
-      ...(job.agency_logo_url ? { logo: job.agency_logo_url } : {}),
+      "url": safeSourceHref || "https://www.recruitmentalert.com.ng",
+      "sameAs": safeSourceHref || "https://www.recruitmentalert.com.ng",
+      ...(job.agency_logo_url ? { logo: toAbsoluteSiteUrl(job.agency_logo_url) } : {}),
     },
     "jobLocation": {
       "@type": "Place",
@@ -635,7 +651,7 @@ function JobDetailPage() {
         description={pageDescription}
         canonicalUrl={`/jobs/${canonicalSlug}`}
         {...(cover
-          ? { ogImage: `https://www.recruitmentalert.com.ng${cover.url}` }
+          ? { ogImage: toAbsoluteSiteUrl(cover.url) }
           : {})}
         jsonLd={[jobPostingSchema, breadcrumbSchema, faqSchema]}
       />
@@ -728,12 +744,12 @@ function JobDetailPage() {
             <button disabled className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center rounded-full bg-muted px-6 text-[15px] font-semibold text-muted-foreground border border-border cursor-not-allowed select-none opacity-75">
               <span>Applications closed</span>
             </button>
-          ) : !job.official_url || job.official_url.trim() === "" || job.official_url.trim() === "#" ? (
+          ) : !safeApplyHref ? (
             <button disabled title="Official direct portal URL is not provided in source notice" className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center rounded-full bg-muted px-6 text-[15px] font-semibold text-muted-foreground border border-border cursor-not-allowed opacity-70">
               <span>No Direct Application Link Available</span>
             </button>
           ) : (
-            <a href={job.official_url.trim()} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-[#0a5c38] px-6 text-[15px] font-semibold text-white transition-colors hover:bg-[#084d2f] dark:bg-[#3fb68e] dark:text-[#06231a] dark:hover:bg-[#359e7c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a5c38]">
+            <a href={safeApplyHref} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-[#0a5c38] px-6 text-[15px] font-semibold text-white transition-colors hover:bg-[#084d2f] dark:bg-[#3fb68e] dark:text-[#06231a] dark:hover:bg-[#359e7c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a5c38]">
               <span>{applyLabel}</span>
              {" "}<span aria-hidden="true">›</span>
             </a>
@@ -810,14 +826,14 @@ function JobDetailPage() {
               )}
             </dl>
             <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-              {(job.source_url || job.official_url) && (
-                <a href={job.source_url || job.official_url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-border bg-background px-5 text-[13px] font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a5c38]">
+              {safeSourceHref && (
+                <a href={safeSourceHref} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-border bg-background px-5 text-[13px] font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a5c38]">
                   <span>Open official source</span>
                  {" "}<span aria-hidden="true">›</span>
                 </a>
               )}
-              {!isClosed && job.official_url && (
-                <a href={job.official_url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-[#0a5c38] px-5 text-[13px] font-semibold text-white transition-colors hover:bg-[#084d2f] dark:bg-[#3fb68e] dark:text-[#06231a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a5c38]">
+              {!isClosed && safeApplyHref && (
+                <a href={safeApplyHref} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-[#0a5c38] px-5 text-[13px] font-semibold text-white transition-colors hover:bg-[#084d2f] dark:bg-[#3fb68e] dark:text-[#06231a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a5c38]">
                   <span>{applyLabel}</span>
                  {" "}<span aria-hidden="true">›</span>
                 </a>
@@ -878,7 +894,7 @@ function JobDetailPage() {
                 >
                   <span>Applications closed</span>
                 </button>
-              ) : !job.official_url || job.official_url.trim() === "" || job.official_url.trim() === "#" ? (
+              ) : !safeApplyHref ? (
                 <button
                   disabled
                   title="Official direct portal URL is not provided in source notice"
@@ -888,12 +904,12 @@ function JobDetailPage() {
                 </button>
               ) : (
                 <a
-                  href={job.official_url.trim()}
+                  href={safeApplyHref}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex h-[44px] w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-[#15803D] hover:bg-[#15803D]/90 text-[#FFFFFF] px-[20px] text-[14px] font-semibold transition-colors cursor-pointer"
+                  className="inline-flex h-[44px] w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-[#0a5c38] hover:bg-[#084d2f] text-white dark:bg-[#3fb68e] dark:text-[#06231a] dark:hover:bg-[#359e7c] px-[20px] text-[14px] font-semibold transition-colors cursor-pointer"
                 >
-                  <span>{paperOnly ? "Open Official Announcement" : "Apply on Official Portal"}</span>
+                  <span>{applyLabel}</span>
                   <svg className="size-4 shrink-0" fill="none" viewBox="0 0 16 16" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d="M3 13 L13 3" />
                     <path d="M6 3h7v7" />

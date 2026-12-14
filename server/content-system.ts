@@ -15,6 +15,8 @@
 //   3. Media storage helpers: uploaded images are stored base64 in
 //      media_assets and served by /api/v1/media/<kind>/<key> with
 //      cache headers. No new paid service.
+import { readFile } from "node:fs/promises";
+import { resolve, sep } from "node:path";
 import { client } from "../db/index";
 import { blogPosts as staticBlogPosts } from "../src/lib/blogData";
 import {
@@ -44,11 +46,16 @@ async function tableColumns(table: string): Promise<Set<string>> {
   return new Set((res.rows as any[]).map((r) => String(r.name)));
 }
 
-async function addColumnIfMissing(table: string, column: string, ddl: string): Promise<void> {
+async function addColumnsIfMissing(
+  table: string,
+  additions: Array<{ column: string; ddl: string }>,
+): Promise<void> {
   const cols = await tableColumns(table);
   if (cols.size === 0) return; // table itself missing (fresh local DB creates it elsewhere)
-  if (!cols.has(column)) {
-    await client.execute(`ALTER TABLE "${table}" ADD COLUMN ${ddl}`);
+  for (const { column, ddl } of additions) {
+    if (!cols.has(column)) {
+      await client.execute(`ALTER TABLE "${table}" ADD COLUMN ${ddl}`);
+    }
   }
 }
 
@@ -57,35 +64,43 @@ let schemaReady: Promise<void> | null = null;
 export function ensureContentSchema(): Promise<void> {
   if (!schemaReady) {
     schemaReady = (async () => {
-      await client.execute(`
-        CREATE TABLE IF NOT EXISTS media_assets (
-          id integer PRIMARY KEY AUTOINCREMENT,
-          kind text NOT NULL,
-          owner_key text NOT NULL,
-          mime_type text NOT NULL,
-          data_base64 text NOT NULL,
-          byte_size integer NOT NULL DEFAULT 0,
-          created_at text NOT NULL DEFAULT CURRENT_TIMESTAMP,
-          updated_at text NOT NULL DEFAULT CURRENT_TIMESTAMP,
-          UNIQUE(kind, owner_key)
-        )
-      `);
-      await client.execute(`
-        CREATE TABLE IF NOT EXISTS content_migrations (
-          name text PRIMARY KEY,
-          detail text,
-          applied_at text NOT NULL DEFAULT CURRENT_TIMESTAMP
-        )
-      `);
-      // Job content fields the admin form owns.
-      await addColumnIfMissing("alerts", "cover_image_url", "cover_image_url text");
-      await addColumnIfMissing("alerts", "apply_url", "apply_url text");
-      await addColumnIfMissing("alerts", "original_published_date", "original_published_date text");
-      await addColumnIfMissing("alerts", "last_checked_at", "last_checked_at text");
-      await addColumnIfMissing("alerts", "positions_summary", "positions_summary text");
-      await addColumnIfMissing("alerts", "intro", "intro text");
+      await client.batch([
+        {
+          sql: `CREATE TABLE IF NOT EXISTS media_assets (
+            id integer PRIMARY KEY AUTOINCREMENT,
+            kind text NOT NULL,
+            owner_key text NOT NULL,
+            mime_type text NOT NULL,
+            data_base64 text NOT NULL,
+            byte_size integer NOT NULL DEFAULT 0,
+            created_at text NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at text NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(kind, owner_key)
+          )`,
+          args: [],
+        },
+        {
+          sql: `CREATE TABLE IF NOT EXISTS content_migrations (
+            name text PRIMARY KEY,
+            detail text,
+            applied_at text NOT NULL DEFAULT CURRENT_TIMESTAMP
+          )`,
+          args: [],
+        },
+      ]);
+      // Job content fields the admin form owns (single PRAGMA per table).
+      await addColumnsIfMissing("alerts", [
+        { column: "cover_image_url", ddl: "cover_image_url text" },
+        { column: "apply_url", ddl: "apply_url text" },
+        { column: "original_published_date", ddl: "original_published_date text" },
+        { column: "last_checked_at", ddl: "last_checked_at text" },
+        { column: "positions_summary", ddl: "positions_summary text" },
+        { column: "intro", ddl: "intro text" },
+      ]);
       // Blog cover.
-      await addColumnIfMissing("blog_posts", "cover_image_url", "cover_image_url text");
+      await addColumnsIfMissing("blog_posts", [
+        { column: "cover_image_url", ddl: "cover_image_url text" },
+      ]);
     })().catch((err) => {
       schemaReady = null;
       throw err;
@@ -138,9 +153,41 @@ export async function getMedia(
   };
 }
 
+function matchesImageMagicBytes(mimeType: string, buf: Buffer): boolean {
+  if (mimeType === "image/png") {
+    return (
+      buf.length >= 8 &&
+      buf[0] === 0x89 &&
+      buf[1] === 0x50 &&
+      buf[2] === 0x4e &&
+      buf[3] === 0x47 &&
+      buf[4] === 0x0d &&
+      buf[5] === 0x0a &&
+      buf[6] === 0x1a &&
+      buf[7] === 0x0a
+    );
+  }
+  if (mimeType === "image/jpeg") {
+    return buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  }
+  if (mimeType === "image/gif") {
+    const header = buf.subarray(0, 6).toString("ascii");
+    return header === "GIF87a" || header === "GIF89a";
+  }
+  if (mimeType === "image/webp") {
+    return (
+      buf.length >= 12 &&
+      buf.subarray(0, 4).toString("ascii") === "RIFF" &&
+      buf.subarray(8, 12).toString("ascii") === "WEBP"
+    );
+  }
+  return false;
+}
+
 // Validate an admin-uploaded image (data URL from the browser file
 // picker). Raster only — uploaded SVG can carry script, so it is
-// refused; the migrated legacy SVG wrappers are trusted repo assets.
+// refused; magic bytes are verified so disguised HTML/script payloads
+// cannot be stored under an image MIME type.
 export function parseUploadedImage(
   dataUrl: unknown,
 ): { ok: true; mimeType: string; dataBase64: string } | { ok: false; error: string } {
@@ -152,10 +199,18 @@ export function parseUploadedImage(
     return { ok: false, error: `Image type ${mimeType} is not accepted. Use PNG, JPEG, WebP or GIF.` };
   }
   const dataBase64 = match[2];
-  const byteSize = Math.floor((dataBase64.length * 3) / 4);
-  if (byteSize === 0) return { ok: false, error: "Uploaded image is empty." };
-  if (byteSize > MAX_MEDIA_BYTES) {
+  const estimatedSize = Math.floor((dataBase64.length * 3) / 4);
+  if (estimatedSize === 0) return { ok: false, error: "Uploaded image is empty." };
+  if (estimatedSize > MAX_MEDIA_BYTES + 16) {
     return { ok: false, error: "Image is too large. Keep uploads under 3 MB." };
+  }
+  const buf = Buffer.from(dataBase64, "base64");
+  if (buf.length === 0) return { ok: false, error: "Uploaded image is empty." };
+  if (buf.length > MAX_MEDIA_BYTES) {
+    return { ok: false, error: "Image is too large. Keep uploads under 3 MB." };
+  }
+  if (!matchesImageMagicBytes(mimeType, buf)) {
+    return { ok: false, error: "Uploaded file contents do not match a valid PNG, JPEG, WebP or GIF image." };
   }
   return { ok: true, mimeType, dataBase64 };
 }
@@ -163,11 +218,29 @@ export function parseUploadedImage(
 // ─── One-time content migration ────────────────────────────────────
 
 const MIGRATION_NAME = "admin-system-v1";
+const TRUSTED_PUBLIC_ORIGIN = "https://www.recruitmentalert.com.ng";
+const PUBLIC_ROOT = resolve(process.cwd(), "public");
 let migrationPromise: Promise<{ migrated: boolean; detail: string }> | null = null;
 
-async function fetchAssetAsBase64(origin: string, path: string): Promise<string | null> {
+// Read repo-bundled static assets directly from public/ on disk (zero
+// SSRF surface). Only falls back to the hardcoded canonical production
+// origin if public/ is absent in a serverless bundle — never trusts a
+// request Host header.
+async function loadPublicAssetAsBase64(assetPath: string): Promise<string | null> {
+  const normalizedRel = assetPath.replace(/^\/+/, "");
+  const fullPath = resolve(PUBLIC_ROOT, normalizedRel);
+  if (fullPath.startsWith(PUBLIC_ROOT + sep)) {
+    try {
+      const buf = await readFile(fullPath);
+      if (buf.length > 0) return buf.toString("base64");
+    } catch {
+      // Fall back to canonical production origin only if local disk asset isn't present.
+    }
+  }
   try {
-    const res = await fetch(`${origin}${path}`);
+    const res = await fetch(`${TRUSTED_PUBLIC_ORIGIN}/${normalizedRel}`, {
+      signal: AbortSignal.timeout(5000),
+    });
     if (!res.ok) return null;
     const buf = Buffer.from(await res.arrayBuffer());
     if (buf.length === 0) return null;
@@ -182,13 +255,13 @@ async function fetchAssetAsBase64(origin: string, path: string): Promise<string 
 // it runs, the database is the source and new content never touches
 // these files.
 const LEGACY_LOGOS = [
-  "army", "asceta", "cbn", "cdcfib", "credicorp", "dss", "efcc", "fcsc",
+  "army", "asceta", "bauchi-jsc", "cbn", "cdcfib", "credicorp", "dss", "efcc", "fcsc",
   "ffs", "fmard", "fmd", "fmenv", "fmf", "fmi", "fmj", "fmoe", "fmoh",
-  "fmw", "fpe", "frsc", "fuek", "fuhso", "icpc", "inec", "jamb", "naf",
-  "nafdac", "navy", "nbte", "ncaa", "ncc", "ncos", "ncs", "nda", "ndlea",
+  "fmw", "fortune-university", "fpe", "frsc", "fuek", "fuhso", "icpc", "inec", "jamb", "naf",
+  "nafdac", "navy", "nb", "nbte", "ncaa", "ncc", "ncos", "ncs", "nda", "ndlea",
   "nhia", "nimasa", "nimc", "nis", "nitda", "njc", "nmdpra", "nnpc",
   "noh", "npa", "npc", "npf", "nrc", "nrs", "nscdc", "nuc", "nuprc",
-  "psc", "scn", "trcn", "ubec", "uduth", "unizik",
+  "ogunteach", "psc", "scn", "trcn", "ubec", "uduth", "unizik",
 ];
 
 const LEGACY_JOB_COVERS: Record<string, string> = {
@@ -225,7 +298,7 @@ function formatRef(id: number): string {
   return `${id.toString().padStart(4, "0")}-GA`;
 }
 
-async function runMigration(origin: string): Promise<string> {
+async function runMigration(): Promise<string> {
   const counts = { logos: 0, jobCovers: 0, blogCovers: 0, blogInserted: 0, jobsStructured: 0 };
 
   // 1. Agency logos -> media_assets + agencies.logo_url.
@@ -241,7 +314,7 @@ async function runMigration(origin: string): Promise<string> {
     const existing = await getMedia("logo", slug);
     let url = mediaUrl("logo", slug);
     if (!existing) {
-      const b64 = await fetchAssetAsBase64(origin, `/agencies/${slug}.svg`);
+      const b64 = await loadPublicAssetAsBase64(`/agencies/${slug}.svg`);
       if (!b64) continue;
       url = await storeMedia("logo", slug, "image/svg+xml", b64);
       counts.logos++;
@@ -280,14 +353,16 @@ async function runMigration(origin: string): Promise<string> {
     if (coverFile && !String(row.cover_image_url || "").includes("/api/v1/media/")) {
       const existing = await getMedia("job-cover", ref);
       let url = mediaUrl("job-cover", ref);
+      let coverStored = Boolean(existing);
       if (!existing) {
-        const b64 = await fetchAssetAsBase64(origin, `/jobs/${coverFile}`);
+        const b64 = await loadPublicAssetAsBase64(`/jobs/${coverFile}`);
         if (b64) {
           url = await storeMedia("job-cover", ref, "image/svg+xml", b64);
           counts.jobCovers++;
+          coverStored = true;
         }
       }
-      if (existing || counts.jobCovers > 0) {
+      if (coverStored) {
         updates.push("cover_image_url = ?");
         args.push(url);
       }
@@ -338,7 +413,7 @@ async function runMigration(origin: string): Promise<string> {
     const existing = await getMedia("blog-cover", slug);
     let url = mediaUrl("blog-cover", slug);
     if (!existing) {
-      const b64 = await fetchAssetAsBase64(origin, `/blog/${file}`);
+      const b64 = await loadPublicAssetAsBase64(`/blog/${file}`);
       if (!b64) continue;
       url = await storeMedia("blog-cover", slug, "image/svg+xml", b64);
       counts.blogCovers++;
@@ -357,7 +432,7 @@ async function runMigration(origin: string): Promise<string> {
 // and concurrent first requests share one promise per instance. The
 // migration itself is idempotent, so a race across instances is
 // harmless (INSERT ... ON CONFLICT, insert-missing-only).
-export function ensureContentMigrated(origin: string): Promise<{ migrated: boolean; detail: string }> {
+export function ensureContentMigrated(_origin?: string): Promise<{ migrated: boolean; detail: string }> {
   if (!migrationPromise) {
     migrationPromise = (async () => {
       await ensureContentSchema();
@@ -368,7 +443,7 @@ export function ensureContentMigrated(origin: string): Promise<{ migrated: boole
       if (done.rows.length > 0) {
         return { migrated: false, detail: String((done.rows[0] as any).detail || "already applied") };
       }
-      const detail = await runMigration(origin);
+      const detail = await runMigration();
       await client.execute({
         sql: "INSERT INTO content_migrations (name, detail, applied_at) VALUES (?, ?, ?) ON CONFLICT(name) DO NOTHING",
         args: [MIGRATION_NAME, detail, nowIso()],

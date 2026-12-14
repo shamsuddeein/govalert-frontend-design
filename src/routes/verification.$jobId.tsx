@@ -1,20 +1,24 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { Nav, Footer } from "../components/layout";
 import { Share2, CheckCircle2, AlertTriangle, ExternalLink } from "lucide-react";
 import { BackButton } from "../components/BackButton";
+import { SeoHead } from "../components/SeoHead";
 import { toast } from "sonner";
-import { api, ApiJobVerification } from "../lib/api";
+import { api, ApiJobVerification, safeExternalUrl, validateAndSanitizeVerification } from "../lib/api";
+import { fetchJobVerificationForSsr } from "../lib/ssr-data";
+import { extractJobRef, jobSlug } from "../lib/jobSlug";
+import { safeFormatDate } from "../lib/formatDate";
 
 export const Route = createFileRoute("/verification/$jobId")({
+  loader: async ({ params }) => {
+    const ref = extractJobRef(params.jobId);
+    const raw = await fetchJobVerificationForSsr({ data: { ref } });
+    const initialReport = raw ? validateAndSanitizeVerification(raw, ref) : null;
+    if (!initialReport) throw notFound();
+    return { initialReport };
+  },
   component: VerificationReportPage,
-  head: ({ params }) => {
-    return {
-      meta: [
-        { title: `Verification Report: ${params.jobId} | RecruitmentAlert` }
-      ],
-    };
-  }
 });
 
 function Divider() {
@@ -23,16 +27,17 @@ function Divider() {
 
 function VerificationReportPage() {
   const { jobId } = Route.useParams();
+  const { initialReport } = Route.useLoaderData();
 
-  const [report, setReport] = useState<ApiJobVerification | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [report, setReport] = useState<ApiJobVerification | null>(initialReport);
+  const [loading, setLoading] = useState(!initialReport);
   const [error, setError] = useState<string | null>(null);
 
   const fetchReport = async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await api.getJobVerification(jobId);
+      const res = await api.getJobVerification(extractJobRef(jobId));
       if (res) {
         setReport(res);
       } else {
@@ -46,8 +51,12 @@ function VerificationReportPage() {
   };
 
   useEffect(() => {
+    setReport(initialReport);
+    setError(null);
+    setLoading(!initialReport);
+    if (initialReport) return;
     fetchReport();
-  }, [jobId]);
+  }, [jobId, initialReport]);
 
   const handleShare = async () => {
     try {
@@ -62,8 +71,8 @@ function VerificationReportPage() {
     return (
       <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans">
         <Nav />
-        <main className="flex-1 flex flex-col items-center justify-center py-20 space-y-4">
-          <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-[#0a5c38] dark:bg-[#3fb68e]"></div>
+        <main id="main-content" tabIndex={-1} className="flex-1 flex flex-col items-center justify-center py-20 space-y-4 outline-none">
+          <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-[#0a5c38] dark:border-[#3fb68e]"></div>
           <p className="text-sm font-medium text-muted-foreground">Loading verification report...</p>
         </main>
         <Footer />
@@ -75,7 +84,7 @@ function VerificationReportPage() {
     return (
       <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans">
         <Nav />
-        <main className="flex-1 flex flex-col items-center justify-center py-20 px-6 max-w-md mx-auto text-center space-y-6">
+        <main id="main-content" tabIndex={-1} className="flex-1 flex flex-col items-center justify-center py-20 px-6 max-w-md mx-auto text-center space-y-6 outline-none">
           <div className="rounded-full bg-red-100 dark:bg-red-950/50 p-4 text-red-600 dark:text-red-400">
             <svg className="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
@@ -89,7 +98,7 @@ function VerificationReportPage() {
           </div>
           <Link
             to="/jobs"
-            className="w-full px-4 py-2 text-sm font-semibold text-white bg-[#0a5c38] dark:bg-[#3fb68e] rounded-[6px] hover:opacity-90 cursor-pointer focus:outline-none focus:ring-2 focus:ring-ring inline-block"
+            className="w-full px-4 py-2 text-sm font-semibold text-white bg-[#0a5c38] dark:bg-[#3fb68e] dark:text-[#0c1015] rounded-[6px] hover:opacity-90 cursor-pointer focus:outline-none focus:ring-2 focus:ring-ring inline-block"
           >
             Back to Jobs
           </Link>
@@ -99,16 +108,24 @@ function VerificationReportPage() {
     );
   }
 
+  const canonicalJobSlug = jobSlug(report.title, report.ref);
+  const safeSource = safeExternalUrl(report.source_url);
+
   return (
     <div className="min-h-screen bg-background text-foreground">
+      <SeoHead
+        title={`Verification Report: ${report.title} (${report.ref}) | RecruitmentAlert`}
+        description={`Source verification evidence for ${report.title} by ${report.agency_name} (${report.agency_acronym}).`}
+        canonicalUrl={`/verification/${report.ref}`}
+      />
       <Nav />
-      <main className="mx-auto w-full max-w-[720px] px-4 sm:px-6 py-12 font-sans">
+      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[720px] px-4 sm:px-6 py-12 font-sans outline-none">
         <div className="mb-4">
-          <BackButton to="/jobs/$jobId" params={{ jobId: report.ref }} label="Back to Job Details" />
+          <BackButton to="/jobs/$jobId" params={{ jobId: canonicalJobSlug }} label="Back to Job Details" />
         </div>
         {/* Breadcrumb */}
         <div className="mb-6 font-mono text-[11px] uppercase tracking-wide text-muted-foreground">
-          <Link to="/" className="hover:text-primary">Home</Link> › <Link to="/jobs" className="hover:text-primary">Jobs</Link> › <Link to="/jobs/$jobId" params={{ jobId: report.ref }} className="hover:text-primary">{report.agency_acronym || 'Job Details'}</Link> › Verification Report
+          <Link to="/" className="hover:text-primary">Home</Link> › <Link to="/jobs" className="hover:text-primary">Jobs</Link> › <Link to="/jobs/$jobId" params={{ jobId: canonicalJobSlug }} className="hover:text-primary">{report.agency_acronym || 'Job Details'}</Link> › Verification Report
         </div>
 
         {/* Verification Status Badge */}
@@ -154,37 +171,49 @@ function VerificationReportPage() {
           <h2 className="text-[17px] font-semibold text-foreground">Source evidence</h2>
           <dl className="mt-6 space-y-4 text-[14px]">
             <div className="flex flex-col gap-1 sm:flex-row sm:gap-3">
-              <dt className="w-32 shrink-0 text-muted-foreground">Source URL</dt>
-              <dd>{report.source_url ? <a href={report.source_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 break-all text-primary hover:underline">{report.source_url}<ExternalLink className="size-3.5" /></a> : "Not available"}</dd>
+              <dt className="w-36 shrink-0 text-muted-foreground">Source URL</dt>
+              <dd>{safeSource ? <a href={safeSource} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 break-all text-primary hover:underline">{safeSource}<ExternalLink className="size-3.5" /></a> : "Not available"}</dd>
             </div>
             {report.verification_status && (
               <div className="flex flex-col gap-1 sm:flex-row sm:gap-3">
-                <dt className="w-32 shrink-0 text-muted-foreground">Status</dt>
+                <dt className="w-36 shrink-0 text-muted-foreground">Status</dt>
                 <dd className="capitalize">{report.verification_status === "likely" ? "Likely official — not fully verified" : report.verification_status}</dd>
               </div>
             )}
             {report.deadline && (
               <div className="flex flex-col gap-1 sm:flex-row sm:gap-3">
-                <dt className="w-32 shrink-0 text-muted-foreground">Deadline</dt>
+                <dt className="w-36 shrink-0 text-muted-foreground">Deadline</dt>
                 <dd>{report.deadline}</dd>
               </div>
             )}
             {report.closing_date && (
               <div className="flex flex-col gap-1 sm:flex-row sm:gap-3">
-                <dt className="w-32 shrink-0 text-muted-foreground">Closing date</dt>
-                <dd>{report.closing_date}</dd>
+                <dt className="w-36 shrink-0 text-muted-foreground">Closing date</dt>
+                <dd>{safeFormatDate(report.closing_date.slice(0, 10), report.closing_date)}</dd>
+              </div>
+            )}
+            {report.original_published_date && (
+              <div className="flex flex-col gap-1 sm:flex-row sm:gap-3">
+                <dt className="w-36 shrink-0 text-muted-foreground">Advert published</dt>
+                <dd>{safeFormatDate(report.original_published_date.slice(0, 10), report.original_published_date)}</dd>
               </div>
             )}
             {report.verified_at && (
               <div className="flex flex-col gap-1 sm:flex-row sm:gap-3">
-                <dt className="w-32 shrink-0 text-muted-foreground">Last verified</dt>
-                <dd>{new Date(report.verified_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</dd>
+                <dt className="w-36 shrink-0 text-muted-foreground">Last verified</dt>
+                <dd>{safeFormatDate(report.verified_at)}</dd>
+              </div>
+            )}
+            {report.last_checked_at && (
+              <div className="flex flex-col gap-1 sm:flex-row sm:gap-3">
+                <dt className="w-36 shrink-0 text-muted-foreground">Last checked</dt>
+                <dd>{safeFormatDate(report.last_checked_at)}</dd>
               </div>
             )}
             {report.published_at && (
               <div className="flex flex-col gap-1 sm:flex-row sm:gap-3">
-                <dt className="w-32 shrink-0 text-muted-foreground">Published here</dt>
-                <dd>{new Date(report.published_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</dd>
+                <dt className="w-36 shrink-0 text-muted-foreground">Published here</dt>
+                <dd>{safeFormatDate(report.published_at)}</dd>
               </div>
             )}
           </dl>

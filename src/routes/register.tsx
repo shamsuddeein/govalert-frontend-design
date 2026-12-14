@@ -1,11 +1,11 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Nav, Footer } from "../components/layout";
 import { User, Mail, Lock, ArrowRight, Eye, EyeOff, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../lib/api";
 import { cn } from "../lib/utils";
-import { initializeGoogleAuth, triggerGoogleSignIn, GoogleAuthButton } from "../lib/googleAuth";
+import { GoogleAuthButton } from "../lib/googleAuth";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 
@@ -34,16 +34,6 @@ function RegisterPage() {
     } else {
       toast.error(res.error || "Google sign-up failed. Please try again.");
     }
-  };
-
-  useEffect(() => {
-    initializeGoogleAuth(handleGoogleCredential);
-  }, []);
-
-  const handleGoogleSignUpClick = () => {
-    setGoogleLoading(true);
-    triggerGoogleSignIn(handleGoogleCredential);
-    setTimeout(() => setGoogleLoading(false), 8000);
   };
 
   const hasMinLength = password.length >= 8;
@@ -83,6 +73,7 @@ function RegisterPage() {
         title="Create an Account — RecruitmentAlert"
         description="Create a free RecruitmentAlert account to save jobs and follow verified Nigerian federal government recruitment openings."
         canonicalUrl="/register"
+        noindex
       />
       <Nav />
       <main id="main-content" tabIndex={-1} className="flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-6 sm:py-12 md:py-16 outline-none">
@@ -169,7 +160,7 @@ function RegisterPage() {
                   <CheckCircle2
                     className={cn(
                       "size-3.5 shrink-0 transition-colors",
-                      hasMinLength ? "text-[#166534]" : "text-[#9CA3AF]"
+                      hasMinLength ? "text-[#166534] dark:text-[#3fb68e]" : "text-[#9CA3AF]"
                     )}
                     aria-hidden="true"
                   />
@@ -182,7 +173,7 @@ function RegisterPage() {
                   <CheckCircle2
                     className={cn(
                       "size-3.5 shrink-0 transition-colors",
-                      hasNumber ? "text-[#166534]" : "text-[#9CA3AF]"
+                      hasNumber ? "text-[#166534] dark:text-[#3fb68e]" : "text-[#9CA3AF]"
                     )}
                     aria-hidden="true"
                   />
@@ -195,7 +186,7 @@ function RegisterPage() {
                   <CheckCircle2
                     className={cn(
                       "size-3.5 shrink-0 transition-colors",
-                      passwordsMatch ? "text-[#166534]" : "text-[#9CA3AF]"
+                      passwordsMatch ? "text-[#166534] dark:text-[#3fb68e]" : "text-[#9CA3AF]"
                     )}
                     aria-hidden="true"
                   />

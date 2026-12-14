@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { Nav, Footer } from "../components/layout";
-import { ShieldCheck, Mail, Send, AlertTriangle, MessageSquare, MapPin } from "lucide-react";
+import { Mail, Send, AlertTriangle, MessageSquare, MapPin } from "lucide-react";
 
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
@@ -70,8 +70,9 @@ function ContactPage() {
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Your Name</label>
+                  <label htmlFor="contact-name" className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Your Name</label>
                   <input
+                    id="contact-name"
                     type="text"
                     placeholder="Your full name"
                     value={name}
@@ -81,8 +82,9 @@ function ContactPage() {
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Your Email</label>
+                  <label htmlFor="contact-email" className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Your Email</label>
                   <input
+                    id="contact-email"
                     type="email"
                     placeholder="name@example.com"
                     value={email}
@@ -94,8 +96,9 @@ function ContactPage() {
               </div>
               <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Inquiry Department</label>
+                  <label htmlFor="contact-department" className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Inquiry Department</label>
                   <select
+                    id="contact-department"
                     value={inquiryType}
                     onChange={(e) => setInquiryType(e.target.value)}
                     className="h-11 w-full min-w-0 rounded-[10px] border border-border bg-background px-3.5 pr-10 py-2 text-sm focus:border-primary focus:outline-none"
@@ -107,8 +110,9 @@ function ContactPage() {
                   </select>
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Subject / Portal URL</label>
+                  <label htmlFor="contact-subject" className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Subject / Portal URL</label>
                   <input
+                    id="contact-subject"
                     type="text"
                     placeholder={inquiryType === "scam" ? "e.g., Suspicious Portal URL: http://nnpc-recruitment-portal.xyz" : "e.g., Account sync issue"}
                     value={subject}
@@ -119,8 +123,9 @@ function ContactPage() {
                 </div>
               </div>
               <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Description / Message</label>
+                <label htmlFor="contact-message" className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Description / Message</label>
                 <textarea
+                  id="contact-message"
                   rows={5}
                   placeholder="Tell us what you saw — where the link appeared and what it asked you to do."
                   value={message}
@@ -132,7 +137,7 @@ function ContactPage() {
               <div className="pt-2 flex justify-end">
                 <button
                   type="submit"
-                  className="inline-flex h-[44px] items-center gap-2 rounded-full bg-[#0a5c38] px-5 text-[13px] font-semibold text-white shadow-xs transition-colors hover:bg-[#084d2f] dark:bg-[#3fb68e] dark:hover:bg-[#359e7c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a5c38] disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+                  className="inline-flex h-[44px] items-center gap-2 rounded-full bg-[#0a5c38] px-5 text-[13px] font-semibold text-white shadow-xs transition-colors hover:bg-[#084d2f] dark:bg-[#3fb68e] dark:text-[#0c1015] dark:hover:bg-[#359e7c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a5c38] disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
                 >
                   <Send className="size-3.5" />
                   Send Report

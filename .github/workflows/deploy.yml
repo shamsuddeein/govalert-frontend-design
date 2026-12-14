@@ -1,16 +1,25 @@
-name: Deploy GovAlert
+name: CI — RecruitmentAlert
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
 jobs:
-  test:
+  verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
-      - name: Build check
-        run: |
-          npm ci
-          npm run build
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Typecheck
+        run: npx tsc --noEmit
+      - name: Unit tests
+        run: npm test
+      - name: Admin & API smoke tests
+        run: npx tsx scripts/admin-system-smoke.mts
+      - name: Production build
+        run: npm run build

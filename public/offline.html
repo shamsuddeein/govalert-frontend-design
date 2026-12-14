@@ -139,6 +139,9 @@
     }
     .btn-primary {
       background: var(--green);
+      color: #ffffff;
+    }
+    .dark .btn-primary {
       color: #0c1015;
     }
     .btn-secondary {
@@ -272,31 +275,43 @@
       if (!('caches' in window)) return;
       try {
         const cacheNames = await caches.keys();
-        const pageCacheName = cacheNames.find(c => c.includes('govalert-pages'));
+        const pageCacheName = cacheNames.find(c => c.includes('recruitmentalert-pages') || c.includes('govalert-pages'));
         if (!pageCacheName) return;
         const cache = await caches.open(pageCacheName);
         const requests = await cache.keys();
         const container = document.getElementById('cached-pages-container');
-        
-        if (requests.length > 0) {
-          const links = requests.map(req => {
-            const url = new URL(req.url);
-            if (url.pathname === '/' || url.pathname === '/jobs') return '';
-            const title = url.pathname.replace('/jobs/', '').replace('/', ' ').toUpperCase();
-            return `
-              <a href="${url.pathname}" class="cached-item">
-                <div>
-                  <div class="item-title">${title}</div>
-                  <div class="item-sub">Cached for offline access</div>
-                </div>
-                <span style="font-size: 12px; color: var(--green); font-weight: 600;">View &rarr;</span>
-              </a>
-            `;
-          }).filter(Boolean).join('');
-          
-          if (links) {
-            container.innerHTML += links;
-          }
+        if (!container) return;
+
+        for (const req of requests) {
+          const url = new URL(req.url);
+          if (url.origin !== window.location.origin) continue;
+          if (url.pathname === '/' || url.pathname === '/jobs' || url.pathname.startsWith('/admin') || url.pathname.startsWith('/dashboard')) continue;
+
+          const link = document.createElement('a');
+          link.href = url.pathname;
+          link.className = 'cached-item';
+
+          const left = document.createElement('div');
+          const titleEl = document.createElement('div');
+          titleEl.className = 'item-title';
+          titleEl.textContent = url.pathname.replace(/^\/jobs\//, '').replace(/\//g, ' ').trim().toUpperCase() || url.pathname;
+
+          const subEl = document.createElement('div');
+          subEl.className = 'item-sub';
+          subEl.textContent = 'Cached for offline access';
+
+          left.appendChild(titleEl);
+          left.appendChild(subEl);
+
+          const cta = document.createElement('span');
+          cta.style.fontSize = '12px';
+          cta.style.color = 'var(--green)';
+          cta.style.fontWeight = '600';
+          cta.textContent = 'View \u2192';
+
+          link.appendChild(left);
+          link.appendChild(cta);
+          container.appendChild(link);
         }
       } catch (e) {
         console.log('Cache inspect failed:', e);

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { useRouterState } from "@tanstack/react-router";
 import { X, Download, ShieldCheck } from "lucide-react";
 import { requestAndSubscribeWebPush } from "../lib/pushManager";
 
@@ -7,58 +8,68 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
 }
 
+function safeGetStorage(store: "local" | "session", key: string): string | null {
+  try {
+    return (store === "local" ? localStorage : sessionStorage).getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function safeSetStorage(store: "local" | "session", key: string, value: string): void {
+  try {
+    (store === "local" ? localStorage : sessionStorage).setItem(key, value);
+  } catch {
+    // ignore private-mode / quota errors
+  }
+}
+
 export function PwaInstallPrompt() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [visible, setVisible] = useState(false);
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
 
   useEffect(() => {
-    // 1. Check 7-day suppression period
-    const dismissedTime = localStorage.getItem("pwa_prompt_dismissed");
+    const dismissedTime = safeGetStorage("local", "pwa_prompt_dismissed");
     if (dismissedTime) {
       const daysSinceDismissed = (Date.now() - parseInt(dismissedTime, 10)) / (1000 * 3600 * 24);
-      if (daysSinceDismissed < 7) {
-        return;
-      }
+      if (daysSinceDismissed < 7) return;
     }
 
-    // 2. Check if already installed
-    if (window.matchMedia("(display-mode: standalone)").matches) {
-      return;
-    }
+    if (window.matchMedia("(display-mode: standalone)").matches) return;
 
-    // 3. Listen for browser install prompt trigger
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
       const event = e as BeforeInstallPromptEvent;
       setDeferredPrompt(event);
 
-      // Check listing view count threshold (display after viewing >= 2 listings)
-      const views = parseInt(sessionStorage.getItem("listing_views_count") || "0", 10);
-      if (views >= 2) {
-        setVisible(true);
-      }
+      const views = parseInt(safeGetStorage("session", "listing_views_count") || "0", 10);
+      if (views >= 2) setVisible(true);
     };
 
     const handleAppInstalled = () => {
       setVisible(false);
       setDeferredPrompt(null);
-      localStorage.setItem("pwa_installed", "true");
+      safeSetStorage("local", "pwa_installed", "true");
     };
 
     window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
     window.addEventListener("appinstalled", handleAppInstalled);
 
-    // Also check session storage updates periodically or on mount
-    const views = parseInt(sessionStorage.getItem("listing_views_count") || "0", 10);
-    if (views >= 2 && deferredPrompt) {
-      setVisible(true);
-    }
-
     return () => {
       window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
       window.removeEventListener("appinstalled", handleAppInstalled);
     };
-  }, [deferredPrompt]);
+  }, []);
+
+  // Re-evaluate listing view threshold on SPA route transitions
+  useEffect(() => {
+    if (!deferredPrompt || visible) return;
+    const dismissedTime = safeGetStorage("local", "pwa_prompt_dismissed");
+    if (dismissedTime && (Date.now() - parseInt(dismissedTime, 10)) / (1000 * 3600 * 24) < 7) return;
+    const views = parseInt(safeGetStorage("session", "listing_views_count") || "0", 10);
+    if (views >= 2) setVisible(true);
+  }, [pathname, deferredPrompt, visible]);
 
   const handleInstallClick = async () => {
     if (!deferredPrompt) return;
@@ -67,10 +78,9 @@ export function PwaInstallPrompt() {
     const choiceResult = await deferredPrompt.userChoice;
 
     if (choiceResult.outcome === "accepted") {
-      // Prompt for Push notification permission simultaneously
       requestAndSubscribeWebPush();
     } else {
-      localStorage.setItem("pwa_prompt_dismissed", Date.now().toString());
+      safeSetStorage("local", "pwa_prompt_dismissed", Date.now().toString());
     }
 
     setVisible(false);
@@ -79,14 +89,14 @@ export function PwaInstallPrompt() {
 
   const handleDismiss = () => {
     setVisible(false);
-    localStorage.setItem("pwa_prompt_dismissed", Date.now().toString());
+    safeSetStorage("local", "pwa_prompt_dismissed", Date.now().toString());
   };
 
   if (!visible || !deferredPrompt) return null;
 
   return (
     <div
-      role="banner"
+      role="region"
       aria-label="Install RecruitmentAlert Progressive Web App"
       className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-6 sm:max-w-md z-50 bg-card border border-[#0a5c38]/40 dark:border-[#3fb68e]/40 rounded-[12px] p-4 shadow-2xl animate-in slide-in-from-bottom-5 duration-300 font-sans"
     >

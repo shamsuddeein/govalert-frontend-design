@@ -1,7 +1,7 @@
 import { createFileRoute, Link, notFound, redirect } from '@tanstack/react-router'
 import { useState, useEffect } from "react";
 import { Nav, Footer } from "../components/layout";
-import { StatusBadge, JobsEmptyState, type Status } from "./index";
+import { StatusBadge, type Status } from "./index";
 import { api, ApiAgency, validateAndSanitizeAgency } from "../lib/api";
 import { fetchAgencyDetailForSsr, fetchAgencyJobsForSsr } from "../lib/ssr-data";
 import { safeFormatDate, closingLabel, daysLeftLabel, isJobClosed } from "../lib/formatDate";
@@ -107,17 +107,21 @@ function AgencyProfilePage() {
   };
 
   useEffect(() => {
+    setAgency(initialAgency);
+    setActiveJobs(initialJobs);
+    setError(null);
+    setLoading(!initialAgency);
     // When the loader already supplied the agency, there is nothing to
     // fetch — the client fetch only runs as a fallback (and for Retry).
     if (initialAgency) return;
     fetchAgencyData();
-  }, [agencyShort]);
+  }, [agencyShort, initialAgency, initialJobs]);
 
   if (loading) {
     return (
       <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans">
         <Nav />
-        <main className="mx-auto max-w-[720px] w-full px-4 sm:px-6 py-12 space-y-6">
+        <main id="main-content" tabIndex={-1} className="mx-auto max-w-[720px] w-full px-4 sm:px-6 py-12 space-y-6">
           <div className="h-6 bg-muted rounded w-1/4 animate-pulse" />
           <div className="h-8 bg-muted rounded w-1/2 animate-pulse" />
           <div className="h-16 bg-muted rounded w-full animate-pulse" />
@@ -135,7 +139,7 @@ function AgencyProfilePage() {
     return (
       <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans">
         <Nav />
-        <main className="flex-1 flex flex-col items-center justify-center py-20 px-6 max-w-md mx-auto text-center space-y-6">
+        <main id="main-content" tabIndex={-1} className="flex-1 flex flex-col items-center justify-center py-20 px-6 max-w-md mx-auto text-center space-y-6">
           <div className="rounded-[8px] bg-red-100 dark:bg-red-950/50 p-4 text-red-600 dark:text-red-400">
             <svg className="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
@@ -150,7 +154,7 @@ function AgencyProfilePage() {
           <div className="flex gap-4 w-full">
             <button
               onClick={fetchAgencyData}
-              className="flex-1 px-4 py-2 text-sm font-semibold text-white bg-[#0a5c38] dark:bg-[#3fb68e] rounded-full hover:opacity-90 cursor-pointer"
+              className="flex-1 px-4 py-2 text-sm font-semibold text-white bg-[#0a5c38] dark:bg-[#3fb68e] dark:text-[#0c1015] rounded-full hover:opacity-90 cursor-pointer"
             >
               Retry
             </button>
@@ -185,13 +189,13 @@ function AgencyProfilePage() {
     : "Yes. Government recruitment is free. Never pay for a form, shortlist or application slot.";
   const pageTitle = `Is ${agency.acronym} Recruiting Now? ${agency.acronym} Recruitment & Official Portal | RecruitmentAlert`;
   const pageMetaDescription = `${statusAnswer} Official ${agency.name} portal address and verified recruitment status. ${isPrivate ? "Application is free on the official company careers page." : "Government recruitment is free."}`;
+  const canonicalAgencySlug = agency.slug || agency.acronym.toLowerCase();
   const faqSchema = {
     "@context": "https://schema.org",
     "@type": "FAQPage",
     "mainEntity": [
       { "@type": "Question", "name": `Is ${agency.acronym} recruiting now?`, "acceptedAnswer": { "@type": "Answer", "text": statusAnswer } },
       { "@type": "Question", "name": `Is ${agency.acronym} recruitment free?`, "acceptedAnswer": { "@type": "Answer", "text": freeAnswer } },
-      { "@type": "Question", "name": `Where is the official ${agency.acronym} recruitment portal?`, "acceptedAnswer": { "@type": "Answer", "text": agency.portal_url ? `The official portal linked on this page is ${agency.portal_url}. Always confirm you are on the official site before entering your details.` : `Use the official ${agency.name} website linked from this page and confirm the address before entering your details.` } },
     ],
   };
 
@@ -200,7 +204,7 @@ function AgencyProfilePage() {
     "@type": isPrivate ? "Organization" : "GovernmentOrganization",
     "name": agency.name,
     "alternateName": agency.acronym,
-    "url": agency.portal_url || `https://www.recruitmentalert.com.ng/agencies/${agency.acronym.toLowerCase()}`,
+    "url": agency.portal_url || `https://www.recruitmentalert.com.ng/agencies/${canonicalAgencySlug}`,
     "description": agencyDescription,
     "sameAs": agency.portal_url || undefined
   };
@@ -239,7 +243,7 @@ function AgencyProfilePage() {
         jsonLd={[govtOrgSchema, breadcrumbSchema, faqSchema]}
       />
       <Nav />
-      <main className="mx-auto w-full max-w-[720px] px-4 sm:px-6 py-12">
+      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[720px] px-4 sm:px-6 py-12">
         <div className="mb-4">
           <BackButton to="/agencies" label="Back to Agency Directory" />
         </div>
@@ -297,7 +301,7 @@ function AgencyProfilePage() {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between mb-4 md:mb-2 md:justify-start md:gap-4 min-w-0">
                       <div className="font-sans text-[11px] text-muted-foreground uppercase truncate">REF: {job.id}</div>
-                      <StatusBadge status={job.status} />
+                      <StatusBadge status={isJobClosed(job.status === "new" ? "verified" : job.status, job.closingDate) ? "closed" : job.status} />
                     </div>
                     <h3 className="text-[17px] font-semibold text-foreground leading-snug">
                       {job.title}

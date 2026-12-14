@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useId, useRef } from "react";
 import { X } from "lucide-react";
 
 export interface AccessibleModalProps {
@@ -22,40 +22,33 @@ export function AccessibleModal({
 }: AccessibleModalProps) {
   const modalRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const reactId = useId();
 
   useEffect(() => {
-    if (isOpen) {
-      // Store element that had focus prior to modal opening
-      previousFocusRef.current = document.activeElement as HTMLElement;
+    if (!isOpen) return;
+    previousFocusRef.current = document.activeElement as HTMLElement | null;
+    document.body.style.overflow = "hidden";
 
-      // Lock body scroll
-      document.body.style.overflow = "hidden";
-
-      // Focus modal container or first interactive element
-      const timer = setTimeout(() => {
-        if (modalRef.current) {
-          const focusables = modalRef.current.querySelectorAll<HTMLElement>(
-            'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-          );
-          if (focusables.length > 0) {
-            focusables[0].focus();
-          } else {
-            modalRef.current.focus();
-          }
+    const timer = setTimeout(() => {
+      if (modalRef.current) {
+        const focusables = modalRef.current.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        );
+        if (focusables.length > 0) {
+          focusables[0].focus();
+        } else {
+          modalRef.current.focus();
         }
-      }, 50);
+      }
+    }, 50);
 
-      return () => {
-        clearTimeout(timer);
-        document.body.style.overflow = "";
-      };
-    } else {
+    return () => {
+      clearTimeout(timer);
       document.body.style.overflow = "";
-      // Restore previous focus
       if (previousFocusRef.current && typeof previousFocusRef.current.focus === "function") {
         previousFocusRef.current.focus();
       }
-    }
+    };
   }, [isOpen]);
 
   // Escape key and Focus trapping keyboard navigation
@@ -76,18 +69,23 @@ export function AccessibleModal({
           )
         ).filter((el) => el.offsetWidth > 0 || el.offsetHeight > 0);
 
-        if (focusables.length === 0) return;
+        if (focusables.length === 0) {
+          e.preventDefault();
+          modalRef.current.focus();
+          return;
+        }
 
         const firstEl = focusables[0];
         const lastEl = focusables[focusables.length - 1];
+        const insideModal = modalRef.current.contains(document.activeElement);
 
         if (e.shiftKey) {
-          if (document.activeElement === firstEl) {
+          if (!insideModal || document.activeElement === firstEl) {
             e.preventDefault();
             lastEl.focus();
           }
         } else {
-          if (document.activeElement === lastEl) {
+          if (!insideModal || document.activeElement === lastEl) {
             e.preventDefault();
             firstEl.focus();
           }
@@ -101,12 +99,12 @@ export function AccessibleModal({
 
   if (!isOpen) return null;
 
-  const titleId = `modal-title-${title.toLowerCase().replace(/\s+/g, "-")}`;
-  const descId = description ? `modal-desc-${title.toLowerCase().replace(/\s+/g, "-")}` : undefined;
+  const titleId = `modal-title-${reactId}`;
+  const descId = description ? `modal-desc-${reactId}` : undefined;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm animate-in fade-in-0 duration-200"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm animate-in fade-in-0 duration-200 overflow-y-auto"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           onClose();
@@ -120,7 +118,7 @@ export function AccessibleModal({
         aria-labelledby={titleId}
         aria-describedby={descId}
         tabIndex={-1}
-        className={`w-full ${maxWidth} rounded-[8px] border border-border bg-card p-6 shadow-xl outline-none font-sans space-y-4 ${className}`}
+        className={`w-full ${maxWidth} max-h-[90vh] overflow-y-auto rounded-[8px] border border-border bg-card p-6 shadow-xl outline-none font-sans space-y-4 ${className}`}
       >
         <div className="flex items-start justify-between gap-4 border-b border-border pb-4">
           <div>

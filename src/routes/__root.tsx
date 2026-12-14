@@ -20,7 +20,7 @@ function NotFoundComponent() {
           already a real 404 from the router. */}
       <title>Page Not Found | RecruitmentAlert</title>
       <meta name="robots" content="noindex" />
-      <Nav /><div className="flex flex-1 items-center justify-center px-4">
+      <Nav /><main id="main-content" tabIndex={-1} className="flex flex-1 items-center justify-center px-4 outline-none">
       <div className="max-w-md text-center">
         <h1 className="text-7xl font-bold text-foreground">404</h1>
         <h2 className="mt-4 text-xl font-semibold text-foreground">Page not found</h2>
@@ -36,7 +36,7 @@ function NotFoundComponent() {
           </Link>
         </div>
       </div>
-    </div><Footer /></div>
+    </main><Footer /></div>
   );
 }
 
@@ -70,7 +70,7 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
             ? "RecruitmentAlert was updated with new features. Please reload the page to get the latest version."
             : "Something went wrong on our end. You can try refreshing or head back home."}
         </p>
-        {error?.message && (
+        {import.meta.env.DEV && error?.message && (
           <div className="mt-3 p-3 text-xs font-mono text-red-600 bg-red-50 dark:bg-red-950/40 dark:text-red-400 rounded-[6px] border border-red-200 dark:border-red-900 text-left overflow-auto max-h-32">
             {error.message}
           </div>
@@ -124,12 +124,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "icon", href: "/favicon-32.png", type: "image/png", sizes: "32x32" },
       { rel: "icon", href: "/favicon-16.png", type: "image/png", sizes: "16x16" },
       { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
-      { rel: "preconnect", href: "https://fonts.googleapis.com" },
-      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
-      {
-        rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap",
-      },
     ],
   }),
   shellComponent: RootShell,
@@ -149,7 +143,7 @@ function RootShell({ children }: { children: ReactNode }) {
         />
         <HeadContent />
       </head>
-      <body className="overflow-x-hidden">
+      <body className="overflow-x-clip">
         <a
           href="#main-content"
           className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:px-4 focus:py-2.5 focus:bg-[#0a5c38] focus:text-white focus:font-semibold focus:rounded-[6px] focus:shadow-xl focus:outline-none focus:ring-2 focus:ring-white"

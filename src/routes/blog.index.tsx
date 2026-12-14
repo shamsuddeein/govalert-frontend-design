@@ -101,10 +101,10 @@ function mergePosts(apiPosts: BlogPost[]): BlogPost[] {
 function BlogIndexPage() {
   const { initialPosts } = Route.useLoaderData();
   const [posts, setPosts] = useState<BlogPost[]>(initialPosts ?? fallbackPosts);
-  const [loading, setLoading] = useState(true);
   const [activeCategory, setActiveCategory] = useState<CategoryFilter>("all");
 
   useEffect(() => {
+    if (initialPosts !== null) return;
     async function loadPosts() {
       try {
         const res = await api.getBlogPosts();
@@ -113,12 +113,10 @@ function BlogIndexPage() {
         }
       } catch (e) {
         // Fallback to static articles
-      } finally {
-        setLoading(false);
       }
     }
     loadPosts();
-  }, []);
+  }, [initialPosts]);
 
   const filteredPosts = useMemo(() => {
     if (activeCategory === "all") return posts;
@@ -183,7 +181,7 @@ function BlogIndexPage() {
               onClick={() => setActiveCategory("all")}
               className={`px-4 py-2 text-xs font-semibold rounded-full transition-all cursor-pointer ${
                 activeCategory === "all"
-                  ? "bg-[#0a5c38] dark:bg-[#3fb68e] text-white shadow-xs"
+                  ? "bg-[#0a5c38] dark:bg-[#3fb68e] text-white dark:text-[#0c1015] shadow-xs"
                   : "bg-white dark:bg-transparent text-muted-foreground hover:bg-[#f5f5f7] dark:hover:bg-white/[0.08] hover:text-foreground border border-border"
               }`}
             >
@@ -193,7 +191,7 @@ function BlogIndexPage() {
               onClick={() => setActiveCategory("recruitment")}
               className={`px-4 py-2 text-xs font-semibold rounded-full transition-all cursor-pointer ${
                 activeCategory === "recruitment"
-                  ? "bg-[#0a5c38] dark:bg-[#3fb68e] text-white shadow-xs"
+                  ? "bg-[#0a5c38] dark:bg-[#3fb68e] text-white dark:text-[#0c1015] shadow-xs"
                   : "bg-white dark:bg-transparent text-muted-foreground hover:bg-[#f5f5f7] dark:hover:bg-white/[0.08] hover:text-foreground border border-border"
               }`}
             >
@@ -203,7 +201,7 @@ function BlogIndexPage() {
               onClick={() => setActiveCategory("tech")}
               className={`px-4 py-2 text-xs font-semibold rounded-full transition-all cursor-pointer ${
                 activeCategory === "tech"
-                  ? "bg-[#0a5c38] dark:bg-[#3fb68e] text-white shadow-xs"
+                  ? "bg-[#0a5c38] dark:bg-[#3fb68e] text-white dark:text-[#0c1015] shadow-xs"
                   : "bg-white dark:bg-transparent text-muted-foreground hover:bg-[#f5f5f7] dark:hover:bg-white/[0.08] hover:text-foreground border border-border"
               }`}
             >

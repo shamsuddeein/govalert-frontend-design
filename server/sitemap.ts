@@ -21,9 +21,11 @@ function escapeXml(value: string): string {
 
 function toLastmod(value: string | null | undefined, fallback: string): string {
   if (!value) return fallback;
-  const parsed = new Date(value.replace(" ", "T"));
+  const raw = String(value).trim();
+  const normalized = /(Z|[+-]\d{2}:?\d{2})$/.test(raw) ? raw : `${raw.replace(" ", "T")}Z`;
+  const parsed = new Date(normalized);
   if (isNaN(parsed.getTime())) return fallback;
-  return parsed.toISOString().slice(0, 10);
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(parsed);
 }
 
 // Pages whose rendered content changed in a code fix without a
@@ -56,7 +58,7 @@ type SitemapUrl = {
 // missed newer agency and blog pages. Wired into src/server.ts next to
 // the /api/ handler, the same pattern the rest of the backend uses.
 export async function handleSitemapRequest(): Promise<Response> {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date());
 
   const urls: SitemapUrl[] = [
     { loc: "/", lastmod: today, changefreq: "daily", priority: "1.0" },
@@ -76,11 +78,28 @@ export async function handleSitemapRequest(): Promise<Response> {
     { loc: "/terms", lastmod: today, changefreq: "yearly", priority: "0.3" },
   ];
 
-  const jobRows = await db
-    .select({ id: alerts.id, title: alerts.title, updatedAt: alerts.updatedAt, createdAt: alerts.createdAt })
-    .from(alerts)
-    .where(eq(alerts.status, "APPROVED"))
-    .orderBy(desc(alerts.createdAt));
+  const [jobRows, agencyRows, postRows] = await Promise.all([
+    db
+      .select({ id: alerts.id, title: alerts.title, updatedAt: alerts.updatedAt, createdAt: alerts.createdAt })
+      .from(alerts)
+      .where(eq(alerts.status, "APPROVED"))
+      .orderBy(desc(alerts.createdAt)),
+    db
+      .select({ slug: agencies.slug, updatedAt: agencies.updatedAt })
+      .from(agencies)
+      .where(eq(agencies.isActive, true)),
+    db
+      .select({
+        slug: blogPosts.slug,
+        updatedAt: blogPosts.updatedAt,
+        publishedDate: blogPosts.publishedDate,
+        createdAt: blogPosts.createdAt,
+      })
+      .from(blogPosts)
+      .where(eq(blogPosts.isPublished, true))
+      .orderBy(desc(blogPosts.createdAt)),
+  ]);
+
   for (const job of jobRows) {
     urls.push({
       loc: `/jobs/${jobSlug(job.title, formatRef(job.id))}`,
@@ -90,10 +109,6 @@ export async function handleSitemapRequest(): Promise<Response> {
     });
   }
 
-  const agencyRows = await db
-    .select({ slug: agencies.slug, updatedAt: agencies.updatedAt })
-    .from(agencies)
-    .where(eq(agencies.isActive, true));
   for (const agency of agencyRows) {
     if (!agency.slug) continue;
     urls.push({
@@ -104,16 +119,6 @@ export async function handleSitemapRequest(): Promise<Response> {
     });
   }
 
-  const postRows = await db
-    .select({
-      slug: blogPosts.slug,
-      updatedAt: blogPosts.updatedAt,
-      publishedDate: blogPosts.publishedDate,
-      createdAt: blogPosts.createdAt,
-    })
-    .from(blogPosts)
-    .where(eq(blogPosts.isPublished, true))
-    .orderBy(desc(blogPosts.createdAt));
   for (const post of postRows) {
     if (!post.slug) continue;
     // Duplicate slugs 301 to their canonical article and must not be

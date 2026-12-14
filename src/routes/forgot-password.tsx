@@ -16,9 +16,10 @@ function ForgotPasswordPage() {
         title="Reset Password — RecruitmentAlert"
         description="How to get back into your RecruitmentAlert account if you are locked out."
         canonicalUrl="/forgot-password"
+        noindex
       />
       <Nav />
-      <main className="flex-1 flex flex-col items-center justify-center px-6 py-16">
+      <main id="main-content" tabIndex={-1} className="flex-1 flex flex-col items-center justify-center px-6 py-16 outline-none">
         <div className="w-full max-w-md rounded-[18px] bg-muted/50 p-8 relative">
           <div className="mb-4">
             <BackButton to="/sign-in" label="Back to Sign In" />

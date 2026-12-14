@@ -7,13 +7,12 @@ import {
   CheckCircle,
   XCircle,
   Loader2,
-  AlertTriangle,
-  Globe,
 } from "lucide-react";
 import { toast } from "sonner";
 import { adminApi, AdminAgency } from "../lib/adminApi";
-import { cn } from "../lib/utils";
+import { safeFormatDate } from "../lib/formatDate";
 import { AccessibleModal } from "../components/AccessibleModal";
+import { ConfirmDialog } from "../components/admin/ConfirmDialog";
 import { ImageUpload } from "../components/admin/ImageUpload";
 import { agencyLogoIsInitialsFallback } from "../lib/agencyLogos";
 
@@ -21,18 +20,19 @@ export const Route = createFileRoute("/admin/agencies")({
   component: AdminAgenciesComponent,
 });
 
-function formatDate(dateStr?: string): string {
-  if (!dateStr) return ":";
-  try {
-    return new Date(dateStr).toLocaleDateString("en-NG", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    });
-  } catch {
-    return dateStr;
-  }
-}
+const AGENCY_CATEGORIES = [
+  "Security and Law Enforcement",
+  "Civil Service",
+  "Finance and Revenue",
+  "Energy and Resources",
+  "Private Sector",
+  "Health",
+  "Education",
+  "Transport and Infrastructure",
+  "Statistics & Data",
+  "Judiciary & Legal",
+  "Other",
+] as const;
 
 function AdminAgenciesComponent() {
   const [agencies, setAgencies] = useState<AdminAgency[]>([]);
@@ -44,7 +44,6 @@ function AdminAgenciesComponent() {
   const [selectedAgency, setSelectedAgency] = useState<AdminAgency | null>(null);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [deactivatingAgency, setDeactivatingAgency] = useState<AdminAgency | null>(null);
-  const [deactivatingInFlight, setDeactivatingInFlight] = useState(false);
 
   const loadAgencies = async () => {
     setLoading(true);
@@ -69,7 +68,6 @@ function AdminAgenciesComponent() {
 
   const confirmDeactivate = async () => {
     if (!deactivatingAgency) return;
-    setDeactivatingInFlight(true);
     try {
       await adminApi.deleteAgency(deactivatingAgency.id);
       toast.success(`Agency '${deactivatingAgency.name}' deactivated.`);
@@ -80,8 +78,6 @@ function AdminAgenciesComponent() {
       loadAgencies();
     } catch (err: any) {
       toast.error(err?.message || "Failed to deactivate agency.");
-    } finally {
-      setDeactivatingInFlight(false);
     }
   };
 
@@ -121,23 +117,17 @@ function AdminAgenciesComponent() {
           />
         </form>
 
-        <div className="w-full sm:w-48">
+        <div className="w-full sm:w-56">
           <select
+            aria-label="Filter agencies by category"
             value={category}
             onChange={(e) => setCategory(e.target.value)}
             className="h-[44px] w-full px-3 bg-card border border-border rounded-[6px] text-xs font-medium text-foreground outline-none cursor-pointer focus:border-primary font-sans"
           >
             <option value="">All Categories</option>
-            <option value="Security and Law Enforcement">Security & Law Enforcement</option>
-            <option value="Finance and Revenue">Finance & Revenue</option>
-            <option value="Energy and Resources">Utilities & Energy</option>
-            <option value="Private Sector">Private Sector</option>
-            <option value="Health">Health & Pharma</option>
-            <option value="Education">Education & Research</option>
-            <option value="Transport and Infrastructure">Transport & Aviation</option>
-            <option value="Statistics & Data">Statistics & Data</option>
-            <option value="Judiciary & Legal">Judiciary & Legal</option>
-            <option value="Other">Other</option>
+            {AGENCY_CATEGORIES.map((cat) => (
+              <option key={cat} value={cat}>{cat}</option>
+            ))}
           </select>
         </div>
       </div>
@@ -175,8 +165,17 @@ function AdminAgenciesComponent() {
                     onClick={() => setSelectedAgency(agency)}
                     className="hover:bg-muted/40 cursor-pointer transition-colors group"
                   >
-                    <td className="p-3.5 font-mono font-bold text-primary group-hover:underline">
-                      {agency.acronym}
+                    <td className="p-3.5 font-mono font-bold text-primary">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedAgency(agency);
+                        }}
+                        className="font-mono font-bold text-primary group-hover:underline hover:underline text-left cursor-pointer"
+                      >
+                        {agency.acronym}
+                      </button>
                     </td>
                     <td className="p-3.5 font-semibold text-foreground max-w-xs truncate font-sans">
                       {agency.name}
@@ -195,7 +194,7 @@ function AdminAgenciesComponent() {
                     </td>
                     <td className="p-3.5 font-mono">
                       <span className="px-2 py-0.5 rounded-[6px] bg-muted text-foreground border border-border font-bold">
-                        {agency.vetted_score}/100
+                        {agency.vetted_score != null ? `${agency.vetted_score}/100` : "\u2014"}
                       </span>
                     </td>
                     <td className="p-3.5 font-mono text-foreground font-semibold">
@@ -205,7 +204,7 @@ function AdminAgenciesComponent() {
                       {agency.subscriber_count ?? 0}
                     </td>
                     <td className="p-3.5 font-mono text-muted-foreground">
-                      {formatDate(agency.updated_at || agency.created_at)}
+                      {safeFormatDate(agency.updated_at || agency.created_at, "\u2014")}
                     </td>
                   </tr>
                 ))}
@@ -242,38 +241,13 @@ function AdminAgenciesComponent() {
 
       {/* Deactivation Confirmation Dialog */}
       {deactivatingAgency && (
-        <div className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-card border border-destructive/40 rounded-[8px] p-6 max-w-md w-full shadow-lg space-y-4 font-sans text-xs">
-            <div className="flex items-center gap-3 text-destructive font-sans font-bold text-sm">
-              <AlertTriangle className="h-5 w-5 shrink-0" />
-              <span>Confirm Agency Deactivation</span>
-            </div>
-
-            <p className="text-foreground leading-relaxed font-sans">
-              This will hide <strong className="text-foreground font-mono">{deactivatingAgency.name}</strong> from the public site. Continue?
-            </p>
-
-            <div className="flex items-center justify-end gap-3 pt-3 border-t border-border font-sans">
-              <button
-                type="button"
-                onClick={() => setDeactivatingAgency(null)}
-                disabled={deactivatingInFlight}
-                className="px-4 py-2 bg-muted hover:bg-muted/80 text-foreground rounded-[6px] cursor-pointer font-semibold"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={confirmDeactivate}
-                disabled={deactivatingInFlight}
-                className="px-4 py-2 bg-destructive hover:bg-destructive/90 text-white font-semibold rounded-[6px] flex items-center gap-1.5 shadow-sm cursor-pointer"
-              >
-                {deactivatingInFlight && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                <span>Confirm Deactivate</span>
-              </button>
-            </div>
-          </div>
-        </div>
+        <ConfirmDialog
+          title="Confirm Agency Deactivation"
+          description={`This will hide ${deactivatingAgency.name} from the public site. You can reactivate it anytime by editing the agency.`}
+          confirmLabel="Confirm Deactivate"
+          onConfirm={confirmDeactivate}
+          onClose={() => setDeactivatingAgency(null)}
+        />
       )}
     </div>
   );
@@ -438,15 +412,12 @@ function AgencyFormModal({
               onChange={(e) => setCategory(e.target.value)}
               className="w-full px-3 py-2 bg-background border border-border rounded-[6px] text-foreground font-sans focus:outline-none focus:border-primary"
             >
-              <option value="Security and Law Enforcement">Security and Law Enforcement</option>
-              <option value="Civil Service">Civil Service</option>
-              <option value="Transport and Infrastructure">Transport and Infrastructure</option>
-              <option value="Energy and Resources">Energy and Resources</option>
-                    <option value="Private Sector">Private Sector</option>
-              <option value="Finance and Revenue">Finance and Revenue</option>
-              <option value="Education">Education</option>
-              <option value="Health">Health</option>
-              <option value="Judiciary & Legal">Judiciary & Legal</option>
+              {AGENCY_CATEGORIES.map((cat) => (
+                <option key={cat} value={cat}>{cat}</option>
+              ))}
+              {category && !AGENCY_CATEGORIES.includes(category as any) && (
+                <option value={category}>{category}</option>
+              )}
             </select>
           </div>
 
@@ -523,6 +494,19 @@ function AgencyFormModal({
       </p>
     </div>
 
+    <div className="flex items-center gap-2.5 pt-1">
+      <input
+        id="agency-is-active"
+        type="checkbox"
+        checked={isActive}
+        onChange={(e) => setIsActive(e.target.checked)}
+        className="size-4 rounded accent-[#0a5c38]"
+      />
+      <label htmlFor="agency-is-active" className="font-semibold text-foreground cursor-pointer font-sans">
+        Active on public directory (uncheck to hide; re-check to reactivate)
+      </label>
+    </div>
+
     {saveError && (
       <p role="alert" className="rounded-[6px] bg-destructive/10 px-3 py-2 text-destructive font-sans">
         {saveError}
@@ -531,7 +515,7 @@ function AgencyFormModal({
 
     {/* Action Buttons */}
         <div className="pt-3 border-t border-border flex items-center justify-between">
-          {agency ? (
+          {agency && agency.is_active ? (
             <button
               type="button"
               onClick={onDeactivateRequest}

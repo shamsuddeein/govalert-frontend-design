@@ -1,27 +1,50 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 import { Nav, Footer } from "../components/layout";
 import { StatusBadge, type Status } from "./index";
 import { toast } from "sonner";
-import { safeFormatDate } from "../lib/formatDate";
-import { isAuthenticated, api, type ApiWebNotification, type ApiKeywordWatcher } from "../lib/api"; import { getAdminUser } from "../lib/adminApi";
+import { safeFormatDate, isJobClosed } from "../lib/formatDate";
+import { jobSlug } from "../lib/jobSlug";
+import { isAuthenticated, api, type ApiWebNotification, type ApiKeywordWatcher } from "../lib/api";
+import { getAdminUser } from "../lib/adminApi";
 
 export const Route = createFileRoute("/dashboard")({
   component: DashboardPage,
 });
 
+function parseTabFromSearch(searchStr: string): "saved" | "notifications" | "alerts" | "profile" | "settings" | null {
+  const tab = new URLSearchParams(searchStr).get("tab");
+  if (tab === "saved" || tab === "notifications" || tab === "alerts" || tab === "profile" || tab === "settings") {
+    return tab;
+  }
+  return null;
+}
+
 function DashboardPage() {
-  const navigate = useNavigate(); const adminUser = getAdminUser(); const isStaff = Boolean(adminUser?.is_staff || adminUser?.is_superuser);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [isStaff, setIsStaff] = useState(false);
 
   const [activeTab, setActiveTab] = useState<"saved" | "notifications" | "alerts" | "profile" | "settings">(() => {
     if (typeof window !== "undefined") {
-      const tab = new URLSearchParams(window.location.search).get("tab");
-      if (tab === "notifications" || tab === "alerts" || tab === "profile" || tab === "settings") return tab;
+      return parseTabFromSearch(window.location.search) || "saved";
     }
     return "saved";
   });
+
+  useEffect(() => {
+    const adminUser = getAdminUser();
+    setIsStaff(Boolean(adminUser?.is_staff || adminUser?.is_superuser));
+  }, []);
+
+  useEffect(() => {
+    const tabFromUrl = parseTabFromSearch(location.searchStr || "");
+    if (tabFromUrl) {
+      setActiveTab(tabFromUrl);
+    }
+  }, [location.searchStr]);
   const [newKeyword, setNewKeyword] = useState("");
   const [addingKeyword, setAddingKeyword] = useState(false);
   const [savedJobs, setSavedJobs] = useState<any[]>([]);
@@ -75,10 +98,18 @@ function DashboardPage() {
           email: profileRes.email || "",
           phone: profileRes.phone || "",
         });
+      } else if (!isAuthenticated()) {
+        toast.error("Your session has expired. Please sign in again.");
+        navigate({ to: "/sign-in" });
+        return;
       }
 
       if (jobsRes) {
-        setSavedJobs(jobsRes); setKeywordWatchers(watchersRes || []);
+        setSavedJobs(jobsRes);
+      }
+
+      if (watchersRes) {
+        setKeywordWatchers(watchersRes);
       }
 
       if (notifRes) {
@@ -184,13 +215,25 @@ function DashboardPage() {
   if (!authChecked) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
-      <p className="text-sm text-muted-foreground">Loading...</p>
+        <SeoHead
+          title="Applicant Dashboard — RecruitmentAlert"
+          description="Manage your saved jobs, keyword alerts, notifications, and account details."
+          canonicalUrl="/dashboard"
+          noindex
+        />
+        <p className="text-sm text-muted-foreground">Loading...</p>
       </div>
     );
   }
 
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25 font-sans">
+      <SeoHead
+        title="Applicant Dashboard — RecruitmentAlert"
+        description="Manage your saved jobs, keyword alerts, notifications, and account details."
+        canonicalUrl="/dashboard"
+        noindex
+      />
       <Nav />
       <main id="main-content" tabIndex={-1} className="mx-auto max-w-[1184px] px-4 sm:px-6 py-8 sm:py-12 outline-none font-sans">
         <div className="mb-4">
@@ -201,8 +244,17 @@ function DashboardPage() {
           <div>
             <h1 className="flex flex-wrap items-center gap-3 text-3xl sm:text-4xl font-bold tracking-tight text-primary">Applicant Dashboard{isStaff && (<Link to="/admin" className="rounded-full bg-[#0a5c38] px-3 py-1.5 text-xs font-semibold text-white transition-opacity hover:opacity-90 dark:bg-[#3fb68e] dark:text-zinc-950">Admin</Link>)}</h1>
             <p className="mt-1 text-sm text-muted-foreground leading-relaxed">
-              Your saved jobs and account details.
+              Your saved jobs, keyword alerts, notifications, and account details.
             </p>
+          </div>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="inline-flex h-10 items-center justify-center rounded-full border border-border bg-card px-4 text-xs font-semibold text-muted-foreground transition-colors hover:border-[#b91c1c]/40 hover:text-[#b91c1c] cursor-pointer"
+            >
+              Sign out
+            </button>
           </div>
         </div>
 
@@ -315,11 +367,22 @@ function DashboardPage() {
                   </span>
                 </div>
 
-                {savedJobs.length > 0 ? (
+                {loadingJobs ? (
+                  <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:grid-cols-2" aria-busy="true">
+                    {[1, 2].map((idx) => (
+                      <div key={idx} className="h-48 animate-pulse rounded-[18px] bg-muted/50 p-6" />
+                    ))}
+                  </div>
+                ) : savedJobs.length > 0 ? (
                   <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:grid-cols-2">
                     {savedJobs.map((job) => {
                       const ref = job.ref || job.id;
                       const agency = job.agency_name || job.agency;
+                      const badgeStatus: Status = isJobClosed(job.status, job.closing_date)
+                        ? "closed"
+                        : job.status === "new_opening"
+                          ? "new"
+                          : ((job.status || "verified") as Status);
                       return (
                         <div
                           key={ref}
@@ -328,7 +391,7 @@ function DashboardPage() {
                           <div className="space-y-4">
                             <div className="flex items-center justify-between gap-2 min-w-0">
                               <span className="font-mono text-[11px] text-muted-foreground truncate min-w-0">REF: {ref}</span>
-                              <StatusBadge status={job.status === "new_opening" ? "new" : job.status} />
+                              <StatusBadge status={badgeStatus} />
                             </div>
 
                             <div>
@@ -343,17 +406,18 @@ function DashboardPage() {
                             <div className="border-t border-border pt-4 grid grid-cols-2 gap-x-4 gap-y-2 text-[13px]">
                               <div>
                                 <span className="block text-muted-foreground text-[12px]">Deadline</span>
-                                <span className="font-medium text-foreground">{job.deadline || "Pending"}</span>
+                                <span className="font-medium text-foreground">{job.deadline ? safeFormatDate(job.deadline) : "See official notice"}</span>
                               </div>
                               <div>
                                 <span className="block text-muted-foreground text-[12px]">Positions</span>
-                                <span className="font-medium text-foreground">{job.positions || "Multiple"}</span>
+                                <span className="font-medium text-foreground">{job.positions || "See official notice"}</span>
                               </div>
                             </div>
                           </div>
 
                           <div className="mt-6 pt-3 flex items-center justify-between border-t border-border/40">
                             <button
+                              type="button"
                               onClick={() => handleRemoveSaved(ref)}
                               className="inline-flex h-[32px] items-center justify-center rounded-[10px] border border-border bg-card px-3 text-xs font-semibold text-muted-foreground hover:text-[#b91c1c] hover:border-[#b91c1c]/40 cursor-pointer"
                             >
@@ -361,7 +425,7 @@ function DashboardPage() {
                             </button>
                             <Link
                               to="/jobs/$jobId"
-                              params={{ jobId: ref }}
+                              params={{ jobId: jobSlug(job.title || "", ref) }}
                               className="text-[13px] text-[#0a5c38] dark:text-[#3fb68e] hover:underline font-semibold"
                             >
                               View details &rarr;
@@ -416,8 +480,8 @@ function DashboardPage() {
                 } finally { setAddingKeyword(false); }
               }}
             >
-              <input value={newKeyword} onChange={(e) => setNewKeyword(e.target.value)} placeholder="e.g. customs, nursing, Kaduna, all openings" maxLength={100} className="flex-1 rounded-full border border-border bg-background px-4 py-2.5 text-sm outline-none focus:border-[#0a5c38] dark:focus:border-[#3fb68e]" />
-              <button type="submit" disabled={addingKeyword || !newKeyword.trim()} className="inline-flex h-[42px] items-center justify-center rounded-full bg-[#0a5c38] px-5 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer">{addingKeyword ? "Adding…" : "Add alert"}</button>
+              <input aria-label="Keyword alert" value={newKeyword} onChange={(e) => setNewKeyword(e.target.value)} placeholder="e.g. customs, nursing, Kaduna, all openings" maxLength={100} className="flex-1 rounded-full border border-border bg-background px-4 py-2.5 text-sm outline-none focus:border-[#0a5c38] dark:focus:border-[#3fb68e]" />
+              <button type="submit" disabled={addingKeyword || !newKeyword.trim() || !profileForm.email} className="inline-flex h-[42px] items-center justify-center rounded-full bg-[#0a5c38] px-5 text-xs font-semibold text-white dark:bg-[#3fb68e] dark:text-[#0c1015] disabled:opacity-50 cursor-pointer">{addingKeyword ? "Adding…" : "Add alert"}</button>
             </form>
             {keywordWatchers.length > 0 ? (
               <div className="space-y-3">
@@ -451,6 +515,7 @@ function DashboardPage() {
                 </p>
                 <Link
                   to="/search"
+                  search={{ q: "" }}
                   className="mt-6 inline-flex h-[40px] items-center justify-center rounded-full bg-primary px-5 text-xs font-semibold text-primary-foreground hover:bg-[#0a5c38]/95"
                 >
                   Search Recruitments
@@ -483,17 +548,18 @@ function DashboardPage() {
                     {notifications.map((notif) => {
                       const isUnread = !notif.is_read;
                       return (
-                        <div
+                        <button
+                          type="button"
                           key={notif.id}
                           onClick={() => handleNotificationClick(notif)}
-                          className={`relative flex items-start gap-4 rounded-[18px] border p-4 transition-all cursor-pointer ${
+                          className={`relative flex w-full text-left items-start gap-4 rounded-[18px] border p-4 transition-all cursor-pointer ${
                             isUnread
                               ? "bg-muted/50 border-[#0a5c38]/40 dark:border-[#3fb68e]/40 hover:border-[#0a5c38]"
                               : "bg-muted/50 border-border hover:border-border/80"
                           }`}
                         >
                           {isUnread && (
-                            <span className="absolute left-2.5 top-3.5 size-2 rounded-full bg-[#0a5c38] dark:bg-[#3fb68e]" />
+                            <span className="absolute left-2.5 top-3.5 size-2 rounded-full bg-[#0a5c38] dark:bg-[#3fb68e]" aria-hidden="true" />
                           )}
 
                           <div className="flex-1 space-y-1 pl-2">
@@ -513,12 +579,12 @@ function DashboardPage() {
                                 </h4>
                               </div>
                               <span className="text-[10px] text-muted-foreground font-mono shrink-0">
-                                {new Date(notif.created_at).toLocaleDateString("en-NG", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
+                                {safeFormatDate(notif.created_at)}
                               </span>
                             </div>
                             <p className="text-sm text-muted-foreground leading-relaxed">{notif.body}</p>
                           </div>
-                        </div>
+                        </button>
                       );
                     })}
                   </div>
@@ -544,10 +610,11 @@ function DashboardPage() {
                 <form onSubmit={handleSaveProfile} className="space-y-4">
                   <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
                     <div className="flex flex-col gap-1.5">
-                      <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                      <label htmlFor="profile-first-name" className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                         First Name
                       </label>
                       <input
+                        id="profile-first-name"
                         type="text"
                         required
                         value={profileForm.firstName}
@@ -557,10 +624,11 @@ function DashboardPage() {
                     </div>
 
                     <div className="flex flex-col gap-1.5">
-                      <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                      <label htmlFor="profile-last-name" className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                         Last Name
                       </label>
                       <input
+                        id="profile-last-name"
                         type="text"
                         required
                         value={profileForm.lastName}
@@ -570,10 +638,11 @@ function DashboardPage() {
                     </div>
 
                     <div className="flex flex-col gap-1.5">
-                      <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                      <label htmlFor="profile-email" className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                         Email Address
                       </label>
                       <input
+                        id="profile-email"
                         type="email"
                         disabled
                         value={profileForm.email}
@@ -582,10 +651,11 @@ function DashboardPage() {
                     </div>
 
                     <div className="flex flex-col gap-1.5">
-                      <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                      <label htmlFor="profile-phone" className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                         Phone Number
                       </label>
                       <input
+                        id="profile-phone"
                         type="text"
                         placeholder="+234 812 345 6789"
                         value={profileForm.phone}
@@ -625,10 +695,11 @@ function DashboardPage() {
                   <form onSubmit={handleChangePassword} className="space-y-4">
                     <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-3">
                       <div className="flex flex-col gap-1.5">
-                        <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                        <label htmlFor="password-current" className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                           Current Password
                         </label>
                         <input
+                          id="password-current"
                           type="password"
                           required
                           placeholder="••••••••"
@@ -639,10 +710,11 @@ function DashboardPage() {
                       </div>
 
                       <div className="flex flex-col gap-1.5">
-                        <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                        <label htmlFor="password-new" className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                           New Password
                         </label>
                         <input
+                          id="password-new"
                           type="password"
                           required
                           placeholder="••••••••"
@@ -653,10 +725,11 @@ function DashboardPage() {
                       </div>
 
                       <div className="flex flex-col gap-1.5">
-                        <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                        <label htmlFor="password-confirm" className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                           Confirm New Password
                         </label>
                         <input
+                          id="password-confirm"
                           type="password"
                           required
                           placeholder="••••••••"

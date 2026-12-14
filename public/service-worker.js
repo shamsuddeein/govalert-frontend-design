@@ -9,11 +9,16 @@
  * 4. Web Push API: Receives and displays instant recruitment alerts.
  */
 
-const VERSION = "v2.5.6";
-const STATIC_CACHE = `govalert-static-${VERSION}`;
-const PAGE_CACHE = `govalert-pages-${VERSION}`;
-const OFFLINE_CACHE = `govalert-offline-${VERSION}`;
+const VERSION = "v2.6.0";
+const STATIC_CACHE = `recruitmentalert-static-${VERSION}`;
+const PAGE_CACHE = `recruitmentalert-pages-${VERSION}`;
+const OFFLINE_CACHE = `recruitmentalert-offline-${VERSION}`;
 const MAX_PAGE_CACHE_SIZE = 50;
+const PRIVATE_PREFIXES = ["/admin", "/dashboard", "/sign-in", "/register", "/forgot-password"];
+
+function isPrivateRoute(pathname) {
+  return PRIVATE_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+}
 
 const STATIC_ASSETS = [
   "/manifest.json",
@@ -76,8 +81,8 @@ self.addEventListener("fetch", (event) => {
   const request = event.request;
   const url = new URL(request.url);
 
-  // Skip non-GET, API calls, or chrome-extension requests
-  if (request.method !== "GET" || url.pathname.startsWith("/api/")) {
+  // Skip non-GET, cross-origin, API calls, or extension requests
+  if (request.method !== "GET" || url.origin !== self.location.origin || url.pathname.startsWith("/api/")) {
     return;
   }
 
@@ -101,7 +106,7 @@ self.addEventListener("fetch", (event) => {
           }
           return response;
         } catch (err) {
-          return (await caches.match("/offline.html")) || Response.error();
+          return Response.error();
         }
       })()
     );
@@ -115,38 +120,32 @@ self.addEventListener("fetch", (event) => {
       request.headers.get("accept").includes("text/html"));
 
   if (isNavigation) {
+    // Never cache authenticated or admin pages on shared devices
+    if (isPrivateRoute(url.pathname)) {
+      return;
+    }
+
     event.respondWith(
       (async () => {
-        // 3-second network race promise
-        const networkFetch = new Promise((resolve, reject) => {
-          const timeoutId = setTimeout(() => reject(new Error("Network timeout")), 3000);
-
-          fetch(request)
-            .then((response) => {
-              clearTimeout(timeoutId);
-              if (response && response.status === 200) {
-                const responseClone = response.clone();
-                caches.open(PAGE_CACHE).then((cache) => {
-                  cache.put(request, responseClone);
-                  trimCache(PAGE_CACHE, MAX_PAGE_CACHE_SIZE);
-                });
-              }
-              resolve(response);
-            })
-            .catch((err) => {
-              clearTimeout(timeoutId);
-              reject(err);
-            });
-        });
-
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 3000);
         try {
-          return await networkFetch;
+          const response = await fetch(request, { signal: controller.signal });
+          clearTimeout(timeoutId);
+          if (response && response.status === 200) {
+            const responseClone = response.clone();
+            caches.open(PAGE_CACHE).then((cache) => {
+              cache.put(request, responseClone);
+              trimCache(PAGE_CACHE, MAX_PAGE_CACHE_SIZE);
+            });
+          }
+          return response;
         } catch (err) {
+          clearTimeout(timeoutId);
           // Network failed or timed out > 3s: serve cached copy or offline page
           const cachedPage = await caches.match(request);
           if (cachedPage) return cachedPage;
 
-          // If home or jobs not in cache, fallback to offline.html
           const offlineFallback = await caches.match("/offline.html");
           if (offlineFallback) return offlineFallback;
 
@@ -201,13 +200,27 @@ self.addEventListener("notificationclick", (event) => {
 
   if (event.action === "close") return;
 
-  const targetUrl = event.notification.data?.url || "/jobs";
+  const rawUrl = event.notification.data?.url || "/jobs";
+  let targetUrl = "/jobs";
+  try {
+    const resolved = new URL(rawUrl, self.location.origin);
+    if (resolved.origin === self.location.origin) {
+      targetUrl = resolved.pathname + resolved.search + resolved.hash;
+    }
+  } catch {
+    targetUrl = "/jobs";
+  }
 
   event.waitUntil(
     clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
       for (const client of clientList) {
-        if (client.url.includes(targetUrl) && "focus" in client) {
-          return client.focus();
+        try {
+          const clientPath = new URL(client.url).pathname;
+          if (clientPath === targetUrl && "focus" in client) {
+            return client.focus();
+          }
+        } catch {
+          // ignore malformed client URL
         }
       }
       if (clients.openWindow) {

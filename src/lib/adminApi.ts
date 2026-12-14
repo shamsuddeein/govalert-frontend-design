@@ -220,7 +220,7 @@ export interface AdminSystemHealth {
     total_portals?: number;
     last_audit_at?: string | null;
     changes_detected_today: number;
-    system_operational: boolean;
+    system_operational: boolean | null;
     visitor_stats?: VisitorStats;
   };
   portals_breakdown: Array<{
@@ -306,8 +306,8 @@ export const clearAdminTokens = () => {
 
 export const isAdminAuthenticated = (): boolean => Boolean(getAdminAccessToken());
 
-// Flag to prevent infinite retry loops during silent refresh
-let isRefreshingAdminToken = false;
+// Shared in-flight refresh promise so concurrent admin 401s coalesce cleanly
+let adminRefreshPromise: Promise<string | null> | null = null;
 
 // ─── HTTP Request Helper ───────────────────────────────────────────────────────
 
@@ -333,22 +333,22 @@ async function adminRequest<T>(
       headers,
     });
 
-    // 401 Unauthorized handling : attempt silent refresh once
+    // 401 Unauthorized handling: coalesce concurrent refreshes and retry once
     if (res.status === 401 && !isRetry && !endpoint.includes("/auth/login/")) {
-      if (!isRefreshingAdminToken) {
-        isRefreshingAdminToken = true;
-        const newAccess = await adminApi.refreshToken();
-        isRefreshingAdminToken = false;
-        if (newAccess) {
-          return adminRequest<T>(endpoint, options, true);
-        } else {
-          clearAdminTokens();
-          if (typeof window !== "undefined" && !window.location.pathname.includes("/admin/login")) {
-            window.location.href = "/admin/login";
-          }
-          return null;
-        }
+      if (!adminRefreshPromise) {
+        adminRefreshPromise = adminApi.refreshToken().finally(() => {
+          adminRefreshPromise = null;
+        });
       }
+      const newAccess = await adminRefreshPromise;
+      if (newAccess) {
+        return adminRequest<T>(endpoint, options, true);
+      }
+      clearAdminTokens();
+      if (typeof window !== "undefined" && !window.location.pathname.includes("/admin/login")) {
+        window.location.href = "/admin/login";
+      }
+      return null;
     }
 
     if (!res.ok) {
@@ -421,11 +421,62 @@ export const adminApi = {
     return adminRequest<AdminUser>("/auth/me/");
   },
 
-  logout: () => {
+  logout: async () => {
+    const token = getAdminAccessToken();
+    if (token) {
+      try {
+        await fetch(`${BASE_HOST ? BASE_HOST.replace(/\/$/, "") : ""}/api/v1/auth/logout/`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        });
+      } catch {
+        // Proceed with local token cleanup even if network fails
+      }
+    }
     clearAdminTokens();
     if (typeof window !== "undefined") {
       window.location.href = "/admin/login";
     }
+  },
+
+  changePassword: async (old_password: string, new_password: string): Promise<{ detail: string }> => {
+    const token = getAdminAccessToken();
+    const base = BASE_HOST ? BASE_HOST.replace(/\/$/, "") : "";
+    const attempt = async (accessToken: string | null) =>
+      fetch(`${base}/api/v1/auth/password/change/`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        },
+        body: JSON.stringify({ old_password, new_password }),
+      });
+
+    let res = await attempt(token);
+    if (res.status === 401) {
+      const fresh = await adminApi.refreshToken();
+      if (fresh) res = await attempt(fresh);
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw { status: res.status, message: data?.detail || data?.error || "Failed to update password." };
+    }
+    if (data?.access && data?.refresh) {
+      setAdminTokens(data.access, data.refresh);
+    }
+    return data;
+  },
+
+  getContentAudit: async (): Promise<{
+    checked_at: string;
+    published: number;
+    issues: Array<{ ref: string; risk: string; issue: string }>;
+    note: string;
+  } | null> => {
+    return adminRequest("/content-audit/");
   },
 
   // Alert Queue
@@ -535,7 +586,7 @@ export const adminApi = {
     text: string,
     subject?: string
   ): Promise<{ status: string; telegram_recipients_count: number; email_recipients_count: number; total_delivered: number }> => {
-    return adminRequest<{
+    const res = await adminRequest<{
       status: string;
       telegram_recipients_count: number;
       email_recipients_count: number;
@@ -544,6 +595,8 @@ export const adminApi = {
       method: "POST",
       body: JSON.stringify({ text, subject }),
     });
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
   },
 
 
@@ -694,9 +747,9 @@ export const adminApi = {
         total_checks_today: 0,
         successful_checks_today: 0,
         failed_checks_today: 0,
-        success_rate_today: 100,
+        success_rate_today: null,
         changes_detected_today: 0,
-        system_operational: true,
+        system_operational: null,
       },
       portals_breakdown: [],
       recent_failed_snapshots: [],
@@ -724,20 +777,24 @@ export const adminApi = {
     cover_data_url?: string;
     is_published?: boolean;
   }): Promise<AdminBlogPostRecord> => {
-    return adminRequest<AdminBlogPostRecord>("/blog/", {
+    const res = await adminRequest<AdminBlogPostRecord>("/blog/", {
       method: "POST",
       body: JSON.stringify(data),
     });
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
   },
 
   updateBlogPost: async (
     id: number,
     data: Partial<AdminBlogPostRecord>
   ): Promise<AdminBlogPostRecord> => {
-    return adminRequest<AdminBlogPostRecord>(`/blog/${id}/`, {
+    const res = await adminRequest<AdminBlogPostRecord>(`/blog/${id}/`, {
       method: "PUT",
       body: JSON.stringify(data),
     });
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
   },
 
   deleteBlogPost: async (id: number): Promise<void> => {

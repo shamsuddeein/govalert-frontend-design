@@ -32,7 +32,7 @@ export interface ApiJob {
   agency_slug: string;
   agency_logo_url?: string;
   deadline: string;
-  status: "verified" | "updating" | "closed" | "new_opening";
+  status: "verified" | "likely" | "updating" | "closed" | "new_opening" | "unknown";
   positions: string;
   published_at: string;
   category: string;
@@ -103,10 +103,43 @@ export interface ApiUserProfile {
   categories_of_interest: string[];
 }
 
+// ─── Safe URL helper ───────────────────────────────────────────────────────────
+
+export function safeExternalUrl(raw?: string | null): string | null {
+  const s = String(raw || "").trim();
+  if (!s) return null;
+  try {
+    const u = new URL(s);
+    if (u.protocol === "https:" || u.protocol === "http:") return u.toString();
+  } catch {
+    // invalid URL
+  }
+  return null;
+}
+
 // ─── Auth helpers ──────────────────────────────────────────────────────────────
 
-export const getAuthToken = (): string | null =>
-  localStorage.getItem("recruitmentalert_access_token") || localStorage.getItem("govalert_access_token");
+function hasBrowserStorage(): boolean {
+  return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
+}
+
+export const getAuthToken = (): string | null => {
+  if (!hasBrowserStorage()) return null;
+  try {
+    return localStorage.getItem("recruitmentalert_access_token") || localStorage.getItem("govalert_access_token");
+  } catch {
+    return null;
+  }
+};
+
+export const getRefreshToken = (): string | null => {
+  if (!hasBrowserStorage()) return null;
+  try {
+    return localStorage.getItem("recruitmentalert_refresh_token") || localStorage.getItem("govalert_refresh_token");
+  } catch {
+    return null;
+  }
+};
 
 export const getAuthHeaders = (): Record<string, string> => {
   const token = getAuthToken();
@@ -118,23 +151,34 @@ export const getAuthHeaders = (): Record<string, string> => {
 };
 
 export const setAuthTokens = (tokens: ApiAuthTokens) => {
-  localStorage.setItem("recruitmentalert_access_token", tokens.access);
-  localStorage.setItem("recruitmentalert_refresh_token", tokens.refresh);
+  if (!hasBrowserStorage()) return;
+  try {
+    localStorage.setItem("recruitmentalert_access_token", tokens.access);
+    localStorage.setItem("recruitmentalert_refresh_token", tokens.refresh);
+  } catch {
+    // storage unavailable
+  }
 };
 
 export const clearAuthTokens = () => {
-  localStorage.removeItem("recruitmentalert_access_token");
-  localStorage.removeItem("recruitmentalert_refresh_token");
-  // Legacy keys are still read as fallback — clear them too, or
-  // logout silently keeps the old session alive.
-  localStorage.removeItem("govalert_access_token");
-  localStorage.removeItem("govalert_refresh_token");
+  if (!hasBrowserStorage()) return;
+  try {
+    localStorage.removeItem("recruitmentalert_access_token");
+    localStorage.removeItem("recruitmentalert_refresh_token");
+    // Legacy keys are still read as fallback — clear them too, or
+    // logout silently keeps the old session alive.
+    localStorage.removeItem("govalert_access_token");
+    localStorage.removeItem("govalert_refresh_token");
+  } catch {
+    // storage unavailable
+  }
 };
 
 export const isAuthenticated = (): boolean => Boolean(getAuthToken());
 
-// Flag to avoid infinite loops during refresh
-let isRefreshing = false;
+// Shared in-flight refresh promise so concurrent 401 requests coalesce
+// into a single refresh call and all retry cleanly.
+let refreshPromise: Promise<string | null> | null = null;
 
 // ─── Request helper ────────────────────────────────────────────────────────────
 
@@ -165,33 +209,33 @@ async function request<T>(
     });
     clearTimeout(timeoutId);
 
-    // 401 Unauthorized handling: attempt token refresh once
+    // 401 Unauthorized handling: coalesce concurrent refreshes and retry once
     if (res.status === 401 && !isRetry && !endpoint.includes("/token/") && !endpoint.includes("/logout/")) {
-      if (!isRefreshing) {
-        isRefreshing = true;
-        const newToken = await api.refreshToken();
-        isRefreshing = false;
-        if (newToken) {
-          return request<T>(endpoint, options, baseUrl, true);
-        } else {
-          clearAuthTokens();
-          // For GET/public read requests, retry once without the invalid Authorization header
-          const isGetMethod = !options.method || options.method.toUpperCase() === "GET";
-          if (isGetMethod) {
-            try {
-              const cleanHeaders = { ...headers };
-              delete cleanHeaders["Authorization"];
-              const retryRes = await fetch(url, {
-                ...options,
-                headers: cleanHeaders,
-              });
-              if (retryRes.ok) {
-                return await retryRes.json();
-              }
-            } catch (retryErr) {
-              console.warn(`Retry without token failed for ${endpoint}:`, retryErr);
-            }
+      if (!refreshPromise) {
+        refreshPromise = api.refreshToken().finally(() => {
+          refreshPromise = null;
+        });
+      }
+      const newToken = await refreshPromise;
+      if (newToken) {
+        return request<T>(endpoint, options, baseUrl, true);
+      }
+      clearAuthTokens();
+      // For GET/public read requests, retry once without the invalid Authorization header
+      const isGetMethod = !options.method || options.method.toUpperCase() === "GET";
+      if (isGetMethod) {
+        try {
+          const cleanHeaders = { ...headers };
+          delete cleanHeaders["Authorization"];
+          const retryRes = await fetch(url, {
+            ...options,
+            headers: cleanHeaders,
+          });
+          if (retryRes.ok) {
+            return await retryRes.json();
           }
+        } catch (retryErr) {
+          console.warn(`Retry without token failed for ${endpoint}:`, retryErr);
         }
       }
     }
@@ -298,6 +342,14 @@ export function validateAndSanitizeVerification(data: any, fallbackRef = ""): Ap
     closing_date: typeof data.closing_date === "string" && data.closing_date.trim() ? data.closing_date.trim() : null,
     verified_at: typeof data.verified_at === "string" && data.verified_at.trim() ? data.verified_at.trim() : null,
     published_at: typeof data.published_at === "string" && data.published_at.trim() ? data.published_at.trim() : null,
+    original_published_date:
+      typeof data.original_published_date === "string" && data.original_published_date.trim()
+        ? data.original_published_date.trim()
+        : null,
+    last_checked_at:
+      typeof data.last_checked_at === "string" && data.last_checked_at.trim()
+        ? data.last_checked_at.trim()
+        : null,
   };
 }
 
@@ -314,7 +366,7 @@ export const api = {
     if (params?.page) q.set("page", String(params.page));
     const res = await request<{ results: any[]; count: number }>(`/agencies/?${q.toString()}`);
     if (!res || !Array.isArray(res.results)) {
-      return { results: [], count: 0 };
+      return null;
     }
     return {
       results: res.results.map(validateAndSanitizeAgency).filter((agency): agency is ApiAgency => agency !== null),
@@ -351,7 +403,7 @@ export const api = {
     if (params?.agency_slug) q.set("agency_slug", params.agency_slug);
     const res = await request<{ results: any[]; count: number; counts?: JobListCounts; facets?: JobListFacets }>(`/jobs/?${q.toString()}`);
     if (!res || !Array.isArray(res.results)) {
-      return { results: [], count: 0 };
+      return null;
     }
     return {
       results: res.results.map(validateAndSanitizeJob).filter((job): job is ApiJob => job !== null),
@@ -581,7 +633,7 @@ export const api = {
   },
 
   refreshToken: async (): Promise<string | null> => {
-    const refresh = localStorage.getItem("recruitmentalert_refresh_token");
+    const refresh = getRefreshToken();
     if (!refresh) return null;
     const res = await request<{ access: string }>(
       "/token/refresh/",
@@ -589,7 +641,9 @@ export const api = {
       AUTH_BASE
     );
     if (res?.access) {
-      localStorage.setItem("recruitmentalert_access_token", res.access);
+      if (hasBrowserStorage()) {
+        try { localStorage.setItem("recruitmentalert_access_token", res.access); } catch { /* ignore */ }
+      }
       return res.access;
     }
     return null;
@@ -608,18 +662,21 @@ export const api = {
   },
 
   changePassword: async (old_password: string, new_password: string): Promise<boolean> => {
-    const res = await request<{ detail: string }>(
+    const res = await request<{ detail: string; access?: string; refresh?: string }>(
       "/password/change/",
       { method: "POST", body: JSON.stringify({ old_password, new_password }) },
       AUTH_BASE
     );
+    if (res?.access && res?.refresh) {
+      setAuthTokens({ access: res.access, refresh: res.refresh });
+    }
     return Boolean(res);
   },
 
   logout: async () => {
-    const refresh = localStorage.getItem("recruitmentalert_refresh_token");
-    if (refresh) {
-      await request("/logout/", { method: "POST", body: JSON.stringify({ refresh }) }, AUTH_BASE);
+    const refresh = getRefreshToken();
+    if (getAuthToken() || refresh) {
+      await request("/logout/", { method: "POST", body: JSON.stringify({ refresh: refresh || "" }) }, AUTH_BASE);
     }
     clearAuthTokens();
   },

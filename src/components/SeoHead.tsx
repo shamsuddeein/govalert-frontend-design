@@ -19,6 +19,39 @@ const SITE_ORIGIN = "https://www.recruitmentalert.com.ng";
 // was the 512px app icon, which cropped badly in share previews.
 const DEFAULT_OG_IMAGE = `${SITE_ORIGIN}/og-share.png`;
 
+export function toAbsoluteSiteUrl(value: string | null | undefined): string {
+  const raw = String(value || "").trim();
+  if (!raw) return SITE_ORIGIN;
+  if (/^https?:\/\//i.test(raw)) return raw;
+  return `${SITE_ORIGIN}${raw.startsWith("/") ? raw : "/" + raw}`;
+}
+
+// Escape HTML-significant characters inside JSON-LD <script> blocks so
+// DB strings containing `</script>` can never break out into executable JS.
+export function serializeJsonLd(schema: Record<string, any>): string {
+  return JSON.stringify(schema)
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+}
+
+function resolveSocialImage(ogImage?: string): string {
+  const raw = String(ogImage || "").trim();
+  if (!raw) return DEFAULT_OG_IMAGE;
+  const absolute = toAbsoluteSiteUrl(raw);
+  // Social crawlers (WhatsApp, Facebook, X, LinkedIn, Telegram) do not
+  // render SVG og:image tags; fall back to the branded PNG share card.
+  try {
+    const pathname = new URL(absolute).pathname.toLowerCase();
+    if (pathname.endsWith(".svg")) return DEFAULT_OG_IMAGE;
+  } catch {
+    return DEFAULT_OG_IMAGE;
+  }
+  return absolute;
+}
+
 // SEO tags are rendered as real elements (React 19 hoists <title>, <meta> and
 // <link> into <head>), so they are present in the server-rendered HTML that
 // search engines and social crawlers read. The previous version set them only
@@ -37,9 +70,8 @@ export function SeoHead({
     select: (s) => s.location.pathname,
   });
   const path = canonicalUrl ?? (pathname || "/");
-  const fullCanonical = path.startsWith("http")
-    ? path
-    : `${SITE_ORIGIN}${path.startsWith("/") ? path : "/" + path}`;
+  const fullCanonical = toAbsoluteSiteUrl(path);
+  const resolvedOgImage = resolveSocialImage(ogImage);
   const robots = noindex
     ? "noindex, nofollow"
     : "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1";
@@ -54,29 +86,24 @@ export function SeoHead({
       <meta property="og:description" content={description} />
       <meta property="og:url" content={fullCanonical} />
       <meta property="og:type" content={ogType} />
-      <meta property="og:image" content={ogImage} />
-      {ogImage === DEFAULT_OG_IMAGE && (
+      <meta property="og:image" content={resolvedOgImage} />
+      {resolvedOgImage === DEFAULT_OG_IMAGE && (
         <>
           <meta property="og:image:type" content="image/png" />
           <meta property="og:image:width" content="1200" />
           <meta property="og:image:height" content="630" />
         </>
       )}
-      {ogImage.endsWith(".svg") && (
-        <>
-          <meta property="og:image:type" content="image/svg+xml" />
-          <meta property="og:image:width" content="1200" />
-          <meta property="og:image:height" content="600" />
-        </>
-      )}
       <meta name="twitter:title" content={title} />
       <meta name="twitter:description" content={description} />
-      <meta name="twitter:image" content={ogImage} />
+      <meta name="twitter:image" content={resolvedOgImage} />
       <link rel="canonical" href={fullCanonical} />
       {schemas.map((schema, i) => (
-        <script key={i} type="application/ld+json">
-          {JSON.stringify(schema)}
-        </script>
+        <script
+          key={i}
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: serializeJsonLd(schema) }}
+        />
       ))}
     </>
   );

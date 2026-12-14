@@ -1,6 +1,7 @@
-import { defineConfig } from "@lovable.dev/vite-tanstack-config";
+import { defineConfig, type LovableViteTanstackOptions } from "@lovable.dev/vite-tanstack-config";
 
 export default defineConfig({
+  // Forwarded directly to nitro() at runtime; the wrapper's TS options type omits preset-specific keys like `vercel`.
   nitro: {
     preset: "vercel",
     vercel: {
@@ -8,7 +9,7 @@ export default defineConfig({
         runtime: "nodejs22.x",
       },
     },
-  },
+  } as LovableViteTanstackOptions["nitro"],
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this

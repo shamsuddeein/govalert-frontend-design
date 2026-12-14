@@ -20,6 +20,7 @@ import {
   AdminAlertStats,
   AdminUserStats,
 } from "../lib/adminApi";
+import { safeFormatDate } from "../lib/formatDate";
 import { cn } from "../lib/utils";
 
 export const Route = createFileRoute("/admin/")({
@@ -31,22 +32,30 @@ function AdminIndexComponent() {
   const [alertStats, setAlertStats] = useState<AdminAlertStats | null>(null);
   const [agencyCount, setAgencyCount] = useState<number | null>(null);
   const [alerts, setAlerts] = useState<AdminAlert[]>([]);
+  const [contentAudit, setContentAudit] = useState<{
+    checked_at: string;
+    published: number;
+    issues: Array<{ ref: string; risk: string; issue: string }>;
+    note: string;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
 
   const loadDashboardData = async () => {
     setLoading(true);
     try {
-      const [stats, alertStatsData, agencies, recentAlerts] =
+      const [stats, alertStatsData, agencies, recentAlerts, auditRes] =
         await Promise.allSettled([
           adminApi.getUserStats(),
           adminApi.getAlertStats(),
           adminApi.getAgencies(),
           adminApi.getAlerts({ page: 1 }),
+          adminApi.getContentAudit(),
         ]);
       if (stats.status === "fulfilled") setUserStats(stats.value);
       if (alertStatsData.status === "fulfilled") setAlertStats(alertStatsData.value);
       if (agencies.status === "fulfilled") setAgencyCount(agencies.value.length);
       if (recentAlerts.status === "fulfilled") setAlerts((recentAlerts.value.results || []).slice(0, 5));
+      if (auditRes.status === "fulfilled" && auditRes.value) setContentAudit(auditRes.value);
       const failed = [stats, alertStatsData, agencies, recentAlerts].find((r) => r.status === "rejected") as PromiseRejectedResult | undefined;
       if (failed) toast.error(failed.reason?.message || "Some dashboard data failed to load.");
     } catch (e: any) {
@@ -358,7 +367,7 @@ function AdminIndexComponent() {
                     {alert.status}
                   </span>
                   <span className="text-[11px] text-muted-foreground hidden sm:block">
-                    {new Date(alert.created_at).toLocaleDateString()}
+                    {safeFormatDate(alert.created_at)}
                   </span>
                 </div>
               </Link>
@@ -366,6 +375,69 @@ function AdminIndexComponent() {
           </div>
         )}
       </div>
+
+      {/* 5. PUBLISHING QUALITY AUDIT */}
+      {contentAudit && (
+        <div className="bg-card border border-border rounded-[10px] p-5 shadow-sm">
+          <div className="flex items-center justify-between border-b border-border pb-3 mb-4">
+            <h3 className="font-bold text-sm text-primary">Content &amp; Quality Audit</h3>
+            <span
+              className={cn(
+                "text-[10px] font-mono px-2 py-0.5 rounded font-semibold",
+                contentAudit.issues.length === 0
+                  ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                  : "bg-amber-500/10 text-amber-600 dark:text-amber-400"
+              )}
+            >
+              {contentAudit.issues.length === 0
+                ? `${contentAudit.published} published — 0 issues`
+                : `${contentAudit.issues.length} ${contentAudit.issues.length === 1 ? "issue" : "issues"} across ${contentAudit.published} published`}
+            </span>
+          </div>
+          {contentAudit.issues.length === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              All {contentAudit.published} published listings passed official-domain, date, and logo checks as of {safeFormatDate(contentAudit.checked_at)}.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {contentAudit.issues.slice(0, 8).map((item, idx) => (
+                <div
+                  key={`${item.ref}-${idx}`}
+                  className="flex items-start justify-between gap-3 rounded-[6px] border border-border bg-muted/20 px-3 py-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <span className="font-mono font-bold text-foreground mr-2">{item.ref}</span>
+                    <span className="text-muted-foreground">{item.issue}</span>
+                  </div>
+                  <span
+                    className={cn(
+                      "shrink-0 rounded px-1.5 py-0.5 text-[10px] font-mono font-bold uppercase",
+                      item.risk === "high"
+                        ? "bg-red-500/10 text-red-600 dark:text-red-400"
+                        : "bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                    )}
+                  >
+                    {item.risk}
+                  </span>
+                </div>
+              ))}
+              {contentAudit.issues.length > 8 && (
+                <p className="text-[11px] text-muted-foreground pt-1">
+                  Showing first 8 of {contentAudit.issues.length} items. Review them in{" "}
+                  <Link to="/admin/alerts" className="text-primary font-semibold hover:underline">
+                    Alert Queue
+                  </Link>{" "}
+                  or{" "}
+                  <Link to="/admin/agencies" className="text-primary font-semibold hover:underline">
+                    Agencies
+                  </Link>
+                  .
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

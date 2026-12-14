@@ -53,7 +53,7 @@
   --color-closed: var(--closed);
   --color-closed-foreground: var(--closed-foreground);
   --color-surface: var(--surface);
-  --color-ink: var(--ink);
+  --color-ink: var(--foreground);
   
   /* Additional Custom System Colors */
   --color-green-deep: var(--green-deep);
@@ -64,7 +64,7 @@
 }
 
 html, body {
-  overflow-x: hidden;
+  overflow-x: clip;
   max-width: 100%;
   width: 100%;
   box-sizing: border-box;

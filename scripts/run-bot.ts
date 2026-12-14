@@ -29,11 +29,11 @@ if (!bot) {
   process.exit(1);
 }
 
-console.log("Starting GovAlert Telegram Bot (@govalerts_bot)...");
+console.log("Starting RecruitmentAlert Telegram Bot (@govalerts_bot)...");
 
 bot.start({
   onStart(botInfo) {
     console.log(`Telegram Bot @${botInfo.username} (ID: ${botInfo.id}) is ACTIVE and listening!`);
-    console.log("Citizens can now message the bot on Telegram (/start, /latest, /agencies, /verify).");
+    console.log("Citizens can now message the bot on Telegram (/start, /help, /latest, /agencies, /verify).");
   },
 });

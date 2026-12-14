@@ -7,7 +7,7 @@ import { fetchBlogPostForSsr } from "../lib/ssr-data";
 import { BLOG_SLUG_REDIRECTS } from "../lib/permanent-redirects";
 import { formatBlogDate } from "../lib/formatDate";
 import { formatReadTime } from "../lib/readTime";
-import { SeoHead } from "../components/SeoHead";
+import { SeoHead, toAbsoluteSiteUrl } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 import { BlogCover } from "../components/BlogCover";
 import { blogCoverUrl } from "../lib/blogCovers";
@@ -123,7 +123,7 @@ function CodeBlock({ code, language }: { code: string; language: string }) {
 //     label + " ›"). The sentence text stays, minus the raw URL.
 // ---------------------------------------------------------------------------
 
-const SAFE_HREF = /^(https?:\/\/|mailto:|\/|#)/i;
+const SAFE_HREF = /^(https?:\/\/|mailto:|\/(?!\/)|#)/i;
 const EXTERNAL_HREF = /^https?:\/\//i;
 const BUTTON_CONTEXT = /\b(official site|register|apply)\b/i;
 
@@ -166,7 +166,8 @@ function InlineLinkEl({ href, children }: { href: string; children: React.ReactN
 
 // Parse **bold**, *italic* and `code` in a plain-text segment (no links —
 // those are split out before this runs).
-function formatEmphasis(text: string, keyPrefix: string): React.ReactNode[] {
+function formatEmphasis(text: string, keyPrefix: string, depth = 0): React.ReactNode[] {
+  if (depth >= 4) return [text];
   const nodes: React.ReactNode[] = [];
   const pattern = /\*\*(.+?)\*\*|\*(.+?)\*|`([^`]+)`/g;
   let last = 0;
@@ -175,9 +176,9 @@ function formatEmphasis(text: string, keyPrefix: string): React.ReactNode[] {
   while ((match = pattern.exec(text)) !== null) {
     if (match.index > last) nodes.push(text.slice(last, match.index));
     if (match[1] !== undefined) {
-      nodes.push(<strong key={`${keyPrefix}-b${i++}`}>{formatEmphasis(match[1], `${keyPrefix}-b${i}`)}</strong>);
+      nodes.push(<strong key={`${keyPrefix}-b${i++}`}>{formatEmphasis(match[1], `${keyPrefix}-b${i}`, depth + 1)}</strong>);
     } else if (match[2] !== undefined) {
-      nodes.push(<em key={`${keyPrefix}-i${i++}`}>{formatEmphasis(match[2], `${keyPrefix}-i${i}`)}</em>);
+      nodes.push(<em key={`${keyPrefix}-i${i++}`}>{formatEmphasis(match[2], `${keyPrefix}-i${i}`, depth + 1)}</em>);
     } else {
       nodes.push(
         <code key={`${keyPrefix}-c${i++}`} className="bg-muted px-1.5 py-0.5 rounded text-[13px] font-mono border border-border break-words">
@@ -374,12 +375,18 @@ function BlogPostDetailPage() {
   const [allPosts, setAllPosts] = useState<BlogPost[]>(fallbackPosts);
 
   useEffect(() => {
+    let cancelled = false;
+    const nextFallback = fallbackPosts.find((p) => p.slug === slug);
+    setPost(initialPost ?? nextFallback ?? null);
+    setLoading(!(initialPost ?? nextFallback));
+
     async function loadData() {
       try {
         const [detailRes, listRes] = await Promise.all([
-          api.getBlogPostDetail(slug),
+          initialPost ? Promise.resolve(null) : api.getBlogPostDetail(slug),
           api.getBlogPosts(),
         ]);
+        if (cancelled) return;
 
         if (detailRes && detailRes.title) {
           setPost({
@@ -387,11 +394,11 @@ function BlogPostDetailPage() {
             slug: detailRes.slug || slug,
             title: detailRes.title,
             excerpt: detailRes.excerpt || "",
-            meta_description: detailRes.meta_description || detailRes.excerpt || "",
-            date: formatBlogDate(detailRes.publishedDate || detailRes.published_date || detailRes.createdAt || detailRes.created_at, fallback?.date ?? ""),
-            published_date: detailRes.publishedDate || detailRes.published_date || detailRes.createdAt || detailRes.created_at || fallback?.published_date,
+            meta_description: detailRes.meta_description || detailRes.metaDescription || detailRes.excerpt || "",
+            date: formatBlogDate(detailRes.publishedDate || detailRes.published_date || detailRes.createdAt || detailRes.created_at, nextFallback?.date ?? ""),
+            published_date: detailRes.publishedDate || detailRes.published_date || detailRes.createdAt || detailRes.created_at || nextFallback?.published_date,
             updated_at: detailRes.updatedAt || detailRes.updated_at || undefined,
-            readTime: formatReadTime(detailRes.body || detailRes.content || fallback?.content || ""),
+            readTime: formatReadTime(detailRes.body || detailRes.content || nextFallback?.content || ""),
             author: detailRes.author || "Shamsuddeen Yusuf",
             category: detailRes.category || "recruitment",
             category_display: detailRes.category_display || (detailRes.category === "tech" ? "Tech Guides" : "Recruitment Guides"),
@@ -401,27 +408,39 @@ function BlogPostDetailPage() {
         }
 
         if (listRes && listRes.results && listRes.results.length > 0) {
-          const mapped: BlogPost[] = listRes.results.map((p: any) => ({
-            id: p.id,
-            slug: p.slug,
-            title: p.title,
-            excerpt: p.excerpt || "",
-            meta_description: p.meta_description,
-            date: formatBlogDate(p.publishedDate || p.published_date || p.createdAt || p.created_at, fallbackPosts.find((s) => s.slug === p.slug)?.date ?? ""),
-            readTime: formatReadTime(p.body || p.content || fallbackPosts.find((s) => s.slug === p.slug)?.content || ""),
-            author: p.author || "Shamsuddeen Yusuf",
-            category: p.category || "recruitment",
-            category_display: p.category_display || (p.category === "tech" ? "Tech Guides" : "Recruitment Guides"),
-            content: p.body || p.content || "",
-          }));
+          const seenSlugs = new Set<string>();
+          const mapped: BlogPost[] = [];
+          for (const p of listRes.results) {
+            const canonicalSlug = BLOG_SLUG_REDIRECTS[p.slug] ?? p.slug;
+            if (!canonicalSlug || seenSlugs.has(canonicalSlug)) continue;
+            seenSlugs.add(canonicalSlug);
+            mapped.push({
+              id: p.id,
+              slug: canonicalSlug,
+              title: p.title,
+              excerpt: p.excerpt || "",
+              meta_description: p.meta_description || p.metaDescription,
+              date: formatBlogDate(p.publishedDate || p.published_date || p.createdAt || p.created_at, fallbackPosts.find((s) => s.slug === canonicalSlug)?.date ?? ""),
+              readTime: formatReadTime(p.body || p.content || fallbackPosts.find((s) => s.slug === canonicalSlug)?.content || ""),
+              author: p.author || "Shamsuddeen Yusuf",
+              category: p.category || "recruitment",
+              category_display: p.category_display || (p.category === "tech" ? "Tech Guides" : "Recruitment Guides"),
+              content: p.body || p.content || "",
+            });
+          }
           setAllPosts(mapped);
         }
       } catch (e) {
         // Fallback to static post data
       }
     }
-    void loadData().finally(() => setLoading(false));
-  }, [slug]);
+    void loadData().finally(() => {
+      if (!cancelled) setLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [slug, initialPost]);
 
   // Find two related posts from the same category
   const relatedPosts = useMemo(() => {
@@ -466,7 +485,7 @@ function BlogPostDetailPage() {
     },
     "author": {
       "@type": "Person",
-      "name": "Shamsuddeen Yusuf",
+      "name": post?.author || "Shamsuddeen Yusuf",
       "url": "https://www.recruitmentalert.com.ng/shamsuddeen"
     },
     "publisher": {
@@ -508,7 +527,7 @@ if (loading) return (<div className="min-h-screen bg-background text-foreground 
         description={post.meta_description || post.excerpt}
         canonicalUrl={`/blog/${post?.slug}`}
         ogType="article"
-        ogImage={post.cover_image || (blogCoverUrl(post.slug) ? `https://www.recruitmentalert.com.ng${blogCoverUrl(post.slug)}` : undefined)}
+        ogImage={post.cover_image ? toAbsoluteSiteUrl(post.cover_image) : (blogCoverUrl(post.slug) ? toAbsoluteSiteUrl(blogCoverUrl(post.slug)) : undefined)}
         jsonLd={[blogArticleSchema, breadcrumbSchema]}
       />
       <Nav />
@@ -534,7 +553,7 @@ if (loading) return (<div className="min-h-screen bg-background text-foreground 
             <span>&middot;</span>
             <span>{post.date ? `${post.date} · ${post.readTime}` : post.readTime}</span>
             <span>&middot;</span>
-            <span>By Shamsuddeen Yusuf</span>
+            <span>By {post.author || "Shamsuddeen Yusuf"}</span>
           </div>
 
           <h1 className="text-[clamp(1.5rem,5.5vw,2.5rem)] font-bold tracking-tight text-foreground leading-[1.12] font-sans break-words">
@@ -569,7 +588,7 @@ if (loading) return (<div className="min-h-screen bg-background text-foreground 
               SY
             </div>
             <div>
-              <h4 className="text-sm font-bold text-foreground">Written by Shamsuddeen Yusuf</h4>
+              <h4 className="text-sm font-bold text-foreground">Written by {post.author || "Shamsuddeen Yusuf"}</h4>
               <p className="text-xs text-muted-foreground font-sans mt-0.5">
                 Founder of RecruitmentAlert — Nigerian government recruitment alerts with the official link and the real closing date for every opening.
               </p>

@@ -22,7 +22,10 @@ import {
   AdminAlert,
   AdminAlertStats,
 } from "../lib/adminApi";
+import { safeExternalUrl } from "../lib/api";
+import { parseDateValue } from "../lib/formatDate";
 import { cn } from "../lib/utils";
+import { AccessibleModal } from "../components/AccessibleModal";
 import { ImageUpload } from "../components/admin/ImageUpload";
 
 export const Route = createFileRoute("/admin/alerts")({
@@ -33,9 +36,10 @@ type TabStatus = "PENDING" | "APPROVED" | "REJECTED" | "HELD" | "SUPERSEDED";
 
 function timeAgo(dateString: string): string {
   if (!dateString) return "unknown";
-  const date = new Date(dateString);
+  const date = parseDateValue(dateString);
+  if (isNaN(date.getTime())) return "unknown";
   const now = new Date();
-  const seconds = Math.floor((now.getTime() - date.getTime()) / 1000);
+  const seconds = Math.max(0, Math.floor((now.getTime() - date.getTime()) / 1000));
 
   if (seconds < 60) return `${seconds}s ago`;
   const minutes = Math.floor(seconds / 60);
@@ -111,10 +115,11 @@ function AdminAlertsComponent() {
           </Link>
 
           <button
+            type="button"
             onClick={() => setShowBroadcastModal(true)}
-            className="px-4 py-2.5 bg-[#0e311d] text-white font-semibold rounded-[8px] text-xs flex items-center gap-2 shadow-sm hover:bg-[#0e311d]/90 transition-all cursor-pointer border border-transparent hover:border-[#d3ab56]"
+            className="px-4 py-2.5 bg-[#0e311d] dark:bg-[#d3ab56]/15 text-white dark:text-[#d3ab56] font-semibold rounded-[8px] text-xs flex items-center gap-2 shadow-sm hover:bg-[#0e311d]/90 dark:hover:bg-[#d3ab56]/25 transition-all cursor-pointer border border-transparent dark:border-[#d3ab56]/40 hover:border-[#d3ab56]"
           >
-            <Radio className="h-4 w-4 animate-pulse text-amber-300" />
+            <Radio className="h-4 w-4 animate-pulse text-amber-300 dark:text-[#d3ab56]" />
             <span>Broadcast</span>
           </button>
         </div>
@@ -128,7 +133,7 @@ function AdminAlertsComponent() {
             <Clock className="h-4 w-4 text-[color:var(--warning)]" />
           </div>
           <div className="text-2xl font-bold font-sans text-foreground">
-            {stats ? stats.pending_count : ":"}
+            {stats ? stats.pending_count : "\u2014"}
           </div>
           <div className="text-[11px] text-muted-foreground font-sans">Awaiting human decision</div>
         </div>
@@ -139,7 +144,7 @@ function AdminAlertsComponent() {
             <CheckCircle2 className="h-4 w-4 text-[#0e311d] dark:text-[#d3ab56]" />
           </div>
           <div className="text-2xl font-bold font-sans text-[#0e311d] dark:text-[#d3ab56]">
-            {stats ? (stats.approved_total ?? stats.approved_today) : ":"}
+            {stats ? (stats.approved_total ?? stats.approved_today) : "\u2014"}
           </div>
           <div className="text-[11px] text-muted-foreground font-sans">Verified & dispatched</div>
         </div>
@@ -150,7 +155,7 @@ function AdminAlertsComponent() {
             <XCircle className="h-4 w-4 text-destructive" />
           </div>
           <div className="text-2xl font-bold font-sans text-destructive">
-            {stats ? (stats.rejected_total ?? stats.rejected_today) : ":"}
+            {stats ? (stats.rejected_total ?? stats.rejected_today) : "\u2014"}
           </div>
           <div className="text-[11px] text-muted-foreground font-sans">Flagged false / fake</div>
         </div>
@@ -160,7 +165,7 @@ function AdminAlertsComponent() {
             <span>Held Total</span>
             <AlertTriangle className="h-4 w-4 text-[color:var(--warning)]" />
           </div>
-          <div className="text-2xl font-bold font-sans text-foreground">{stats ? (stats.held_count ?? 0) : ":"}</div>
+          <div className="text-2xl font-bold font-sans text-foreground">{stats ? (stats.held_count ?? 0) : "\u2014"}</div>
           <div className="text-[11px] text-muted-foreground font-sans">Waiting for official evidence</div>
         </div>
 
@@ -278,8 +283,9 @@ function PendingAlertCard({
   const [isFadingOut, setIsFadingOut] = useState(false);
 
   const aiClass = alert.ai_classification || "UNCERTAIN";
-  const confidence = alert.ai_confidence || 0;
+  const confidence = alert.ai_confidence;
   const trustScore = alert.trust_score || 0;
+  const safeSourceHref = safeExternalUrl(alert.source_url);
 
   // Action Handlers
   const handleApprove = async () => {
@@ -354,18 +360,22 @@ function PendingAlertCard({
             {alert.title}
           </h2>
 
-          <div className="flex items-center gap-2 text-xs font-mono text-muted-foreground">
+          <div className="flex items-center gap-2 text-xs font-mono text-muted-foreground flex-wrap">
             <span>Portal: {alert.portal_name || alert.portal?.name || alert.agency_name || "Official Portal"}</span>
             <span>•</span>
-            <a
-              href={alert.source_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-[#0e311d] dark:text-[#d3ab56] hover:underline flex items-center gap-1 inline-flex"
-            >
-              <span>{alert.source_url}</span>
-              <ExternalLink className="h-3 w-3" />
-            </a>
+            {safeSourceHref ? (
+              <a
+                href={safeSourceHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[#0e311d] dark:text-[#d3ab56] hover:underline flex items-center gap-1 inline-flex break-all"
+              >
+                <span>{safeSourceHref}</span>
+                <ExternalLink className="h-3 w-3 shrink-0" />
+              </a>
+            ) : (
+              <span className="text-muted-foreground">No valid source URL</span>
+            )}
           </div>
         </div>
 
@@ -373,7 +383,7 @@ function PendingAlertCard({
         <div className="flex flex-row md:flex-col items-end justify-between md:justify-start gap-2">
           {/* AI Classification */}
           <div className="text-xs font-medium font-sans text-[#4B5563] dark:text-muted-foreground">
-            AI Class: {aiClass} ({confidence}%)
+            AI Class: {confidence != null ? `${aiClass} (${confidence}%)` : aiClass}
           </div>
 
           {/* Trust Score Indicator */}
@@ -566,15 +576,17 @@ function CompactAlertsTable({
                   <td className="p-3.5 font-mono text-muted-foreground">#{alert.id}</td>
                   <td className="p-3.5 font-medium text-foreground max-w-xs truncate font-sans">{alert.title}</td>
                   <td className="p-3.5 font-mono font-bold text-[#0e311d] dark:text-[#d3ab56]">
-                    {alert.agency_acronym || (alert.agency ? alert.agency.acronym : ":")}
+                    {alert.agency_acronym || (alert.agency ? alert.agency.acronym : "\u2014")}
                   </td>
                   <td className="p-3.5 font-sans font-medium text-[12px] text-[#4B5563] dark:text-muted-foreground">
-                    {alert.ai_classification} ({alert.ai_confidence}%)
+                    {alert.ai_confidence != null
+                      ? `${alert.ai_classification || "MANUAL"} (${alert.ai_confidence}%)`
+                      : alert.ai_classification || "MANUAL"}
                   </td>
                   <td className="p-3.5 font-mono font-bold">{alert.trust_score}/100</td>
                   <td className="p-3.5 font-sans text-muted-foreground">{alert.verified_by || "N/A"}</td>
                   <td className="p-3.5 font-mono text-muted-foreground">
-                    {alert.verified_at ? timeAgo(alert.verified_at) : ":"}
+                    {alert.verified_at ? timeAgo(alert.verified_at) : "\u2014"}
                   </td>
                   <td className="p-3.5 text-right">
                     <div className="flex items-center justify-end gap-1.5">
@@ -613,6 +625,7 @@ function CompactAlertsTable({
           {(() => {
             const a = alerts.find((item) => item.id === expandedId);
             if (!a) return null;
+            const expandedSourceHref = safeExternalUrl(a.source_url);
             return (
               <div className="space-y-2">
                 <div className="font-sans text-[#0e311d] dark:text-[#d3ab56] font-bold">Detail View for Alert #{a.id}:</div>
@@ -624,9 +637,13 @@ function CompactAlertsTable({
                 )}
                 <div className="text-muted-foreground font-sans">
                   <span className="font-semibold">Source:</span>{" "}
-                  <a href={a.source_url} target="_blank" rel="noopener noreferrer" className="text-[#0e311d] dark:text-[#d3ab56] hover:underline font-mono">
-                    {a.source_url}
-                  </a>
+                  {expandedSourceHref ? (
+                    <a href={expandedSourceHref} target="_blank" rel="noopener noreferrer" className="text-[#0e311d] dark:text-[#d3ab56] hover:underline font-mono break-all">
+                      {expandedSourceHref}
+                    </a>
+                  ) : (
+                    <span className="font-mono">Invalid or missing source URL</span>
+                  )}
                 </div>
               </div>
             );
@@ -706,23 +723,14 @@ function EditAlertModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="bg-card border border-border rounded-lg p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto space-y-4 shadow-xl text-foreground font-sans">
-        <div className="flex items-center justify-between border-b border-border pb-3">
-          <h2 className="text-lg font-bold flex items-center gap-2">
-            <Pencil className="h-5 w-5 text-[#0e311d] dark:text-[#d3ab56]" />
-            Edit Alert Post #{alert.id}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-muted-foreground hover:text-foreground text-sm font-bold cursor-pointer"
-          >
-            ✕
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-4 text-xs font-sans">
+    <AccessibleModal
+      isOpen={true}
+      onClose={onClose}
+      title={`Edit Alert Post #${alert.id}`}
+      description="Update alert fields, dates, or cover image, then save or publish live."
+      maxWidth="max-w-2xl"
+    >
+        <form onSubmit={handleSubmit} className="space-y-4 text-xs font-sans pt-1">
           <div className="space-y-1">
             <label className="font-semibold text-muted-foreground block">Title / Headline</label>
             <input
@@ -816,22 +824,6 @@ function EditAlertModal({
                 placeholder="e.g. Arochukwu, Abia State"
                 className="w-full bg-background border border-border rounded-[6px] p-2.5 text-foreground font-sans text-xs focus:outline-none focus:border-[#0e311d]"
               />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-1">
-              <label className="font-semibold text-muted-foreground block">Closing Date</label>
-              <input
-                type="date"
-                value={formData.closing_date}
-                onChange={(e) => setFormData({ ...formData, closing_date: e.target.value })}
-                className="w-full bg-background border border-border rounded-[6px] p-2.5 text-foreground font-sans text-xs focus:outline-none focus:border-[#0e311d]"
-              />
-              <p className="text-[11px] text-muted-foreground">
-                The real closing date from the advert. Leave blank when the advert gives no exact
-                date — never guess one from the deadline text.
-              </p>
             </div>
           </div>
 
@@ -938,6 +930,9 @@ function EditAlertModal({
               <input type="date" value={formData.closing_date}
                 onChange={(e) => setFormData({ ...formData, closing_date: e.target.value })}
                 className="w-full bg-background border border-border rounded-[6px] p-2.5 text-foreground font-sans text-xs focus:outline-none focus:border-[#0e311d]" />
+              <p className="text-[11px] text-muted-foreground">
+                From the advert itself. Leave blank when no exact date is stated.
+              </p>
             </div>
           </div>
 
@@ -971,7 +966,7 @@ function EditAlertModal({
               type="button"
               onClick={handlePublish}
               disabled={publishing || saving}
-              className="px-5 py-2 bg-[#0a5c38] hover:opacity-90 text-white font-semibold rounded-[6px] text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="px-5 py-2 bg-[#0a5c38] hover:opacity-90 text-white dark:bg-[#3fb68e] dark:text-[#0c1015] font-semibold rounded-[6px] text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               {publishing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
               Publish + Telegram
@@ -979,14 +974,13 @@ function EditAlertModal({
             <button
               type="submit"
               disabled={saving}
-              className="px-5 py-2 bg-[#0e311d] hover:bg-[#0e311d]/90 text-primary-foreground font-semibold rounded-[6px] text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="px-5 py-2 bg-[#0e311d] hover:bg-[#0e311d]/90 text-white dark:bg-[#d3ab56] dark:hover:bg-[#d3ab56]/90 dark:text-[#0c1015] font-semibold rounded-[6px] text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save Changes"}
             </button>
           </div>
         </form>
-      </div>
-    </div>
+    </AccessibleModal>
   );
 }
 
@@ -1018,16 +1012,21 @@ function DeleteAlertConfirmModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="bg-card border border-destructive/30 rounded-lg p-6 max-w-md w-full space-y-4 shadow-xl text-foreground font-sans">
+    <AccessibleModal
+      isOpen={true}
+      onClose={onClose}
+      title={`Delete Alert Post #${alert.id}?`}
+      description="This action cannot be undone."
+      maxWidth="max-w-md"
+    >
+      <div className="space-y-4 text-foreground font-sans pt-1">
         <div className="flex items-center gap-3 text-destructive">
           <div className="p-2 bg-destructive/10 rounded-full border border-destructive/20">
-            <Trash2 className="h-6 w-6" />
+            <Trash2 className="h-5 w-5" />
           </div>
-          <div>
-            <h2 className="text-base font-bold">Delete Alert Post #{alert.id}?</h2>
-            <p className="text-xs text-muted-foreground">This action cannot be undone.</p>
-          </div>
+          <p className="text-xs text-muted-foreground">
+            Permanently removes this alert and its associated notifications and cover media.
+          </p>
         </div>
 
         <div className="bg-muted/50 p-3 rounded-[6px] border border-border text-xs space-y-1">
@@ -1049,13 +1048,13 @@ function DeleteAlertConfirmModal({
             type="button"
             onClick={handleDelete}
             disabled={deleting}
-            className="px-5 py-2 bg-destructive hover:bg-destructive/90 text-destructive-foreground font-semibold rounded-[6px] text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="px-5 py-2 bg-destructive hover:bg-destructive/90 text-white font-semibold rounded-[6px] text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Delete Permanently"}
           </button>
         </div>
       </div>
-    </div>
+    </AccessibleModal>
   );
 }
 
@@ -1065,7 +1064,6 @@ function BroadcastModal({ onClose }: { onClose: () => void }) {
   const [subject, setSubject] = useState("📢 RecruitmentAlert Announcement");
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
-  const [previewChannel, setPreviewChannel] = useState<"telegram" | "email">("telegram");
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1076,7 +1074,7 @@ function BroadcastModal({ onClose }: { onClose: () => void }) {
     setSending(true);
     try {
       await adminApi.sendBroadcast(text.trim(), subject.trim());
-toast.success("Broadcast posted to the Telegram channel.");
+      toast.success("Broadcast posted to the Telegram channel.");
       onClose();
     } catch (err: any) {
       toast.error(err?.message || "Failed to send broadcast.");
@@ -1086,24 +1084,16 @@ toast.success("Broadcast posted to the Telegram channel.");
   };
 
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="bg-card border border-[#0e311d]/30 rounded-lg p-6 max-w-4xl w-full max-h-[92vh] overflow-y-auto space-y-4 shadow-2xl text-foreground font-sans">
-        <div className="flex items-center justify-between border-b border-border pb-3">
-          <h2 className="text-base font-bold flex items-center gap-2 text-[#0e311d] dark:text-[#d3ab56]">
-            <Radio className="h-5 w-5 text-amber-500 animate-pulse" />
-            Send Broadcast Announcement
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-muted-foreground hover:text-foreground text-sm font-bold cursor-pointer"
-          >
-            ✕
-          </button>
-        </div>
-
+    <AccessibleModal
+      isOpen={true}
+      onClose={onClose}
+      title="Send Telegram Channel Broadcast"
+      description="Post a verified announcement directly to the official RecruitmentAlert Telegram channel."
+      maxWidth="max-w-4xl"
+    >
+      <div className="space-y-4 text-foreground font-sans pt-1">
         <p className="text-xs text-muted-foreground font-sans">
-          This message will be immediately dispatched to <span className="text-foreground font-medium">all active Telegram Bot subscribers</span>, <span className="text-foreground font-medium">registered Web users</span>, and <span className="text-foreground font-medium">Keyword search subscribers</span>.
+          This message will be posted immediately to the official <span className="text-foreground font-medium">RecruitmentAlert Telegram channel</span>.
         </p>
 
         <form onSubmit={handleSend} className="space-y-4 text-xs font-sans">
@@ -1111,8 +1101,9 @@ toast.success("Broadcast posted to the Telegram channel.");
             {/* Left Column: Input Form */}
             <div className="space-y-4">
               <div className="space-y-1">
-                <label className="font-semibold text-muted-foreground block">Subject / Heading (optional)</label>
+                <label htmlFor="broadcast-subject" className="font-semibold text-muted-foreground block">Subject / Heading (optional)</label>
                 <input
+                  id="broadcast-subject"
                   type="text"
                   value={subject}
                   onChange={(e) => setSubject(e.target.value)}
@@ -1121,8 +1112,9 @@ toast.success("Broadcast posted to the Telegram channel.");
               </div>
 
               <div className="space-y-1">
-                <label className="font-semibold text-muted-foreground block">Broadcast Message Content</label>
+                <label htmlFor="broadcast-message" className="font-semibold text-muted-foreground block">Broadcast Message Content</label>
                 <textarea
+                  id="broadcast-message"
                   rows={8}
                   value={text}
                   onChange={(e) => setText(e.target.value)}
@@ -1138,45 +1130,32 @@ toast.success("Broadcast posted to the Telegram channel.");
               <div>
                 <div className="flex items-center justify-between border-b border-border pb-2 mb-3">
                   <span className="font-bold text-xs uppercase tracking-wider text-muted-foreground">Live Message Preview</span>
-                  <div className="flex items-center gap-1 bg-background border border-border rounded-[6px] p-0.5 text-[11px]">
-                    <button
-                      type="button"
-                      onClick={() => setPreviewChannel("telegram")}
-                      className={cn(
-                        "px-2.5 py-1 rounded-[4px] font-semibold transition-colors cursor-pointer",
-                        previewChannel === "telegram" ? "bg-[#0e311d] text-primary-foreground" : "text-muted-foreground hover:text-foreground"
-                      )}
-                    >
-                      Telegram Bot
-                    </button>
-
-                </div>
+                  <span className="px-2.5 py-1 rounded-[4px] bg-[#0e311d] text-white dark:bg-[#d3ab56] dark:text-[#0c1015] text-[11px] font-semibold">
+                    Telegram Channel
+                  </span>
                 </div>
 
-                
-                  /* Telegram Chat Card Preview */
-                  <div className="bg-[#17212b] border border-[#242f3d] text-[#f5f5f5] rounded-lg p-4 space-y-3 font-sans shadow-inner text-xs">
-                    <div className="flex items-center gap-2 border-b border-[#242f3d] pb-2 text-[11px] text-[#6c7883]">
-                      <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
-                      <span className="font-semibold text-[#8799a7]">GovAlerts Bot</span>
-                      <span className="bg-blue-500/20 text-blue-400 text-[10px] px-1.5 py-0.5 rounded font-mono">bot</span>
+                <div className="bg-[#17212b] border border-[#242f3d] text-[#f5f5f5] rounded-lg p-4 space-y-3 font-sans shadow-inner text-xs">
+                  <div className="flex items-center gap-2 border-b border-[#242f3d] pb-2 text-[11px] text-[#6c7883]">
+                    <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
+                    <span className="font-semibold text-[#8799a7]">RecruitmentAlert</span>
+                    <span className="bg-blue-500/20 text-blue-400 text-[10px] px-1.5 py-0.5 rounded font-mono">channel</span>
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="font-bold text-[#64b5f6] flex items-center gap-1">
+                      {subject.trim() || "📢 Broadcast Preview"}
                     </div>
-
-                    <div className="space-y-2">
-                      <div className="font-bold text-[#64b5f6] flex items-center gap-1">
-                        📢 Broadcast Preview
-                      </div>
-                      <div className="border-l-2 border-[#64b5f6] pl-3 py-1 bg-[#202b36]/60 rounded-r text-[#e1e1e1] whitespace-pre-wrap leading-relaxed text-xs">
-                        {text.trim() || "Type your message on the left to see live Telegram chat card preview..."}
-                      </div>
-                      <div className="text-[11px] text-[#6c7883] pt-1">
-                        ───────────────<br />
-                        This broadcast will be posted to the RecruitmentAlert Telegram channel.
-                      </div>
+                    <div className="border-l-2 border-[#64b5f6] pl-3 py-1 bg-[#202b36]/60 rounded-r text-[#e1e1e1] whitespace-pre-wrap leading-relaxed text-xs">
+                      {text.trim() || "Type your message on the left to see a live Telegram channel preview..."}
+                    </div>
+                    <div className="text-[11px] text-[#6c7883] pt-1">
+                      ───────────────<br />
+                      This broadcast will be posted to the RecruitmentAlert Telegram channel.
                     </div>
                   </div>
-                  
-          </div>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -1191,13 +1170,13 @@ toast.success("Broadcast posted to the Telegram channel.");
             <button
               type="submit"
               disabled={sending || !text.trim()}
-              className="px-5 py-2 bg-[#0e311d] hover:bg-[#0e311d]/90 text-primary-foreground font-semibold rounded-[6px] text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="px-5 py-2 bg-[#0e311d] hover:bg-[#0e311d]/90 text-white dark:bg-[#d3ab56] dark:hover:bg-[#d3ab56]/90 dark:text-[#0c1015] font-semibold rounded-[6px] text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <><Send className="h-3.5 w-3.5" /> Send Broadcast Now</>}
             </button>
           </div>
         </form>
       </div>
-    </div>
+    </AccessibleModal>
   );
 }

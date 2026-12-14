@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   agencyLogoNeedsDarkChip,
+  agencyLogoSlug,
   localAgencyLogoUrl,
 } from "../lib/agencyLogos";
 
@@ -26,6 +27,15 @@ function isClearbitLogoUrl(url: string): boolean {
   }
 }
 
+function isMigratedLibraryLogo(url: string, acronym: string): boolean {
+  const slug = agencyLogoSlug(acronym);
+  if (!slug) return false;
+  return (
+    url.startsWith(`/agencies/${slug}.svg`) ||
+    url.startsWith(`/api/v1/media/logo/${slug}`)
+  );
+}
+
 export function AgencyCrest({
   name,
   acronym,
@@ -42,7 +52,13 @@ export function AgencyCrest({
   const rawUrl = (logoUrl || "").trim();
   const adminUrl = isClearbitLogoUrl(rawUrl) ? "" : rawUrl;
   const url = adminUrl || localAgencyLogoUrl(acronym) || "";
-  const darkChip = !adminUrl && agencyLogoNeedsDarkChip(acronym);
+  const darkChip =
+    agencyLogoNeedsDarkChip(acronym) &&
+    (!adminUrl || isMigratedLibraryLogo(adminUrl, acronym));
+
+  useEffect(() => {
+    setFailed(false);
+  }, [url]);
 
   if (url && !failed) {
     return (
@@ -53,7 +69,6 @@ export function AgencyCrest({
         <img
           src={url}
           alt={`${name} crest`}
-          loading="lazy"
           decoding="async"
           onError={() => setFailed(true)}
           className="max-h-full max-w-full object-contain"

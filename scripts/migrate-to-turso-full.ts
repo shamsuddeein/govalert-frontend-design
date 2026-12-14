@@ -8,14 +8,17 @@ if (!TURSO_URL || !TURSO_TOKEN) {
   process.exit(1);
 }
 
+const targetUrl: string = TURSO_URL;
+const targetToken: string = TURSO_TOKEN;
+
 async function runMigration() {
   console.log("=================================================");
-  console.log(" GovAlert Database Migration -> Turso Cloud");
+  console.log(" RecruitmentAlert Database Migration -> Turso Cloud");
   console.log("=================================================");
   console.log("Target: configured Turso database\n");
 
   const local = createClient({ url: "file:./users.db" });
-  const remote = createClient({ url: TURSO_URL, authToken: TURSO_TOKEN });
+  const remote = createClient({ url: targetUrl, authToken: targetToken });
 
   // 1. Get all table schemas
   const tablesRes = await local.execute(

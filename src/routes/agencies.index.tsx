@@ -123,7 +123,7 @@ function AgenciesIndexPage() {
         jsonLd={[breadcrumbSchema]}
       />
       <Nav />
-      <main className="mx-auto w-full max-w-[1184px] px-4 sm:px-6 py-12">
+      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[1184px] px-4 sm:px-6 py-12 outline-none">
         <div className="mb-6">
           <BackButton to="/" label="Back to Home" />
         </div>
@@ -151,6 +151,7 @@ function AgenciesIndexPage() {
             <div className="relative">
               <input
                 type="text"
+                aria-label="Search by agency name or acronym"
                 placeholder="Search by agency name or acronym..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -161,6 +162,7 @@ function AgenciesIndexPage() {
             {/* Category Filter */}
             <div>
               <select
+                aria-label="Filter agencies by category"
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
                 className="h-[44px] w-full rounded-full border border-border bg-white dark:bg-transparent px-5 text-[14px] text-foreground outline-none focus:ring-2 focus:ring-[#0a5c38] dark:focus:ring-[#3fb68e] cursor-pointer"
@@ -241,7 +243,7 @@ function AgenciesIndexPage() {
                 {filteredAgencies.map((agency) => {
                   return (
                     <div
-                      key={agency.acronym}
+                      key={agency.id || agency.slug || agency.acronym}
                       className="group flex min-w-0 flex-col rounded-[18px] border border-border bg-card p-5"
                     >
                       <div className="space-y-3 sm:space-y-4">

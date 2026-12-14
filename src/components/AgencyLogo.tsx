@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   agencyLogoNeedsDarkChip,
+  agencyLogoSlug,
   localAgencyLogoUrl,
 } from "../lib/agencyLogos";
 
@@ -10,6 +11,16 @@ interface Props {
   size?: number;
   className?: string;
   rounded?: string;
+  priority?: boolean;
+}
+
+function isMigratedLibraryLogo(url: string, short: string): boolean {
+  const slug = agencyLogoSlug(short);
+  if (!slug) return false;
+  return (
+    url.startsWith(`/agencies/${slug}.svg`) ||
+    url.startsWith(`/api/v1/media/logo/${slug}`)
+  );
 }
 
 /**
@@ -22,14 +33,21 @@ interface Props {
  * 2.6x the height) so wide wordmarks stay legible instead of being
  * crushed into a square.
  */
-export function AgencyLogo({ short, url, size = 40, className = "", rounded = "rounded-[6px]", uniform = false }: Props & { uniform?: boolean }) {
+export function AgencyLogo({ short, url, size = 40, className = "", rounded = "rounded-[6px]", uniform = false, priority = false }: Props & { uniform?: boolean }) {
   const [failed, setFailed] = useState(false);
   // Database logo (uploaded/migrated in admin) wins; the self-hosted
   // registry file is only a fallback.
   const dbUrl = (url || "").trim();
-  const src = (dbUrl && !dbUrl.includes("logo.clearbit.com") ? dbUrl : null) || localAgencyLogoUrl(short);
+  const adminUrl = dbUrl && !dbUrl.includes("logo.clearbit.com") ? dbUrl : "";
+  const src = adminUrl || localAgencyLogoUrl(short);
   const altText = `${short} official logo`;
-  const darkChip = !dbUrl && agencyLogoNeedsDarkChip(short);
+  const darkChip =
+    agencyLogoNeedsDarkChip(short) &&
+    (!adminUrl || isMigratedLibraryLogo(adminUrl, short));
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
 
   if (!src || failed) {
     return (
@@ -53,7 +71,7 @@ export function AgencyLogo({ short, url, size = 40, className = "", rounded = "r
         <img
           src={src}
           alt={altText}
-          loading="lazy"
+          loading={priority ? "eager" : "lazy"}
           decoding="async"
           onError={() => setFailed(true)}
           className={`max-h-full max-w-full object-contain ${darkChip ? "brightness-0 opacity-80" : ""}`}
@@ -70,7 +88,7 @@ export function AgencyLogo({ short, url, size = 40, className = "", rounded = "r
       <img
         src={src}
         alt={altText}
-        loading="lazy"
+        loading={priority ? "eager" : "lazy"}
         decoding="async"
         onError={() => setFailed(true)}
         className="max-h-full max-w-full object-contain"

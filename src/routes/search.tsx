@@ -1,12 +1,11 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { Nav, Footer } from "../components/layout";
 import { StatusBadge, JobsEmptyState } from "./index";
 import { AgencyLogo } from "../components/AgencyLogo";
 import { api, ApiJob, ApiAgency, JobListCounts, JobListFacets, validateAndSanitizeJob } from "../lib/api";
 import { fetchJobsListForSsr, fetchAgenciesListForSsr } from "../lib/ssr-data";
 
-import { toast } from "sonner";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 import { jobSlug } from "../lib/jobSlug";
@@ -112,13 +111,31 @@ function SearchPage() {
   // loader miss starts in the loading state (never a false "Found 0").
   const [loading, setLoading] = useState(initialJobs === null);
 
+  const hasFilteredRef = useRef(false);
+
+  // Sync state if ?q= changes via router navigation while mounted
+  useEffect(() => {
+    setKeyword(initialQuery);
+    setDebouncedKeyword(initialQuery);
+    if (initialJobs !== null) {
+      setResults(initialJobs);
+      setTotalCount(initialCount ?? initialJobs.length);
+      if (initialCounts) setCounts(initialCounts);
+      if (initialFacets) setFacets(initialFacets);
+      setLoading(false);
+    }
+    hasFilteredRef.current = false;
+  }, [initialQuery, initialJobs, initialCount, initialCounts, initialFacets]);
+
   // Debounce keyword input
   useEffect(() => {
-    const id = setTimeout(() => setDebouncedKeyword(keyword), 400);
+    const id = setTimeout(() => {
+      setDebouncedKeyword(keyword);
+      setPage(1);
+    }, 400);
     return () => clearTimeout(id);
   }, [keyword]);
   const acronyms = useMemo(() => facets && Object.keys(facets.agencies).length > 0 ? Object.keys(facets.agencies).sort() : Array.from(new Set(agenciesList.map((a) => a.acronym))).sort(), [facets, agenciesList]);
-  useEffect(() => { setPage(1); }, [debouncedKeyword, category, location, status, agency, sortBy]);
   useEffect(() => { if (initialAgencies.length > 0) return; const loadAgencies = async () => { try { const res = await api.getAgencies(); if (res && res.results) setAgenciesList(res.results); } catch (e) { console.warn("Failed to load agencies", e); } }; loadAgencies(); }, [initialAgencies.length]);
 
   const fetchSeq = useMemo(() => ({ current: 0 }), []);
@@ -159,18 +176,23 @@ function SearchPage() {
 
   useEffect(() => {
     // Loader data + untouched filters = the server's results are
-    // already on screen; refetching would only flash the loading line.
+    // already on screen. If the user filtered and then reset back to
+    // the default view, restore initialJobs instead of staying stuck.
     const isDefaultView = debouncedKeyword === initialQuery && !category && !location && !status && !agency && sortBy === "recent" && page === 1;
-    if (initialJobs !== null && isDefaultView) return;
+    if (initialJobs !== null && isDefaultView) {
+      if (hasFilteredRef.current) {
+        setResults(initialJobs);
+        setTotalCount(initialCount ?? initialJobs.length);
+        if (initialCounts) setCounts(initialCounts);
+        if (initialFacets) setFacets(initialFacets);
+        setLoading(false);
+      }
+      return;
+    }
+    hasFilteredRef.current = true;
     fetchResults();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fetchResults]);
-
-  const handleSaveSearchAlert = () => {
-    toast.success(
-      "Vetting Alert Saved! We will notify you when new listings match these parameters.",
-    );
-  };
 
   const handleReset = () => {
     setKeyword("");
@@ -180,6 +202,7 @@ function SearchPage() {
     setStatus("");
     setAgency("");
     setSortBy("recent");
+    setPage(1);
   };
 
   const hasActiveFilters = keyword || category || location || status || agency || sortBy !== "recent";
@@ -222,10 +245,11 @@ function SearchPage() {
         title="Search Nigerian Job Listings — Government & Private Openings | RecruitmentAlert"
         description="Search current Nigerian recruitment openings by keyword, agency, category and state. Every listing shows its official application link and real closing date."
         canonicalUrl="/search"
+        noindex={Boolean(debouncedKeyword)}
         jsonLd={[breadcrumbSchema, itemListSchema]}
       />
       <Nav />
-      <main className="flex-1 mx-auto max-w-7xl w-full px-6 py-12">
+      <main id="main-content" tabIndex={-1} className="flex-1 mx-auto max-w-7xl w-full px-6 py-12 outline-none">
         <div className="mb-4">
           <BackButton to="/" label="Back to Home" />
         </div>
@@ -252,6 +276,7 @@ function SearchPage() {
                 <input
                   id="search-keyword"
                   type="text"
+                  aria-label="Search recruitment openings by keyword"
                   placeholder="Search by keywords (e.g., Engineer, Trainee, Customs)..."
                   value={keyword}
                   onChange={(e) => setKeyword(e.target.value)}
@@ -259,8 +284,10 @@ function SearchPage() {
                 />
                 {keyword && (
                   <button
+                    type="button"
+                    aria-label="Clear search keyword"
                     onClick={() => setKeyword("")}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 rounded p-1 hover:bg-muted"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 rounded p-1 hover:bg-muted cursor-pointer"
                   >
                     {/* X / dismiss */}
                     <svg className="size-3.5 text-muted-foreground" fill="none" viewBox="0 0 16 16" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true">

@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, real, index } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer, real, index, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
 
 export const agencies = sqliteTable(
@@ -88,12 +88,12 @@ export const alerts = sqliteTable(
     requirements: text("requirements"),
     sourceUrl: text("source_url").notNull(),
     contentExcerpt: text("content_excerpt"),
-    trustScore: integer("trust_score").notNull().default(50),
+    trustScore: integer("trust_score").notNull().default(0),
     aiClassification: text("ai_classification").notNull().default("UNCERTAIN"),
     aiConfidence: real("ai_confidence").notNull().default(0.0),
     aiRedFlags: text("ai_red_flags"),
-    status: text("status").notNull().default("APPROVED"), // APPROVED, PENDING, REJECTED, HELD
-    isVerified: integer("is_verified", { mode: "boolean" }).notNull().default(true),
+    status: text("status").notNull().default("PENDING"), // APPROVED, PENDING, REJECTED, HELD
+    isVerified: integer("is_verified", { mode: "boolean" }).notNull().default(false),
     verifiedAt: text("verified_at"),
     adminNotes: text("admin_notes"),
     recipientsCount: integer("recipients_count").notNull().default(0),
@@ -162,7 +162,7 @@ export const blogPosts = sqliteTable("blog_posts", {
   slug: text("slug").notNull().unique(),
   excerpt: text("excerpt"),
   category: text("category").default("Verification Guide"),
-  author: text("author").default("GovAlert Verification Team"),
+  author: text("author").default("RecruitmentAlert Editorial"),
   readTime: text("read_time").default("4 min read"),
   isPublished: integer("is_published", { mode: "boolean" }).notNull().default(true),
   createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
@@ -190,7 +190,7 @@ export const mediaAssets = sqliteTable(
     createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
     updatedAt: text("updated_at").default(sql`(CURRENT_TIMESTAMP)`),
   },
-  (table) => [index("idx_media_kind_key").on(table.kind, table.ownerKey)],
+  (table) => [uniqueIndex("idx_media_kind_key").on(table.kind, table.ownerKey)],
 );
 
 export const keywordSubscriptions = sqliteTable("keyword_subscriptions", {

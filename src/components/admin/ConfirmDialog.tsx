@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { Loader2, Trash2 } from "lucide-react";
 
 // Reusable in-app confirmation dialog for destructive admin actions.
@@ -26,6 +26,15 @@ export function ConfirmDialog({
   onClose: () => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const titleId = useId();
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !busy) onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [busy, onClose]);
 
   const handleConfirm = async () => {
     setBusy(true);
@@ -37,14 +46,24 @@ export function ConfirmDialog({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="bg-card border border-destructive/30 rounded-lg p-6 max-w-md w-full space-y-4 shadow-xl text-foreground font-sans">
+    <div
+      className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !busy) onClose();
+      }}
+    >
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="bg-card border border-destructive/30 rounded-lg p-6 max-w-md w-full space-y-4 shadow-xl text-foreground font-sans"
+      >
         <div className="flex items-center gap-3 text-destructive">
           <div className="p-2 bg-destructive/10 rounded-full border border-destructive/20">
-            <Trash2 className="h-6 w-6" />
+            <Trash2 className="h-6 w-6" aria-hidden="true" />
           </div>
           <div>
-            <h2 className="text-base font-bold">{title}</h2>
+            <h2 id={titleId} className="text-base font-bold">{title}</h2>
             <p className="text-xs text-muted-foreground">This action cannot be undone.</p>
           </div>
         </div>

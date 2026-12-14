@@ -31,12 +31,12 @@ function TelegramVerificationPage() {
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans selection:bg-secondary/25">
       <SeoHead
         title="Get Nigerian Government Recruitment Alerts on Telegram — RecruitmentAlert"
-        description="Join the RecruitmentAlert Telegram channel and get Nigerian government recruitment alerts, each linked to its official source."
+        description="Join the RecruitmentAlert Telegram channel and get Nigerian government recruitment alerts, each linking to its RecruitmentAlert page with the verified official source."
         canonicalUrl="/telegram"
         jsonLd={[breadcrumbSchema]}
       />
       <Nav />
-      <main id="main-content" tabIndex={-1} className="flex-1 mx-auto max-w-[760px] w-full px-4 sm:px-6 py-12 space-y-10">
+      <main id="main-content" tabIndex={-1} className="flex-1 mx-auto max-w-[760px] w-full px-4 sm:px-6 py-12 space-y-10 outline-none">
         <div>
           <BackButton to="/" label="Back to Home" />
         </div>
@@ -82,7 +82,7 @@ function TelegramVerificationPage() {
                 </div>
               </li>
               <li>
-                <strong>Join the Official Channel:</strong> Join the channel. That is where every alert is posted, each linked to its official source. The channel only posts alerts and does not reply to messages. For questions, use the Contact page on this website. RecruitmentAlert will never ask you for money.
+                <strong>Join the Official Channel:</strong> Join the channel. That is where every alert is posted, each linking to its RecruitmentAlert page with the verified official source and closing date. The channel only posts alerts and does not reply to messages. For questions, use the Contact page on this website. RecruitmentAlert will never ask you for money.
                 <div className="pt-3">
                   <a href="https://t.me/RecruitmentAlertch" target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center h-[44px] px-5 rounded-full bg-[#0a5c38] hover:bg-[#0f7a4a] text-white dark:bg-[#3fb68e] dark:hover:bg-[#3fb68e]/90 dark:text-[#0c1015] text-[13px] font-semibold transition-colors">
                     Join @RecruitmentAlertch{"\u00A0›"}
@@ -102,7 +102,7 @@ function TelegramVerificationPage() {
               <h3 className="text-xs font-bold text-foreground">Important Fraud Notice</h3>
             </div>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              RecruitmentAlert will NEVER send you private direct messages asking for money, recharge cards, or bank transfers. Every alert in the channel links to the official announcement, so you can confirm it yourself.
+              RecruitmentAlert will NEVER send you private direct messages asking for money, recharge cards, or bank transfers. Every alert in the channel links to its RecruitmentAlert page, where you can review the official agency announcement and source URL before applying.
             </p>
           </div>
         </section>

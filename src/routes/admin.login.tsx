@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Lock, User, AlertTriangle, Loader2, Eye, EyeOff } from "lucide-react";
 import { adminApi } from "../lib/adminApi";
 import { Logo, ThemeToggle } from "../components/layout";
+import { SeoHead } from "../components/SeoHead";
 
 export const Route = createFileRoute("/admin/login")({
   component: AdminLoginComponent,
@@ -38,10 +39,16 @@ function AdminLoginComponent() {
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col antialiased font-sans">
+      <SeoHead
+        title="Admin Sign In — RecruitmentAlert"
+        description="Staff sign-in for RecruitmentAlert editorial console."
+        canonicalUrl="/admin/login"
+        noindex
+      />
       {/* Top Brand Border Indicator (Nigerian Flag Green) */}
       <div className="h-[3px] w-full bg-[#0a5c38] dark:bg-[#3fb68e]" />
 
-      <div className="flex-1 flex items-center justify-center p-4">
+      <main id="main-content" tabIndex={-1} className="flex-1 flex items-center justify-center p-4 outline-none">
         <div className="w-full max-w-md bg-card border border-border rounded-[8px] p-8 shadow-sm space-y-6 relative">
           <div className="absolute top-4 right-4">
             <ThemeToggle />
@@ -73,12 +80,13 @@ function AdminLoginComponent() {
           {/* Form */}
           <form onSubmit={handleSubmit} className="space-y-4 font-sans">
             <div className="space-y-1.5">
-              <label className="block text-xs font-semibold text-foreground uppercase tracking-wider font-sans">
+              <label htmlFor="admin-username" className="block text-xs font-semibold text-foreground uppercase tracking-wider font-sans">
                 Username or Email
               </label>
               <div className="relative">
                 <User className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                 <input
+                  id="admin-username"
                   type="text"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
@@ -91,12 +99,13 @@ function AdminLoginComponent() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="block text-xs font-semibold text-foreground uppercase tracking-wider font-sans">
+              <label htmlFor="admin-password" className="block text-xs font-semibold text-foreground uppercase tracking-wider font-sans">
                 Password
               </label>
               <div className="relative">
                 <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                 <input
+                  id="admin-password"
                   type={showPassword ? "text" : "password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -136,7 +145,7 @@ function AdminLoginComponent() {
             </button>
           </form>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

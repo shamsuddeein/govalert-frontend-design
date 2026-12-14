@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Users,
   Search,
@@ -11,9 +11,6 @@ import {
   Bell,
   RefreshCw,
   Loader2,
-  CheckCircle2,
-  XCircle,
-  AlertTriangle,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -21,12 +18,15 @@ import {
   AdminUserRecord,
   AdminUserStats,
 } from "../lib/adminApi";
+import { parseDateValue, safeFormatDate } from "../lib/formatDate";
 import { cn } from "../lib/utils";
 import { ConfirmDialog } from "../components/admin/ConfirmDialog";
 
 export const Route = createFileRoute("/admin/users")({
   component: AdminUsersComponent,
 });
+
+const USERS_PAGE_SIZE = 20;
 
 function stripEmojis(text?: string | null): string {
   if (!text) return "";
@@ -37,9 +37,10 @@ function stripEmojis(text?: string | null): string {
 
 function timeAgo(dateStr?: string | null): string {
   if (!dateStr) return "Never";
-  const date = new Date(dateStr);
+  const date = parseDateValue(dateStr);
+  if (isNaN(date.getTime())) return "Never";
   const now = new Date();
-  const seconds = Math.floor((now.getTime() - date.getTime()) / 1000);
+  const seconds = Math.max(0, Math.floor((now.getTime() - date.getTime()) / 1000));
   if (seconds < 60) return `${seconds}s ago`;
   const minutes = Math.floor(seconds / 60);
   if (minutes < 60) return `${minutes}m ago`;
@@ -60,38 +61,64 @@ function AdminUsersComponent() {
 
   // Filters
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [userTypeFilter, setUserTypeFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [page, setPage] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
+  const reqIdRef = useRef(0);
 
-  const loadData = async (isManual = false) => {
-    if (isManual) setRefreshing(true);
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search), 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const loadStats = async () => {
     try {
-      const [usersRes, statsRes] = await Promise.all([
-        adminApi.getUsers({
-          search: search || undefined,
-          user_type: userTypeFilter === "all" ? undefined : userTypeFilter,
-          status: statusFilter === "all" ? undefined : statusFilter,
-          page,
-        }),
-        adminApi.getUserStats(),
-      ]);
-
-      setUsers(usersRes.results || []);
-      setTotalCount(usersRes.count || 0);
+      const statsRes = await adminApi.getUserStats();
       setStats(statsRes);
-    } catch (err: any) {
-      toast.error(err?.message || "Failed to load registered users data.");
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
+    } catch {
+      // stats errors are non-fatal
     }
   };
 
+  const loadUsers = async (isManual = false) => {
+    const reqId = ++reqIdRef.current;
+    if (isManual) setRefreshing(true);
+    try {
+      const usersRes = await adminApi.getUsers({
+        search: debouncedSearch || undefined,
+        user_type: userTypeFilter === "all" ? undefined : userTypeFilter,
+        status: statusFilter === "all" ? undefined : statusFilter,
+        page,
+      });
+      if (reqId !== reqIdRef.current) return;
+      setUsers(usersRes.results || []);
+      setTotalCount(usersRes.count || 0);
+    } catch (err: any) {
+      if (reqId !== reqIdRef.current) return;
+      toast.error(err?.message || "Failed to load registered users data.");
+    } finally {
+      if (reqId === reqIdRef.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    }
+  };
+
+  const loadData = async (isManual = false) => {
+    await Promise.all([loadUsers(isManual), loadStats()]);
+  };
+
   useEffect(() => {
-    loadData();
-  }, [search, userTypeFilter, statusFilter, page]);
+    loadStats();
+  }, []);
+
+  useEffect(() => {
+    loadUsers();
+  }, [debouncedSearch, userTypeFilter, statusFilter, page]);
+
+  const totalPages = Math.max(1, Math.ceil(totalCount / USERS_PAGE_SIZE));
 
   const handleToggleActive = async (user: AdminUserRecord) => {
     setTogglingId(user.id);
@@ -233,6 +260,7 @@ function AdminUsersComponent() {
             <div className="flex items-center gap-1.5">
               <Filter className="h-3.5 w-3.5 text-muted-foreground" />
               <select
+                aria-label="Filter by user type"
                 value={userTypeFilter}
                 onChange={(e) => {
                   setUserTypeFilter(e.target.value);
@@ -241,14 +269,15 @@ function AdminUsersComponent() {
                 className="bg-muted border border-border rounded-[6px] px-2.5 py-1.5 text-xs font-sans font-medium text-foreground focus:outline-none"
               >
                 <option value="all">All User Types</option>
-                <option value="web">Web Users</option>
-                <option value="telegram">Telegram Subscribers</option>
-                <option value="keyword">Keyword Watchers</option>
+                <option value="WEB">Web Users</option>
+                <option value="TELEGRAM">Telegram Subscribers</option>
+                <option value="KEYWORD_SUBSCRIBER">Keyword Watchers</option>
               </select>
             </div>
 
             {/* Status Filter */}
             <select
+              aria-label="Filter by user status"
               value={statusFilter}
               onChange={(e) => {
                 setStatusFilter(e.target.value);
@@ -374,7 +403,7 @@ function AdminUsersComponent() {
 
                       {/* Joined Date */}
                       <td className="h-[48px] py-1.5 px-4 text-muted-foreground font-mono text-[11px] whitespace-nowrap">
-                        {u.date_joined ? new Date(u.date_joined).toLocaleDateString() : "Unknown"}
+                        {u.date_joined ? safeFormatDate(u.date_joined, "Unknown") : "Unknown"}
                       </td>
 
                       {/* Last Active */}
@@ -421,6 +450,35 @@ function AdminUsersComponent() {
                 })}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {!loading && totalCount > USERS_PAGE_SIZE && (
+          <div className="flex items-center justify-between gap-4 border-t border-border px-4 py-3 text-xs text-muted-foreground">
+            <span>
+              Showing {(page - 1) * USERS_PAGE_SIZE + 1}–{Math.min(page * USERS_PAGE_SIZE, totalCount)} of {totalCount}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="px-3 py-1 rounded-[6px] border border-border bg-background text-foreground font-semibold disabled:opacity-40 cursor-pointer hover:bg-muted"
+              >
+                Previous
+              </button>
+              <span className="font-mono text-[11px]">
+                Page {page} of {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={page >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                className="px-3 py-1 rounded-[6px] border border-border bg-background text-foreground font-semibold disabled:opacity-40 cursor-pointer hover:bg-muted"
+              >
+                Next
+              </button>
+            </div>
           </div>
         )}
       </div>

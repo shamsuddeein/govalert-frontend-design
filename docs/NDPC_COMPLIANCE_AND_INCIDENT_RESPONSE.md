@@ -2,7 +2,7 @@
 
 **RecruitmentAlert.com.ng**
 
-> Status note (10 December 2026): this document describes current practice
+> Status note (14 December 2026): this document describes current practice
 > honestly. RecruitmentAlert is **not** registered with the Nigeria Data
 > Protection Commission (NDPC), and no registration is claimed. There is no
 > automated crawler or scheduled portal-monitoring worker today: alerts are
@@ -12,11 +12,13 @@
 
 ## Personal data held
 
-- Account email addresses and PBKDF2-hashed passwords.
-- Keyword-alert email subscriptions (stored; email alerts are not sending yet).
+- Account details: full name, email address, optional phone number, optional Google sign-in ID, and PBKDF2-hashed passwords.
+- Saved job bookmarks, keyword-alert subscriptions, and in-app notifications (keyword alert emails are sent via Resend when `RESEND_API_KEY` is configured, and every email includes a signed one-click unsubscribe link).
 - Telegram user IDs for bot subscribers.
 - Web-push subscriptions, where a user enables them.
 - No payment or financial data (the service is free).
+
+Infrastructure sub-processors: Vercel (hosting and serverless API), Turso / libSQL (database), Resend (transactional alert emails), Google Identity Services (optional Google sign-in), and Telegram (optional bot/channel).
 
 Contact for data questions: contact@recruitmentalert.com.ng. Data-subject
 access and erasure requests are handled manually on request.
@@ -25,7 +27,8 @@ access and erasure requests are handled manually on request.
 
 - TLS for all traffic; database access over an authenticated connection.
 - Passwords hashed with PBKDF2-SHA256; admin JWT secret required from the
-  environment (the API fails closed without it); login throttling.
+  environment (the API fails closed without it); server-side token revocation
+  on logout and password change; per-IP and per-account login throttling.
 - Data minimisation: only the fields above are collected.
 
 Planned, not yet implemented: NDPC registration assessment, a named DPO,

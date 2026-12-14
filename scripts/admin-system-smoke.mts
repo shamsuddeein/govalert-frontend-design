@@ -3,15 +3,24 @@
 // Production Turso is never touched.
 import { createClient } from "@libsql/client";
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join, extname } from "node:path";
+import { pathToFileURL } from "node:url";
 import crypto from "node:crypto";
 
-const DB_PATH = "/tmp/admin-system-smoke.db";
+const DB_PATH = join(tmpdir(), `admin-system-smoke-${process.pid}.db`);
+const DB_URL = `file:${DB_PATH.replace(/\\/g, "/")}`;
 const ORIGIN = "http://127.0.0.1:8977";
 const PUBLIC_DIR = join(process.cwd(), "public");
 
-process.env.TURSO_DATABASE_URL = `file:${DB_PATH}`;
+await Promise.all([
+  rm(DB_PATH, { force: true }),
+  rm(`${DB_PATH}-wal`, { force: true }),
+  rm(`${DB_PATH}-shm`, { force: true }),
+]);
+
+process.env.TURSO_DATABASE_URL = DB_URL;
 process.env.JWT_SECRET = "local-smoke-test-secret-at-least-32-chars-long";
 delete process.env.TELEGRAM_BOT_TOKEN;
 delete process.env.TELEGRAM_CHANNEL_ID;
@@ -39,7 +48,7 @@ const staticServer = createServer(async (req, res) => {
 await new Promise<void>((r) => staticServer.listen(8977, "127.0.0.1", r));
 
 // Seed a minimal production-like database.
-const seed = createClient({ url: `file:${DB_PATH}` });
+const seed = createClient({ url: DB_URL });
 await seed.executeMultiple(`
 CREATE TABLE agencies (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, acronym TEXT NOT NULL, official_domains TEXT, logo_url TEXT, category TEXT NOT NULL DEFAULT 'OTHER', is_active INTEGER NOT NULL DEFAULT 1, description TEXT, subscriber_count INTEGER NOT NULL DEFAULT 0, total_alerts_sent INTEGER NOT NULL DEFAULT 0, created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP, slug TEXT NOT NULL UNIQUE, avg_confidence_score INTEGER NOT NULL DEFAULT 90, false_positives INTEGER NOT NULL DEFAULT 0, scam_domains_blocked INTEGER NOT NULL DEFAULT 0, vetted_score INTEGER NOT NULL DEFAULT 100);
 CREATE TABLE portals (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, url TEXT NOT NULL, scrape_method TEXT NOT NULL DEFAULT 'REQUESTS', check_interval_minutes INTEGER NOT NULL DEFAULT 30, is_active INTEGER NOT NULL DEFAULT 1, status TEXT NOT NULL DEFAULT 'unknown', last_checked_at TEXT, last_successful_check_at TEXT, last_change_detected_at TEXT, consecutive_failures INTEGER NOT NULL DEFAULT 0, uptime_percentage REAL NOT NULL DEFAULT 0, notes TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP, agency_id INTEGER, confidence INTEGER, country TEXT DEFAULT 'NG', health_status TEXT DEFAULT 'UNKNOWN', poll_interval INTEGER, priority TEXT NOT NULL DEFAULT 'MEDIUM', response_time_ms INTEGER NOT NULL DEFAULT 0, tags TEXT, location_state TEXT DEFAULT 'Federal');
@@ -70,13 +79,13 @@ await seed.execute("INSERT INTO portals (name, url, agency_id, location_state) V
 for (let id = 32; id <= 38; id++) {
   await seed.execute({
     sql: `INSERT INTO alerts (id, title, positions, deadline, description, closing_date, requirements, source_url, trust_score, status, is_verified, agency_id, portal_id)
-          VALUES (?, ?, 'Officer', '28 December 2026', 'Old unstructured description text.', '2026-12-28', 'Degree', 'https://recruitment.customs.gov.ng/apply', 95, 'APPROVED', 1, 1, 1)`,
-    args: [id, `Existing Alert ${id}`],
+          VALUES (?, ?, 'Officer', '28 December 2026', 'Old unstructured description text.', '2026-12-28', 'Degree', ?, 95, 'APPROVED', 1, 1, 1)`,
+    args: [id, `Existing Alert ${id}`, `https://recruitment.customs.gov.ng/existing/${id}`],
   });
 }
 seed.close();
 
-const { handleApiRequest } = await import(join(process.cwd(), "server/api.ts"));
+const { handleApiRequest } = await import(pathToFileURL(join(process.cwd(), "server/api.ts")).href);
 
 async function api(path: string, init: RequestInit = {}) {
   const res = await handleApiRequest(new Request(`${ORIGIN}${path}`, init));
@@ -95,7 +104,7 @@ const jsonInit = (method: string, body: any, token?: string): RequestInit => ({
 const list1 = await api("/api/v1/jobs/");
 check("public jobs list responds", list1.status === 200 && Array.isArray(list1.json?.results), `status ${list1.status}, count ${list1.json?.count}`);
 
-const db = createClient({ url: `file:${DB_PATH}` });
+const db = createClient({ url: DB_URL });
 const count = async (sql: string) => Number((await db.execute(sql)).rows[0].c);
 const logoCount = await count("SELECT COUNT(*) AS c FROM media_assets WHERE kind='logo'");
 const jobCoverCount = await count("SELECT COUNT(*) AS c FROM media_assets WHERE kind='job-cover'");
@@ -142,6 +151,8 @@ check("wrong-domain source rejected", wrong.status === 400, `status ${wrong.stat
 const png1x1 = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=";
 const created = await api("/api/v1/admin/alerts/", jsonInit("POST", { ...baseJob, source_url: "https://recruitment.customs.gov.ng/apply", cover_data_url: png1x1 }, token));
 check("create job on registered domain accepted", created.status === 200 || created.status === 201, `status ${created.status}`);
+const dupCreate = await api("/api/v1/admin/alerts/", jsonInit("POST", { ...baseJob, title: "Duplicate Source URL Test", source_url: "https://recruitment.customs.gov.ng/apply" }, token));
+check("duplicate source URL rejected with 409", dupCreate.status === 409, `status ${dupCreate.status}`);
 const newId = created.json?.alert?.id;
 check("cover upload stored + URL returned", String(created.json?.alert?.cover_image || "").includes("/api/v1/media/job-cover/"), created.json?.alert?.cover_image || "none");
 
@@ -228,8 +239,78 @@ check("alert stats total is separate from today",
   typeof stats.json?.approved_today === "number",
   `total=${stats.json?.approved_total} today=${stats.json?.approved_today} pending=${stats.json?.pending_count}`);
 
+// 17. Media endpoint ETag / 304 conditional caching.
+const etag = media.headers.get("etag");
+const notModified = etag
+  ? await handleApiRequest(new Request(`${ORIGIN}${structured.rows[0].cover_image_url}`, { headers: { "if-none-match": etag } }))
+  : null;
+check("media endpoint supports ETag + 304", Boolean(etag) && notModified?.status === 304, `etag=${etag || "none"}, status=${notModified?.status ?? "skip"}`);
+
+// 18. Disguised HTML with image/png data URI prefix is rejected by magic-byte check.
+const fakePng = `data:image/png;base64,${Buffer.from("<script>alert(1)</script>").toString("base64")}`;
+const fakePngRes = await api(`/api/v1/admin/alerts/${newId}/`, jsonInit("PATCH", { cover_data_url: fakePng }, token));
+check("disguised non-PNG payload rejected", fakePngRes.status === 400, `status ${fakePngRes.status}`);
+
+// 19. Admin reject/hold persist admin_notes.
+const pendingForHold = await api("/api/v1/admin/alerts/", jsonInit("POST", {
+  ...baseJob,
+  title: "Hold Audit Test 2026",
+  status: "PENDING",
+  source_url: "https://recruitment.customs.gov.ng/hold-test",
+}, token));
+const holdId = pendingForHold.json?.alert?.id;
+await api(`/api/v1/admin/alerts/${holdId}/hold/`, jsonInit("POST", { admin_notes: "Waiting for gazette confirmation" }, token));
+const heldSingle = await api(`/api/v1/admin/alerts/${holdId}/`, { headers: { authorization: `Bearer ${token}` } });
+check("hold persists admin_notes", heldSingle.status === 200 && heldSingle.json?.status === "HELD" && heldSingle.json?.admin_notes === "Waiting for gazette confirmation",
+  `status=${heldSingle.json?.status} notes=${heldSingle.json?.admin_notes}`);
+
+// 20. Admin portals filter respects ?agency= and users filter maps keyword -> KEYWORD_SUBSCRIBER.
+const portalsMatch = await api("/api/v1/admin/portals/?agency=1", { headers: { authorization: `Bearer ${token}` } });
+const portalsMiss = await api("/api/v1/admin/portals/?agency=9999", { headers: { authorization: `Bearer ${token}` } });
+check("admin portals filters by agency", Array.isArray(portalsMatch.json) && portalsMatch.json.length === 1 && Array.isArray(portalsMiss.json) && portalsMiss.json.length === 0,
+  `match=${portalsMatch.json?.length}, miss=${portalsMiss.json?.length}`);
+
+await api("/api/v1/keyword-subscriptions/", jsonInit("POST", { email: "watcher@local.test", query_text: "customs" }));
+const kwUsers = await api("/api/v1/admin/users/?user_type=keyword", { headers: { authorization: `Bearer ${token}` } });
+check("admin users maps keyword filter", kwUsers.status === 200 && (kwUsers.json?.results || []).some((u: any) => u.user_type === "KEYWORD_SUBSCRIBER"),
+  `count=${kwUsers.json?.count}`);
+
+// 21. Non-staff user is rejected from /api/v1/admin/auth/login with 403.
+const regUser = await api("/api/auth/register/", jsonInit("POST", {
+  name: "Regular Applicant",
+  email: "applicant@local.test",
+  password: "ApplicantPassword123",
+}));
+check("regular user registration succeeds", regUser.status === 201 && Boolean(regUser.json?.access), `status ${regUser.status}`);
+const nonStaffAdminLogin = await api("/api/v1/admin/auth/login", jsonInit("POST", {
+  email: "applicant@local.test",
+  password: "ApplicantPassword123",
+}));
+check("non-staff user rejected on admin login", nonStaffAdminLogin.status === 403, `status ${nonStaffAdminLogin.status}`);
+
+// 22. Password change rotates token_version, invalidating old JWT and returning working new JWT.
+const oldUserToken = regUser.json?.access;
+const pwChange = await api("/api/v1/auth/password/change/", jsonInit("POST", {
+  old_password: "ApplicantPassword123",
+  new_password: "NewApplicantPassword456",
+}, oldUserToken));
+const oldTokenCheck = await api("/api/v1/auth/me/", { headers: { authorization: `Bearer ${oldUserToken}` } });
+const newTokenCheck = await api("/api/v1/auth/me/", { headers: { authorization: `Bearer ${pwChange.json?.access || ""}` } });
+check("password change revokes old JWT and issues fresh JWT",
+  pwChange.status === 200 && oldTokenCheck.status === 401 && newTokenCheck.status === 200,
+  `change=${pwChange.status}, old=${oldTokenCheck.status}, new=${newTokenCheck.status}`);
+
 db.close();
 staticServer.close();
+try {
+  const { client: serverClient } = await import(pathToFileURL(join(process.cwd(), "db/index.ts")).href);
+  serverClient?.close?.();
+} catch { /* best-effort */ }
+await Promise.all([
+  rm(DB_PATH, { force: true }).catch(() => {}),
+  rm(`${DB_PATH}-wal`, { force: true }).catch(() => {}),
+  rm(`${DB_PATH}-shm`, { force: true }).catch(() => {}),
+]);
 const failed = results.filter((r) => !r.pass);
 console.log(`\n${results.length - failed.length}/${results.length} smoke checks passed`);
 process.exit(failed.length ? 1 : 0);
