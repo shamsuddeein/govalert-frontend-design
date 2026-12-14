@@ -2,7 +2,8 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { Nav, Footer } from "../components/layout";
 import { agenciesData } from "../lib/agenciesData";
-import { api, ApiJob, validateAndSanitizeJob } from "../lib/api";
+import { api, ApiJob, JobListCounts, validateAndSanitizeJob } from "../lib/api";
+import { searchMatches } from "../lib/jobFilters";
 import { fetchJobsListForSsr, fetchAgenciesListForSsr } from "../lib/ssr-data";
 import { safeFormatDate, closingLabel, isJobClosed, daysLeftLabel } from "../lib/formatDate";
 import { AgencyLogo } from "../components/AgencyLogo";
@@ -18,13 +19,15 @@ export const Route = createFileRoute("/")({
   // miss returns null and the page falls back to its client fetch.
   loader: async () => {
     let initialJobs: Job[] | null = null;
+    let initialCounts: JobListCounts | null = null;
     try {
-      const data = await fetchJobsListForSsr();
+      const data = await fetchJobsListForSsr({ data: { pageSize: 100 } });
       if (data && Array.isArray(data.results)) {
         initialJobs = data.results
           .map((raw: any) => validateAndSanitizeJob(raw))
           .filter((j: ApiJob | null): j is ApiJob => j !== null)
           .map(mapApiJobToJob);
+        initialCounts = data.counts ?? null;
       }
     } catch {
       // The client fetch below is the fallback; never block the page.
@@ -32,11 +35,11 @@ export const Route = createFileRoute("/")({
     let agencyCount: number | null = null;
     try {
       const agencies = await fetchAgenciesListForSsr();
-      if (agencies && Array.isArray(agencies.results)) agencyCount = agencies.results.length;
+      if (agencies && Array.isArray(agencies.results)) agencyCount = typeof agencies.count === "number" ? agencies.count : agencies.results.length;
     } catch {
       // Stat is omitted when it cannot be derived truthfully.
     }
-    return { initialJobs, agencyCount };
+    return { initialJobs, initialCounts, agencyCount };
   },
   component: Index,
 });
@@ -632,13 +635,16 @@ function LatestJobs({
 
 // Live counts derived from the same records the page lists — never
 // hardcoded. A stat that cannot be derived is omitted, not estimated.
-function LiveStats({ jobs, agencyCount, loading }: { jobs: Job[]; agencyCount: number | null; loading: boolean }) {
+function LiveStats({ jobs, counts, agencyCount, loading }: { jobs: Job[]; counts: JobListCounts | null; agencyCount: number | null; loading: boolean }) {
   if (loading || jobs.length === 0) return null;
-  const open = jobs.filter((j) => !isJobClosed(j.status, j.closingDate)).length;
+  // API counts cover every approved listing; the page array is one
+  // page, so deriving totals from it undercounts once listings grow.
+  const open = counts ? counts.open : jobs.filter((j) => !isJobClosed(j.status, j.closingDate)).length;
+  const total = counts ? counts.total : jobs.length;
   const stats: Array<[string, string]> = [
     [String(open), open === 1 ? "Open listing" : "Open listings"],
     ...(agencyCount !== null ? [[String(agencyCount), "Agencies in directory"] as [string, string]] : []),
-    [String(jobs.length), jobs.length === 1 ? "Alert published" : "Alerts published"],
+    [String(total), total === 1 ? "Alert published" : "Alerts published"],
   ];
   return (
     <section aria-label="RecruitmentAlert live counts" className="bg-background">
@@ -727,7 +733,8 @@ function FreeNotice() {
 }
 
 export function Index() {
-  const { initialJobs, agencyCount } = Route.useLoaderData();
+  const { initialJobs, initialCounts, agencyCount } = Route.useLoaderData();
+  const [counts, setCounts] = useState<JobListCounts | null>(initialCounts);
   const [jobs, setJobs] = useState<Job[]>(initialJobs ?? []);
   const [loading, setLoading] = useState(initialJobs === null);
   const [error, setError] = useState<string | null>(null);
@@ -739,9 +746,10 @@ export function Index() {
     setLoading(true);
     setError(null);
     try {
-          const jobsRes = await api.getJobs();
+          const jobsRes = await api.getJobs({ page_size: 100 });
       if (jobsRes && jobsRes.results) {
         setJobs(jobsRes.results.map(mapApiJobToJob));
+        if (jobsRes.counts) setCounts(jobsRes.counts);
       }
     }
       catch (err: any) {
@@ -765,13 +773,7 @@ export function Index() {
   };
 
   const filteredJobs = jobs.filter((j) => {
-    const q = searchQuery.toLowerCase().trim();
-    const matchesSearch =
-      !q ||
-      j.title.toLowerCase().includes(q) ||
-      j.agency.toLowerCase().includes(q) ||
-      j.agencyShort.toLowerCase().includes(q) ||
-      j.category.toLowerCase().includes(q);
+    const matchesSearch = searchMatches(searchQuery, [j.title, j.agency, j.agencyShort, j.category, j.locationState]);
 
     const matchesCategory = !selectedCategory || j.category.toLowerCase() === selectedCategory.toLowerCase();
 
@@ -805,7 +807,7 @@ export function Index() {
       <Nav />
       <main id="main-content" tabIndex={-1} className="flex-1 w-full outline-none">
         <Hero searchQuery={searchQuery} setSearchQuery={setSearchQuery} onTagClick={handleTagClick} />
-        <LiveStats jobs={jobs} agencyCount={agencyCount} loading={loading} />
+        <LiveStats jobs={jobs} counts={counts} agencyCount={agencyCount} loading={loading} />
         <FreeNotice />
         {!searchQuery && !selectedCategory && <ClosingSoon jobs={jobs} loading={loading} />}
         <LatestJobs

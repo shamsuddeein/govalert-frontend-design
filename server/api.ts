@@ -5,6 +5,7 @@ import { bot, broadcastAlert , broadcastMessage} from "./telegram";
 import { jobSlug } from "../src/lib/jobSlug";
 import { hasVerificationEvidence } from "../src/lib/verification";
 import { isValidEmail } from "../src/lib/validation";
+import { facetCounts, locationMatches, searchMatches } from "../src/lib/jobFilters";
 import {
   ensureContentMigrated,
   getMedia,
@@ -697,9 +698,9 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       const agencyFilter = url.searchParams.get("agency") || url.searchParams.get("agency_slug");
       const locationFilter = url.searchParams.get("location");
       const ordering = url.searchParams.get("ordering");
-      const ALLOWED_STATUS = ["closed", "verified", "closing_soon", "new_opening", "all"];
+      const ALLOWED_STATUS = ["open", "closed", "verified", "likely", "closing_soon", "new_opening", "all"];
       if (statusFilter && !ALLOWED_STATUS.includes(statusFilter)) return jsonResponse({ detail: `Unknown status filter. Allowed: ${ALLOWED_STATUS.join(", ")}` }, 400);
-      if (ordering && !["published_at", "title", "deadline"].includes(ordering)) return jsonResponse({ detail: "Unknown ordering. Allowed: published_at, title, deadline" }, 400);
+      if (ordering && !["published_at", "-published_at", "title", "deadline"].includes(ordering)) return jsonResponse({ detail: "Unknown ordering. Allowed: published_at, -published_at, title, deadline" }, 400);
       const pageRaw = url.searchParams.get("page");
       const sizeRaw = url.searchParams.get("page_size") || url.searchParams.get("limit");
       if (pageRaw !== null && !/^[1-9]\d*$/.test(pageRaw)) return jsonResponse({ detail: "page must be a positive integer." }, 400);
@@ -756,24 +757,14 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       if (categoryFilter && categoryFilter !== "all") {
         filtered = filtered.filter((r) => r.agencyCategory?.toLowerCase() === categoryFilter.toLowerCase());
       }
-      if (queryFilter) {
-        const q = queryFilter.toLowerCase();
-        filtered = filtered.filter(
-          (r) =>
-            r.title.toLowerCase().includes(q) ||
-            r.agencyName?.toLowerCase().includes(q) ||
-            r.agencyAcronym?.toLowerCase().includes(q)
+      if (queryFilter && queryFilter.trim()) {
+        filtered = filtered.filter((r) =>
+          searchMatches(queryFilter, [r.title, r.agencyName, r.agencyAcronym, r.agencyCategory, r.locationState, r.location, r.positions, r.positionsSummary])
         );
       }
 
       if (locationFilter) {
-        const loc = locationFilter.toLowerCase();
-        filtered = filtered.filter(
-          (r) =>
-            (r.locationState || "").toLowerCase() === loc ||
-            (r.portalLocationState || "").toLowerCase() === loc ||
-            (r.location || "").toLowerCase().includes(loc)
-        );
+        filtered = filtered.filter((r) => locationMatches(locationFilter, r.locationState, r.portalLocationState, r.location));
       }
       if (statusFilter) {
         const today = lagosToday();
@@ -785,7 +776,9 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         filtered = filtered.filter((r) => {
           const st = publicJobStatus(r);
           if (statusFilter === "closed") return st === "closed";
+          if (statusFilter === "open") return st !== "closed";
           if (statusFilter === "verified") return st === "verified";
+          if (statusFilter === "likely") return st === "likely";
           if (statusFilter === "closing_soon") return st !== "closed" && inDays(r.closingDate, 14);
           if (statusFilter === "new_opening") {
             if (st === "closed" || !r.createdAt) return false;
@@ -813,6 +806,30 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         });
       }
       const total = filtered.length;
+      // Truthful counts/facets from the same approved rows, so the UI
+      // filter options and headline numbers can never drift from the
+      // listings (hardcoded category/state lists hid real values such
+      // as "Judiciary & Legal" and most states).
+      const todayStr = lagosToday();
+      const withinDays = (iso: string | null, days: number) => {
+        if (!iso) return false;
+        const diff = (Date.parse(iso) - Date.parse(todayStr)) / 86400000;
+        return diff >= 0 && diff <= days;
+      };
+      const counts = {
+        total: rows.length,
+        open: rows.filter((r) => publicJobStatus(r) !== "closed").length,
+        closed: rows.filter((r) => publicJobStatus(r) === "closed").length,
+        verified: rows.filter((r) => publicJobStatus(r) === "verified").length,
+        likely: rows.filter((r) => publicJobStatus(r) === "likely").length,
+        closing_soon: rows.filter((r) => publicJobStatus(r) !== "closed" && withinDays(isoClosingDate(r.closingDate), 14)).length,
+        new_opening: rows.filter((r) => publicJobStatus(r) !== "closed" && r.createdAt && (Date.now() - Date.parse(r.createdAt)) / 86400000 <= 7).length,
+      };
+      const facets = {
+        categories: facetCounts(rows.map((r) => r.agencyCategory)),
+        locations: facetCounts(rows.map((r) => r.locationState || r.portalLocationState)),
+        agencies: facetCounts(rows.map((r) => r.agencyAcronym)),
+      };
       const pageRows = filtered.slice((page - 1) * pageSize, page * pageSize);
 
       const results = pageRows.map((row) => ({
@@ -840,7 +857,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         positions_summary: row.positionsSummary || null,
       }));
 
-      return jsonResponse({ results, count: total });
+      return jsonResponse({ results, count: total, counts, facets });
     } catch (err: any) {
       console.error("Error in /api/v1/jobs:", err);
       return serverError(err);
