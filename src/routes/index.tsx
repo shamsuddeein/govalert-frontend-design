@@ -478,8 +478,10 @@ function LatestJobs({
   setSearchQuery,
   selectedCategory,
   setSelectedCategory,
+  allCategories,
 }: {
   jobs: Job[];
+  allCategories: string[];
   loading: boolean;
   error: string | null;
   onRetry: () => void;
@@ -546,13 +548,16 @@ function LatestJobs({
         </div>
 
         {(() => {
-          const categories = Array.from(new Set(jobs.map((j) => j.category).filter(Boolean))).sort();
+          // Chips come from the UNfiltered list: deriving them from the
+          // filtered jobs left one category after a tap, and the row
+          // hid itself (categories.length < 2), trapping the user.
+          const categories = allCategories;
           if (categories.length < 2) return null;
           return (
             <div className="mb-6 flex flex-row items-center gap-[8px] overflow-x-auto pb-2 [mask-image:linear-gradient(to_right,black_92%,transparent)]" aria-label="Filter by category">
-              <button type="button" onClick={() => setSelectedCategory(null)} className={`shrink-0 rounded-full px-3.5 py-2 text-[13px] border transition-colors cursor-pointer ${selectedCategory === null ? "bg-[#0a5c38] text-white border-[#0a5c38] dark:bg-[#3fb68e] dark:text-[#0c1015]" : "bg-white dark:bg-transparent text-foreground border-border hover:bg-[#f5f5f7] dark:hover:bg-white/[0.08]"}`}>All categories</button>
+              <button type="button" aria-pressed={selectedCategory === null} onClick={() => setSelectedCategory(null)} className={`shrink-0 rounded-full px-3.5 py-2 text-[13px] border transition-colors cursor-pointer ${selectedCategory === null ? "bg-[#0a5c38] text-white border-[#0a5c38] dark:bg-[#3fb68e] dark:text-[#0c1015]" : "bg-white dark:bg-transparent text-foreground border-border hover:bg-[#f5f5f7] dark:hover:bg-white/[0.08]"}`}>All categories</button>
               {categories.map((category) => (
-                <button key={category} type="button" onClick={() => setSelectedCategory(selectedCategory === category ? null : category)} className={`shrink-0 rounded-full px-3.5 py-2 text-[13px] border transition-colors cursor-pointer ${selectedCategory === category ? "bg-[#0a5c38] text-white border-[#0a5c38] dark:bg-[#3fb68e] dark:text-[#0c1015]" : "bg-white dark:bg-transparent text-foreground border-border hover:bg-[#f5f5f7] dark:hover:bg-white/[0.08]"}`}>{category}</button>
+                <button key={category} type="button" aria-pressed={selectedCategory === category} onClick={() => setSelectedCategory(selectedCategory === category ? null : category)} className={`shrink-0 rounded-full px-3.5 py-2 text-[13px] border transition-colors cursor-pointer ${selectedCategory === category ? "bg-[#0a5c38] text-white border-[#0a5c38] dark:bg-[#3fb68e] dark:text-[#0c1015]" : "bg-white dark:bg-transparent text-foreground border-border hover:bg-[#f5f5f7] dark:hover:bg-white/[0.08]"}`}>{category}</button>
               ))}
             </div>
           );
@@ -819,6 +824,7 @@ export function Index() {
           setSearchQuery={setSearchQuery}
           selectedCategory={selectedCategory}
           setSelectedCategory={setSelectedCategory}
+          allCategories={Array.from(new Set(jobs.map((j) => j.category).filter(Boolean))).sort()}
         />
         <EmailCapture />
       </main>
