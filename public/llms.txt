@@ -1,0 +1,13 @@
+# RecruitmentAlert
+
+> RecruitmentAlert is a Nigerian job-alert website. It is not a government site. It posts real jobs with the employer's own link and closing date.
+
+Use the job pages for current vacancies, requirements, how to apply, and closing dates. Closed jobs stay labelled Closed. Government recruitment in Nigeria is free; never pay anyone for a government job form.
+
+## Main pages
+- [Current jobs](https://www.recruitmentalert.com.ng/jobs): open Nigerian recruitments with closing dates
+- [Agencies](https://www.recruitmentalert.com.ng/agencies): Nigerian employers and agencies, hiring status and official portals
+- [Verification](https://www.recruitmentalert.com.ng/verification): how to check a recruitment is real and avoid scams
+- [Guides](https://www.recruitmentalert.com.ng/blog): plain guides for Nigerian job seekers
+- [FAQ](https://www.recruitmentalert.com.ng/faq): common questions
+- [Sitemap](https://www.recruitmentalert.com.ng/sitemap.xml): every indexable page

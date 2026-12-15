@@ -13,6 +13,12 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { Toaster } from "../components/ui/sonner"; import { Nav, Footer } from "../components/layout";
 
+// Bing Webmaster Tools verification: set VITE_BING_SITE_VERIFICATION in
+// Vercel to the msvalidate.01 value from Bing, then redeploy. No token is
+// hard-coded because it must come from the site owner's Bing account.
+const bingSiteVerification =
+  (typeof import.meta !== "undefined" && import.meta.env?.VITE_BING_SITE_VERIFICATION) || "";
+
 function NotFoundComponent() {
   return (
     <div className="flex min-h-screen flex-col bg-background">
@@ -135,6 +141,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { name: "author", content: "RecruitmentAlert" },
       { name: "google-site-verification", content: "kR7UcDpncxOJecVqCmw0GrzlmRq77nWrG8Nd_UsTjjk" },
+      ...(bingSiteVerification ? [{ name: "msvalidate.01", content: bingSiteVerification }] : []),
       { property: "og:site_name", content: "RecruitmentAlert" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:site", content: "@RecruitmentAlertNG" },

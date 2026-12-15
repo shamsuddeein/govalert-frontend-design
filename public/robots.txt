@@ -7,5 +7,35 @@ Disallow: /sign-in
 Disallow: /register
 Disallow: /forgot-password
 
+# ChatGPT search discovery (OpenAI)
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /admin
+Disallow: /login
+Disallow: /dashboard
+Disallow: /sign-in
+Disallow: /register
+Disallow: /forgot-password
+
+# User-initiated ChatGPT browsing
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /admin
+Disallow: /login
+Disallow: /dashboard
+Disallow: /sign-in
+Disallow: /register
+Disallow: /forgot-password
+
+# Bing / Copilot discovery
+User-agent: Bingbot
+Allow: /
+Disallow: /admin
+Disallow: /login
+Disallow: /dashboard
+Disallow: /sign-in
+Disallow: /register
+Disallow: /forgot-password
+
 Host: https://www.recruitmentalert.com.ng
 Sitemap: https://www.recruitmentalert.com.ng/sitemap.xml
