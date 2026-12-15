@@ -562,7 +562,7 @@ function SearchPage() {
                     New Opening{counts ? ` (${counts.new_opening})` : ""}
                   </option>
                   <option value="verified" className="bg-card text-foreground">
-                    Checked Source{counts ? ` (${counts.verified})` : ""}
+                    Confirmed Source{counts ? ` (${counts.verified})` : ""}
                   </option>
                   <option value="likely" className="bg-card text-foreground">
                     Source Unconfirmed{counts ? ` (${counts.likely})` : ""}

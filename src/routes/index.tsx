@@ -4,7 +4,7 @@ import { Nav, Footer } from "../components/layout";
 import { api, ApiJob, validateAndSanitizeJob } from "../lib/api";
 import { searchMatches } from "../lib/jobFilters";
 import { fetchJobsListForSsr } from "../lib/ssr-data";
-import { closingLabel, isJobClosed, daysLeftLabel } from "../lib/formatDate";
+import { closingLabel, isJobClosed, daysLeftLabel , urgencyClass } from "../lib/formatDate";
 import { safeScrollBehavior } from "../lib/motion";
 import { AgencyLogo } from "../components/AgencyLogo";
 import { SeoHead } from "../components/SeoHead";
@@ -265,7 +265,7 @@ function ClosingSoon({ soon, loading }: { soon: Job[]; loading: boolean }) {
                 <span className="mt-1 block text-[17px] font-bold tracking-tight text-foreground">
                   {closingLabel(job.closingDate, job.deadline)}
                   {daysLeftLabel(job.closingDate) ? (
-                    <span className="ml-2 text-[13px] font-bold text-primary">
+                    <span className={`ml-2 text-[13px] font-bold ${urgencyClass(job.closingDate)}`}>
                       · {daysLeftLabel(job.closingDate)}
                     </span>
                   ) : null}

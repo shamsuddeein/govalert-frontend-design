@@ -436,7 +436,7 @@ function JobsPage() {
         <div className="mb-8 rounded-[16px] bg-muted/70 dark:bg-card border border-border/70 p-4 sm:p-6 space-y-4">
           <div className="flex flex-col sm:flex-row gap-3">
             <div className="relative flex-1 min-w-0">
-              <label htmlFor="jobs-search" className="sr-only">
+              <label htmlFor="jobs-search" className="mb-1.5 block text-[11px] font-sans font-bold uppercase tracking-wider text-muted-foreground">
                 Search job title, keywords, or agency
               </label>
               <svg
@@ -464,7 +464,7 @@ function JobsPage() {
           {/* Filter Dropdowns Grid */}
           <div className="grid grid-cols-1 xs:grid-cols-2 gap-3 sm:grid-cols-4 font-sans">
             <div>
-              <label htmlFor="jobs-filter-agency" className="sr-only">
+              <label htmlFor="jobs-filter-agency" className="mb-1.5 block text-[11px] font-sans font-bold uppercase tracking-wider text-muted-foreground">
                 Filter by agency
               </label>
               <select
@@ -485,7 +485,7 @@ function JobsPage() {
             </div>
 
             <div>
-              <label htmlFor="jobs-filter-category" className="sr-only">
+              <label htmlFor="jobs-filter-category" className="mb-1.5 block text-[11px] font-sans font-bold uppercase tracking-wider text-muted-foreground">
                 Filter by category
               </label>
               <select
@@ -506,7 +506,7 @@ function JobsPage() {
             </div>
 
             <div>
-              <label htmlFor="jobs-filter-location" className="sr-only">
+              <label htmlFor="jobs-filter-location" className="mb-1.5 block text-[11px] font-sans font-bold uppercase tracking-wider text-muted-foreground">
                 Filter by location
               </label>
               <select
@@ -527,7 +527,7 @@ function JobsPage() {
             </div>
 
             <div>
-              <label htmlFor="jobs-filter-status" className="sr-only">
+              <label htmlFor="jobs-filter-status" className="mb-1.5 block text-[11px] font-sans font-bold uppercase tracking-wider text-muted-foreground">
                 Filter by status
               </label>
               <select
@@ -628,6 +628,7 @@ function JobsPage() {
                         showSave
                         isSaved={Boolean(savedRefMap[job.id])}
                         onToggleSave={handleToggleBookmark}
+                        showLocation
                       />
                     ))}
                   </div>
@@ -644,6 +645,7 @@ function JobsPage() {
                               showSave
                               isSaved={Boolean(savedRefMap[job.id])}
                               onToggleSave={handleToggleBookmark}
+                              showLocation
                             />
                           ))}
                         </div>
@@ -669,6 +671,7 @@ function JobsPage() {
                               showSave
                               isSaved={Boolean(savedRefMap[job.id])}
                               onToggleSave={handleToggleBookmark}
+                              showLocation
                             />
                           ))}
                         </div>

@@ -143,3 +143,5 @@ export function isJobClosed(status: string | null | undefined, closingDate: stri
   const todayLagos = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date());
   return closingDate.slice(0, 10) < todayLagos;
 }
+
+export function urgencyClass(closingDate: string | null | undefined): string { const l=daysLeftLabel(closingDate); if(l==="Closes today"||l==="1 day left") return "text-red-600 dark:text-red-400"; if(l&&parseInt(l)<=3) return "text-amber-600 dark:text-amber-400"; return "text-primary"; }

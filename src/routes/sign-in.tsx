@@ -124,7 +124,7 @@ function SignInPage() {
                   autoComplete="current-password"
                   required
                   aria-invalid={Boolean(authError)}
-                  placeholder="••••••••"
+                  placeholder="Your password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="w-full min-h-[44px] rounded-[10px] border border-border bg-background py-2.5 pl-3 pr-12 text-base sm:text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus-visible:ring-2 focus-visible:ring-primary/30 transition-all"

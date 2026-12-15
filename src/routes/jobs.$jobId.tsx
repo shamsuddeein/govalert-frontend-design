@@ -4,7 +4,7 @@ import { Nav, Footer, Divider } from "../components/layout";
 import { StatusBadge, type Status } from "../components/jobs/JobShared";
 import { Breadcrumb } from "../components/Breadcrumb";
 import { BackButton } from "../components/BackButton";
-import { safeFormatDate, closingLabel, daysLeftLabel, isJobClosed, unconfirmedApplyBefore } from "../lib/formatDate";
+import { safeFormatDate, closingLabel, daysLeftLabel, isJobClosed, unconfirmedApplyBefore , urgencyClass } from "../lib/formatDate";
 import { api, ApiJobDetail, isAuthenticated, safeExternalUrl, validateAndSanitizeJob } from "../lib/api";
 import { fetchJobDetailForSsr, fetchJobsListForSsr } from "../lib/ssr-data";
 import { toast } from "sonner";
@@ -780,7 +780,7 @@ function JobDetailPage() {
               <div className="mt-1 font-semibold text-foreground">
                 {closingLabel(job.closing_date, job.deadline)}
                 {daysLeft && !isClosed ? (
-                  <span className="ml-2 font-bold text-primary">· {daysLeft}</span>
+                  <span className={`ml-2 font-bold ${urgencyClass(job.closing_date)}`}>· {daysLeft}</span>
                 ) : null}
               </div>
             </div>

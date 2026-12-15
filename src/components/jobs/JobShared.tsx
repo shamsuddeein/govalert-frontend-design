@@ -2,7 +2,7 @@ import React, { useId, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { api, type ApiJob } from "../../lib/api";
-import { safeFormatDate, closingLabel, isJobClosed, daysLeftLabel } from "../../lib/formatDate";
+import { safeFormatDate, closingLabel, isJobClosed, daysLeftLabel , urgencyClass } from "../../lib/formatDate";
 import { jobSlug } from "../../lib/jobSlug";
 import { AgencyLogo } from "../AgencyLogo";
 import { OfficialSourceLink } from "../OfficialSourceLink";
@@ -413,7 +413,7 @@ export function JobListRow({
           <p className="mt-1 text-[16px] sm:text-[17px] font-bold tracking-tight text-foreground">
             {closingLabel(job.closingDate, job.deadline)}
             {daysLeft ? (
-              <span className="ml-2 text-[13px] font-bold text-primary">· {daysLeft}</span>
+              <span className={`ml-2 text-[13px] font-bold ${urgencyClass(job.closingDate)}`}>· {daysLeft}</span>
             ) : null}
           </p>
           <div className="mt-1 sm:flex sm:justify-end">

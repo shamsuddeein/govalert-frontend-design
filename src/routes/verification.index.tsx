@@ -112,6 +112,9 @@ function VerificationPage() {
                 We leave it up so you can still see it. You cannot apply.
               </p>
             </div>
+            <div className="py-4 flex flex-col sm:flex-row sm:items-baseline gap-2 sm:gap-6"><div className="w-40 shrink-0"><StatusBadge status="new" /></div><p className="text-sm leading-relaxed text-muted-foreground">New Opening in filters. Recently added and open.</p></div>
+            <div className="py-4 flex flex-col sm:flex-row sm:items-baseline gap-2 sm:gap-6"><div className="w-40 shrink-0"><StatusBadge status="urgent" /></div><p className="text-sm leading-relaxed text-muted-foreground">Closing Soon in filters. Deadline is near; red means today or tomorrow.</p></div>
+            <p className="py-4 text-sm text-muted-foreground">Confirmed Source in filters means Open above: checked on employer site.</p>
           </div>
         </section>
 

@@ -6,7 +6,7 @@ import { api, ApiAgency, safeExternalUrl, validateAndSanitizeAgency } from "../l
 import { advertStatesApplicationFree, classifyInstitution } from "../lib/jobTruth";
 import { getAgencyProfileDescription } from "../lib/agencyProfiles";
 import { fetchAgencyDetailForSsr, fetchAgencyJobsForSsr } from "../lib/ssr-data";
-import { safeFormatDate, closingLabel, daysLeftLabel, isJobClosed } from "../lib/formatDate";
+import { safeFormatDate, closingLabel, daysLeftLabel, isJobClosed , urgencyClass } from "../lib/formatDate";
 import { OfficialSourceLink } from "../components/OfficialSourceLink";
 import { AgencyCrest } from "../components/AgencyCrest";
 import { SeoHead } from "../components/SeoHead";
@@ -368,7 +368,7 @@ function AgencyProfilePage() {
                     <div className="mt-1 text-[15px] font-bold tracking-tight text-foreground">
                       {closingLabel(job.closingDate, job.deadline)}
                       {daysLeftLabel(job.closingDate) ? (
-                        <span className="ml-2 text-[12px] font-bold text-primary">
+                        <span className={`ml-2 text-[12px] font-bold ${urgencyClass(job.closingDate)}`}>
                           · {daysLeftLabel(job.closingDate)}
                         </span>
                       ) : null}
