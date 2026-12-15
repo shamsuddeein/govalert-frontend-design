@@ -46,12 +46,12 @@ function TelegramVerificationPage() {
             RecruitmentAlert on Telegram
           </h1>
           <p className="text-sm sm:text-base text-muted-foreground leading-relaxed max-w-2xl">
-            Join our broadcast channel for verified recruitment alerts, or confirm our genuine Telegram bot username to avoid clone bots demanding payments.
+            Scammers often create clone bots on Telegram to impersonate recruitment platforms and ask for money. Use the official handles below so you know you are on the real RecruitmentAlert channel and bot.
           </p>
           <p className="rounded-[10px] border border-border bg-muted/60 dark:bg-card px-4 py-3 text-xs text-muted-foreground leading-relaxed">
-            <strong className="text-foreground">Independent service notice:</strong> RecruitmentAlert and{" "}
-            <code className="font-mono text-foreground">@govalerts_bot</code> are operated independently — we are{" "}
-            <strong>not</strong> affiliated with the Federal Government of Nigeria or any hiring ministry.
+            <strong className="text-foreground">Independent notice:</strong> RecruitmentAlert and{" "}
+            <code className="font-mono text-foreground">@govalerts_bot</code> are run independently. We are{" "}
+            <strong>not</strong> affiliated with the Federal Government of Nigeria or any hiring agency.
           </p>
         </div>
 
@@ -76,7 +76,7 @@ function TelegramVerificationPage() {
             <div className="rounded-[14px] border border-border bg-card p-5 space-y-3">
               <h3 className="text-base font-bold text-foreground">Alert Broadcast Channel</h3>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                Every recruitment alert is posted to <strong className="text-foreground">@RecruitmentAlertch</strong> with its closing date and link to the verification page. The channel is broadcast-only.
+                Every new alert is posted to <strong className="text-foreground">@RecruitmentAlertch</strong> with its closing date and link back to the listing page. The channel only posts alerts and does not reply to messages.
               </p>
               <a
                 href="https://t.me/RecruitmentAlertch"
@@ -89,9 +89,9 @@ function TelegramVerificationPage() {
             </div>
 
             <div className="rounded-[14px] border border-border bg-card p-5 space-y-3">
-              <h3 className="text-base font-bold text-foreground">Lookup &amp; Verification Bot</h3>
+              <h3 className="text-base font-bold text-foreground">Official Lookup Bot</h3>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                Our genuine bot username is <strong className="text-foreground">@govalerts_bot</strong> (legacy handle). Watch for misspellings or extra underscores — clone bots frequently impersonate recruitment services.
+                Our real bot username is <strong className="text-foreground">@govalerts_bot</strong>. Check the spelling closely and watch out for extra letters or underscores used by fake bots.
               </p>
               <a
                 href="https://t.me/govalerts_bot"
@@ -127,9 +127,9 @@ function TelegramVerificationPage() {
               <h2 className="text-sm font-bold text-foreground">Important Fraud Notice</h2>
             </div>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              RecruitmentAlert will NEVER send you private direct messages asking for money, recharge cards, or bank transfers. For questions or to report a fake Telegram bot or channel, use our{" "}
+              RecruitmentAlert will NEVER send you private direct messages asking for money, recharge cards, or bank transfers. To ask a question or report a fake Telegram bot or channel, use the{" "}
               <Link to="/contact" className="text-primary font-semibold hover:underline underline-offset-2">
-                Contact &amp; Scam Desk
+                Contact page
               </Link>
               .
             </p>

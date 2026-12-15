@@ -341,7 +341,7 @@ export function Nav() {
                 </p>
                 <div className="flex flex-col space-y-0.5">
                   <Link to="/telegram" onClick={() => setMobileMenuOpen(false)} className="flex items-center min-h-[44px] px-3 rounded-[8px] text-[14px] text-muted-foreground hover:text-primary hover:bg-muted">Telegram Alerts</Link>
-                  <Link to="/contact" onClick={() => setMobileMenuOpen(false)} className="flex items-center min-h-[44px] px-3 rounded-[8px] text-[14px] text-muted-foreground hover:text-primary hover:bg-muted">Contact &amp; Scam Desk</Link>
+                  <Link to="/contact" onClick={() => setMobileMenuOpen(false)} className="flex items-center min-h-[44px] px-3 rounded-[8px] text-[14px] text-muted-foreground hover:text-primary hover:bg-muted">Contact</Link>
                   <Link to="/faq" onClick={() => setMobileMenuOpen(false)} className="flex items-center min-h-[44px] px-3 rounded-[8px] text-[14px] text-muted-foreground hover:text-primary hover:bg-muted">FAQ</Link>
                   <Link to="/privacy" onClick={() => setMobileMenuOpen(false)} className="flex items-center min-h-[44px] px-3 rounded-[8px] text-[14px] text-muted-foreground hover:text-primary hover:bg-muted">Privacy Policy</Link>
                   <Link to="/terms" onClick={() => setMobileMenuOpen(false)} className="flex items-center min-h-[44px] px-3 rounded-[8px] text-[14px] text-muted-foreground hover:text-primary hover:bg-muted">Terms of Service</Link>
@@ -370,9 +370,9 @@ export function Footer() {
       heading: "Guides & Safety",
       links: [
         { label: "Blog & Guides", to: "/blog" },
-        { label: "How Alerts Are Checked", to: "/verification" },
+        { label: "How Notices Are Checked", to: "/verification" },
         { label: "FAQ", to: "/faq" },
-        { label: "Contact & Scam Desk", to: "/contact" },
+        { label: "Contact", to: "/contact" },
       ],
     },
     {
@@ -393,7 +393,7 @@ export function Footer() {
           <div className="col-span-2 md:col-span-1">
             <Logo />
             <p className="mt-4 max-w-xs text-xs leading-relaxed text-muted-foreground">
-              RecruitmentAlert is an independent Nigerian recruitment alerts platform, not affiliated with the Federal Government of Nigeria or any hiring organisation. Every opening links to the employer&apos;s official application source where available.
+              RecruitmentAlert is an independent alerts service, not affiliated with the Federal Government of Nigeria. Every opening links to the official application source with its real closing date.
             </p>
           </div>
           {cols.map((c) => (
@@ -419,7 +419,7 @@ export function Footer() {
             {"© " + new Date().getFullYear() + " RecruitmentAlert. All rights reserved."}
           </p>
           <p className="text-[11px] text-muted-foreground">
-            Organisation names and logos are displayed for identification only and do not imply endorsement or guarantee a vacancy.
+            Agency logos are shown for identification only and do not imply endorsement.
           </p>
         </div>
       </div>

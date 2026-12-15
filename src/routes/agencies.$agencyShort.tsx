@@ -4,6 +4,7 @@ import { Nav, Footer, Divider } from "../components/layout";
 import { StatusBadge, KeywordSubscriptionForm, type Status } from "../components/jobs/JobShared";
 import { api, ApiAgency, safeExternalUrl, validateAndSanitizeAgency } from "../lib/api";
 import { classifyInstitution } from "../lib/jobTruth";
+import { getAgencyProfileDescription } from "../lib/agencyProfiles";
 import { fetchAgencyDetailForSsr, fetchAgencyJobsForSsr } from "../lib/ssr-data";
 import { safeFormatDate, closingLabel, daysLeftLabel, isJobClosed } from "../lib/formatDate";
 import { OfficialSourceLink } from "../components/OfficialSourceLink";
@@ -174,20 +175,21 @@ function AgencyProfilePage() {
     description: agency.description,
   });
 
-  const fallbackDescription = institution.kind === "private-university"
-    ? `${agency.name} (${agency.acronym}) is a private university in Nigeria. Open roles and official announcements are tracked here with their real closing dates.`
-    : institution.kind === "private-company"
-      ? `${agency.name} (${agency.acronym}) is a private-sector employer in Nigeria. Open roles and official career links are tracked here.`
-      : `${agency.name} (${agency.acronym}) is a Nigerian ${agency.category || "public"} institution.${safePortalUrl ? ` Official announcements are published on ${portalHostname}.` : ""}`;
-  const agencyDescription =
-    agency.description && agency.description.trim().length > 20 ? agency.description.trim() : fallbackDescription;
+  const agencyDescription = getAgencyProfileDescription({
+    slug: agency.slug,
+    acronym: agency.acronym,
+    name: agency.name,
+    category: agency.category,
+    description: agency.description,
+    portalHost: portalHostname,
+  });
 
   const openJobs = allJobs.filter((job) => !isJobClosed(job.status === "new" ? "verified" : job.status, job.closingDate));
   const closedJobs = allJobs.filter((job) => isJobClosed(job.status === "new" ? "verified" : job.status, job.closingDate));
 
   const isRecruiting = openJobs.length > 0;
   const statusAnswer = isRecruiting
-    ? `Yes — ${openJobs.length} ${agency.acronym} opening${openJobs.length === 1 ? " is" : "s are"} currently open on RecruitmentAlert, with the official source and closing date below.`
+    ? `Yes, ${openJobs.length} ${agency.acronym} opening${openJobs.length === 1 ? " is" : "s are"} currently open on RecruitmentAlert, with the official source and closing date below.`
     : safePortalUrl
       ? `No open ${agency.acronym} recruitment is currently listed on RecruitmentAlert. Check the official portal linked above (${portalHostname}) for new announcements, and never pay anyone claiming a hidden form or shortlist.`
       : `No open ${agency.acronym} recruitment is currently listed on RecruitmentAlert. Confirm any recruitment claim directly through ${agency.name}'s official channels, and never pay anyone for a form or shortlist.`;
@@ -355,7 +357,7 @@ function AgencyProfilePage() {
                   No open recruitment posted for {agency.acronym} right now
                 </h3>
                 <p className="text-[14px] text-muted-foreground">
-                  Get an email as soon as a verified {agency.acronym} opening is published, or follow our Telegram channel.
+                  Get an email when {agency.acronym} opens recruitment, or follow our Telegram channel.
                 </p>
               </div>
               <KeywordSubscriptionForm
@@ -383,7 +385,7 @@ function AgencyProfilePage() {
                 Past / Closed Recruitments ({closedJobs.length})
               </h2>
               <p className="mt-1 text-xs text-muted-foreground">
-                Archived notices retained for reference only — applications are closed.
+                Kept for reference only. Applications are closed.
               </p>
               <div className="mt-4 flex flex-col divide-y divide-border border-t border-b border-border">
                 {closedJobs.map((job) => (

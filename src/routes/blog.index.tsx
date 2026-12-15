@@ -204,7 +204,7 @@ function BlogIndexPage() {
             </h1>
           </div>
           <p className="text-sm sm:text-base text-muted-foreground max-w-2xl leading-relaxed">
-            Practical guides on spotting recruitment scams, verifying official agency portal addresses, preparing applications, and technical learning resources.
+            Guides on spotting fake recruitment portals, checking real .gov.ng addresses, applying properly, and tech tutorials.
           </p>
 
           {/* Category Filter Tabs + Search */}
@@ -338,12 +338,12 @@ function BlogIndexPage() {
         )}
 
         <div className="pt-4 border-t border-border flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
-          <span>Spot a suspicious recruitment portal?</span>
+          <span>Spotted a fake recruitment site?</span>
           <Link to="/contact" className="inline-flex min-h-[36px] items-center text-primary font-semibold hover:underline underline-offset-4">
             Report a fake portal <span aria-hidden="true" className="ml-1">›</span>
           </Link>
           <Link to="/agencies" className="inline-flex min-h-[36px] items-center text-muted-foreground hover:text-foreground font-semibold hover:underline underline-offset-4">
-            Verify official portals in Agency Directory <span aria-hidden="true" className="ml-1">›</span>
+            Check official portals <span aria-hidden="true" className="ml-1">›</span>
           </Link>
         </div>
       </main>

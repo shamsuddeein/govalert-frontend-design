@@ -14,10 +14,10 @@ export const Route = createFileRoute("/contact")({
 const SUPPORT_EMAIL = "contact@recruitmentalert.com.ng";
 
 const DEPARTMENT_LABELS: Record<string, string> = {
-  scam: "Scam report — fake portal",
+  scam: "Fake portal / scam report",
   uptime: "Broken official link",
-  support: "Technical support",
-  partnership: "Partnerships & Press",
+  support: "Technical help",
+  partnership: "Press & general enquiry",
 };
 
 const SUBJECT_PLACEHOLDERS: Record<string, string> = {
@@ -103,10 +103,10 @@ function ContactPage() {
       if (res?.ok) {
         setSubmittedNote(
           res.emailed
-            ? "Your report has been received and forwarded to the RecruitmentAlert review desk. Thank you for helping keep job seekers safe."
-            : "Your report has been logged by RecruitmentAlert. If you also want to send attachments, you can copy our support email below.",
+            ? "Message sent. Thank you for writing in, we will review it soon."
+            : "Message saved. If you need to send a screenshot, you can also email contact@recruitmentalert.com.ng below.",
         );
-        toast.success("Report submitted.");
+        toast.success("Message sent.");
         setSubject("");
         setMessage("");
       } else {
@@ -143,7 +143,7 @@ function ContactPage() {
             </h1>
           </div>
           <p className="text-sm sm:text-base text-muted-foreground max-w-2xl leading-relaxed">
-            Report a fake recruitment portal, flag a broken official link, or send a support enquiry directly from this page — no email app required.
+            Report a fake portal, flag a broken link, or send a question straight from this page. No email app needed.
           </p>
         </div>
 
@@ -152,7 +152,7 @@ function ContactPage() {
           <div className="bg-muted/70 dark:bg-card border border-border/70 rounded-[16px] p-5 sm:p-8">
             <h2 className="text-xl font-bold tracking-tight mb-2 flex items-center gap-2 text-foreground">
               <MessageSquare className="size-5 text-primary" aria-hidden="true" />
-              <span>Inquiry &amp; Reporting Details</span>
+              <span>Send a message</span>
             </h2>
             <p className="text-xs text-muted-foreground mb-6">
               Fields marked with <span className="text-destructive font-semibold" aria-hidden="true">*</span> are required.
@@ -208,10 +208,10 @@ function ContactPage() {
                     onChange={(e) => setInquiryType(e.target.value)}
                     className="min-h-[44px] w-full min-w-0 rounded-[8px] border border-border bg-background px-3.5 py-2 text-base sm:text-sm text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:border-primary cursor-pointer"
                   >
-                    <option value="scam">Scam report — fake portal</option>
+                    <option value="scam">Fake portal / scam report</option>
                     <option value="uptime">Broken official link</option>
-                    <option value="support">Technical support</option>
-                    <option value="partnership">Partnerships &amp; Press</option>
+                    <option value="support">Technical help</option>
+                    <option value="partnership">Press &amp; general enquiry</option>
                   </select>
                 </div>
                 <div className="flex flex-col gap-1.5">
@@ -240,7 +240,7 @@ function ContactPage() {
                   id="contact-message"
                   name="message"
                   rows={5}
-                  placeholder="Tell us what you saw — where the link appeared and what it asked you to do."
+                  placeholder="Tell us what you saw, where the link appeared, and what it asked you to do."
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
                   required
@@ -294,7 +294,7 @@ function ContactPage() {
                   className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-primary px-6 text-[14px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
                 >
                   <Send className="size-4" aria-hidden="true" />
-                  <span>{submitting ? "Sending..." : "Send Report"}</span>
+                  <span>{submitting ? "Sending..." : "Send message"}</span>
                 </button>
               </div>
             </form>
@@ -308,10 +308,7 @@ function ContactPage() {
                 <span>Report a fake portal</span>
               </h2>
               <p className="text-sm text-muted-foreground leading-relaxed">
-                If you encounter a WhatsApp broadcast, Facebook post, or SMS directing you to a recruitment website whose address does not match the agency&apos;s official domain, submit the link here. Look-alike domains are the biggest danger.
-              </p>
-              <p className="text-sm text-muted-foreground leading-relaxed mt-3">
-                Reports help other Nigerian job seekers avoid portals that do not match the official source.
+                If you see a WhatsApp broadcast, Facebook post, or SMS pointing to a recruitment site that does not match the agency&apos;s real domain, send the link here. Look-alike domains are the biggest trap, and reporting them helps warn other applicants.
               </p>
             </section>
 

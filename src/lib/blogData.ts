@@ -810,7 +810,7 @@ Genuine agencies publish recruitment drives through official channels:
 - Verified social media handles (Twitter/X, LinkedIn) with official verification checkmarks.
 - National daily newspapers (Daily Trust, Punch, Vanguard, The Guardian) and Federal Character Commission notices.
 
-They will never contact you via private WhatsApp messages, personal Gmail addresses, or unofficial Telegram groups demanding money for "guaranteed placement". If someone asks you to pay for a government job, [report the link on our Scam Desk](/contact).
+They will never contact you via private WhatsApp messages, personal Gmail addresses, or unofficial Telegram groups demanding money for "guaranteed placement". If someone asks you to pay for a government job, [report the link on our contact page](/contact).
 
 ### Sources
 - Public Service Rules (PSR), Federal Civil Service Commission: https://www.fedcivilservice.gov.ng

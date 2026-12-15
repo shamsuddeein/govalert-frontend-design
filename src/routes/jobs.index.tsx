@@ -417,12 +417,12 @@ function JobsPage() {
             Recruitment Openings
           </h1>
           <p className="text-[15px] text-muted-foreground max-w-2xl font-sans leading-relaxed">
-            Federal, state, university, and selected employer recruitment openings. Independent alert service — every listing links to the official application portal where available.
+            Open federal, state, university, and selected employer recruitments. Every listing links to the official source where available, with the real closing date.
           </p>
           <p className="text-xs text-muted-foreground pt-1">
-            Official government recruitment is free.{" "}
+            Government recruitment is free.{" "}
             <Link to="/verification" className="text-primary font-semibold hover:underline underline-offset-2">
-              How to verify a notice
+              How to check a notice
             </Link>{" "}
             ·{" "}
             <Link to="/contact" className="text-primary font-semibold hover:underline underline-offset-2">
@@ -640,7 +640,7 @@ function JobsPage() {
                             Closed recruitments ({closedJobs.length})
                           </h2>
                           <span className="text-xs text-muted-foreground">
-                            Kept for reference — application windows have ended.
+                            Kept for reference only. Applications have ended.
                           </span>
                         </div>
                         <div className="flex flex-col divide-y divide-border border-t border-b border-border">

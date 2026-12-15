@@ -19,44 +19,44 @@ interface FaqItem {
 const faqList: FaqItem[] = [
   {
     q: "What is RecruitmentAlert?",
-    a: "RecruitmentAlert is an independent Nigerian recruitment alerts platform. We trace openings to official agency portals, institutional websites, and FCC notices, clearly labelling verification status and closing dates to help job seekers avoid recruitment scams.",
+    a: "RecruitmentAlert is an independent alerts service. Openings are checked against the official source and posted with their real closing date so job seekers can avoid recruitment scams.",
   },
   {
-    q: "How do you verify a portal is authentic?",
-    a: "We compare each notice against the organisation's genuine official domain (such as .gov.ng, .edu.ng, or confirmed corporate careers portal) and verify that the application link leads to that official source rather than a fee-collecting look-alike.",
+    q: "How do you check that a portal is real?",
+    a: "We match each notice against the agency's real official domain (like .gov.ng or .edu.ng), not a look-alike site. The application link must lead to that official source and never to a page that asks for payment.",
   },
   {
     q: "Is RecruitmentAlert affiliated with the Federal Government?",
-    a: "No. RecruitmentAlert is completely independent. We are not government employees, and we do not influence, represent, or sell employment slots. We operate solely as an independent public-interest information service.",
+    a: "No. RecruitmentAlert is completely independent. We are not government employees, and we do not influence, represent, or sell employment slots.",
   },
   {
     q: "Do I pay to apply for listed jobs?",
-    a: "No. Official Nigerian government recruitments are free of charge. If any portal, recruiter, or third party demands payment for forms, CBT slots, medical checks, or appointment letters, treat it as a scam.",
+    a: "Absolutely not. Official government recruitments are free of charge. If any portal, recruiter, or third party asks for payment for forms, exams, medical checks, or training kits, it is a scam.",
   },
   {
     q: "How do I get alerts on Telegram?",
-    a: "Join the RecruitmentAlert channel on Telegram — t.me/RecruitmentAlertch. Every new alert is posted there and on this website.",
+    a: "Join the RecruitmentAlert channel on Telegram at t.me/RecruitmentAlertch. Every new alert is posted there and on this website.",
   },
   {
     q: "Where do I actually apply?",
-    a: "Directly on the official source linked from each listing. RecruitmentAlert summarises the opening and links to the official announcement or portal — we do not collect job applications ourselves. Paper-only recruitments state so clearly.",
+    a: "On the official source linked from each listing. RecruitmentAlert summarises the opening and links to the official announcement or portal. We do not collect applications ourselves. Some recruitments are paper-only, and the listing says so plainly when that is the case.",
   },
   {
     q: "How do closing dates work on this site?",
-    a: "Each listing shows the closing date from the official advert (counted from the advert's own publication date in Africa/Lagos time, never from when we republished it). When an advert gives an ambiguous period, we state plainly that the exact closing date is unconfirmed.",
+    a: "Each listing shows the real closing date from the official advert, counted from the advert's own publication date in Nigeria time (Africa/Lagos), never from the day we republished it. When an advert does not give a clear closing date, we say so plainly.",
   },
   {
     q: "What does a closed listing mean?",
-    a: "The application window has ended. Closed listings remain visible for reference, clearly marked Closed with no active apply button, so expired openings are never confused with active vacancies.",
+    a: "The application window has ended. Closed listings stay visible for reference, clearly marked Closed with no apply button, so an expired opening is never presented as still open.",
   },
   {
     q: "Someone asked me to pay for a form or a slot. What should I do?",
-    a: "Do not pay. Official government recruitment is free — never pay for a job form, a shortlist, or an application. Report the suspicious link to our Scam Desk so others can be warned.",
+    a: "Do not pay. Government recruitment is free. Never pay for a job form, a shortlist, or an application. Report the link on our contact page so others can be warned.",
     hasContactLink: true,
   },
   {
     q: "How do I contact RecruitmentAlert or report a scam link?",
-    a: "Submit the suspicious link and details through our Contact & Scam Desk or email contact@recruitmentalert.com.ng.",
+    a: "Use the contact page, or email contact@recruitmentalert.com.ng. Send the suspicious link and tell us what it asked you to do.",
     hasContactLink: true,
   },
 ];
@@ -125,7 +125,7 @@ function FaqPage() {
             </h1>
           </div>
           <p className="text-sm sm:text-base text-muted-foreground max-w-2xl leading-relaxed">
-            Answers on official sources, closing dates, verification labels, and how to spot recruitment scams.
+            Get answers on official sources, closing dates, and how to spot recruitment scams.
           </p>
 
           <div className="flex flex-col sm:flex-row sm:items-center gap-3 pt-2">
@@ -194,7 +194,7 @@ function FaqPage() {
                           to="/contact"
                           className="inline-flex min-h-[36px] items-center text-sm font-semibold text-primary hover:underline underline-offset-4"
                         >
-                          Open Contact &amp; Scam Desk <span aria-hidden="true" className="ml-1">›</span>
+                          Go to Contact page <span aria-hidden="true" className="ml-1">›</span>
                         </Link>
                       </p>
                     )}

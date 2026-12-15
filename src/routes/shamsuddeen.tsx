@@ -33,7 +33,7 @@ function ShamsuddeenProfilePage() {
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25 font-sans">
       <SeoHead
         title="Shamsuddeen Yusuf — Founder, RecruitmentAlert"
-        description="Full stack software developer and founder of RecruitmentAlert — independent Nigerian recruitment alerts linked to official sources."
+        description="Full stack developer based in Kaduna, Nigeria, and founder of RecruitmentAlert."
         canonicalUrl="/shamsuddeen"
         jsonLd={[profileSchema]}
       />
@@ -50,19 +50,19 @@ function ShamsuddeenProfilePage() {
             Shamsuddeen Yusuf
           </h1>
           <p className="text-sm sm:text-base text-muted-foreground leading-relaxed max-w-2xl">
-            Full stack software developer based in Kaduna, Nigeria.
+            Full stack developer based in Kaduna, Nigeria.
           </p>
         </div>
         <section className="border-t border-border pt-8">
           <article className="space-y-5 text-[15px] sm:text-[16px] leading-[1.75] text-foreground font-sans">
             <p>
-              Shamsuddeen Yusuf is a full stack developer based in Kaduna, Nigeria. He is completing an HND in Software &amp; Web Development at Kaduna Polytechnic and builds web applications, APIs, and automated Telegram bots.
+              Shamsuddeen Yusuf is a full stack developer based in Kaduna, Nigeria. He is completing an HND in Software &amp; Web Development at Kaduna Polytechnic and builds web applications, backend services, and Telegram bots.
             </p>
             <p>
-              He founded RecruitmentAlert in 2026 as an independent alerts platform covering Nigerian federal, state, university, and selected employer recruitment openings — each linked directly to its official source. He also built the Telegram channel (<code className="font-mono text-sm">@RecruitmentAlertch</code>) and companion lookup bot (<code className="font-mono text-sm">@govalerts_bot</code>).
+              He built RecruitmentAlert, an independent service that posts Nigerian federal and state recruitment alerts, each linked to its official source. He also built the Telegram channel (<code className="font-mono text-sm">@RecruitmentAlertch</code>) and GovAlerts, the Telegram bot behind it (<code className="font-mono text-sm">@govalerts_bot</code>).
             </p>
             <p>
-              His work on RecruitmentAlert focuses on fast, accessible web pages, verified official links, and mobile reliability for Nigerian job seekers.
+              He works with Python, Django, TypeScript, React, TanStack Router, SQLite/PostgreSQL, and Telegram bot development.
             </p>
           </article>
         </section>

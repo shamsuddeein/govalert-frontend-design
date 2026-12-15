@@ -2,7 +2,8 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, useMemo, useEffect } from "react";
 import { Nav, Footer } from "../components/layout";
 import { AgencyLogo } from "../components/AgencyLogo";
-import { api, ApiAgency, validateAndSanitizeAgency } from "../lib/api";
+import { api, ApiAgency, safeExternalUrl, validateAndSanitizeAgency } from "../lib/api";
+import { getAgencyProfileDescription } from "../lib/agencyProfiles";
 import { fetchAgenciesListForSsr } from "../lib/ssr-data";
 import { JobsErrorState } from "../components/jobs/JobShared";
 import { SeoHead } from "../components/SeoHead";
@@ -68,6 +69,16 @@ function AgenciesIndexPage() {
     [agencies],
   );
 
+  const getPortalHost = (url?: string | null): string => {
+    const safe = safeExternalUrl(url);
+    if (!safe) return "";
+    try {
+      return new URL(safe).hostname.replace(/^www\./, "");
+    } catch {
+      return "";
+    }
+  };
+
   const filteredAgencies = useMemo(() => {
     let result = [...agencies];
     if (hiringOnly) {
@@ -75,12 +86,21 @@ function AgenciesIndexPage() {
     }
     if (search.trim()) {
       const q = search.toLowerCase();
-      result = result.filter(
-        (a) =>
+      result = result.filter((a) => {
+        const desc = getAgencyProfileDescription({
+          slug: a.slug,
+          acronym: a.acronym,
+          name: a.name,
+          category: a.category,
+          description: a.description,
+          portalHost: getPortalHost(a.portal_url),
+        });
+        return (
           (a.name ? a.name.toLowerCase().includes(q) : false) ||
           (a.acronym ? a.acronym.toLowerCase().includes(q) : false) ||
-          (a.description ? a.description.toLowerCase().includes(q) : false),
-      );
+          desc.toLowerCase().includes(q)
+        );
+      });
     }
     if (category) {
       result = result.filter((a) => a.category === category);
@@ -137,10 +157,10 @@ function AgenciesIndexPage() {
             <span>{loading ? "Government Agencies" : `${agencies.length} Agencies & Employers`}</span>
           </div>
           <h1 className="text-[clamp(2rem,6vw,2.75rem)] font-bold tracking-tight text-foreground leading-[1.08]">
-            Agencies, Employers &amp; Portal Directories
+            Agencies and Official Portals
           </h1>
           <p className="text-[15px] text-muted-foreground max-w-3xl leading-relaxed">
-            Official recruitment portal addresses for Nigerian federal and state ministries, agencies, universities, and selected employers. Organisation logos are shown for identification only — always confirm openings on the official site.
+            Official portal addresses for Nigerian federal and state agencies, universities, and selected employers. Agency logos are shown for identification only.
           </p>
         </div>
 
@@ -274,6 +294,14 @@ function AgenciesIndexPage() {
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {filteredAgencies.map((agency) => {
                   const slug = (agency.slug || agency.acronym).toLowerCase();
+                  const profileDesc = getAgencyProfileDescription({
+                    slug,
+                    acronym: agency.acronym,
+                    name: agency.name,
+                    category: agency.category,
+                    description: agency.description,
+                    portalHost: getPortalHost(agency.portal_url),
+                  });
                   return (
                     <Link
                       key={agency.id || slug}
@@ -300,9 +328,9 @@ function AgenciesIndexPage() {
                           <h2 className="text-lg font-bold text-foreground font-sans leading-snug group-hover:text-primary transition-colors">
                             {agency.name}
                           </h2>
-                          {agency.description && agency.description.trim().length > 0 && (
+                          {profileDesc && (
                             <p className="mt-1.5 text-xs text-muted-foreground line-clamp-2 leading-relaxed font-sans">
-                              {agency.description}
+                              {profileDesc}
                             </p>
                           )}
                         </div>

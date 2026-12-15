@@ -94,15 +94,15 @@ function Hero({
       <div className="mx-auto max-w-[1184px] px-4 sm:px-6 w-full min-w-0 grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-center">
         <div className="min-w-0 w-full max-w-3xl space-y-5 text-left">
           <p className="text-xs font-medium text-muted-foreground">
-            Independent · Nigeria — not affiliated with any government agency
+            Independent alerts site. Not a government agency.
           </p>
 
           <h1 className="text-4xl sm:text-5xl md:text-[56px] font-bold tracking-tight text-foreground leading-[1.06] break-words">
-            Your gateway to Nigerian government job opportunities.
+            Your Gateway to Nigerian Government Job Opportunities
           </h1>
 
           <p className="text-base sm:text-lg leading-relaxed text-muted-foreground max-w-2xl font-sans">
-            Official portal addresses and real closing dates for Nigerian federal, state, and public-institution recruitments — free, with no middlemen.
+            Current recruitment from federal and state agencies, with the official application link and the real closing date for every opening.
           </p>
 
           {/* One pill primary button; chevron text links for the rest (Apple-style) */}
@@ -239,7 +239,7 @@ function ClosingSoon({ soon, loading }: { soon: Job[]; loading: boolean }) {
       <div className="mx-auto max-w-[1184px] px-4 sm:px-6">
         <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Deadlines</p>
         <h2 className="mt-1 text-[28px] sm:text-[32px] font-bold tracking-tight text-foreground">Closing soon</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Open listings ordered by confirmed closing date.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Openings closing next.</p>
         <div className="mt-6 flex flex-col divide-y divide-border border-t border-b border-border">
           {soon.map((job) => (
             <Link
@@ -335,7 +335,7 @@ function LatestJobs({
                   {searchQuery && <span className="font-semibold text-primary">&ldquo;{searchQuery}&rdquo;</span>}
                 </span>
               ) : (
-                "Official source links and real closing dates, ordered by urgency."
+                "Every listing links to the official source, ordered by closing date."
               )}
             </p>
           </div>
@@ -438,7 +438,7 @@ function GuidesSection() {
               Guides
             </p>
             <h2 className="mt-1 text-[28px] sm:text-[32px] font-bold tracking-tight text-foreground">
-              Official portals &amp; scam checks
+              Portals and scam checks
             </h2>
           </div>
           <Link
@@ -485,10 +485,10 @@ function EmailCapture() {
             <div className="max-w-2xl">
               <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Alerts</p>
               <h2 className="mt-1 text-[24px] sm:text-[28px] font-bold tracking-tight text-foreground">
-                Get alerted when an agency opens
+                Get an email when an agency opens
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                One email per new opening with the official source link and real closing date. Free, unsubscribe anytime.
+                One email per new opening, with the closing date and official link. Free, unsubscribe anytime.
               </p>
               <a
                 href="https://t.me/RecruitmentAlertch"
@@ -503,7 +503,7 @@ function EmailCapture() {
               <KeywordSubscriptionForm
                 queryText="all openings"
                 headline="New openings by email"
-                description="Official source and closing date in every email."
+                description="Closing date and official link in every email."
               />
             </div>
           </div>
@@ -519,9 +519,9 @@ function FreeNotice() {
       <div className="mx-auto max-w-[1184px] px-4 sm:px-6">
         <div className="rounded-[16px] bg-muted/70 dark:bg-card border border-border/70 px-5 py-5 sm:px-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <p className="text-sm sm:text-[15px] leading-relaxed text-foreground font-sans">
-            <span className="font-bold">Official Nigerian government recruitment is free.</span>{" "}
+            <span className="font-bold">Official government recruitment in Nigeria is free.</span>{" "}
             <span className="text-muted-foreground">
-              Never pay for an application form, shortlist slot, or medical screening.
+              Never pay for a form, a shortlist, or an application.
             </span>
           </p>
           <div className="flex flex-wrap items-center gap-4 shrink-0">
@@ -610,7 +610,7 @@ export function Index() {
     url: "https://www.recruitmentalert.com.ng",
     logo: "https://www.recruitmentalert.com.ng/icon-512.png",
     description:
-      "Your gateway to Nigerian government job opportunities — official portal links and real closing dates, free with no middlemen.",
+      "Current recruitment from Nigerian federal and state agencies, with the official application link and real closing date for every opening.",
     sameAs: ["https://t.me/RecruitmentAlertch"],
   };
 
@@ -633,7 +633,7 @@ export function Index() {
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25">
       <SeoHead
         title="RecruitmentAlert — Your Gateway to Nigerian Government Job Opportunities"
-        description="Official portal addresses and real closing dates for Nigerian federal, state, university, and public-institution recruitments. Free, independent, with no middlemen."
+        description="Current recruitment from Nigerian federal and state agencies, with the official application link and the real closing date for every opening."
         canonicalUrl="/"
         jsonLd={[organizationSchema, websiteSchema]}
       />

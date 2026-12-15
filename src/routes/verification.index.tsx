@@ -10,20 +10,20 @@ export const Route = createFileRoute("/verification/")({
 
 const applicantChecks = [
   {
-    title: "Check the domain before entering any details",
-    detail: "Confirm the address against the organisation's genuine .gov.ng, .edu.ng, or confirmed corporate domain in our Agency Directory. Watch out for extra hyphens, .online/.site domains, or blog subdomains.",
+    title: "Check the web address first",
+    detail: "Match the link against the agency's real .gov.ng, .edu.ng, or official company address in our Agency Directory. Watch out for extra hyphens, .online or .site domains, and blog links.",
   },
   {
-    title: "Confirm the closing date on the original notice",
-    detail: "Closing dates on RecruitmentAlert are counted from the employer's own advert date in Africa/Lagos time. Whenever an advert gives an ambiguous period, we say the exact date is unconfirmed.",
+    title: "Check the closing date on the original advert",
+    detail: "Closing dates here are counted from the employer's own publication date in Nigeria time (Africa/Lagos). If an advert is unclear about its deadline, we say the exact date is unconfirmed.",
   },
   {
-    title: "Never pay for a government job form, PIN, or shortlist",
-    detail: "Official Nigerian federal and state recruitment is free. Any request for payment into a personal or third-party account is a scam.",
+    title: "Never pay for a government job form or shortlist",
+    detail: "Official Nigerian government recruitment is free. Any request to pay into a personal account, buy a PIN, or pay for a shortlist is a scam.",
   },
   {
-    title: "Verify institutional Google Forms from the employer's website",
-    detail: "A few Nigerian universities link a Google Form directly from their own .edu.ng announcement, while scammers share standalone forms in WhatsApp chats. Only fill a form you confirmed on the employer's own site.",
+    title: "Only fill a Google Form if you found it on the employer's own site",
+    detail: "A few Nigerian universities genuinely use Google Forms linked from their .edu.ng site, while scammers circulate standalone forms on WhatsApp. Always confirm the form on the employer's website first.",
   },
 ];
 
@@ -53,19 +53,19 @@ function VerificationPage() {
 
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-            Sources &amp; Safety
+            Checks
           </p>
           <h1 className="mt-3 text-[clamp(2rem,6vw,2.75rem)] font-bold tracking-tight text-foreground leading-[1.08]">
-            Confirm the official source before you apply
+            How to check a recruitment notice
           </h1>
           <p className="mt-4 text-base sm:text-lg leading-relaxed text-muted-foreground">
-            Do not take any website&apos;s word for a vacancy — including ours. Every listing on RecruitmentAlert links directly to the employer&apos;s official notice and states the real closing date so you can verify it yourself.
+            Do not trust any website blindly, including this one. Every listing here carries the official source link and the real closing date so you can confirm it yourself before applying.
           </p>
         </div>
 
         {/* Truth-first applicant checks */}
         <section className="mt-10 border-t border-border pt-10">
-          <h2 className="text-2xl font-bold tracking-tight text-foreground">Four checks before applying</h2>
+          <h2 className="text-2xl font-bold tracking-tight text-foreground">Four things to check before you apply</h2>
           <ol className="mt-6 divide-y divide-border border-t border-b border-border">
             {applicantChecks.map((item, idx) => (
               <li key={item.title} className="flex gap-4 py-5">
@@ -83,33 +83,33 @@ function VerificationPage() {
 
         {/* Plain status label glossary */}
         <section className="mt-10 border-t border-border pt-10">
-          <h2 className="text-2xl font-bold tracking-tight text-foreground">What listing labels mean</h2>
+          <h2 className="text-2xl font-bold tracking-tight text-foreground">What the labels mean</h2>
           <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-            RecruitmentAlert is an independent tracker, not a government agency. Private universities and private employers are marked plainly where listed.
+            RecruitmentAlert is independent and not a government agency. When a private university or private company is listed, it is clearly marked.
           </p>
           <div className="mt-6 divide-y divide-border border-t border-b border-border">
             <div className="py-4 flex flex-col sm:flex-row sm:items-baseline gap-2 sm:gap-6">
               <div className="w-40 shrink-0"><StatusBadge status="verified" /></div>
               <p className="text-sm leading-relaxed text-muted-foreground">
-                Active opening traced directly to the employer&apos;s official notice or portal, with closing date recorded.
+                Open listing matched to the employer&apos;s official notice or portal, with the closing date recorded.
               </p>
             </div>
             <div className="py-4 flex flex-col sm:flex-row sm:items-baseline gap-2 sm:gap-6">
               <div className="w-40 shrink-0"><StatusBadge status="likely" /></div>
               <p className="text-sm leading-relaxed text-muted-foreground">
-                Credible announcement, but direct portal URL or exact closing date is still being confirmed.
+                Real announcement, but the direct portal link or exact closing date is still being confirmed.
               </p>
             </div>
             <div className="py-4 flex flex-col sm:flex-row sm:items-baseline gap-2 sm:gap-6">
               <div className="w-40 shrink-0"><StatusBadge status="unknown" /></div>
               <p className="text-sm leading-relaxed text-muted-foreground">
-                Source details are being checked — confirm directly on the employer&apos;s official website before applying.
+                Source details are still being checked. Confirm directly on the employer&apos;s website before applying.
               </p>
             </div>
             <div className="py-4 flex flex-col sm:flex-row sm:items-baseline gap-2 sm:gap-6">
               <div className="w-40 shrink-0"><StatusBadge status="closed" /></div>
               <p className="text-sm leading-relaxed text-muted-foreground">
-                The closing date has passed (Africa/Lagos time) or applications have ended. Kept for reference only.
+                The closing date has passed (Nigeria time) or applications have ended. Kept for reference only.
               </p>
             </div>
           </div>
