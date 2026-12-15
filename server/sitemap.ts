@@ -78,7 +78,13 @@ export async function handleSitemapRequest(): Promise<Response> {
 
   const [jobRows, agencyRows, postRows] = await Promise.all([
     db
-      .select({ id: alerts.id, title: alerts.title, updatedAt: alerts.updatedAt, createdAt: alerts.createdAt })
+      .select({
+        id: alerts.id,
+        title: alerts.title,
+        closingDate: alerts.closingDate,
+        updatedAt: alerts.updatedAt,
+        createdAt: alerts.createdAt,
+      })
       .from(alerts)
       .where(eq(alerts.status, "APPROVED"))
       .orderBy(desc(alerts.createdAt)),
@@ -99,6 +105,11 @@ export async function handleSitemapRequest(): Promise<Response> {
   ]);
 
   for (const job of jobRows) {
+    // Expired jobs leave the sitemap (the page stays up, labelled
+    // Closed, for anyone holding the link). Search Console was
+    // still being pointed at UDUTH weeks after it closed.
+    const closingDay = String(job.closingDate || "").slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(closingDay) && closingDay < today) continue;
     urls.push({
       loc: `/jobs/${jobSlug(job.title, formatRef(job.id))}`,
       lastmod: flooredLastmod(formatRef(job.id), job.updatedAt || job.createdAt, today),
@@ -107,8 +118,13 @@ export async function handleSitemapRequest(): Promise<Response> {
     });
   }
 
+  const seenLocs = new Set(urls.map((u) => u.loc));
   for (const agency of agencyRows) {
-    if (!agency.slug) continue;
+    // Only real slugs: a template variable or placeholder must never
+    // reach the sitemap (GSC crawled /agencies/$agencyShort once).
+    if (!agency.slug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(agency.slug)) continue;
+    if (seenLocs.has(`/agencies/${agency.slug}`)) continue;
+    seenLocs.add(`/agencies/${agency.slug}`);
     urls.push({
       loc: `/agencies/${agency.slug}`,
       lastmod: flooredLastmod(agency.slug, agency.updatedAt, today),
@@ -118,7 +134,9 @@ export async function handleSitemapRequest(): Promise<Response> {
   }
 
   for (const post of postRows) {
-    if (!post.slug) continue;
+    if (!post.slug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(post.slug)) continue;
+    if (seenLocs.has(`/blog/${post.slug}`)) continue;
+    seenLocs.add(`/blog/${post.slug}`);
     // Duplicate slugs 301 to their canonical article and must not be
     // listed — the sitemap used to point at the orphan copies.
     if (post.slug in BLOG_SLUG_REDIRECTS) continue;
@@ -149,7 +167,7 @@ export async function handleSitemapRequest(): Promise<Response> {
     status: 200,
     headers: {
       "content-type": "application/xml; charset=utf-8",
-      "cache-control": "public, max-age=3600",
+      "cache-control": "public, max-age=300, stale-while-revalidate=3600",
     },
   });
 }

@@ -373,7 +373,9 @@ function SearchPage() {
         title="Search Jobs — RecruitmentAlert"
         description={SITE_SELF_DESCRIPTION}
         canonicalUrl="/jobs"
-        noindex={Boolean(debouncedKeyword || agency || category || location || status)}
+        // /search duplicates /jobs: canonical there, never indexed itself,
+        // but links still followed so job pages keep their internal links.
+        noindexFollow
         jsonLd={[breadcrumbSchema, itemListSchema]}
       />
       <Nav />

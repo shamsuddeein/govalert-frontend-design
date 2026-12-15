@@ -134,13 +134,28 @@ function AgenciesIndexPage() {
     ],
   };
 
+  const itemListSchema = {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    name: "Nigerian agencies and employers on RecruitmentAlert",
+    numberOfItems: agencies.filter((a) => a.slug).length,
+    itemListElement: agencies
+      .filter((a) => a.slug && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(a.slug))
+      .map((a, i) => ({
+        "@type": "ListItem",
+        position: i + 1,
+        name: a.name,
+        url: `https://www.recruitmentalert.com.ng/agencies/${a.slug}`,
+      })),
+  };
+
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25 font-sans">
       <SeoHead
         title="Nigerian Government Agency Portal Directory — RecruitmentAlert"
         description="Official portal addresses for Nigerian federal and state agencies. Always apply on the agency's official site — government recruitment is free."
         canonicalUrl="/agencies"
-        jsonLd={[breadcrumbSchema]}
+        jsonLd={[breadcrumbSchema, itemListSchema]}
       />
       <Nav />
       <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[1184px] px-4 sm:px-6 py-8 sm:py-12 outline-none">

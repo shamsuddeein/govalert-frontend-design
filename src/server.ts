@@ -9,7 +9,13 @@ import { BLOG_SLUG_REDIRECTS, PATH_REDIRECTS } from "./lib/permanent-redirects";
 // the agency route loader, which needs the agency record to know the
 // canonical slug.
 function resolvePermanentRedirect(pathname: string): string | null {
-  const path = pathname.replace(/\/$/, "") || "/";
+  let decoded = pathname;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    // Malformed escape sequence: fall through with the raw path.
+  }
+  const path = decoded.replace(/\/$/, "") || "/";
   if (PATH_REDIRECTS[path]) return PATH_REDIRECTS[path];
   const blogMatch = path.match(/^\/blog\/([^/]+)$/);
   if (blogMatch) {

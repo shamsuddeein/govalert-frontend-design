@@ -8,6 +8,8 @@ export interface SeoHeadProps {
   ogImage?: string;
   jsonLd?: Record<string, any> | Array<Record<string, any>>;
   noindex?: boolean;
+  /** Keep following links while noindex (duplicate listing pages). */
+  noindexFollow?: boolean;
 }
 
 const SITE_ORIGIN = "https://www.recruitmentalert.com.ng";
@@ -72,6 +74,7 @@ export function SeoHead({
   ogImage = DEFAULT_OG_IMAGE,
   jsonLd,
   noindex = false,
+  noindexFollow = false,
 }: SeoHeadProps) {
   const pathname = useRouterState({
     select: (s) => s.location.pathname,
@@ -79,9 +82,11 @@ export function SeoHead({
   const path = canonicalUrl ?? (pathname || "/");
   const fullCanonical = toAbsoluteSiteUrl(path);
   const resolvedOgImage = resolveSocialImage(ogImage);
-  const robots = noindex
-    ? "noindex, nofollow"
-    : "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1";
+  const robots = noindexFollow
+    ? "noindex, follow"
+    : noindex
+      ? "noindex, nofollow"
+      : "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1";
   const schemas = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
 
   return (

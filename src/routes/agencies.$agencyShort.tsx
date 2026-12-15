@@ -223,7 +223,7 @@ function AgencyProfilePage() {
         : "Do not pay anybody. Government recruitment is free. If somebody asks for money for a form, a slot or a shortlist, it is a scam. Walk away.";
 
   const pageTitle = `Is ${agency.acronym} Recruiting Now? ${agency.acronym} Recruitment & Official Portal | RecruitmentAlert`;
-  const pageMetaDescription = `${statusAnswer} ${agency.name} recruitment status on RecruitmentAlert.`;
+  const pageMetaDescription = `${statusAnswer} ${agencyDescription}`.slice(0, 300);
   const canonicalAgencySlug = agency.slug || agency.acronym.toLowerCase();
 
   const faqSchema = {
@@ -232,6 +232,9 @@ function AgencyProfilePage() {
     mainEntity: [
       { "@type": "Question", name: `Is ${agency.acronym} recruiting now?`, acceptedAnswer: { "@type": "Answer", text: statusAnswer } },
       { "@type": "Question", name: `Is ${agency.acronym} recruitment free?`, acceptedAnswer: { "@type": "Answer", text: freeAnswer } },
+      ...(portalHostname
+        ? [{ "@type": "Question", name: `What is the official ${agency.acronym} portal?`, acceptedAnswer: { "@type": "Answer", text: `The official portal linked from this page is ${portalHostname}. Apply only there or through the employer link on a job page — never through a WhatsApp number or anybody asking for money.` } }]
+        : []),
     ],
   };
 
@@ -402,6 +405,52 @@ function AgencyProfilePage() {
               </a>
             </div>
           )}
+        </section>
+
+        <Divider />
+
+        {/* HOW TO CHECK THIS EMPLOYER SAFELY — unique to this agency:
+            its own portal host, category and current status, with
+            internal links so quiet agency pages are not dead ends. */}
+        <section aria-label={`How to check ${agency.acronym} recruitment safely`}>
+          <h2 className="text-[22px] font-bold tracking-tight text-foreground">
+            How to check {agency.acronym} recruitment safely
+          </h2>
+          <ol className="mt-4 list-decimal space-y-3 pl-5 text-[14px] leading-relaxed text-muted-foreground">
+            <li>
+              {portalHostname ? (
+                <>
+                  Start from the official portal:{" "}
+                  <span className="font-semibold text-foreground">{portalHostname}</span>. A real{" "}
+                  {agency.acronym} advert is announced there or on the employer link shown on the job
+                  page above.
+                </>
+              ) : (
+                <>
+                  We do not have a verified official portal address for {agency.acronym} yet, so treat
+                  any portal link shared on WhatsApp or social media with care until it is checked.
+                </>
+              )}
+            </li>
+            <li>
+              Check the closing date before you start.{" "}
+              {isRecruiting
+                ? `The open ${agency.acronym} job above closes ${soonestClosing}.`
+                : `No ${agency.acronym} job is open on RecruitmentAlert right now, so any advert claiming applications are open today needs checking on the official source first.`}
+            </li>
+            <li>{freeAnswer}</li>
+          </ol>
+          <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-[14px] font-semibold">
+            <Link to="/jobs" className="text-primary hover:underline underline-offset-4">
+              See all open jobs <span aria-hidden="true">›</span>
+            </Link>
+            <Link to="/verification" className="text-primary hover:underline underline-offset-4">
+              How to check a job is real <span aria-hidden="true">›</span>
+            </Link>
+            <Link to="/agencies" className="text-primary hover:underline underline-offset-4">
+              Other agencies and portals <span aria-hidden="true">›</span>
+            </Link>
+          </div>
         </section>
 
         {/* PAST / CLOSED RECRUITMENTS — separated cleanly from active openings */}

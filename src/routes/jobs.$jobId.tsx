@@ -17,6 +17,7 @@ import { linkifyText } from "../components/linkifyText";
 import { structuredJobDescriptions, jobPositionSummaries } from "../lib/jobStructuredContent";
 import { jobSlug, extractJobRef } from "../lib/jobSlug";
 import { advertStatesApplicationFree, classifyInstitution, detectApplicationMethod } from "../lib/jobTruth";
+import { isNationwideScope, jobPostalAddress, normalizeDatePosted, normalizeValidThrough } from "../lib/jobPostingSchema";
 
 // Inline **bold** plus linkify (labelled form links stay labelled).
 function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
@@ -583,14 +584,21 @@ function JobDetailPage() {
     .replace(/\*\*(.*?)\*\*/g, "$1")
     .trim();
 
-  const jobPostingSchema = {
+  // Google Jobs eligibility: only an open job with a confirmed ISO
+  // closing date carries JobPosting markup. Closed jobs drop out of
+  // eligibility (page stays up for readers), and an unconfirmed
+  // deadline is never dressed up as a firm validThrough.
+  const validThrough = isClosed ? undefined : normalizeValidThrough(job.closing_date);
+  const datePosted = normalizeDatePosted(job.published_at);
+  const jobPostingSchema = validThrough ? {
     "@context": "https://schema.org",
     "@type": "JobPosting",
     "title": job.title,
     "description": plainJobSchemaDescription,
-    ...(job.published_at ? { datePosted: job.published_at } : {}),
-    ...(job.closing_date ? { validThrough: job.closing_date } : {}),
-    "employmentType": "FULL_TIME",
+    ...(datePosted ? { datePosted } : {}),
+    validThrough,
+    "employmentType": /\bintern(ship)?\b/i.test(`${job.title} ${job.positions || ""}`) ? "INTERN" : "FULL_TIME",
+    "directApply": Boolean(primaryActionHref),
     ...(cover ? { image: toAbsoluteSiteUrl(cover.url) } : {}),
     "url": `https://www.recruitmentalert.com.ng/jobs/${canonicalSlug}`,
     "identifier": {
@@ -610,18 +618,12 @@ function JobDetailPage() {
     },
     "jobLocation": {
       "@type": "Place",
-      "address": {
-        "@type": "PostalAddress",
-        "addressCountry": "NG",
-        // "Federal"/"Nationwide" are scopes, not regions — omit rather
-        // than claim a region the advert never stated.
-        ...(job.location_state && !/^(federal|nationwide)$/i.test(job.location_state)
-          ? { addressRegion: job.location_state }
-          : {}),
-        ...(job.location ? { addressLocality: job.location } : {}),
-      }
-    }
-  };
+      "address": jobPostalAddress(job.location_state, job.location),
+    },
+    ...(isNationwideScope(job.location_state)
+      ? { "applicantLocationRequirements": { "@type": "Country", "name": "Nigeria" } }
+      : {}),
+  } : null;
 
   const breadcrumbSchema = {
     "@context": "https://schema.org",
@@ -732,7 +734,7 @@ function JobDetailPage() {
         {...(cover
           ? { ogImage: toAbsoluteSiteUrl(cover.url) }
           : {})}
-        jsonLd={[jobPostingSchema, breadcrumbSchema, faqSchema]}
+        jsonLd={[...(jobPostingSchema ? [jobPostingSchema] : []), breadcrumbSchema, faqSchema]}
       />
       <Nav />
       <main id="main-content" tabIndex={-1} className="mx-auto max-w-[760px] px-4 sm:px-6 py-8 sm:py-12 outline-none font-sans">
@@ -766,7 +768,7 @@ function JobDetailPage() {
           <AgencyCrest name={job.agency_name} acronym={job.agency_acronym} logoUrl={job.agency_logo_url} size={56} />
           <Link
             to="/agencies/$agencyShort"
-            params={{ agencyShort: job.agency_slug || job.agency_acronym.toLowerCase() || "" }}
+            params={{ agencyShort: job.agency_slug || job.agency_acronym.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "agencies" }}
             className="min-w-0 max-w-full break-words text-xs font-bold uppercase tracking-[0.08em] text-primary hover:underline underline-offset-4 py-1"
           >
             {job.agency_name}
@@ -826,7 +828,7 @@ function JobDetailPage() {
               ) : isUnbackedExternalForm ? (
                 <Link
                   to="/agencies/$agencyShort"
-                  params={{ agencyShort: job.agency_slug || job.agency_acronym.toLowerCase() || "" }}
+                  params={{ agencyShort: job.agency_slug || job.agency_acronym.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "agencies" }}
                   className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-primary px-6 text-[15px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary"
                 >
                   <span>Check {job.agency_acronym} official portal</span>
@@ -981,7 +983,7 @@ function JobDetailPage() {
               ) : isUnbackedExternalForm ? (
                 <Link
                   to="/agencies/$agencyShort"
-                  params={{ agencyShort: job.agency_slug || job.agency_acronym.toLowerCase() || "" }}
+                  params={{ agencyShort: job.agency_slug || job.agency_acronym.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "agencies" }}
                   className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-1.5 rounded-full bg-primary hover:bg-primary/90 text-primary-foreground px-5 text-[14px] font-semibold transition-colors"
                 >
                   <span>Check {job.agency_acronym} official portal</span>

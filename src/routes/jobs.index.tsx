@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 import { SITE_SELF_DESCRIPTION } from "../lib/siteCopy";
+import { jobSlug } from "../lib/jobSlug";
 
 type SortKey = "deadline" | "recent" | "oldest" | "alpha";
 
@@ -391,13 +392,26 @@ function JobsPage() {
     ],
   };
 
+  const itemListSchema = {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    name: "Open recruitment jobs on RecruitmentAlert",
+    numberOfItems: openJobs.length,
+    itemListElement: openJobs.map((job, i) => ({
+      "@type": "ListItem",
+      position: i + 1,
+      name: job.title,
+      url: `https://www.recruitmentalert.com.ng/jobs/${jobSlug(job.title, job.id)}`,
+    })),
+  };
+
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25 font-sans">
       <SeoHead
         title="Latest Nigerian Government & University Jobs — RecruitmentAlert"
         description={SITE_SELF_DESCRIPTION}
         canonicalUrl="/jobs"
-        jsonLd={[breadcrumbSchema]}
+        jsonLd={[breadcrumbSchema, itemListSchema]}
       />
       <Nav />
       <main id="main-content" tabIndex={-1} className="mx-auto max-w-[1184px] px-4 sm:px-6 py-8 sm:py-12 outline-none">

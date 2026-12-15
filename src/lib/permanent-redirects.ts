@@ -2,7 +2,22 @@
 // One source of truth, used by the server entry (HTTP-level, so crawlers
 // see the 301) and by the blog loader (client-side navigation).
 
-export const PATH_REDIRECTS: Record<string,string> = { "/sign-up":"/register", "/signup":"/register" };
+export const PATH_REDIRECTS: Record<string, string> = {
+  "/sign-up": "/register",
+  "/signup": "/register",
+  // Retired routes Search Console still reports as 4xx. Send readers
+  // (and crawlers) to the living equivalent instead of a dead end.
+  "/portals": "/agencies",
+  "/status": "/jobs",
+  "/audit-log": "/",
+  "/login": "/sign-in",
+  // Template/placeholder agency URLs that leaked into the crawl
+  // (GSC: /agencies/$agencyShort). Never serve them again.
+  "/agencies/$agencyShort": "/agencies",
+  "/agencies/%24agencyShort": "/agencies",
+  "/agencies/undefined": "/agencies",
+  "/agencies/null": "/agencies",
+};
 export const BLOG_SLUG_REDIRECTS: Record<string, string> = {
   // Duplicate copies of articles whose canonical slug is the other one.
   // The duplicates are separate rows in the database and are left in
