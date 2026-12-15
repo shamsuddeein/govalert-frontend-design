@@ -1,0 +1,18 @@
+import { describe, expect, it } from "vitest";
+import { getAgencyStatusUpdate } from "./agencyStatusUpdates";
+
+describe("getAgencyStatusUpdate", () => {
+  it("returns the checked EFCC status update", () => {
+    const update = getAgencyStatusUpdate("efcc");
+    expect(update?.checkedLabel).toBe("Checked 15 Dec 2026");
+    expect(update?.summary).toContain("closed on 1 Nov 2026");
+    expect(update?.officialPortalUrl).toBe("https://recruitment.efcc.gov.ng");
+    expect(update?.warning).toContain("fake notice");
+  });
+
+  it("returns null for agencies without a checked update", () => {
+    expect(getAgencyStatusUpdate("cbn")).toBeNull();
+    expect(getAgencyStatusUpdate(null)).toBeNull();
+    expect(getAgencyStatusUpdate(undefined)).toBeNull();
+  });
+});

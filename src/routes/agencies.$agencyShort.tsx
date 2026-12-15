@@ -5,6 +5,7 @@ import { StatusBadge, KeywordSubscriptionForm, type Status } from "../components
 import { api, ApiAgency, safeExternalUrl, validateAndSanitizeAgency } from "../lib/api";
 import { advertStatesApplicationFree, classifyInstitution } from "../lib/jobTruth";
 import { getAgencyProfileDescription } from "../lib/agencyProfiles";
+import { getAgencyStatusUpdate } from "../lib/agencyStatusUpdates";
 import { fetchAgencyDetailForSsr, fetchAgencyJobsForSsr } from "../lib/ssr-data";
 import { safeFormatDate, closingLabel, daysLeftLabel, isJobClosed , urgencyClass } from "../lib/formatDate";
 import { OfficialSourceLink } from "../components/OfficialSourceLink";
@@ -194,7 +195,11 @@ function AgencyProfilePage() {
     (agency.slug || "").toLowerCase() === "nigerian-breweries" ||
     advertStatesApplicationFree(agency.description);
 
-  const statusAnswer = isRecruiting
+  const statusUpdate = !isRecruiting ? getAgencyStatusUpdate(agency.slug) : null;
+
+  const statusAnswer = statusUpdate
+    ? statusUpdate.summary
+    : isRecruiting
     ? institution.kind === "private-university"
       ? `${agency.name} is a private university, not a government job.${soonestClosing ? ` Closes ${soonestClosing}.` : ""} Follow the application steps on the job page below.`
       : institution.kind === "private-company"
@@ -222,7 +227,9 @@ function AgencyProfilePage() {
           : `${agency.name} is a private company, not a government job. Apply only on the official careers page and do not pay any third party.`
         : "Do not pay anybody. Government recruitment is free. If somebody asks for money for a form, a slot or a shortlist, it is a scam. Walk away.";
 
-  const pageTitle = `Is ${agency.acronym} Recruiting Now? ${agency.acronym} Recruitment & Official Portal | RecruitmentAlert`;
+  const pageTitle = statusUpdate
+    ? `${agency.acronym} Recruitment Status, Shortlist & Official Portal | RecruitmentAlert`
+    : `Is ${agency.acronym} Recruiting Now? ${agency.acronym} Recruitment & Official Portal | RecruitmentAlert`;
   const pageMetaDescription = `${statusAnswer} ${agencyDescription}`.slice(0, 300);
   const canonicalAgencySlug = agency.slug || agency.acronym.toLowerCase();
 
@@ -230,7 +237,15 @@ function AgencyProfilePage() {
     "@context": "https://schema.org",
     "@type": "FAQPage",
     mainEntity: [
-      { "@type": "Question", name: `Is ${agency.acronym} recruiting now?`, acceptedAnswer: { "@type": "Answer", text: statusAnswer } },
+      ...(statusUpdate
+        ? statusUpdate.faqs.map((faq) => ({
+            "@type": "Question",
+            name: faq.question,
+            acceptedAnswer: { "@type": "Answer", text: faq.answer },
+          }))
+        : [
+            { "@type": "Question", name: `Is ${agency.acronym} recruiting now?`, acceptedAnswer: { "@type": "Answer", text: statusAnswer } },
+          ]),
       { "@type": "Question", name: `Is ${agency.acronym} recruitment free?`, acceptedAnswer: { "@type": "Answer", text: freeAnswer } },
       ...(portalHostname
         ? [{ "@type": "Question", name: `What is the official ${agency.acronym} portal?`, acceptedAnswer: { "@type": "Answer", text: `The official portal linked from this page is ${portalHostname}. Apply only there or through the employer link on a job page — never through a WhatsApp number or anybody asking for money.` } }]
@@ -315,6 +330,31 @@ function AgencyProfilePage() {
           <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Recruitment status</p>
           <h2 className="mt-1 text-[20px] font-bold tracking-tight text-foreground">Is {agency.acronym} recruiting now?</h2>
           <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">{statusAnswer}</p>
+          {statusUpdate && (
+            <div className="mt-4 space-y-3 text-[14px] leading-relaxed text-muted-foreground">
+              <p>
+                <span className="font-bold text-foreground">{statusUpdate.headline}</span>{" "}
+                <span>{statusUpdate.checkedLabel}.</span>
+              </p>
+              <p>{statusUpdate.lastExercise}</p>
+              <p>
+                Official portal:{" "}
+                <a
+                  href={statusUpdate.officialPortalUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-primary hover:underline underline-offset-4"
+                >
+                  {statusUpdate.officialPortalLabel}
+                </a>
+              </p>
+              <p>{statusUpdate.howToCheck}</p>
+              <p>{statusUpdate.nextStep}</p>
+              <p className="rounded-[12px] bg-background/70 border border-border/70 px-4 py-3">
+                <span className="font-bold text-foreground">Warning:</span> {statusUpdate.warning}
+              </p>
+            </div>
+          )}
           {whatToDoNow && (
             <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">{whatToDoNow}</p>
           )}
