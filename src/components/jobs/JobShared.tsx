@@ -6,6 +6,7 @@ import { safeFormatDate, closingLabel, isJobClosed, daysLeftLabel } from "../../
 import { jobSlug } from "../../lib/jobSlug";
 import { AgencyLogo } from "../AgencyLogo";
 import { OfficialSourceLink } from "../OfficialSourceLink";
+import { extractHost } from "../../lib/jobTruth";
 
 export type Status = "verified" | "likely" | "urgent" | "new" | "closed" | "warning" | "unknown";
 
@@ -272,17 +273,17 @@ export function JobsErrorState({ message, onRetry }: { message: string; onRetry:
 export function StatusBadge({ status, warningNote }: { status: Status; warningNote?: string }) {
   const map: Record<Status, { label: string; cls: string; dotCls: string }> = {
     verified: {
-      label: "Verified Open",
+      label: "Open",
       cls: "text-[#0a5c38] dark:text-[#3fb68e]",
       dotCls: "bg-[#0a5c38] dark:bg-[#3fb68e]",
     },
     likely: {
-      label: "Likely official",
+      label: "Source unconfirmed",
       cls: "text-[#92400E] dark:text-[#fcd34d]",
       dotCls: "bg-[#92400E] dark:bg-[#fcd34d]",
     },
     urgent: {
-      label: "Closing Soon",
+      label: "Closing soon",
       cls: "text-[#92400E] dark:text-[#fcd34d]",
       dotCls: "bg-[#92400E] dark:bg-[#fcd34d]",
     },
@@ -302,7 +303,7 @@ export function StatusBadge({ status, warningNote }: { status: Status; warningNo
       dotCls: "bg-muted-foreground",
     },
     unknown: {
-      // Neutral slate — visually distinct from emerald "Verified Open".
+      // Neutral slate — visually distinct from emerald "Open".
       label: "Checking",
       cls: "text-slate-600 dark:text-slate-300",
       dotCls: "bg-slate-500 dark:bg-slate-400",
@@ -419,7 +420,7 @@ export function JobListRow({
             <OfficialSourceLink
               url={job.officialUrl}
               agencyShort={job.agencyShort || job.agency}
-              label="Official source"
+              label={extractHost(job.officialUrl) || "Official source"}
             />
           </div>
         </div>
@@ -456,11 +457,7 @@ export function JobListRow({
           to="/jobs/$jobId"
           params={{ jobId: slug }}
           aria-label={`View details for ${job.title} (${job.agencyShort})`}
-          className={
-            showSave
-              ? "inline-flex items-center justify-center min-h-[44px] px-4 rounded-full border border-primary text-primary hover:bg-primary hover:text-primary-foreground text-[13px] font-semibold transition-colors font-sans"
-              : "inline-flex items-center min-h-[36px] py-1.5 text-sm font-semibold text-primary hover:underline underline-offset-4"
-          }
+          className="inline-flex items-center min-h-[36px] py-1.5 text-sm font-semibold text-primary hover:underline underline-offset-4"
         >
           View details <span aria-hidden="true" className="ml-1">›</span>
         </Link>

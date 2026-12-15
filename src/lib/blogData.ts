@@ -374,13 +374,13 @@ govalerts_bot
 
 # Response: Done! Congratulations on your new bot.
 # Use this token to access the HTTP API:
-# 7192847192:AAH9f2kLskP19823k_ExampleTokenHere
+# <YOUR_TELEGRAM_BOT_TOKEN>
 \`\`\`
 
-Save your token securely in your Django \`.env\` file:
+Save your token securely in your Django \`.env\` file (never commit real tokens to source control):
 
 \`\`\`bash
-TELEGRAM_BOT_TOKEN=7192847192:AAH9f2kLskP19823k_ExampleTokenHere
+TELEGRAM_BOT_TOKEN=<YOUR_TELEGRAM_BOT_TOKEN>
 \`\`\`
 
 ---
@@ -655,13 +655,13 @@ No job application form requires your Bank Verification Number (BVN), ATM Card N
 Before applying or sharing any recruitment link on social media:
 1. **Verify the URL:** Is it \`nnpcgroup.com\`? Check our [NNPC portal page](/agencies/nnpc).
 2. **Check the Fee:** Is it free? (It must be).
-3. **Check RecruitmentAlert:** Review [how we check alerts](/verification), and if you see a suspicious portal, [report it to our Scam Desk](/contact).
+3. **Confirm or report:** Check the live status on our [NNPC page](/agencies/nnpc), and if you see a suspicious portal, [report it here](/contact).
 
 ### Sources
 - Nigerian National Petroleum Company Limited official site: https://www.nnpcgroup.com
-- RecruitmentAlert verification standards: /verification
+- RecruitmentAlert NNPC portal record: /agencies/nnpc
 
-Last verified: 15 December 2026.
+Last checked: 15 December 2026.
 `
   },
   {
@@ -733,8 +733,8 @@ Below is the verified master list for 2026 grouped by federal sector.
    - Official Portal: [https://www.nnpcgroup.com](https://www.nnpcgroup.com)
    - Sector: Energy & Oil
 
-10. **Nigeria Revenue Service (NRS, formerly FIRS)**
-    - Official Portal: [https://www.firs.gov.ng](https://www.firs.gov.ng) (confirm updates on the [NRS agency page](/agencies/nrs))
+10. **Nigeria Revenue Service (NRS — formerly FIRS)**
+    - Official Portal: Confirm current recruitment links on the [NRS agency page](/agencies/nrs) (transitioned from the former Federal Inland Revenue Service; check \`nrs.gov.ng\` and legacy \`firs.gov.ng\` notices directly before applying — updated 15 December 2026)
     - Sector: Federal Tax & Revenue
 
 11. **Central Bank of Nigeria (CBN)**
@@ -754,7 +754,7 @@ The portals listed here are verified against each organisation's official web pr
 ### Sources
 - Official agency portals listed above and the [RecruitmentAlert Agency Directory](/agencies).
 
-Last verified: 15 December 2026.
+Last checked: 15 December 2026.
 `
   },
   {

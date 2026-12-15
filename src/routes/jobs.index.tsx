@@ -10,21 +10,22 @@ import {
   type Job,
 } from "../components/jobs/JobShared";
 import { api, ApiAgency, ApiJob, JobListCounts, JobListFacets, isAuthenticated, validateAndSanitizeJob } from "../lib/api";
+import { isJobClosed } from "../lib/formatDate";
 import { fetchJobsListForSsr } from "../lib/ssr-data";
 import { safeScrollBehavior } from "../lib/motion";
 import { toast } from "sonner";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 
-type SortKey = "recent" | "oldest" | "alpha" | "deadline";
+type SortKey = "deadline" | "recent" | "oldest" | "alpha";
 
-const ALLOWED_SORTS = new Set<SortKey>(["recent", "oldest", "alpha", "deadline"]);
+const ALLOWED_SORTS = new Set<SortKey>(["deadline", "recent", "oldest", "alpha"]);
 
 function sortToOrdering(sort: SortKey): string | undefined {
+  if (sort === "recent") return "-published_at";
   if (sort === "oldest") return "published_at";
   if (sort === "alpha") return "title";
-  if (sort === "deadline") return "deadline";
-  return undefined;
+  return "deadline";
 }
 
 function getWindowedPages(current: number, total: number): Array<number | "ellipsis"> {
@@ -57,14 +58,14 @@ export const Route = createFileRoute("/jobs/")({
     const category = String(search.category ?? "").slice(0, 80);
     const state = String(search.state ?? "").slice(0, 80);
     const status = String(search.status ?? "").slice(0, 40);
-    const sortRaw = String(search.sort ?? "recent");
+    const sortRaw = String(search.sort ?? "deadline");
     const pageNum = Math.max(1, parseInt(String(search.page ?? "1"), 10) || 1);
     if (q) out.q = q;
     if (agency) out.agency = agency;
     if (category) out.category = category;
     if (state) out.state = state;
     if (status) out.status = status;
-    if (ALLOWED_SORTS.has(sortRaw as SortKey) && sortRaw !== "recent") out.sort = sortRaw as SortKey;
+    if (ALLOWED_SORTS.has(sortRaw as SortKey) && sortRaw !== "deadline") out.sort = sortRaw as SortKey;
     if (pageNum > 1) out.page = pageNum;
     return out;
   },
@@ -74,7 +75,7 @@ export const Route = createFileRoute("/jobs/")({
     category: search.category ?? "",
     state: search.state ?? "",
     status: search.status ?? "",
-    sort: (search.sort ?? "recent") as SortKey,
+    sort: (search.sort ?? "deadline") as SortKey,
     page: search.page ?? 1,
   }),
   loader: async ({ deps }) => {
@@ -92,7 +93,7 @@ export const Route = createFileRoute("/jobs/")({
           status: deps.status,
           ordering: sortToOrdering(deps.sort),
           page: deps.page,
-          pageSize: 12,
+          pageSize: 50,
         },
       });
       if (data && Array.isArray(data.results)) {
@@ -122,7 +123,7 @@ function JobsPage() {
       category: rawSearch.category ?? "",
       state: rawSearch.state ?? "",
       status: rawSearch.status ?? "",
-      sort: (rawSearch.sort ?? "recent") as SortKey,
+      sort: (rawSearch.sort ?? "deadline") as SortKey,
       page: rawSearch.page ?? 1,
     }),
     [rawSearch.q, rawSearch.agency, rawSearch.category, rawSearch.state, rawSearch.status, rawSearch.sort, rawSearch.page],
@@ -133,7 +134,7 @@ function JobsPage() {
   const [debouncedSearch, setDebouncedSearch] = useState(searchParams.q);
   const [isMobile, setIsMobile] = useState(false);
 
-  const PAGE_SIZE = 12;
+  const PAGE_SIZE = 50;
 
   const [jobs, setJobs] = useState<Job[]>(initialJobs ?? []);
   const [totalCount, setTotalCount] = useState(initialCount ?? 0);
@@ -155,7 +156,7 @@ function JobsPage() {
     if (next.category) clean.category = next.category;
     if (next.state) clean.state = next.state;
     if (next.status) clean.status = next.status;
-    if (next.sort && next.sort !== "recent") clean.sort = next.sort;
+    if (next.sort && next.sort !== "deadline") clean.sort = next.sort;
     if (next.page && next.page > 1) clean.page = next.page;
     navigate({
       search: clean,
@@ -342,8 +343,21 @@ function JobsPage() {
       searchParams.category ||
       searchParams.state ||
       searchParams.status ||
-      searchParams.sort !== "recent",
+      searchParams.sort !== "deadline",
   );
+
+  const { openJobs, closedJobs } = useMemo(() => {
+    const seen = new Set<string>();
+    const unique = jobs.filter((j) => {
+      if (seen.has(j.id)) return false;
+      seen.add(j.id);
+      return true;
+    });
+    return {
+      openJobs: unique.filter((j) => !isJobClosed(j.status, j.closingDate)),
+      closedJobs: unique.filter((j) => isJobClosed(j.status, j.closingDate)),
+    };
+  }, [jobs]);
 
   const handlePageChange = (newPage: number) => {
     updateUrlParams({ page: newPage });
@@ -362,7 +376,7 @@ function JobsPage() {
     hasInteractedRef.current = true;
     setSearchInput("");
     setDebouncedSearch("");
-    const empty = { q: "", agency: "", category: "", state: "", status: "", sort: "recent" as SortKey, page: 1 };
+    const empty = { q: "", agency: "", category: "", state: "", status: "", sort: "deadline" as SortKey, page: 1 };
     updateUrlParams(empty);
     fetchJobs(empty);
   };
@@ -408,7 +422,7 @@ function JobsPage() {
           <p className="text-xs text-muted-foreground pt-1">
             Official government recruitment is free.{" "}
             <Link to="/verification" className="text-primary font-semibold hover:underline underline-offset-2">
-              How alerts are checked
+              How to verify a notice
             </Link>{" "}
             ·{" "}
             <Link to="/contact" className="text-primary font-semibold hover:underline underline-offset-2">
@@ -525,8 +539,8 @@ function JobsPage() {
                 <option value="">All Statuses{counts ? ` (${counts.total})` : ""}</option>
                 <option value="open">Open{counts ? ` (${counts.open})` : ""}</option>
                 <option value="new_opening">New Opening{counts ? ` (${counts.new_opening})` : ""}</option>
-                <option value="verified">Verified Active{counts ? ` (${counts.verified})` : ""}</option>
-                <option value="likely">Likely Official{counts ? ` (${counts.likely})` : ""}</option>
+                <option value="verified">Confirmed Source{counts ? ` (${counts.verified})` : ""}</option>
+                <option value="likely">Source Unconfirmed{counts ? ` (${counts.likely})` : ""}</option>
                 <option value="closing_soon">Closing Soon{counts ? ` (${counts.closing_soon})` : ""}</option>
                 <option value="closed">Closed{counts ? ` (${counts.closed})` : ""}</option>
               </select>
@@ -577,28 +591,74 @@ function JobsPage() {
                     onChange={(e) => updateUrlParams({ sort: e.target.value as SortKey, page: 1 })}
                     className="min-h-[38px] bg-card border border-border rounded-[8px] px-3 py-1.5 text-base sm:text-xs font-semibold text-foreground cursor-pointer font-sans focus-visible:ring-2 focus-visible:ring-primary focus:border-primary"
                   >
-                    <option value="recent" className="bg-card text-foreground">Newest First</option>
-                    <option value="oldest" className="bg-card text-foreground">Oldest First</option>
+                    <option value="deadline" className="bg-card text-foreground">Closing Soonest</option>
+                    <option value="recent" className="bg-card text-foreground">Newest Added</option>
+                    <option value="oldest" className="bg-card text-foreground">Oldest Added</option>
                     <option value="alpha" className="bg-card text-foreground">Alphabetical (A–Z)</option>
-                    <option value="deadline" className="bg-card text-foreground">Nearest Deadline</option>
                   </select>
                 </div>
               </div>
 
-              {/* Job Listings List */}
+              {/* Job Listings List — open jobs first, closed clearly separated below */}
               {jobs.length > 0 ? (
-                <div className="flex flex-col divide-y divide-border border-t border-b border-border">
-                  {jobs.map((job) => (
-                    <JobListRow
-                      key={job.id}
-                      job={job}
-                      headingLevel="h2"
-                      showSave
-                      isSaved={Boolean(savedRefMap[job.id])}
-                      onToggleSave={handleToggleBookmark}
-                    />
-                  ))}
-                </div>
+                searchParams.status === "closed" ? (
+                  <div className="flex flex-col divide-y divide-border border-t border-b border-border">
+                    {jobs.map((job) => (
+                      <JobListRow
+                        key={job.id}
+                        job={job}
+                        headingLevel="h2"
+                        showSave
+                        isSaved={Boolean(savedRefMap[job.id])}
+                        onToggleSave={handleToggleBookmark}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="space-y-10">
+                    {openJobs.length > 0 && (
+                      <section aria-label="Open recruitments">
+                        <div className="flex flex-col divide-y divide-border border-t border-b border-border">
+                          {openJobs.map((job) => (
+                            <JobListRow
+                              key={job.id}
+                              job={job}
+                              headingLevel="h2"
+                              showSave
+                              isSaved={Boolean(savedRefMap[job.id])}
+                              onToggleSave={handleToggleBookmark}
+                            />
+                          ))}
+                        </div>
+                      </section>
+                    )}
+
+                    {closedJobs.length > 0 && (
+                      <section aria-label="Closed recruitments" className="pt-2">
+                        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                          <h2 className="text-lg font-bold tracking-tight text-foreground">
+                            Closed recruitments ({closedJobs.length})
+                          </h2>
+                          <span className="text-xs text-muted-foreground">
+                            Kept for reference — application windows have ended.
+                          </span>
+                        </div>
+                        <div className="flex flex-col divide-y divide-border border-t border-b border-border">
+                          {closedJobs.map((job) => (
+                            <JobListRow
+                              key={job.id}
+                              job={job}
+                              headingLevel="h3"
+                              showSave
+                              isSaved={Boolean(savedRefMap[job.id])}
+                              onToggleSave={handleToggleBookmark}
+                            />
+                          ))}
+                        </div>
+                      </section>
+                    )}
+                  </div>
+                )
               ) : (
                 <JobsEmptyState searchQuery={searchInput || searchParams.q} onClear={handleClearFilters} showResetButton />
               )}

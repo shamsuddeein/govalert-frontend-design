@@ -197,10 +197,10 @@ function BlogIndexPage() {
         <div className="space-y-4 text-left">
           <div>
             <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground font-sans">
-              Knowledge Hub &amp; Anti-Scam Guides
+              Guides
             </span>
             <h1 className="text-[clamp(2rem,6vw,2.75rem)] font-bold tracking-tight text-foreground leading-[1.08] mt-1">
-              RecruitmentAlert Blog
+              Recruitment Guides
             </h1>
           </div>
           <p className="text-sm sm:text-base text-muted-foreground max-w-2xl leading-relaxed">
@@ -340,7 +340,7 @@ function BlogIndexPage() {
         <div className="pt-4 border-t border-border flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
           <span>Spot a suspicious recruitment portal?</span>
           <Link to="/contact" className="inline-flex min-h-[36px] items-center text-primary font-semibold hover:underline underline-offset-4">
-            Report it to our Scam Desk <span aria-hidden="true" className="ml-1">›</span>
+            Report a fake portal <span aria-hidden="true" className="ml-1">›</span>
           </Link>
           <Link to="/agencies" className="inline-flex min-h-[36px] items-center text-muted-foreground hover:text-foreground font-semibold hover:underline underline-offset-4">
             Verify official portals in Agency Directory <span aria-hidden="true" className="ml-1">›</span>

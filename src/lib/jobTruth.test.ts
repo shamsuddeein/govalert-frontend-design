@@ -1,0 +1,117 @@
+import { describe, expect, it } from "vitest";
+import { classifyInstitution, detectApplicationMethod, isThirdPartyFormUrl } from "./jobTruth";
+
+describe("classifyInstitution", () => {
+  it("classifies Claretian University and Fortune University as private universities even under Education category", () => {
+    expect(
+      classifyInstitution({
+        name: "Claretian University of Nigeria",
+        acronym: "CUN",
+        slug: "claretian-university",
+        category: "Education",
+      }),
+    ).toMatchObject({ isPrivate: true, kind: "private-university" });
+
+    expect(
+      classifyInstitution({
+        name: "Fortune University, Igbotako",
+        acronym: "FU",
+        slug: "fortune-university",
+        category: "Education",
+      }),
+    ).toMatchObject({ isPrivate: true, kind: "private-university" });
+  });
+
+  it("keeps public Nigerian universities and MDAs as government institutions", () => {
+    expect(
+      classifyInstitution({
+        name: "Nnamdi Azikiwe University, Awka",
+        acronym: "UNIZIK",
+        slug: "unizik",
+        category: "Education",
+      }),
+    ).toMatchObject({ isPrivate: false, kind: "government" });
+
+    expect(
+      classifyInstitution({
+        name: "Nigeria Customs Service",
+        acronym: "NCS",
+        slug: "ncs",
+        category: "Security & Paramilitary",
+      }),
+    ).toMatchObject({ isPrivate: false, kind: "government" });
+  });
+
+  it("classifies private-sector employers as private companies", () => {
+    expect(
+      classifyInstitution({
+        name: "Nigerian Breweries Plc",
+        acronym: "NB",
+        slug: "nigerian-breweries",
+        category: "Private Sector",
+      }),
+    ).toMatchObject({ isPrivate: true, kind: "private-company" });
+  });
+});
+
+describe("detectApplicationMethod", () => {
+  it("detects paper submission on Bauchi JSC without contradicting the advert", () => {
+    const res = detectApplicationMethod({
+      title: "Bauchi State Judicial Service Commission Recruitment 2026",
+      description: "## How to apply\n\n1. Obtain application forms from the Commission Secretariat and submit hard copies in person.",
+      sourceUrl: "https://jsc.bu.gov.ng/vacancies-2026",
+      agencyAcronym: "BAUCHI-JSC",
+    });
+    expect(res.method).toBe("paper");
+    expect(res.ctaLabel).toBe("Open official announcement");
+  });
+
+  it("detects email application on Claretian University and extracts the employer email", () => {
+    const res = detectApplicationMethod({
+      title: "Claretian University Academic Staff Recruitment 2026",
+      description: "## How to apply\n\n1. Send your CV and credentials to registrar@claretianuniversity.edu.ng before the closing date.",
+      sourceUrl: "https://claretianuniversity.edu.ng/careers",
+      agencyAcronym: "CUN",
+    });
+    expect(res.method).toBe("email");
+    expect(res.emailAddress).toBe("registrar@claretianuniversity.edu.ng");
+    expect(res.ctaLabel).toBe("Open official announcement");
+  });
+
+  it("flags Google Forms (FUHSO) and distinguishes verified institutional source vs standalone form", () => {
+    expect(isThirdPartyFormUrl("https://docs.google.com/forms/d/e/1FAIpQL/viewform")).toBe(true);
+    expect(isThirdPartyFormUrl("https://forms.gle/abc123")).toBe(true);
+
+    const backed = detectApplicationMethod({
+      title: "FUHSO Recruitment 2026",
+      description: "## How to apply\n\nComplete the online form linked from the university portal.",
+      applyUrl: "https://docs.google.com/forms/d/e/1FAIpQL/viewform",
+      sourceUrl: "https://fuhso.edu.ng/recruitment-2026",
+      agencyAcronym: "FUHSO",
+    });
+    expect(backed.method).toBe("google-form");
+    expect(backed.hasDistinctOfficialSource).toBe(true);
+    expect(backed.sourceHost).toBe("fuhso.edu.ng");
+
+    const unbacked = detectApplicationMethod({
+      title: "FUHSO Recruitment 2026",
+      description: "Complete the Google form.",
+      applyUrl: "https://forms.gle/xyz",
+      sourceUrl: "https://forms.gle/xyz",
+      agencyAcronym: "FUHSO",
+    });
+    expect(unbacked.method).toBe("google-form");
+    expect(unbacked.hasDistinctOfficialSource).toBe(false);
+  });
+
+  it("keeps standard official portal applications as portal", () => {
+    const res = detectApplicationMethod({
+      title: "UNIZIK Staff Recruitment 2026",
+      description: "## How to apply\n\n1. Apply online at https://unizik.edu.ng/careers.",
+      sourceUrl: "https://unizik.edu.ng/careers",
+      agencyAcronym: "UNIZIK",
+    });
+    expect(res.method).toBe("portal");
+    expect(res.ctaLabel).toBe("Apply on official site");
+  });
+});

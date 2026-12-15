@@ -9,19 +9,20 @@ import {
   type Job,
 } from "../components/jobs/JobShared";
 import { api, ApiJob, ApiAgency, JobListCounts, JobListFacets, validateAndSanitizeJob } from "../lib/api";
+import { isJobClosed } from "../lib/formatDate";
 import { fetchJobsListForSsr, fetchAgenciesListForSsr } from "../lib/ssr-data";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 import { jobSlug } from "../lib/jobSlug";
 
-type SortKey = "recent" | "oldest" | "alpha" | "deadline";
-const ALLOWED_SORTS = new Set<SortKey>(["recent", "oldest", "alpha", "deadline"]);
+type SortKey = "deadline" | "recent" | "oldest" | "alpha";
+const ALLOWED_SORTS = new Set<SortKey>(["deadline", "recent", "oldest", "alpha"]);
 
 function sortToOrdering(sort: SortKey): string | undefined {
+  if (sort === "recent") return "-published_at";
   if (sort === "oldest") return "published_at";
   if (sort === "alpha") return "title";
-  if (sort === "deadline") return "deadline";
-  return undefined;
+  return "deadline";
 }
 
 interface SearchQuery {
@@ -41,13 +42,13 @@ export const Route = createFileRoute("/search")({
     const category = String(search.category ?? "").slice(0, 80);
     const location = String(search.location ?? "").slice(0, 80);
     const status = String(search.status ?? "").slice(0, 40);
-    const sortRaw = String(search.sort ?? "recent");
+    const sortRaw = String(search.sort ?? "deadline");
     if (q) out.q = q;
     if (agency) out.agency = agency;
     if (category) out.category = category;
     if (location) out.location = location;
     if (status) out.status = status;
-    if (ALLOWED_SORTS.has(sortRaw as SortKey) && sortRaw !== "recent") out.sort = sortRaw as SortKey;
+    if (ALLOWED_SORTS.has(sortRaw as SortKey) && sortRaw !== "deadline") out.sort = sortRaw as SortKey;
     return out;
   },
   loaderDeps: ({ search }) => ({
@@ -56,7 +57,7 @@ export const Route = createFileRoute("/search")({
     category: search.category ?? "",
     location: search.location ?? "",
     status: search.status ?? "",
-    sort: (search.sort ?? "recent") as SortKey,
+    sort: (search.sort ?? "deadline") as SortKey,
   }),
   loader: async ({ deps }) => {
     let initialJobs: Job[] | null = null;
@@ -117,7 +118,7 @@ function SearchPage() {
       category: rawSearch.category ?? "",
       location: rawSearch.location ?? "",
       status: rawSearch.status ?? "",
-      sort: (rawSearch.sort ?? "recent") as SortKey,
+      sort: (rawSearch.sort ?? "deadline") as SortKey,
     }),
     [rawSearch.q, rawSearch.agency, rawSearch.category, rawSearch.location, rawSearch.status, rawSearch.sort],
   );
@@ -269,7 +270,7 @@ function SearchPage() {
     if (category) clean.category = category;
     if (location) clean.location = location;
     if (status) clean.status = status;
-    if (sortBy !== "recent") clean.sort = sortBy;
+    if (sortBy !== "deadline") clean.sort = sortBy;
     navigate({
       search: clean,
       replace: true,
@@ -301,7 +302,7 @@ function SearchPage() {
     setLocation("");
     setStatus("");
     setAgency("");
-    setSortBy("recent");
+    setSortBy("deadline");
 
     navigate({
       search: {},
@@ -315,7 +316,7 @@ function SearchPage() {
       !initialDeps.category &&
       !initialDeps.location &&
       !initialDeps.status &&
-      initialDeps.sort === "recent";
+      initialDeps.sort === "deadline";
 
     if (initialWasUnfiltered && initialJobs !== null) {
       setResults(initialJobs);
@@ -324,11 +325,24 @@ function SearchPage() {
       if (initialFacets) setFacets(initialFacets);
       setLoading(false);
     } else {
-      fetchResults({ q: "", category: "", location: "", status: "", agency: "", sort: "recent" });
+      fetchResults({ q: "", category: "", location: "", status: "", agency: "", sort: "deadline" });
     }
   };
 
-  const hasActiveFilters = Boolean(keyword || category || location || status || agency || sortBy !== "recent");
+  const hasActiveFilters = Boolean(keyword || category || location || status || agency || sortBy !== "deadline");
+
+  const { openResults, closedResults } = useMemo(() => {
+    const seen = new Set<string>();
+    const unique = results.filter((j) => {
+      if (seen.has(j.id)) return false;
+      seen.add(j.id);
+      return true;
+    });
+    return {
+      openResults: unique.filter((j) => !isJobClosed(j.status, j.closingDate)),
+      closedResults: unique.filter((j) => isJobClosed(j.status, j.closingDate)),
+    };
+  }, [results]);
 
   const breadcrumbSchema = {
     "@context": "https://schema.org",
@@ -544,10 +558,10 @@ function SearchPage() {
                     New Opening{counts ? ` (${counts.new_opening})` : ""}
                   </option>
                   <option value="verified" className="bg-card text-foreground">
-                    Verified Active{counts ? ` (${counts.verified})` : ""}
+                    Confirmed Source{counts ? ` (${counts.verified})` : ""}
                   </option>
                   <option value="likely" className="bg-card text-foreground">
-                    Likely Official{counts ? ` (${counts.likely})` : ""}
+                    Source Unconfirmed{counts ? ` (${counts.likely})` : ""}
                   </option>
                   <option value="closing_soon" className="bg-card text-foreground">
                     Closing Soon{counts ? ` (${counts.closing_soon})` : ""}
@@ -605,15 +619,15 @@ function SearchPage() {
               onChange={(e) => setSortBy(e.target.value as SortKey)}
               className="min-h-[38px] bg-card border border-border rounded-[8px] px-3 py-1.5 text-base sm:text-xs font-semibold text-foreground cursor-pointer focus-visible:ring-2 focus-visible:ring-primary focus:border-primary"
             >
-              <option value="recent">Newest First</option>
-              <option value="oldest">Oldest First</option>
+              <option value="deadline">Closing Soonest</option>
+              <option value="recent">Newest Added</option>
+              <option value="oldest">Oldest Added</option>
               <option value="alpha">Alphabetical (A–Z)</option>
-              <option value="deadline">Nearest Deadline</option>
             </select>
           </div>
         </div>
 
-        {/* Results List */}
+        {/* Results List — open matches first, closed matches separated cleanly */}
         {loading ? (
           <div className="border-t border-border">
             {Array.from({ length: 4 }).map((_, i) => (
@@ -621,11 +635,49 @@ function SearchPage() {
             ))}
           </div>
         ) : results.length > 0 ? (
-          <div className="flex flex-col divide-y divide-border border-t border-b border-border">
-            {results.map((job) => (
-              <JobListRow key={job.id} job={job} headingLevel="h2" showLocation />
-            ))}
-          </div>
+          status === "closed" ? (
+            <div className="flex flex-col divide-y divide-border border-t border-b border-border">
+              {results.map((job) => (
+                <JobListRow key={job.id} job={job} headingLevel="h2" showLocation />
+              ))}
+            </div>
+          ) : (
+            <div className="space-y-10">
+              {openResults.length > 0 ? (
+                <section aria-label="Open matching recruitments">
+                  <div className="flex flex-col divide-y divide-border border-t border-b border-border">
+                    {openResults.map((job) => (
+                      <JobListRow key={job.id} job={job} headingLevel="h2" showLocation />
+                    ))}
+                  </div>
+                </section>
+              ) : (
+                <JobsEmptyState
+                  searchQuery={keyword}
+                  onClear={hasActiveFilters ? handleReset : undefined}
+                  showResetButton={hasActiveFilters}
+                />
+              )}
+
+              {closedResults.length > 0 && (
+                <section aria-label="Closed matching recruitments" className="pt-2">
+                  <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                    <h2 className="text-lg font-bold tracking-tight text-foreground">
+                      Closed recruitments ({closedResults.length})
+                    </h2>
+                    <span className="text-xs text-muted-foreground">
+                      Past openings matching your search — kept for reference.
+                    </span>
+                  </div>
+                  <div className="flex flex-col divide-y divide-border border-t border-b border-border">
+                    {closedResults.map((job) => (
+                      <JobListRow key={job.id} job={job} headingLevel="h3" showLocation />
+                    ))}
+                  </div>
+                </section>
+              )}
+            </div>
+          )
         ) : (
           <JobsEmptyState
             searchQuery={keyword}

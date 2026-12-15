@@ -1,17 +1,15 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { Nav, Footer } from "../components/layout";
-import { api, ApiJob, JobListCounts, validateAndSanitizeJob } from "../lib/api";
+import { api, ApiJob, validateAndSanitizeJob } from "../lib/api";
 import { searchMatches } from "../lib/jobFilters";
-import { fetchJobsListForSsr, fetchAgenciesListForSsr } from "../lib/ssr-data";
+import { fetchJobsListForSsr } from "../lib/ssr-data";
 import { closingLabel, isJobClosed, daysLeftLabel } from "../lib/formatDate";
 import { safeScrollBehavior } from "../lib/motion";
 import { AgencyLogo } from "../components/AgencyLogo";
-import { BlogCover } from "../components/BlogCover";
 import { SeoHead } from "../components/SeoHead";
 import { jobSlug } from "../lib/jobSlug";
 import { blogPosts } from "../lib/blogData";
-import { blogCoverUrl } from "../lib/blogCovers";
 import {
   JobCardSkeleton,
   JobListRow,
@@ -40,26 +38,18 @@ export {
 export const Route = createFileRoute("/")({
   loader: async () => {
     let initialJobs: Job[] | null = null;
-    let initialCounts: JobListCounts | null = null;
-    let agencyCount: number | null = null;
-    const [jobsRes, agenciesRes] = await Promise.allSettled([
-      fetchJobsListForSsr({ data: { pageSize: 100 } }),
-      fetchAgenciesListForSsr(),
-    ]);
-    if (jobsRes.status === "fulfilled" && jobsRes.value && Array.isArray(jobsRes.value.results)) {
-      initialJobs = jobsRes.value.results
-        .map((raw: any) => validateAndSanitizeJob(raw))
-        .filter((j: ApiJob | null): j is ApiJob => j !== null)
-        .map(mapApiJobToJob);
-      initialCounts = jobsRes.value.counts ?? null;
+    try {
+      const jobsRes = await fetchJobsListForSsr({ data: { ordering: "deadline", pageSize: 100 } });
+      if (jobsRes && Array.isArray(jobsRes.results)) {
+        initialJobs = jobsRes.results
+          .map((raw: any) => validateAndSanitizeJob(raw))
+          .filter((j: ApiJob | null): j is ApiJob => j !== null)
+          .map(mapApiJobToJob);
+      }
+    } catch {
+      // Client fetch fallback
     }
-    if (agenciesRes.status === "fulfilled" && agenciesRes.value && Array.isArray(agenciesRes.value.results)) {
-      agencyCount =
-        typeof agenciesRes.value.count === "number"
-          ? agenciesRes.value.count
-          : agenciesRes.value.results.length;
-    }
-    return { initialJobs, initialCounts, agencyCount };
+    return { initialJobs };
   },
   component: Index,
 });
@@ -75,8 +65,8 @@ const POPULAR_AGENCY_PORTALS: Array<{ label: string; slug: string }> = [
 ];
 
 const FEATURED_GUIDE_SLUGS = [
-  "why-legitimate-nigerian-government-jobs-never-ask-for-payment",
   "official-gov-ng-recruitment-portals-the-verified-list-for-2026",
+  "why-legitimate-nigerian-government-jobs-never-ask-for-payment",
   "how-to-spot-a-fake-nnpc-recruitment",
 ];
 
@@ -99,44 +89,45 @@ function Hero({
     document.getElementById("recruitments")?.scrollIntoView({ behavior: safeScrollBehavior() });
   };
 
-  const handleBrowseJobs = () => {
-    document.getElementById("recruitments")?.scrollIntoView({ behavior: safeScrollBehavior() });
-  };
-
   return (
     <section className="py-12 sm:py-16 bg-background w-full max-w-full overflow-hidden">
       <div className="mx-auto max-w-[1184px] px-4 sm:px-6 w-full min-w-0 grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-center">
         <div className="min-w-0 w-full max-w-3xl space-y-5 text-left">
-          <p className="inline-flex items-center gap-2 text-xs font-medium text-muted-foreground">
-            <span aria-hidden="true" className="size-1.5 rounded-full bg-primary shrink-0" />
-            <span>Independent recruitment alerts — not affiliated with any government agency</span>
+          <p className="text-xs font-medium text-muted-foreground">
+            Independent · Nigeria — not affiliated with any government agency
           </p>
 
-          <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight text-foreground leading-[1.08] break-words">
-            Nigerian government &amp; public-sector job openings
+          <h1 className="text-4xl sm:text-5xl md:text-[56px] font-bold tracking-tight text-foreground leading-[1.06] break-words">
+            Your gateway to Nigerian government job opportunities.
           </h1>
 
           <p className="text-base sm:text-lg leading-relaxed text-muted-foreground max-w-2xl font-sans">
-            Verified federal, state, university, and selected employer recruitment openings — each with its official application link and real closing date.
+            Official portal addresses and real closing dates for Nigerian federal, state, and public-institution recruitments — free, with no middlemen.
           </p>
 
-          <div className="flex flex-col items-start gap-3 pt-1 sm:flex-row sm:flex-wrap sm:items-center sm:gap-5">
-            <button
-              type="button"
-              onClick={handleBrowseJobs}
-              className="min-h-[46px] rounded-full bg-primary hover:bg-primary/90 text-primary-foreground px-7 text-[15px] font-semibold transition-colors cursor-pointer"
+          {/* One pill primary button; chevron text links for the rest (Apple-style) */}
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3 pt-1">
+            <Link
+              to="/jobs"
+              className="inline-flex min-h-[46px] items-center justify-center rounded-full bg-primary hover:bg-primary/90 text-primary-foreground px-7 text-[15px] font-semibold transition-colors"
             >
-              Browse Openings
-            </button>
+              Browse open jobs
+            </Link>
+            <Link
+              to="/agencies"
+              className="inline-flex min-h-[44px] items-center gap-1 py-2 text-[15px] font-semibold text-primary hover:underline underline-offset-4"
+            >
+              Agency portals <span aria-hidden="true">›</span>
+            </Link>
             <Link
               to="/telegram"
-              className="inline-flex min-h-[44px] items-center gap-1 py-2 text-[15px] font-semibold text-primary hover:underline underline-offset-4 cursor-pointer"
+              className="inline-flex min-h-[44px] items-center gap-1 py-2 text-[15px] font-semibold text-primary hover:underline underline-offset-4"
             >
-              Get Telegram alerts <span aria-hidden="true">›</span>
+              Telegram alerts <span aria-hidden="true">›</span>
             </Link>
           </div>
 
-          {/* Search bar */}
+          {/* Soft grey search field */}
           <div className="pt-1 w-full min-w-0 max-w-xl">
             <form
               className="flex items-center gap-2 rounded-full bg-muted dark:bg-card border border-border p-1.5 focus-within:ring-2 focus-within:ring-primary transition-shadow w-full min-w-0"
@@ -168,17 +159,17 @@ function Hero({
               </div>
               <button
                 type="submit"
-                className="min-h-[40px] px-5 rounded-full bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold cursor-pointer transition-colors shrink-0 flex items-center justify-center font-sans"
+                className="min-h-[40px] px-4 rounded-full bg-background border border-border hover:bg-muted text-foreground text-xs font-semibold cursor-pointer transition-colors shrink-0 flex items-center justify-center font-sans"
               >
                 Search
               </button>
             </form>
           </div>
 
-          {/* Quick links straight to official agency status & portal pages (zero dead ends) */}
+          {/* Direct agency links — bookmark and return */}
           <div className="space-y-1.5 pt-1">
             <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
-              Check official agency portals
+              Official agency portals
             </p>
             <div className="flex flex-row items-center gap-2 overflow-x-auto pb-1 w-full max-w-full min-w-0 no-scrollbar">
               {POPULAR_AGENCY_PORTALS.map((agency) => (
@@ -195,7 +186,7 @@ function Hero({
           </div>
         </div>
 
-        {/* Real agency crests, self-hosted — the directory at a glance. */}
+        {/* Real agency crests — directory at a glance */}
         <div className="rounded-[18px] bg-muted dark:bg-card border border-border/70 p-6">
           <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
             Government agencies
@@ -233,8 +224,54 @@ function Hero({
             to="/agencies"
             className="mt-5 inline-flex min-h-[36px] items-center py-1 text-sm font-semibold text-primary hover:underline underline-offset-4"
           >
-            Browse the agency directory <span aria-hidden="true" className="ml-1">›</span>
+            Browse all agencies <span aria-hidden="true" className="ml-1">›</span>
           </Link>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function ClosingSoon({ soon, loading }: { soon: Job[]; loading: boolean }) {
+  if (loading || soon.length === 0) return null;
+  return (
+    <section className="py-8 sm:py-10 bg-background font-sans border-t border-border">
+      <div className="mx-auto max-w-[1184px] px-4 sm:px-6">
+        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Deadlines</p>
+        <h2 className="mt-1 text-[28px] sm:text-[32px] font-bold tracking-tight text-foreground">Closing soon</h2>
+        <p className="mt-1 text-sm text-muted-foreground">Open listings ordered by confirmed closing date.</p>
+        <div className="mt-6 flex flex-col divide-y divide-border border-t border-b border-border">
+          {soon.map((job) => (
+            <Link
+              key={job.id}
+              to="/jobs/$jobId"
+              params={{ jobId: jobSlug(job.title, job.id) }}
+              className="group grid grid-cols-[minmax(0,1fr)] gap-2 py-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-10"
+            >
+              <span className="min-w-0">
+                <span className="block text-[11px] font-bold uppercase tracking-[0.06em] text-muted-foreground line-clamp-2">
+                  {job.agency}
+                </span>
+                <span className="mt-1 inline-flex items-center gap-1.5 text-[17px] font-bold leading-snug text-foreground group-hover:text-primary group-hover:underline underline-offset-4">
+                  <span>{job.title}</span>
+                  <span aria-hidden="true" className="text-primary shrink-0">›</span>
+                </span>
+              </span>
+              <span className="shrink-0 sm:text-right">
+                <span className="block text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
+                  Closing date
+                </span>
+                <span className="mt-1 block text-[17px] font-bold tracking-tight text-foreground">
+                  {closingLabel(job.closingDate, job.deadline)}
+                  {daysLeftLabel(job.closingDate) ? (
+                    <span className="ml-2 text-[13px] font-bold text-primary">
+                      · {daysLeftLabel(job.closingDate)}
+                    </span>
+                  ) : null}
+                </span>
+              </span>
+            </Link>
+          ))}
         </div>
       </div>
     </section>
@@ -271,15 +308,15 @@ function LatestJobs({
     setSelectedCategory(null);
   };
 
-  // Unfiltered homepage shows up to 6 active openings, avoiding direct
-  // duplication of rows already highlighted right above in "Closing soon".
+  // Unfiltered homepage shows open listings ordered by urgency (skipping items
+  // already shown directly above in Closing Soon when enough remain).
   const visibleJobs = hasFilters
     ? jobs
     : (() => {
         const openJobs = jobs.filter((j) => !isJobClosed(j.status, j.closingDate));
         const deduplicated = openJobs.filter((j) => !closingSoonIds.has(j.id));
         const pool = deduplicated.length >= 4 ? deduplicated : openJobs.length > 0 ? openJobs : jobs;
-        return pool.slice(0, 6);
+        return pool.slice(0, 8);
       })();
 
   return (
@@ -287,8 +324,8 @@ function LatestJobs({
       <div className="mx-auto max-w-[1184px] px-4 sm:px-6">
         <div className="mb-6 flex flex-col justify-between gap-3 md:flex-row md:items-end">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Latest</p>
-            <h2 className="mt-1 text-[28px] sm:text-[32px] font-bold tracking-tight text-foreground">Job Openings</h2>
+            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Open now</p>
+            <h2 className="mt-1 text-[28px] sm:text-[32px] font-bold tracking-tight text-foreground">Job openings</h2>
             <p className="mt-1 text-sm text-muted-foreground">
               {hasFilters ? (
                 <span>
@@ -298,7 +335,7 @@ function LatestJobs({
                   {searchQuery && <span className="font-semibold text-primary">&ldquo;{searchQuery}&rdquo;</span>}
                 </span>
               ) : (
-                "Official application links and real closing dates across open listings."
+                "Official source links and real closing dates, ordered by urgency."
               )}
             </p>
           </div>
@@ -381,94 +418,11 @@ function LatestJobs({
   );
 }
 
-function LiveStats({
-  jobs,
-  counts,
-  agencyCount,
-  loading,
-}: {
-  jobs: Job[];
-  counts: JobListCounts | null;
-  agencyCount: number | null;
-  loading: boolean;
-}) {
-  if (loading || jobs.length === 0) return null;
-  const open = counts ? counts.open : jobs.filter((j) => !isJobClosed(j.status, j.closingDate)).length;
-  const total = counts ? counts.total : jobs.length;
-  const stats: Array<[string, string]> = [
-    [String(open), open === 1 ? "Open listing" : "Open listings"],
-    ...(agencyCount !== null ? [[String(agencyCount), "Agencies in directory"] as [string, string]] : []),
-    [String(total), total === 1 ? "Alert published" : "Alerts published"],
-  ];
-  return (
-    <section aria-label="RecruitmentAlert live counts" className="bg-background">
-      <div className="mx-auto max-w-[1184px] px-4 sm:px-6 pb-2">
-        <dl className="grid grid-cols-1 xs:grid-cols-3 gap-5 border-t border-border pt-6">
-          {stats.map(([value, label]) => (
-            <div key={label} className="min-w-0 flex flex-col-reverse">
-              <dt className="mt-1 text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground break-words">
-                {label}
-              </dt>
-              <dd className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">{value}</dd>
-            </div>
-          ))}
-        </dl>
-      </div>
-    </section>
-  );
-}
-
-function ClosingSoon({ soon, loading }: { soon: Job[]; loading: boolean }) {
-  if (loading || soon.length === 0) return null;
-  return (
-    <section className="py-8 sm:py-10 bg-background font-sans">
-      <div className="mx-auto max-w-[1184px] px-4 sm:px-6">
-        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Deadlines</p>
-        <h2 className="mt-1 text-[28px] sm:text-[32px] font-bold tracking-tight text-foreground">Closing soon</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Open listings ordered by confirmed closing date.</p>
-        <div className="mt-6 flex flex-col divide-y divide-border border-t border-b border-border">
-          {soon.map((job) => (
-            <Link
-              key={job.id}
-              to="/jobs/$jobId"
-              params={{ jobId: jobSlug(job.title, job.id) }}
-              className="group grid grid-cols-[minmax(0,1fr)] gap-2 py-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-10"
-            >
-              <span className="min-w-0">
-                <span className="block text-[11px] font-bold uppercase tracking-[0.06em] text-muted-foreground line-clamp-2">
-                  {job.agency}
-                </span>
-                <span className="mt-1 inline-flex items-center gap-1.5 text-[17px] font-bold leading-snug text-foreground group-hover:text-primary group-hover:underline underline-offset-4">
-                  <span>{job.title}</span>
-                  <span aria-hidden="true" className="text-primary shrink-0">›</span>
-                </span>
-              </span>
-              <span className="shrink-0 sm:text-right">
-                <span className="block text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
-                  Closing date
-                </span>
-                <span className="mt-1 block text-[17px] font-bold tracking-tight text-foreground">
-                  {closingLabel(job.closingDate, job.deadline)}
-                  {daysLeftLabel(job.closingDate) ? (
-                    <span className="ml-2 text-[13px] font-bold text-primary">
-                      · {daysLeftLabel(job.closingDate)}
-                    </span>
-                  ) : null}
-                </span>
-              </span>
-            </Link>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
+/** Clean Apple-style hairline guide rows (no 3-card AI feature row). */
 function GuidesSection() {
   const preferred = FEATURED_GUIDE_SLUGS.map((slug) => blogPosts.find((p) => p.slug === slug)).filter(
     (p): p is (typeof blogPosts)[number] => Boolean(p),
   );
-  // Backfill from other static guides so the 3-column grid never shows an empty slot.
   const featured = [
     ...preferred,
     ...blogPosts.filter((p) => !preferred.includes(p) && p.category !== "tech"),
@@ -481,50 +435,38 @@ function GuidesSection() {
         <div className="mb-6 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
-              Guides &amp; Safety
+              Guides
             </p>
             <h2 className="mt-1 text-[28px] sm:text-[32px] font-bold tracking-tight text-foreground">
-              Stay safe from recruitment scams
+              Official portals &amp; scam checks
             </h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Verified official portals, scam warning signs, and practical application guides.
-            </p>
           </div>
           <Link
             to="/blog"
             className="inline-flex min-h-[36px] items-center py-1 text-sm font-semibold text-primary hover:underline underline-offset-4 shrink-0"
           >
-            Read all guides <span aria-hidden="true" className="ml-1">›</span>
+            All guides <span aria-hidden="true" className="ml-1">›</span>
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+        <div className="flex flex-col divide-y divide-border border-t border-b border-border">
           {featured.map((post) => (
             <Link
               key={post.slug}
               to="/blog/$slug"
               params={{ slug: post.slug }}
-              className="group flex flex-col rounded-[16px] border border-border bg-card p-4 transition-colors hover:border-primary/40"
+              className="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-6 py-5"
             >
-              <BlogCover
-                categoryDisplay={post.category_display || post.category || "Guide"}
-                coverImage={blogCoverUrl(post.slug)}
-                slug={post.slug}
-                variant="index"
-                title={post.title}
-                decorative
-              />
-              <p className="mt-4 text-[11px] font-bold uppercase tracking-[0.08em] text-primary">
-                {post.category_display || post.category || "Guide"}
-              </p>
-              <h3 className="mt-1.5 text-base font-bold leading-snug text-foreground group-hover:text-primary group-hover:underline underline-offset-4">
-                {post.title}
-              </h3>
-              <p className="mt-2 text-xs leading-relaxed text-muted-foreground line-clamp-2 flex-1">
-                {post.excerpt}
-              </p>
-              <span className="mt-3 inline-flex items-center text-xs font-semibold text-primary">
-                Read guide <span aria-hidden="true" className="ml-1">›</span>
+              <span className="min-w-0">
+                <span className="block text-[17px] font-bold leading-snug text-foreground group-hover:text-primary group-hover:underline underline-offset-4">
+                  {post.title}
+                </span>
+                <span className="mt-1 block text-sm text-muted-foreground line-clamp-2">
+                  {post.excerpt}
+                </span>
+              </span>
+              <span aria-hidden="true" className="text-primary text-lg font-semibold shrink-0">
+                ›
               </span>
             </Link>
           ))}
@@ -543,26 +485,26 @@ function EmailCapture() {
             <div className="max-w-2xl">
               <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Alerts</p>
               <h2 className="mt-1 text-[24px] sm:text-[28px] font-bold tracking-tight text-foreground">
-                Never miss a closing date
+                Get alerted when an agency opens
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                Get new verified recruitment openings by email or Telegram — always with the closing date and official source link. Free to join, unsubscribe anytime.
+                One email per new opening with the official source link and real closing date. Free, unsubscribe anytime.
               </p>
-            </div>
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
-              <KeywordSubscriptionForm
-                queryText="all openings"
-                headline="Get new openings emailed to you"
-                description="One email per confirmed opening. One-click unsubscribe included."
-              />
               <a
                 href="https://t.me/RecruitmentAlertch"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-[48px] items-center justify-center rounded-full bg-primary px-6 text-[14px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90 whitespace-nowrap shrink-0"
+                className="mt-3 inline-flex min-h-[36px] items-center text-sm font-semibold text-primary hover:underline underline-offset-4"
               >
-                Join Telegram channel <span aria-hidden="true" className="ml-1">›</span>
+                Or follow on Telegram <span aria-hidden="true" className="ml-1">›</span>
               </a>
+            </div>
+            <div>
+              <KeywordSubscriptionForm
+                queryText="all openings"
+                headline="New openings by email"
+                description="Official source and closing date in every email."
+              />
             </div>
           </div>
         </div>
@@ -577,7 +519,7 @@ function FreeNotice() {
       <div className="mx-auto max-w-[1184px] px-4 sm:px-6">
         <div className="rounded-[16px] bg-muted/70 dark:bg-card border border-border/70 px-5 py-5 sm:px-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <p className="text-sm sm:text-[15px] leading-relaxed text-foreground font-sans">
-            <span className="font-bold">Official Nigerian government recruitment is 100% free.</span>{" "}
+            <span className="font-bold">Official Nigerian government recruitment is free.</span>{" "}
             <span className="text-muted-foreground">
               Never pay for an application form, shortlist slot, or medical screening.
             </span>
@@ -586,11 +528,11 @@ function FreeNotice() {
             <Link
               to="/blog/$slug"
               params={{
-                slug: "not-recruiting-these-agencies-say-they-have-no-open-recruitment-do-not-pay-anyone",
+                slug: "why-legitimate-nigerian-government-jobs-never-ask-for-payment",
               }}
               className="inline-flex min-h-[36px] items-center py-1 text-sm font-semibold text-primary hover:underline underline-offset-4"
             >
-              Agencies not recruiting <span aria-hidden="true" className="ml-1">›</span>
+              Why government jobs are free <span aria-hidden="true" className="ml-1">›</span>
             </Link>
             <Link
               to="/contact"
@@ -606,8 +548,7 @@ function FreeNotice() {
 }
 
 export function Index() {
-  const { initialJobs, initialCounts, agencyCount } = Route.useLoaderData();
-  const [counts, setCounts] = useState<JobListCounts | null>(initialCounts);
+  const { initialJobs } = Route.useLoaderData();
   const [jobs, setJobs] = useState<Job[]>(initialJobs ?? []);
   const [loading, setLoading] = useState(initialJobs === null);
   const [error, setError] = useState<string | null>(null);
@@ -619,15 +560,14 @@ export function Index() {
     setLoading(true);
     setError(null);
     try {
-      const jobsRes = await api.getJobs({ page_size: 100 });
+      const jobsRes = await api.getJobs({ ordering: "deadline", page_size: 100 });
       if (jobsRes && jobsRes.results) {
         setJobs(jobsRes.results.map(mapApiJobToJob));
-        if (jobsRes.counts) setCounts(jobsRes.counts);
       } else {
-        setError("Failed to connect to RecruitmentAlert servers. Please check your connection.");
+        setError("Could not reach recruitment alerts directory.");
       }
     } catch {
-      setError("Failed to connect to RecruitmentAlert servers. Please check your connection.");
+      setError("Network connection issue while fetching alerts.");
     } finally {
       setLoading(false);
     }
@@ -639,57 +579,72 @@ export function Index() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const closingSoonJobs = jobs
-    .filter((j) => !isJobClosed(j.status, j.closingDate) && j.closingDate)
-    .sort((a, b) => String(a.closingDate).localeCompare(String(b.closingDate)))
-    .slice(0, 3);
-  const closingSoonIds = new Set(closingSoonJobs.map((j) => j.id));
+  const allCategories = Array.from(
+    new Set(jobs.map((j) => j.category).filter((c): c is string => Boolean(c && c !== "General"))),
+  ).sort();
 
-  const filteredJobs = jobs.filter((j) => {
-    const matchesSearch = searchMatches(searchQuery, [j.title, j.agency, j.agencyShort, j.category, j.locationState]);
-    const matchesCategory = !selectedCategory || j.category.toLowerCase() === selectedCategory.toLowerCase();
+  const filteredJobs = jobs.filter((job) => {
+    const matchesSearch = searchMatches(searchQuery, [
+      job.title,
+      job.agency,
+      job.agencyShort,
+      job.category,
+      job.locationState,
+      job.positions,
+    ]);
+    const matchesCategory = !selectedCategory || job.category === selectedCategory;
     return matchesSearch && matchesCategory;
   });
 
+  const closingSoonJobs = jobs
+    .filter((j) => !isJobClosed(j.status, j.closingDate) && j.closingDate && /^\d{4}-\d{2}-\d{2}/.test(j.closingDate))
+    .sort((a, b) => (a.closingDate || "").localeCompare(b.closingDate || ""))
+    .slice(0, 3);
+
+  const closingSoonIds = new Set(closingSoonJobs.map((j) => j.id));
+
+  const organizationSchema = {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    name: "RecruitmentAlert",
+    url: "https://www.recruitmentalert.com.ng",
+    logo: "https://www.recruitmentalert.com.ng/icon-512.png",
+    description:
+      "Your gateway to Nigerian government job opportunities — official portal links and real closing dates, free with no middlemen.",
+    sameAs: ["https://t.me/RecruitmentAlertch"],
+  };
+
+  const websiteSchema = {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: "RecruitmentAlert",
+    url: "https://www.recruitmentalert.com.ng",
+    potentialAction: {
+      "@type": "SearchAction",
+      target: {
+        "@type": "EntryPoint",
+        urlTemplate: "https://www.recruitmentalert.com.ng/search?q={search_term_string}",
+      },
+      "query-input": "required name=search_term_string",
+    },
+  };
+
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans">
+    <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25">
       <SeoHead
-        title="RecruitmentAlert — Verified Nigerian Government & Public-Sector Job Alerts"
-        description="Independent Nigerian recruitment alerts traced to official portals, with real closing dates, agency directories, and scam-awareness guides."
+        title="RecruitmentAlert — Your Gateway to Nigerian Government Job Opportunities"
+        description="Official portal addresses and real closing dates for Nigerian federal, state, university, and public-institution recruitments. Free, independent, with no middlemen."
         canonicalUrl="/"
-        jsonLd={[
-          {
-            "@context": "https://schema.org",
-            "@type": "Organization",
-            name: "RecruitmentAlert",
-            url: "https://www.recruitmentalert.com.ng",
-            logo: "https://www.recruitmentalert.com.ng/icon-512.png",
-            description:
-              "Independent Nigerian recruitment alerts — every opening links to its official source with its real closing date.",
-            sameAs: ["https://t.me/RecruitmentAlertch"],
-          },
-          {
-            "@context": "https://schema.org",
-            "@type": "WebSite",
-            name: "RecruitmentAlert",
-            url: "https://www.recruitmentalert.com.ng",
-            potentialAction: {
-              "@type": "SearchAction",
-              target: "https://www.recruitmentalert.com.ng/search?q={search_term_string}",
-              "query-input": "required name=search_term_string",
-            },
-          },
-        ]}
+        jsonLd={[organizationSchema, websiteSchema]}
       />
       <Nav />
       <main id="main-content" tabIndex={-1} className="outline-none">
         <Hero searchQuery={searchQuery} setSearchQuery={setSearchQuery} />
-        <LiveStats jobs={jobs} counts={counts} agencyCount={agencyCount} loading={loading} />
-        {!searchQuery && !selectedCategory && <ClosingSoon soon={closingSoonJobs} loading={loading} />}
+        <ClosingSoon soon={closingSoonJobs} loading={loading} />
         <LatestJobs
           jobs={filteredJobs}
           closingSoonIds={closingSoonIds}
-          allCategories={Array.from(new Set(jobs.map((j) => j.category).filter(Boolean))).sort()}
+          allCategories={allCategories}
           loading={loading}
           error={error}
           onRetry={loadData}

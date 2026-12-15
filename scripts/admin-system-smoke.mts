@@ -341,6 +341,15 @@ check("NDPA self-delete removes user account and invalidates session",
   deleteMeRes.status === 200 && deleteMeRes.json?.ok === true && postDeleteCheck.status === 401,
   `delete=${deleteMeRes.status}, postCheck=${postDeleteCheck.status}`);
 
+// 27. Public /api/v1/jobs defaults to urgency sort (open jobs first, closed after open).
+const urgencyList = await api("/api/v1/jobs/");
+const urgencyResults = Array.isArray(urgencyList.json?.results) ? urgencyList.json.results : [];
+const firstClosedIdx = urgencyResults.findIndex((j: any) => j.status === "closed");
+const lastOpenIdx = urgencyResults.reduce((acc: number, j: any, idx: number) => (j.status !== "closed" ? idx : acc), -1);
+check("public jobs sort open jobs before closed jobs by default",
+  urgencyList.status === 200 && urgencyResults.length > 0 && (firstClosedIdx === -1 || firstClosedIdx > lastOpenIdx),
+  `firstClosed=${firstClosedIdx}, lastOpen=${lastOpenIdx}`);
+
 db.close();
 staticServer.close();
 try {

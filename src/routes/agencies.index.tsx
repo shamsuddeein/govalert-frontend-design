@@ -30,6 +30,7 @@ function AgenciesIndexPage() {
   const { initialAgencies } = Route.useLoaderData();
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
+  const [hiringOnly, setHiringOnly] = useState(false);
 
   const [agencies, setAgencies] = useState<ApiAgency[]>(initialAgencies ?? []);
   const [loading, setLoading] = useState(initialAgencies === null);
@@ -62,8 +63,16 @@ function AgenciesIndexPage() {
     return Array.from(new Set(agencies.map((a) => a.category))).sort();
   }, [agencies]);
 
+  const hiringNowCount = useMemo(
+    () => agencies.filter((a) => (a.jobs_available || 0) > 0).length,
+    [agencies],
+  );
+
   const filteredAgencies = useMemo(() => {
     let result = [...agencies];
+    if (hiringOnly) {
+      result = result.filter((a) => (a.jobs_available || 0) > 0);
+    }
     if (search.trim()) {
       const q = search.toLowerCase();
       result = result.filter(
@@ -76,12 +85,24 @@ function AgenciesIndexPage() {
     if (category) {
       result = result.filter((a) => a.category === category);
     }
+    // Active / hiring-now agencies always rise to the top so open opportunities
+    // are never buried among quiet reference pages.
+    result.sort((a, b) => {
+      const aOpen = a.jobs_available || 0;
+      const bOpen = b.jobs_available || 0;
+      if ((bOpen > 0 ? 1 : 0) !== (aOpen > 0 ? 1 : 0)) {
+        return (bOpen > 0 ? 1 : 0) - (aOpen > 0 ? 1 : 0);
+      }
+      if (bOpen !== aOpen) return bOpen - aOpen;
+      return (a.name || "").localeCompare(b.name || "");
+    });
     return result;
-  }, [search, category, agencies]);
+  }, [search, category, hiringOnly, agencies]);
 
   const handleClearFilters = () => {
     setSearch("");
     setCategory("");
+    setHiringOnly(false);
   };
 
   const breadcrumbSchema = {
@@ -125,6 +146,33 @@ function AgenciesIndexPage() {
 
         {/* Search & Filter Toolbar */}
         <div className="mb-8 rounded-[16px] bg-muted/70 dark:bg-card border border-border/70 p-4 sm:p-6 space-y-4">
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter agencies by recruitment activity">
+            <button
+              type="button"
+              aria-pressed={!hiringOnly}
+              onClick={() => setHiringOnly(false)}
+              className={`min-h-[40px] rounded-full px-4 text-xs font-semibold transition-colors cursor-pointer ${
+                !hiringOnly
+                  ? "bg-primary text-primary-foreground"
+                  : "border border-border bg-background text-foreground hover:bg-muted"
+              }`}
+            >
+              All agencies{!loading ? ` (${agencies.length})` : ""}
+            </button>
+            <button
+              type="button"
+              aria-pressed={hiringOnly}
+              onClick={() => setHiringOnly(true)}
+              className={`min-h-[40px] rounded-full px-4 text-xs font-semibold transition-colors cursor-pointer ${
+                hiringOnly
+                  ? "bg-primary text-primary-foreground"
+                  : "border border-border bg-background text-foreground hover:bg-muted"
+              }`}
+            >
+              Hiring now{!loading ? ` (${hiringNowCount})` : ""}
+            </button>
+          </div>
+
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div>
               <label htmlFor="agencies-search" className="sr-only">
@@ -164,10 +212,15 @@ function AgenciesIndexPage() {
             </div>
           </div>
 
-          {(search || category) && (
+          {(search || category || hiringOnly) && (
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-[11px] text-muted-foreground uppercase font-bold font-sans">Active filters:</span>
+                {hiringOnly && (
+                  <span className="inline-flex items-center gap-1 rounded-[6px] bg-primary/10 text-primary px-2.5 py-1 text-xs font-semibold">
+                    Hiring now
+                  </span>
+                )}
                 {search && (
                   <span className="inline-flex items-center gap-1 rounded-[6px] bg-primary/10 text-primary px-2.5 py-1 text-xs font-semibold">
                     Search: {search}
@@ -254,9 +307,16 @@ function AgenciesIndexPage() {
                           )}
                         </div>
 
-                        <p className="text-[13px] text-muted-foreground font-sans">
-                          {agency.category} · {agency.jobs_available}{" "}
-                          {agency.jobs_available === 1 ? "active opening" : "active openings"}
+                        <p className="text-[13px] font-sans">
+                          <span className="text-muted-foreground">{agency.category}</span>
+                          {" · "}
+                          {(agency.jobs_available || 0) > 0 ? (
+                            <span className="font-semibold text-primary">
+                              {agency.jobs_available} {agency.jobs_available === 1 ? "open listing" : "open listings"}
+                            </span>
+                          ) : (
+                            <span className="text-muted-foreground">No open recruitment</span>
+                          )}
                         </p>
                       </div>
 
@@ -272,11 +332,11 @@ function AgenciesIndexPage() {
             ) : (
               <div className="flex flex-col items-center justify-center p-6 sm:p-10 text-center bg-muted/60 dark:bg-card border border-border rounded-[16px] space-y-4 my-6 font-sans">
                 <p className="text-sm text-muted-foreground leading-relaxed max-w-md">
-                  {search || category
-                    ? "No agency matches your search. Try a different name, acronym, or category."
+                  {search || category || hiringOnly
+                    ? "No agency matches your current filter. Try switching to All agencies or clearing your search."
                     : "The directory is being prepared. Agency addresses will appear here soon."}
                 </p>
-                {(search || category) && (
+                {(search || category || hiringOnly) && (
                   <button
                     type="button"
                     onClick={handleClearFilters}

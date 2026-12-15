@@ -16,6 +16,7 @@ import { ShareButtons } from "../components/ShareButtons";
 import { linkifyText } from "../components/linkifyText";
 import { structuredJobDescriptions, jobPositionSummaries } from "../lib/jobStructuredContent";
 import { jobSlug, extractJobRef } from "../lib/jobSlug";
+import { classifyInstitution, detectApplicationMethod } from "../lib/jobTruth";
 
 // Inline **bold** plus linkify (labelled form links stay labelled).
 function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
@@ -483,53 +484,6 @@ function JobDetailPage() {
   const safeApplyHref = safeExternalUrl(job.apply_url || job.official_url);
   const safeSourceHref = safeExternalUrl(job.source_url || job.official_url);
 
-  const displayStatus = (isClosed ? "closed" : job.status === "new_opening" ? "new" : job.status) as Status;
-  const verificationStatusText = isClosed
-    ? "Closed"
-    : displayStatus === "verified"
-      ? "Verified Open"
-      : displayStatus === "likely"
-        ? "Likely official — not fully verified"
-        : displayStatus === "new"
-          ? "New opening"
-          : "Checking";
-
-  const breadcrumbText = job.agency_acronym || job.agency_name || "Agency";
-  const canonicalSlug = jobSlug(job.title, job.ref);
-  const daysLeft = daysLeftLabel(job.closing_date);
-  const pageTitle = isClosed
-    ? `${job.title} (Closed) — Recruitment Summary | RecruitmentAlert`
-    : `${job.title} — Closing Date & How to Apply | RecruitmentAlert`;
-  const applyBefore = unconfirmedApplyBefore(job.closing_date, job.deadline);
-  const pageDescription = isClosed
-    ? `${job.title} by ${job.agency_name} (${job.agency_acronym}) closed on ${closingLabel(job.closing_date, job.deadline)}. Archived summary and official portal reference on RecruitmentAlert.`
-    : applyBefore
-      ? `${job.title} by ${job.agency_name} (${job.agency_acronym}): exact closing date unconfirmed — apply well before ${applyBefore}. Who can apply, positions and the official application link. Government recruitment is free.`
-      : `${job.title} by ${job.agency_name} (${job.agency_acronym}): closing date ${closingLabel(job.closing_date, job.deadline)}${daysLeft && !isClosed ? ` (${daysLeft})` : ""}, who can apply, positions and the official application link. ${/private/i.test(job.category || "") ? "Application is free on the official company careers page." : "Government recruitment is free."}`;
-
-  // Cover from the database (uploaded/migrated in admin) wins; the
-  // legacy registry file is only a fallback.
-  const registryCover = jobCover(job.ref);
-  const cover = job.cover_image
-    ? { url: job.cover_image, width: registryCover?.width ?? 1200, height: registryCover?.height ?? 600 }
-    : registryCover;
-
-  // Paper-only recruitments have no online application: the button
-  // must not say "Apply on official site" when the official link is
-  // only the announcement (e.g. FUE Kontagora, 15 hard copies).
-  const paperOnly = /paper application only|paper application\)|no online portal/i.test(
-    `${job.title} ${job.positions || ""} ${job.description || ""} ${(job.requirements || []).join(" ")}`,
-  );
-  const applyLabel = paperOnly ? "Open official announcement" : "Apply on official site";
-  const sourceHost = (() => {
-    try {
-      return new URL(job.official_url || job.source_url || "").hostname.replace(/^www\./, "");
-    } catch {
-      return "";
-    }
-  })();
-  const sourceLabel = paperOnly && sourceHost ? `Announcement on ${sourceHost}` : `${job.agency_acronym} Portal`;
-
   // Structured description: database text wins once it carries its
   // own headings; until then the structured version in
   // jobStructuredContent.ts replaces the empty/wall-of-text original.
@@ -542,6 +496,75 @@ function JobDetailPage() {
   const showSeparatePositionsRequirements = !usingStructuredContent && !descriptionHasSections;
   const positionItems = splitPositions(job.positions);
   const requirementLines = splitRequirementLines(job.requirements);
+
+  // Truth-first classifiers: derive institution type and application channel
+  // directly from the verified listing content so Quick Answers, meta tags,
+  // and CTAs never contradict the body.
+  const institution = classifyInstitution({
+    name: job.agency_name,
+    acronym: job.agency_acronym,
+    slug: job.agency_slug,
+    category: job.category,
+    description: structuredDescription,
+  });
+
+  const appMethod = detectApplicationMethod({
+    title: job.title,
+    positions: job.positions,
+    description: structuredDescription,
+    requirements: job.requirements,
+    applyUrl: job.apply_url,
+    sourceUrl: job.source_url || job.official_url,
+    agencyAcronym: job.agency_acronym,
+  });
+
+  const isUnbackedExternalForm = appMethod.usesExternalForm && !appMethod.hasDistinctOfficialSource;
+  const primaryActionHref =
+    appMethod.method === "paper" || appMethod.method === "email"
+      ? safeSourceHref || safeApplyHref
+      : isUnbackedExternalForm
+        ? null
+        : safeApplyHref;
+  const applyLabel = appMethod.ctaLabel;
+  const sourceHost = appMethod.sourceHost;
+  const sourceLabel = appMethod.sourceLabel;
+
+  const displayStatus = (isClosed ? "closed" : job.status === "new_opening" ? "new" : job.status) as Status;
+  const sourceStatusText = isClosed
+    ? "Closed"
+    : displayStatus === "verified"
+      ? "Open — traced to official source"
+      : displayStatus === "likely"
+        ? "Open — source under confirmation"
+        : displayStatus === "new"
+          ? "New opening"
+          : "Checking source";
+
+  const breadcrumbText = job.agency_acronym || job.agency_name || "Agency";
+  const canonicalSlug = jobSlug(job.title, job.ref);
+  const daysLeft = daysLeftLabel(job.closing_date);
+  const pageTitle = isClosed
+    ? `${job.title} (Closed) — Recruitment Summary | RecruitmentAlert`
+    : `${job.title} — Closing Date & How to Apply | RecruitmentAlert`;
+  const applyBefore = unconfirmedApplyBefore(job.closing_date, job.deadline);
+  const freeMetaSuffix =
+    institution.kind === "private-university"
+      ? `${job.agency_name} is a private university — direct application is free.`
+      : institution.kind === "private-company"
+        ? "Private employer opening — direct application is free."
+        : "Official Nigerian government recruitment is free.";
+  const pageDescription = isClosed
+    ? `${job.title} by ${job.agency_name} (${job.agency_acronym}) closed on ${closingLabel(job.closing_date, job.deadline)}. Archived summary and official portal reference on RecruitmentAlert.`
+    : applyBefore
+      ? `${job.title} by ${job.agency_name} (${job.agency_acronym}): exact closing date unconfirmed — apply well before ${applyBefore}. Who can apply, positions and how to apply. ${freeMetaSuffix}`
+      : `${job.title} by ${job.agency_name} (${job.agency_acronym}): closing date ${closingLabel(job.closing_date, job.deadline)}${daysLeft && !isClosed ? ` (${daysLeft})` : ""}, who can apply, positions and how to apply. ${freeMetaSuffix}`;
+
+  // Cover from the database (uploaded/migrated in admin) wins; the
+  // legacy registry file is only a fallback.
+  const registryCover = jobCover(job.ref);
+  const cover = job.cover_image
+    ? { url: job.cover_image, width: registryCover?.width ?? 1200, height: registryCover?.height ?? 600 }
+    : registryCover;
 
   // validThrough is emitted ONLY from the hand-entered ISO closing_date.
   // The free-text deadline ("six (6) weeks from the date of this
@@ -631,36 +654,49 @@ function JobDetailPage() {
           ? job.positions
           : "See positions below");
 
+  const freeQuickAnswer =
+    institution.kind === "private-university"
+      ? `Yes. Applying directly through ${job.agency_name} is free. Note that ${job.agency_name} is a private university, not a government agency. Never pay any agent or third party for a form, shortlist, or application slot.`
+      : institution.kind === "private-company"
+        ? `Yes. Application is free on the official ${job.agency_name} careers page. This is a private employer opening, not a government job. Never pay anyone for a form, shortlist, or application slot.`
+        : "Yes. Official Nigerian government recruitment is free. Never pay anyone for a form, shortlist, or application slot.";
+
+  const howToApplyQuickAnswer = isClosed
+    ? "No — applications for this notice have closed. The official source notice is retained for reference only."
+    : appMethod.method === "paper"
+      ? `This is a paper application — there is no online submission portal. Follow the physical submission steps in Recruitment Details above and confirm them on the official notice${sourceHost ? ` (${sourceHost})` : ""}.`
+      : appMethod.method === "email"
+        ? `Applications are submitted by email${appMethod.emailAddress ? ` to ${appMethod.emailAddress}` : ""}. Follow the exact subject line and attachment instructions in Recruitment Details above and confirm against the official announcement${sourceHost ? ` on ${sourceHost}` : ""}.`
+        : appMethod.method === "google-form"
+          ? appMethod.hasDistinctOfficialSource
+            ? `${job.agency_name} uses an application form hosted on ${appMethod.applyHost}, linked directly from its official announcement on ${sourceHost}. Confirm the link from ${sourceHost} before submitting personal details.`
+            : `This listing points to an external form (${appMethod.applyHost}) without a separate institutional announcement URL on file. Confirm the form link directly on ${job.agency_name}'s official website before submitting any personal details.`
+          : `Apply directly through the official ${job.agency_acronym} link on this page${sourceHost ? ` (${sourceHost})` : ""}. Do not apply through look-alike sites or anyone asking for payment.`;
+
   const quickAnswers = [
     {
       q: `When ${isClosed ? "did" : "does"} ${job.title} close?`,
       a: isClosed
         ? `Applications are closed. The closing date was ${closingLabel(job.closing_date, job.deadline)}.`
         : applyBefore
-          ? `The exact closing date is unconfirmed. Apply well before ${applyBefore} and confirm the closing date on the official portal. Advert wording: ${job.deadline}`
+          ? `The exact closing date is unconfirmed. Apply well before ${applyBefore} and confirm the closing date on the official announcement. Advert wording: ${job.deadline}`
           : `It closes ${closingLabel(job.closing_date, job.deadline)}${daysLeft ? ` — ${daysLeft.toLowerCase()}` : ""}. ${job.deadline && job.closing_date ? `Advert wording: ${job.deadline}` : "Confirm the date on the official announcement before applying."}`,
     },
     {
       q: `Is ${job.agency_acronym} recruitment free?`,
-      a: /private/i.test(job.category || "")
-        ? `Yes. Application is free on the official ${job.agency_name} careers page. This is a private company programme, not a government job. Never pay anyone for a form, shortlist or application slot.`
-        : "Yes. Official Nigerian government recruitment is free. Never pay anyone for a form, shortlist or application slot.",
+      a: freeQuickAnswer,
     },
     {
       q: isClosed ? `Who could apply for ${job.title}?` : `Who can apply for ${job.title}?`,
       a: isClosed
-        ? `This recruitment is now closed. See the archived eligibility requirements in the recruitment details below for future reference.`
+        ? `This recruitment is now closed. See the archived eligibility requirements in Recruitment Details above for future reference.`
         : requirementLines.length > 0
           ? requirementLines.slice(0, 2).join(" ")
-          : `See the positions and requirements in the recruitment details below, then confirm your eligibility on the official ${job.agency_acronym} announcement.`,
+          : `See the positions and eligibility requirements in Recruitment Details above, then confirm them on the official ${job.agency_acronym} announcement.`,
     },
     {
       q: isClosed ? `Are applications still open?` : `How do I apply?`,
-      a: isClosed
-        ? "No — applications for this notice have closed. The official source notice is retained for archival reference only. Join our Telegram channel or email alerts for future verified openings."
-        : paperOnly
-          ? "This is a paper application. Open the official announcement above and follow its submission instructions exactly — there is no online portal for this one."
-          : `Use the official application link on this page (${sourceHost || job.agency_acronym + " portal"}). Do not apply through look-alike sites or anyone asking for payment.`,
+      a: howToApplyQuickAnswer,
     },
   ];
   const faqSchema = {
@@ -700,9 +736,14 @@ function JobDetailPage() {
           ]}
         />
 
-        {/* Status Badge */}
-        <div className="mb-3 inline-flex">
+        {/* Status & Institution Label */}
+        <div className="mb-3 flex flex-wrap items-center gap-3">
           <StatusBadge status={displayStatus} />
+          {institution.isPrivate && (
+            <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+              · {institution.label} (not government)
+            </span>
+          )}
         </div>
 
         {/* Heading & Agency */}
@@ -760,60 +801,106 @@ function JobDetailPage() {
             </div>
           </div>
 
-          <div className="mt-6 pt-5 border-t border-border flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-            {isClosed ? (
-              <button
-                type="button"
-                disabled
-                className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center rounded-full bg-muted px-6 text-[15px] font-semibold text-muted-foreground border border-border cursor-not-allowed select-none"
-              >
-                <span>Applications closed</span>
-              </button>
-            ) : !safeApplyHref ? (
-              <button
-                type="button"
-                disabled
-                title="Official direct portal URL is not provided in source notice"
-                className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center rounded-full bg-muted px-6 text-[15px] font-semibold text-muted-foreground border border-border cursor-not-allowed"
-              >
-                <span>No Direct Application Link Available</span>
-              </button>
-            ) : (
-              <a
-                href={safeApplyHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-primary px-6 text-[15px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary"
-              >
-                <span>{applyLabel}</span>
-                <svg className="size-4 shrink-0" fill="none" viewBox="0 0 16 16" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M3 13 L13 3" />
-                  <path d="M6 3h7v7" />
-                </svg>
-              </a>
-            )}
-
-            <button
-              type="button"
-              onClick={handleToggleSave}
-              disabled={saving}
-              className={`inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-full border px-5 text-[14px] font-semibold transition-colors cursor-pointer ${
-                isSaved
-                  ? "border-primary bg-primary/10 text-primary"
-                  : "border-border bg-background text-foreground hover:bg-muted"
-              }`}
-            >
-              {isSaved ? (
-                <svg className="size-4 shrink-0" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                  <path d="M3 2a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v12.5l-5-3.5-5 3.5V2z" />
-                </svg>
+          <div className="mt-6 pt-5 border-t border-border space-y-3">
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+              {isClosed ? (
+                <button
+                  type="button"
+                  disabled
+                  className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center rounded-full bg-muted px-6 text-[15px] font-semibold text-muted-foreground border border-border cursor-not-allowed select-none"
+                >
+                  <span>Applications closed</span>
+                </button>
+              ) : isUnbackedExternalForm ? (
+                <Link
+                  to="/agencies/$agencyShort"
+                  params={{ agencyShort: job.agency_slug || job.agency_acronym.toLowerCase() || "" }}
+                  className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-primary px-6 text-[15px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary"
+                >
+                  <span>Check {job.agency_acronym} official portal</span>
+                  <span aria-hidden="true">›</span>
+                </Link>
+              ) : !primaryActionHref ? (
+                <button
+                  type="button"
+                  disabled
+                  title="Official direct portal URL is not provided in source notice"
+                  className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center rounded-full bg-muted px-6 text-[15px] font-semibold text-muted-foreground border border-border cursor-not-allowed"
+                >
+                  <span>No Direct Application Link Available</span>
+                </button>
               ) : (
-                <svg className="size-4 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M3 2a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v12.5l-5-3.5-5 3.5V2z" />
-                </svg>
+                <a
+                  href={primaryActionHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-primary px-6 text-[15px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary"
+                >
+                  <span>{applyLabel}</span>
+                  <svg className="size-4 shrink-0" fill="none" viewBox="0 0 16 16" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M3 13 L13 3" />
+                    <path d="M6 3h7v7" />
+                  </svg>
+                </a>
               )}
-              <span>{saving ? "Updating..." : isSaved ? "Saved" : "Save Job"}</span>
-            </button>
+
+              <button
+                type="button"
+                onClick={handleToggleSave}
+                disabled={saving}
+                className={`inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-2 rounded-full px-4 text-[14px] font-semibold transition-colors cursor-pointer ${
+                  isSaved
+                    ? "bg-primary/10 text-primary"
+                    : "text-foreground hover:bg-muted"
+                }`}
+              >
+                {isSaved ? (
+                  <svg className="size-4 shrink-0" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                    <path d="M3 2a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v12.5l-5-3.5-5 3.5V2z" />
+                  </svg>
+                ) : (
+                  <svg className="size-4 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M3 2a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v12.5l-5-3.5-5 3.5V2z" />
+                  </svg>
+                )}
+                <span>{saving ? "Updating..." : isSaved ? "Saved" : "Save Job"}</span>
+              </button>
+            </div>
+
+            {!isClosed && appMethod.method === "paper" && (
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                <strong className="font-semibold text-foreground">Paper application:</strong> No online application portal. Follow the physical submission steps in Recruitment Details below.
+              </p>
+            )}
+            {!isClosed && appMethod.method === "email" && (
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                <strong className="font-semibold text-foreground">Email application:</strong> Submit by email{appMethod.emailAddress ? ` (${appMethod.emailAddress})` : ""} following the exact instructions in Recruitment Details below.
+              </p>
+            )}
+            {!isClosed && appMethod.method === "google-form" && (
+              <div className="rounded-[12px] border border-border bg-muted/60 px-4 py-3 text-xs leading-relaxed text-muted-foreground">
+                {appMethod.hasDistinctOfficialSource && safeSourceHref ? (
+                  <>
+                    <strong className="font-semibold text-foreground">Why this links to a form ({appMethod.applyHost}):</strong>{" "}
+                    {job.agency_name} published this application form directly inside its official notice on{" "}
+                    <a
+                      href={safeSourceHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-semibold text-primary hover:underline underline-offset-2"
+                    >
+                      {sourceHost}
+                    </a>
+                    . Confirm the link on {sourceHost} before submitting personal details.
+                  </>
+                ) : (
+                  <>
+                    <strong className="font-semibold text-foreground">External form notice:</strong>{" "}
+                    We do not link directly to a standalone {appMethod.applyHost} form without an institutional source URL on file. Confirm the official form directly on {job.agency_name}&apos;s website before submitting personal details.
+                  </>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
@@ -873,7 +960,7 @@ function JobDetailPage() {
 
           {/* Bottom Action Buttons Row */}
           <div className="mt-8 flex flex-col gap-3">
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-4">
               {isClosed ? (
                 <button
                   type="button"
@@ -882,7 +969,16 @@ function JobDetailPage() {
                 >
                   <span>Applications closed</span>
                 </button>
-              ) : !safeApplyHref ? (
+              ) : isUnbackedExternalForm ? (
+                <Link
+                  to="/agencies/$agencyShort"
+                  params={{ agencyShort: job.agency_slug || job.agency_acronym.toLowerCase() || "" }}
+                  className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-1.5 rounded-full bg-primary hover:bg-primary/90 text-primary-foreground px-5 text-[14px] font-semibold transition-colors"
+                >
+                  <span>Check {job.agency_acronym} official portal</span>
+                  <span aria-hidden="true">›</span>
+                </Link>
+              ) : !primaryActionHref ? (
                 <button
                   type="button"
                   disabled
@@ -893,7 +989,7 @@ function JobDetailPage() {
                 </button>
               ) : (
                 <a
-                  href={safeApplyHref}
+                  href={primaryActionHref}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-primary hover:bg-primary/90 text-primary-foreground px-5 text-[14px] font-semibold transition-colors cursor-pointer"
@@ -910,12 +1006,9 @@ function JobDetailPage() {
                 href="https://t.me/RecruitmentAlertch"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-border bg-card px-5 text-[14px] font-semibold text-primary hover:bg-muted transition-colors cursor-pointer font-sans"
+                className="inline-flex min-h-[44px] items-center gap-1.5 text-[14px] font-semibold text-primary hover:underline underline-offset-4 cursor-pointer font-sans"
               >
-                <svg className="size-4 fill-current shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69.01-.03.01-.14-.07-.2-.08-.06-.19-.04-.27-.02-.11.02-1.93 1.23-5.46 3.62-.51.35-.98.53-1.39.51-.46-.01-1.33-.26-1.99-.47-.8-.27-1.44-.41-1.39-.87.03-.24.35-.49.97-.75 3.79-1.65 6.32-2.73 7.57-3.26 3.61-1.53 4.36-1.8 4.85-1.8.11 0 .35.03.5.15.13.12.17.27.18.39-.01.08-.01.18-.02.26z" />
-                </svg>
-                <span>Get Alerts on Telegram</span>
+                <span>Get alerts on Telegram</span>
                 <span aria-hidden="true">›</span>
               </a>
             </div>
@@ -934,18 +1027,21 @@ function JobDetailPage() {
 
         <Divider />
 
-        {/* VERIFICATION RECORD — linked directly to /verification/<ref> and /contact */}
+        {/* SOURCE & DATES RECORD — truth-first evidence without process selling */}
         <section>
-          <h2 className="text-[22px] font-bold tracking-tight text-foreground">Verification</h2>
+          <h2 className="text-[22px] font-bold tracking-tight text-foreground">Source &amp; dates</h2>
           <div className="mt-5 rounded-[16px] bg-muted/70 dark:bg-card border border-border/70 px-5 py-5 sm:px-6">
             <dl className="grid grid-cols-1 gap-x-8 gap-y-4 text-[13px] sm:grid-cols-2">
               <div className="min-w-0">
-                <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Official employer</dt>
-                <dd className="mt-1 font-medium break-words">{job.agency_name}</dd>
+                <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Employer</dt>
+                <dd className="mt-1 font-medium break-words">
+                  {job.agency_name}
+                  {institution.isPrivate ? ` (${institution.label})` : ""}
+                </dd>
               </div>
               <div className="min-w-0">
-                <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Verification status</dt>
-                <dd className="mt-1 font-medium">{verificationStatusText}</dd>
+                <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Listing status</dt>
+                <dd className="mt-1 font-medium">{sourceStatusText}</dd>
               </div>
               {job.closing_date && (
                 <div className="min-w-0">
@@ -974,20 +1070,20 @@ function JobDetailPage() {
               </div>
               {job.verified_at && (
                 <div className="min-w-0">
-                  <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Last verified</dt>
+                  <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Last checked</dt>
                   <dd className="mt-1 font-medium">{safeFormatDate(job.verified_at)}</dd>
                 </div>
               )}
             </dl>
-            <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-              {safeSourceHref && (
+            <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+              {safeSourceHref && !isUnbackedExternalForm && (
                 <a
                   href={safeSourceHref}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-border bg-background px-5 text-[13px] font-semibold text-foreground transition-colors hover:bg-muted"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 font-semibold text-primary hover:underline underline-offset-4"
                 >
-                  <span>Open official source</span>
+                  <span>Open official source{sourceHost ? ` (${sourceHost})` : ""}</span>
                   <svg className="size-3.5 shrink-0" fill="none" viewBox="0 0 16 16" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d="M3 13 L13 3" />
                     <path d="M6 3h7v7" />
@@ -997,14 +1093,14 @@ function JobDetailPage() {
               <Link
                 to="/verification/$jobId"
                 params={{ jobId: job.ref }}
-                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 px-5 text-[13px] font-semibold text-primary transition-colors hover:bg-primary/15"
+                className="inline-flex min-h-[36px] items-center gap-1 font-semibold text-primary hover:underline underline-offset-4"
               >
-                <span>View verification report</span>
+                <span>Source record</span>
                 <span aria-hidden="true">›</span>
               </Link>
               <Link
                 to="/contact"
-                className="inline-flex min-h-[36px] items-center py-1 text-xs font-semibold text-muted-foreground hover:text-foreground hover:underline underline-offset-2"
+                className="inline-flex min-h-[36px] items-center text-xs font-semibold text-muted-foreground hover:text-foreground hover:underline underline-offset-2"
               >
                 Report a broken or suspicious link
               </Link>

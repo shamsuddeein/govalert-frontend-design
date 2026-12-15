@@ -62,10 +62,7 @@ function ShamsuddeenProfilePage() {
               He founded RecruitmentAlert in 2026 as an independent alerts platform covering Nigerian federal, state, university, and selected employer recruitment openings — each linked directly to its official source. He also built the Telegram channel (<code className="font-mono text-sm">@RecruitmentAlertch</code>) and companion lookup bot (<code className="font-mono text-sm">@govalerts_bot</code>).
             </p>
             <p>
-              His stack spans TypeScript, React, TanStack Start, Turso (libSQL), Python, Django, PostgreSQL, and Telegram bot engineering — focused on fast, accessible web products built for mobile users across Nigeria.
-            </p>
-            <p>
-              He is available for remote full stack roles, freelance engineering, and technical collaboration via any of the channels below.
+              His work on RecruitmentAlert focuses on fast, accessible web pages, verified official links, and mobile reliability for Nigerian job seekers.
             </p>
           </article>
         </section>

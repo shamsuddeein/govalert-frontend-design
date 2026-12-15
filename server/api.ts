@@ -949,6 +949,16 @@ async function ensurePrivateSectorCategory() {
         ],
       });
     }
+    // Scrub any token-shaped example string in public blog tutorials (audit P1).
+    await client.execute({
+      sql: `UPDATE blog_posts
+            SET content = REPLACE(COALESCE(content, ''), '7192847192:AAH9f2kLskP19823k_ExampleTokenHere', '<YOUR_TELEGRAM_BOT_TOKEN>'),
+                body = REPLACE(COALESCE(body, ''), '7192847192:AAH9f2kLskP19823k_ExampleTokenHere', '<YOUR_TELEGRAM_BOT_TOKEN>'),
+                updated_at = CURRENT_TIMESTAMP
+            WHERE content LIKE '%7192847192:AAH9f2kLskP19823k_ExampleTokenHere%'
+               OR body LIKE '%7192847192:AAH9f2kLskP19823k_ExampleTokenHere%'`,
+      args: [],
+    }).catch(() => undefined);
     hasEnsuredPrivateSector = true;
   } catch (err) {
     console.warn("Failed to ensure Private Sector category:", err);
@@ -1253,7 +1263,26 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         .where(eq(alerts.status, "APPROVED"))
         .orderBy(desc(alerts.createdAt));
 
-      const rows = await query;
+      const rawRows = await query;
+      // Deduplicate approved listings sharing the exact same source URL or
+      // agency + normalized title (keeps newest/highest-id row, preferring open over closed).
+      const dedupedByKey = new Map<string, (typeof rawRows)[number]>();
+      for (const r of rawRows) {
+        const normUrl = String(r.sourceUrl || "").trim().toLowerCase().replace(/\/+$/, "");
+        const normTitle = `${r.agencySlug || r.agencyAcronym || ""}|${String(r.title || "").trim().toLowerCase().replace(/\s+/g, " ")}`;
+        const key = normUrl || normTitle || String(r.id);
+        const existing = dedupedByKey.get(key);
+        if (!existing) {
+          dedupedByKey.set(key, r);
+        } else {
+          const existingClosed = isClosedAlert(existing.eventType, existing.closingDate);
+          const curClosed = isClosedAlert(r.eventType, r.closingDate);
+          if (existingClosed && !curClosed) {
+            dedupedByKey.set(key, r);
+          }
+        }
+      }
+      const rows = Array.from(dedupedByKey.values());
       let filtered = rows;
 
       if (agencyFilter) {
@@ -1298,23 +1327,57 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           return true;
         });
       }
+      // Sort: open listings always precede closed listings unless filtering closed-only.
+      // Default ordering (!ordering or "deadline") puts closing-soonest open jobs first
+      // so closing-today openings are never buried below newer or closed listings.
+      const compareUrgency = (a: (typeof rows)[number], b: (typeof rows)[number]) => {
+        const ac = isClosedAlert(a.eventType, a.closingDate) ? 1 : 0;
+        const bc = isClosedAlert(b.eventType, b.closingDate) ? 1 : 0;
+        if (ac !== bc) return ac - bc;
+        const ad = isoClosingDate(a.closingDate);
+        const bd = isoClosingDate(b.closingDate);
+        if (ac === 0) {
+          if (ad && bd) {
+            const cmp = ad.localeCompare(bd);
+            if (cmp !== 0) return cmp;
+          } else if (ad) {
+            return -1;
+          } else if (bd) {
+            return 1;
+          }
+          return String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
+        }
+        // Both closed: most recently closed / published first
+        if (ad && bd) {
+          const cmp = bd.localeCompare(ad);
+          if (cmp !== 0) return cmp;
+        }
+        return String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
+      };
+
       if (ordering === "published_at") {
-        filtered = [...filtered].sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")));
-      } else if (ordering === "title") {
-        filtered = [...filtered].sort((a, b) => a.title.localeCompare(b.title));
-      } else if (ordering === "deadline") {
-        // Nearest confirmed closing date first; unconfirmed dates last,
-        // closed listings after open ones.
         filtered = [...filtered].sort((a, b) => {
           const ac = isClosedAlert(a.eventType, a.closingDate) ? 1 : 0;
           const bc = isClosedAlert(b.eventType, b.closingDate) ? 1 : 0;
           if (ac !== bc) return ac - bc;
-          const ad = isoClosingDate(a.closingDate), bd = isoClosingDate(b.closingDate);
-          if (!ad && !bd) return 0;
-          if (!ad) return 1;
-          if (!bd) return -1;
-          return ad.localeCompare(bd);
+          return String(a.createdAt || "").localeCompare(String(b.createdAt || ""));
         });
+      } else if (ordering === "-published_at") {
+        filtered = [...filtered].sort((a, b) => {
+          const ac = isClosedAlert(a.eventType, a.closingDate) ? 1 : 0;
+          const bc = isClosedAlert(b.eventType, b.closingDate) ? 1 : 0;
+          if (ac !== bc) return ac - bc;
+          return String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
+        });
+      } else if (ordering === "title") {
+        filtered = [...filtered].sort((a, b) => {
+          const ac = isClosedAlert(a.eventType, a.closingDate) ? 1 : 0;
+          const bc = isClosedAlert(b.eventType, b.closingDate) ? 1 : 0;
+          if (ac !== bc) return ac - bc;
+          return a.title.localeCompare(b.title);
+        });
+      } else {
+        filtered = [...filtered].sort(compareUrgency);
       }
       const total = filtered.length;
       // Truthful counts/facets from the same approved rows, so the UI

@@ -139,7 +139,7 @@ function ContactPage() {
               Contact
             </span>
             <h1 className="text-[clamp(2rem,6vw,2.75rem)] font-bold tracking-tight text-foreground leading-[1.08] mt-1">
-              Contact &amp; Scam Desk
+              Contact RecruitmentAlert
             </h1>
           </div>
           <p className="text-sm sm:text-base text-muted-foreground max-w-2xl leading-relaxed">
@@ -305,7 +305,7 @@ function ContactPage() {
             <section className="bg-muted/70 dark:bg-card border border-border/70 rounded-[16px] p-6">
               <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-foreground font-sans mb-3 flex items-center gap-2">
                 <AlertTriangle className="size-4 text-warning shrink-0" aria-hidden="true" />
-                <span>Anti-Scam Operations</span>
+                <span>Report a fake portal</span>
               </h2>
               <p className="text-sm text-muted-foreground leading-relaxed">
                 If you encounter a WhatsApp broadcast, Facebook post, or SMS directing you to a recruitment website whose address does not match the agency&apos;s official domain, submit the link here. Look-alike domains are the biggest danger.

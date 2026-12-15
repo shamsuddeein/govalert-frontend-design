@@ -2,7 +2,8 @@ import { createFileRoute, Link, notFound, redirect } from "@tanstack/react-route
 import { useState, useEffect } from "react";
 import { Nav, Footer, Divider } from "../components/layout";
 import { StatusBadge, KeywordSubscriptionForm, type Status } from "../components/jobs/JobShared";
-import { api, ApiAgency, validateAndSanitizeAgency } from "../lib/api";
+import { api, ApiAgency, safeExternalUrl, validateAndSanitizeAgency } from "../lib/api";
+import { classifyInstitution } from "../lib/jobTruth";
 import { fetchAgencyDetailForSsr, fetchAgencyJobsForSsr } from "../lib/ssr-data";
 import { safeFormatDate, closingLabel, daysLeftLabel, isJobClosed } from "../lib/formatDate";
 import { OfficialSourceLink } from "../components/OfficialSourceLink";
@@ -154,17 +155,30 @@ function AgencyProfilePage() {
     );
   }
 
-  const portalHostname = agency.portal_url
+  const safePortalUrl = safeExternalUrl(agency.portal_url);
+  const portalHostname = safePortalUrl
     ? (() => {
         try {
-          return new URL(agency.portal_url).hostname.replace(/^www\./, "");
+          return new URL(safePortalUrl).hostname.replace(/^www\./, "");
         } catch {
           return "Official Portal";
         }
       })()
     : "";
 
-  const fallbackDescription = `The ${agency.name} (${agency.acronym}) is a Nigerian ${agency.category || "public"} institution. This page carries its official portal address so job seekers can verify links and avoid fraudulent look-alike sites.`;
+  const institution = classifyInstitution({
+    name: agency.name,
+    acronym: agency.acronym,
+    slug: agency.slug,
+    category: agency.category,
+    description: agency.description,
+  });
+
+  const fallbackDescription = institution.kind === "private-university"
+    ? `${agency.name} (${agency.acronym}) is a private university in Nigeria. Open roles and official announcements are tracked here with their real closing dates.`
+    : institution.kind === "private-company"
+      ? `${agency.name} (${agency.acronym}) is a private-sector employer in Nigeria. Open roles and official career links are tracked here.`
+      : `${agency.name} (${agency.acronym}) is a Nigerian ${agency.category || "public"} institution.${safePortalUrl ? ` Official announcements are published on ${portalHostname}.` : ""}`;
   const agencyDescription =
     agency.description && agency.description.trim().length > 20 ? agency.description.trim() : fallbackDescription;
 
@@ -173,16 +187,20 @@ function AgencyProfilePage() {
 
   const isRecruiting = openJobs.length > 0;
   const statusAnswer = isRecruiting
-    ? `Yes — ${openJobs.length} verified ${agency.acronym} opening${openJobs.length === 1 ? " is" : "s are"} currently open on RecruitmentAlert, with the official application link and real closing date below.`
-    : `No open ${agency.acronym} recruitment is currently listed on RecruitmentAlert. Always check the official portal linked above for new announcements, and never pay anyone claiming a hidden form or shortlist.`;
+    ? `Yes — ${openJobs.length} ${agency.acronym} opening${openJobs.length === 1 ? " is" : "s are"} currently open on RecruitmentAlert, with the official source and closing date below.`
+    : safePortalUrl
+      ? `No open ${agency.acronym} recruitment is currently listed on RecruitmentAlert. Check the official portal linked above (${portalHostname}) for new announcements, and never pay anyone claiming a hidden form or shortlist.`
+      : `No open ${agency.acronym} recruitment is currently listed on RecruitmentAlert. Confirm any recruitment claim directly through ${agency.name}'s official channels, and never pay anyone for a form or shortlist.`;
 
-  const isPrivate = /private/i.test(agency.category || "");
-  const freeAnswer = isPrivate
-    ? `Yes. Application is free on the official ${agency.name} careers page. This is a private company programme, not a government job. Never pay anyone for a form, shortlist, or application slot.`
-    : "Yes. Official Nigerian government recruitment is free. Never pay for a form, shortlist, or application slot.";
+  const freeAnswer =
+    institution.kind === "private-university"
+      ? `Yes. Applying directly through ${agency.name} is free. Note that ${agency.name} is a private university, not a government agency. Never pay any third party for a form, shortlist, or application slot.`
+      : institution.kind === "private-company"
+        ? `Yes. Application is free on the official ${agency.name} careers page. This is a private company programme, not a government job. Never pay anyone for a form, shortlist, or application slot.`
+        : "Yes. Official Nigerian government recruitment is free. Never pay for a form, shortlist, or application slot.";
 
   const pageTitle = `Is ${agency.acronym} Recruiting Now? ${agency.acronym} Recruitment & Official Portal | RecruitmentAlert`;
-  const pageMetaDescription = `${statusAnswer} Official ${agency.name} portal address and recruitment status.`;
+  const pageMetaDescription = `${statusAnswer} ${agency.name} recruitment status on RecruitmentAlert.`;
   const canonicalAgencySlug = agency.slug || agency.acronym.toLowerCase();
 
   const faqSchema = {
@@ -196,12 +214,12 @@ function AgencyProfilePage() {
 
   const govtOrgSchema = {
     "@context": "https://schema.org",
-    "@type": isPrivate ? "Organization" : "GovernmentOrganization",
+    "@type": institution.isPrivate ? "Organization" : "GovernmentOrganization",
     name: agency.name,
     alternateName: agency.acronym,
-    url: agency.portal_url || `https://www.recruitmentalert.com.ng/agencies/${canonicalAgencySlug}`,
+    url: safePortalUrl || `https://www.recruitmentalert.com.ng/agencies/${canonicalAgencySlug}`,
     description: agencyDescription,
-    sameAs: agency.portal_url || undefined,
+    sameAs: safePortalUrl || undefined,
   };
 
   const breadcrumbSchema = {
@@ -248,15 +266,17 @@ function AgencyProfilePage() {
           {agencyDescription}
         </p>
 
-        {/* Official Portal Link — single clean external icon */}
-        <div className="mt-5">
-          <OfficialSourceLink
-            url={agency.portal_url}
-            agencyShort={agency.acronym}
-            label={portalHostname || "Official Portal"}
-            className="text-[14px]"
-          />
-        </div>
+        {/* Official Portal Link — shown ONLY when a verified portal URL actually exists */}
+        {safePortalUrl && (
+          <div className="mt-5">
+            <OfficialSourceLink
+              url={safePortalUrl}
+              agencyShort={agency.acronym}
+              label={portalHostname || "Official Portal"}
+              className="text-[14px]"
+            />
+          </div>
+        )}
 
         <div className="mt-5">
           <ShareButtons title={`Is ${agency.acronym} recruiting now?`} path={`/agencies/${canonicalAgencySlug}`} />
@@ -270,7 +290,11 @@ function AgencyProfilePage() {
           <h2 className="mt-1 text-[20px] font-bold tracking-tight text-foreground">Is {agency.acronym} recruiting now?</h2>
           <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">{statusAnswer}</p>
           <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">
-            {isPrivate ? (
+            {institution.kind === "private-university" ? (
+              <>
+                <span className="font-bold text-foreground">Direct application is free.</span> {agency.name} is a private university, not a government agency. Never pay any third party for a form or shortlist.
+              </>
+            ) : institution.kind === "private-company" ? (
               <>
                 <span className="font-bold text-foreground">Application is free</span> on the official company careers page. This is a private company programme, not a government job. Never pay anyone for this application.
               </>
