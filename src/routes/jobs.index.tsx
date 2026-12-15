@@ -453,7 +453,7 @@ function JobsPage() {
                 id="jobs-search"
                 name="q"
                 type="search"
-                placeholder="Search job title, keywords, or agency..."
+                placeholder="Search job title, keywords, or agency..." aria-describedby="jobs-search-hint"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 className="w-full min-h-[44px] rounded-full border border-border bg-background pl-10 pr-4 text-base sm:text-sm text-foreground placeholder:text-muted-foreground min-w-0 focus-visible:ring-2 focus-visible:ring-primary focus:border-primary transition-shadow"
@@ -461,6 +461,10 @@ function JobsPage() {
             </div>
           </div>
 
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" onClick={() => { setDebouncedSearch(searchInput.trim()); updateUrlParams({ q: searchInput.trim(), page: 1 }); }} className="inline-flex min-h-[44px] items-center rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 cursor-pointer">Search</button>
+            <p id="jobs-search-hint" className="text-xs text-muted-foreground">Results update as you type.</p>
+          </div>
           {/* Filter Dropdowns Grid */}
           <div className="grid grid-cols-1 xs:grid-cols-2 gap-3 sm:grid-cols-4 font-sans">
             <div>
@@ -582,7 +586,7 @@ function JobsPage() {
                         <strong className="text-foreground">
                           {jobs.length ? `${(currentPage - 1) * PAGE_SIZE + 1}–${(currentPage - 1) * PAGE_SIZE + jobs.length}` : 0}
                         </strong>{" "}
-                        of <strong className="text-foreground">{totalCount}</strong>{" "}
+                        of <strong className="text-foreground">{jobs.length ? totalCount : (counts?.total ?? totalCount)}</strong>{" "}
                         {totalCount === 1 ? "job" : "jobs"}
                       </>
                     )}

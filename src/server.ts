@@ -2,7 +2,7 @@ import "./lib/error-capture";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
-import { BLOG_SLUG_REDIRECTS } from "./lib/permanent-redirects";
+import { BLOG_SLUG_REDIRECTS, PATH_REDIRECTS } from "./lib/permanent-redirects";
 
 // Resolve a retired URL to its permanent target, or null. Only the
 // duplicate blog slugs live here; agency case variants are handled in
@@ -10,6 +10,7 @@ import { BLOG_SLUG_REDIRECTS } from "./lib/permanent-redirects";
 // canonical slug.
 function resolvePermanentRedirect(pathname: string): string | null {
   const path = pathname.replace(/\/$/, "") || "/";
+  if (PATH_REDIRECTS[path]) return PATH_REDIRECTS[path];
   const blogMatch = path.match(/^\/blog\/([^/]+)$/);
   if (blogMatch) {
     const target = BLOG_SLUG_REDIRECTS[blogMatch[1]];

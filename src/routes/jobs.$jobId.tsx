@@ -527,6 +527,7 @@ function JobDetailPage() {
         : safeApplyHref;
   const applyLabel = appMethod.ctaLabel;
   const sourceHost = appMethod.sourceHost;
+  const isFccSource = sourceHost === "fcc.gov.ng" || sourceHost?.endsWith(".fcc.gov.ng");
   const sourceLabel = appMethod.sourceLabel;
 
   const displayStatus = (isClosed ? "closed" : job.status === "new_opening" ? "new" : job.status) as Status;
@@ -680,7 +681,9 @@ function JobDetailPage() {
           ? appMethod.hasDistinctOfficialSource
             ? `${job.agency_name} uses a form on ${appMethod.applyHost}, linked from its own advert on ${sourceHost}. Check the link on ${sourceHost} before you enter your details.`
             : `This job points to an external form (${appMethod.applyHost}) without a separate link on the employer's own site. Check ${job.agency_name}'s website directly before you enter your details.`
-          : `Apply on the employer's own page linked above${sourceHost ? ` (${sourceHost})` : ""}. Do not apply through look-alike sites or anybody asking for money.`;
+          : isFccSource
+            ? `This advert was published through the Federal Character Commission board (${sourceHost}), which carries federal vacancy notices. Apply only through the link above and never pay anybody.`
+            : `Apply on the employer's own page linked above${sourceHost ? ` (${sourceHost})` : ""}. Do not apply through look-alike sites or anybody asking for money.`;
 
   const quickAnswers = [
     {

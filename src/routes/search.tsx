@@ -372,7 +372,7 @@ function SearchPage() {
       <SeoHead
         title="Search Jobs — RecruitmentAlert"
         description={SITE_SELF_DESCRIPTION}
-        canonicalUrl="/search"
+        canonicalUrl="/jobs"
         noindex={Boolean(debouncedKeyword || agency || category || location || status)}
         jsonLd={[breadcrumbSchema, itemListSchema]}
       />

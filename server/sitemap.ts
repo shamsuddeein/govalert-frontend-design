@@ -66,9 +66,7 @@ export async function handleSitemapRequest(): Promise<Response> {
     { loc: "/agencies", lastmod: today, changefreq: "daily", priority: "0.9" },
     { loc: "/blog", lastmod: today, changefreq: "daily", priority: "0.9" },
     { loc: "/telegram", lastmod: today, changefreq: "weekly", priority: "0.85" },
-    // /search server-renders the current listings and is indexable;
-    // its content changes with the listings, hence daily.
-    { loc: "/search", lastmod: today, changefreq: "daily", priority: "0.8" },
+    // /search canonicalizes to /jobs, so it is not listed.
     { loc: "/verification", lastmod: today, changefreq: "monthly", priority: "0.75" },
     { loc: "/about", lastmod: today, changefreq: "monthly", priority: "0.7" },
     { loc: "/shamsuddeen", lastmod: today, changefreq: "monthly", priority: "0.7" },

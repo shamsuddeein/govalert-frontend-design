@@ -310,7 +310,7 @@ function AgenciesIndexPage() {
                       key={agency.id || slug}
                       to="/agencies/$agencyShort"
                       params={{ agencyShort: slug }}
-                      aria-label={`${agency.name} (${agency.acronym}) — view official portal and recruitment status`}
+                      aria-label={`${agency.name}${agency.acronym && !agency.name.toUpperCase().includes(`(${agency.acronym.toUpperCase()})`) ? ` (${agency.acronym})` : ""} — view official portal and recruitment status`}
                       className="group flex min-w-0 flex-col rounded-[16px] border border-border bg-card p-5 transition-colors hover:border-primary/40 hover:bg-muted/30"
                     >
                       <div className="space-y-3">
@@ -331,9 +331,9 @@ function AgenciesIndexPage() {
                           <h2 className="text-lg font-bold text-foreground font-sans leading-snug group-hover:text-primary transition-colors">
                             {agency.name}
                           </h2>
-                          {profileDesc && (
+                          {(profileDesc || agency.category) && (
                             <p className="mt-1.5 text-xs text-muted-foreground line-clamp-2 leading-relaxed font-sans">
-                              {profileDesc}
+                              {profileDesc || `${agency.category} employer in the RecruitmentAlert directory.`}
                             </p>
                           )}
                         </div>

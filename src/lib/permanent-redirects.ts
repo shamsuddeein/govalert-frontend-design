@@ -2,6 +2,7 @@
 // One source of truth, used by the server entry (HTTP-level, so crawlers
 // see the 301) and by the blog loader (client-side navigation).
 
+export const PATH_REDIRECTS: Record<string,string> = { "/sign-up":"/register", "/signup":"/register" };
 export const BLOG_SLUG_REDIRECTS: Record<string, string> = {
   // Duplicate copies of articles whose canonical slug is the other one.
   // The duplicates are separate rows in the database and are left in

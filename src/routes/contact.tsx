@@ -38,6 +38,7 @@ function ContactPage() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [copiedEmail, setCopiedEmail] = useState(false);
   const [copiedReport, setCopiedReport] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string,string>>({});
 
   const buildPlainReport = () => {
     const dept = DEPARTMENT_LABELS[inquiryType] || "Enquiry";
@@ -86,10 +87,14 @@ function ContactPage() {
     setSubmitError(null);
     setSubmittedNote(null);
 
-    if (!name.trim() || !email.trim() || !subject.trim() || !message.trim()) {
-      setSubmitError("Fields marked * are required.");
-      return;
-    }
+    const errors: Record<string,string> = {};
+    if (!name.trim()) errors.name = "Enter your name.";
+    if (!email.trim()) errors.email = "Enter your email.";
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) errors.email = "Enter a valid email address.";
+    if (!subject.trim()) errors.subject = "Enter a subject or the portal URL.";
+    if (!message.trim()) errors.message = "Write your message.";
+    setFieldErrors(errors);
+    if (Object.keys(errors).length) { setSubmitError("Please fix the fields marked below."); return; }
 
     setSubmitting(true);
     try {
@@ -171,11 +176,12 @@ function ContactPage() {
                     autoComplete="name"
                     placeholder="Your full name"
                     value={name}
-                    onChange={(e) => setName(e.target.value)}
+                    onChange={(e) => { setName(e.target.value); setFieldErrors((p) => ({ ...p, name: "" })); }}
                     required
-                    aria-invalid={Boolean(submitError && !name.trim())}
+                    aria-invalid={Boolean(fieldErrors.name)} aria-describedby={fieldErrors.name ? "contact-name-error" : undefined}
                     className="min-h-[44px] w-full rounded-[8px] border border-border bg-background px-3.5 py-2 text-base sm:text-sm text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:border-primary"
                   />
+                  {fieldErrors.name && <p id="contact-name-error" role="alert" className="text-xs font-medium text-destructive">{fieldErrors.name}</p>}
                 </div>
                 <div className="flex flex-col gap-1.5">
                   <label htmlFor="contact-email" className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
@@ -188,11 +194,12 @@ function ContactPage() {
                     autoComplete="email"
                     placeholder="name@example.com"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => { setEmail(e.target.value); setFieldErrors((p) => ({ ...p, email: "" })); }}
                     required
-                    aria-invalid={Boolean(submitError && !email.trim())}
+                    aria-invalid={Boolean(fieldErrors.email)} aria-describedby={fieldErrors.email ? "contact-email-error" : undefined}
                     className="min-h-[44px] w-full rounded-[8px] border border-border bg-background px-3.5 py-2 text-base sm:text-sm text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:border-primary"
                   />
+                  {fieldErrors.email && <p id="contact-email-error" role="alert" className="text-xs font-medium text-destructive">{fieldErrors.email}</p>}
                 </div>
               </div>
 
@@ -224,11 +231,12 @@ function ContactPage() {
                     type="text"
                     placeholder={SUBJECT_PLACEHOLDERS[inquiryType] || "Short summary or URL"}
                     value={subject}
-                    onChange={(e) => setSubject(e.target.value)}
+                    onChange={(e) => { setSubject(e.target.value); setFieldErrors((p) => ({ ...p, subject: "" })); }}
                     required
-                    aria-invalid={Boolean(submitError && !subject.trim())}
+                    aria-invalid={Boolean(fieldErrors.subject)} aria-describedby={fieldErrors.subject ? "contact-subject-error" : undefined}
                     className="min-h-[44px] w-full rounded-[8px] border border-border bg-background px-3.5 py-2 text-base sm:text-sm text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:border-primary"
                   />
+                  {fieldErrors.subject && <p id="contact-subject-error" role="alert" className="text-xs font-medium text-destructive">{fieldErrors.subject}</p>}
                 </div>
               </div>
 
@@ -242,25 +250,18 @@ function ContactPage() {
                   rows={5}
                   placeholder="Tell us what you saw, where the link appeared, and what it asked you to do."
                   value={message}
-                  onChange={(e) => setMessage(e.target.value)}
+                  onChange={(e) => { setMessage(e.target.value); setFieldErrors((p) => ({ ...p, message: "" })); }}
                   required
-                  aria-invalid={Boolean(submitError && !message.trim())}
+                  aria-invalid={Boolean(fieldErrors.message)} aria-describedby={fieldErrors.message ? "contact-message-error" : undefined}
                   className="w-full resize-y rounded-[8px] border border-border bg-background px-3.5 py-3 text-base sm:text-sm leading-relaxed text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:border-primary"
                 />
+                  {fieldErrors.message && <p id="contact-message-error" role="alert" className="text-xs font-medium text-destructive">{fieldErrors.message}</p>}
               </div>
 
               {submitError && (
                 <div role="alert" className="rounded-[10px] border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs font-medium text-destructive space-y-2">
                   <p>{submitError}</p>
                   <div className="flex flex-wrap gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={handleCopyReport}
-                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-border bg-background px-3.5 text-xs font-semibold text-foreground hover:bg-muted cursor-pointer"
-                    >
-                      {copiedReport ? <Check className="size-3.5" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
-                      <span>{copiedReport ? "Copied report" : "Copy report text"}</span>
-                    </button>
                     <button
                       type="button"
                       onClick={handleOpenMailto}
