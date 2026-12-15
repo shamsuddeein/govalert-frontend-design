@@ -20,6 +20,18 @@ describe("getAgencyStatusUpdate", () => {
     ["nimc", "nimc.gov.ng"],
     ["nda", "rc.nda.edu.ng"],
     ["fcsc", "recruitment.fedcivilservice.gov.ng"],
+    ["cdcfib", "recruitment.cdcfib.gov.ng"],
+    ["nis", "recruitment.cdcfib.gov.ng"],
+    ["nscdc", "recruitment.cdcfib.gov.ng"],
+    ["ffs", "recruitment.cdcfib.gov.ng"],
+    ["ncos", "recruitment.cdcfib.gov.ng"],
+    ["frsc", "recruitment.frsc.gov.ng"],
+    ["ndlea", "ndlea.gov.ng"],
+    ["inec", "pres.inecnigeria.org"],
+    ["nnpc", "careers.nnpcgroup.com"],
+    ["cbn", "cbn.gov.ng"],
+    ["icpc", "icpc.gov.ng"],
+    ["nafdac", "nafdac.gov.ng"],
   ])("returns checked status for %s", (slug, portal) => {
     const update = getAgencyStatusUpdate(slug);
     expect(update?.checkedLabel).toBe("Checked 15 Dec 2026");
@@ -28,7 +40,7 @@ describe("getAgencyStatusUpdate", () => {
   });
 
   it("returns null for agencies without a checked update", () => {
-    expect(getAgencyStatusUpdate("cbn")).toBeNull();
+    expect(getAgencyStatusUpdate("unknown-agency")).toBeNull();
     expect(getAgencyStatusUpdate(null)).toBeNull();
     expect(getAgencyStatusUpdate(undefined)).toBeNull();
   });
