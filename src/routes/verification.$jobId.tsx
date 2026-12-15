@@ -139,8 +139,8 @@ function VerificationReportPage() {
   return (
     <div className="min-h-screen bg-background text-foreground">
       <SeoHead
-        title={`Verification Report: ${report.title} (${report.ref}) | RecruitmentAlert`}
-        description={`Source verification evidence for ${report.title} by ${agencyDisplay}.`}
+        title={`Where We Found It: ${report.title} (${report.ref}) | RecruitmentAlert`}
+        description={`Official source link and dates for ${report.title} by ${agencyDisplay}.`}
         canonicalUrl={`/verification/${report.ref}`}
       />
       <Nav />
@@ -154,29 +154,29 @@ function VerificationReportPage() {
             { label: "Home", to: "/" },
             { label: "Jobs", to: "/jobs" },
             { label: report.agency_acronym || "Job Details", to: "/jobs/$jobId", params: { jobId: canonicalJobSlug } },
-            { label: "Verification Report" },
+            { label: "Where we found it" },
           ]}
         />
 
-        {/* Verification & Closed Status Badges */}
+        {/* Status badge */}
         <div className="mb-4 flex flex-wrap items-center gap-2">
           {isClosed ? (
             <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-[8px] bg-muted text-muted-foreground border border-border text-[12px] font-bold uppercase tracking-wide">
-              <Clock className="size-4" aria-hidden="true" /> Closed / Archived Notice
+              <Clock className="size-4" aria-hidden="true" /> Closed
             </span>
           ) : report.is_verified ? (
             <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-[8px] bg-primary/10 text-primary text-[12px] font-bold uppercase tracking-wide">
-              <CheckCircle2 className="size-4" aria-hidden="true" /> Checked against the official source
+              <CheckCircle2 className="size-4" aria-hidden="true" /> Checked on the employer&apos;s site
             </span>
           ) : (
             <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-[8px] bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-300 text-[12px] font-bold uppercase tracking-wide">
-              <AlertTriangle className="size-4" aria-hidden="true" /> Not yet fully verified against official source
+              <AlertTriangle className="size-4" aria-hidden="true" /> Not confirmed on employer&apos;s site yet
             </span>
           )}
         </div>
 
         <h1 className="text-[clamp(1.75rem,5vw,2.25rem)] font-bold leading-tight tracking-tight text-foreground">
-          Verification Report
+          Where we found this job
         </h1>
         <p className="mt-1.5 text-sm text-muted-foreground">
           {report.agency_acronym} — {report.title}
@@ -241,7 +241,7 @@ function VerificationReportPage() {
             )}
             {showSeparateDeadlineWording && (
               <div className="flex flex-col gap-1 sm:flex-row sm:gap-4">
-                <dt className="w-40 shrink-0 text-muted-foreground">Advert deadline wording</dt>
+                <dt className="w-40 shrink-0 text-muted-foreground">The advert says</dt>
                 <dd>{report.deadline}</dd>
               </div>
             )}
@@ -285,7 +285,7 @@ function VerificationReportPage() {
             to="/verification"
             className="inline-flex min-h-[44px] items-center justify-center rounded-full border border-border bg-card px-5 text-[14px] font-semibold text-foreground hover:bg-muted transition-colors"
           >
-            How we check alerts <span aria-hidden="true" className="ml-1">›</span>
+            How to know a job is real <span aria-hidden="true" className="ml-1">›</span>
           </Link>
           <Link
             to="/contact"

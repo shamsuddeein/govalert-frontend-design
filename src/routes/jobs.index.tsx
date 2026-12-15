@@ -16,6 +16,7 @@ import { safeScrollBehavior } from "../lib/motion";
 import { toast } from "sonner";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
+import { SITE_SELF_DESCRIPTION } from "../lib/siteCopy";
 
 type SortKey = "deadline" | "recent" | "oldest" | "alpha";
 
@@ -393,8 +394,8 @@ function JobsPage() {
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25 font-sans">
       <SeoHead
-        title="Nigerian Government & Public-Sector Job Openings — RecruitmentAlert"
-        description="Browse Nigerian federal, state, and public-sector recruitment openings. Every opening shows its official application link and real closing date."
+        title="Latest Nigerian Government & University Jobs — RecruitmentAlert"
+        description={SITE_SELF_DESCRIPTION}
         canonicalUrl="/jobs"
         jsonLd={[breadcrumbSchema]}
       />
@@ -411,22 +412,22 @@ function JobsPage() {
               <span className="pulsing-dot absolute inline-flex h-full w-full rounded-full bg-primary opacity-75" />
               <span className="relative inline-flex rounded-full h-2 w-2 bg-primary" />
             </span>
-            <span>Recruitment Alerts Feed</span>
+            <span>Latest jobs</span>
           </div>
           <h1 className="text-[clamp(2rem,6vw,2.75rem)] font-bold tracking-tight text-foreground leading-[1.08] break-words">
-            Recruitment Openings
+            Latest jobs
           </h1>
           <p className="text-[15px] text-muted-foreground max-w-2xl font-sans leading-relaxed">
-            Open federal, state, university, and selected employer recruitments. Every listing links to the official source where available, with the real closing date.
+            {SITE_SELF_DESCRIPTION}
           </p>
           <p className="text-xs text-muted-foreground pt-1">
             Government recruitment is free.{" "}
             <Link to="/verification" className="text-primary font-semibold hover:underline underline-offset-2">
-              How to check a notice
+              How to know a job here is real
             </Link>{" "}
             ·{" "}
             <Link to="/contact" className="text-primary font-semibold hover:underline underline-offset-2">
-              Report a fake portal
+              Report a fake site
             </Link>
           </p>
         </div>
@@ -564,11 +565,27 @@ function JobsPage() {
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center justify-between border-b border-border pb-4 font-sans text-xs">
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="font-mono text-muted-foreground">
-                    Showing{" "}
-                    <strong className="text-foreground">
-                      {jobs.length ? `${(currentPage - 1) * PAGE_SIZE + 1}–${(currentPage - 1) * PAGE_SIZE + jobs.length}` : 0}
-                    </strong>{" "}
-                    of <strong className="text-foreground">{totalCount}</strong> listings
+                    {searchParams.status === "closed" ? (
+                      <>
+                        <strong className="text-foreground">{totalCount}</strong> closed{" "}
+                        {totalCount === 1 ? "job" : "jobs"}
+                      </>
+                    ) : counts && !hasActiveFilters ? (
+                      <>
+                        <strong className="text-foreground">{counts.open}</strong> open{" "}
+                        {counts.open === 1 ? "job" : "jobs"}
+                        {counts.closed > 0 ? ` · ${counts.closed} closed below (${counts.total} total)` : ""}
+                      </>
+                    ) : (
+                      <>
+                        Showing{" "}
+                        <strong className="text-foreground">
+                          {jobs.length ? `${(currentPage - 1) * PAGE_SIZE + 1}–${(currentPage - 1) * PAGE_SIZE + jobs.length}` : 0}
+                        </strong>{" "}
+                        of <strong className="text-foreground">{totalCount}</strong>{" "}
+                        {totalCount === 1 ? "job" : "jobs"}
+                      </>
+                    )}
                   </span>
                   {hasActiveFilters && jobs.length > 0 && (
                     <button
@@ -637,10 +654,10 @@ function JobsPage() {
                       <section aria-label="Closed recruitments" className="pt-2">
                         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
                           <h2 className="text-lg font-bold tracking-tight text-foreground">
-                            Closed recruitments ({closedJobs.length})
+                            Closed jobs ({closedJobs.length})
                           </h2>
                           <span className="text-xs text-muted-foreground">
-                            Kept for reference only. Applications have ended.
+                            We leave these up so you can still see them. You cannot apply.
                           </span>
                         </div>
                         <div className="flex flex-col divide-y divide-border border-t border-b border-border">

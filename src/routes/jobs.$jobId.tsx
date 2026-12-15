@@ -16,7 +16,7 @@ import { ShareButtons } from "../components/ShareButtons";
 import { linkifyText } from "../components/linkifyText";
 import { structuredJobDescriptions, jobPositionSummaries } from "../lib/jobStructuredContent";
 import { jobSlug, extractJobRef } from "../lib/jobSlug";
-import { classifyInstitution, detectApplicationMethod } from "../lib/jobTruth";
+import { advertStatesApplicationFree, classifyInstitution, detectApplicationMethod } from "../lib/jobTruth";
 
 // Inline **bold** plus linkify (labelled form links stay labelled).
 function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
@@ -533,28 +533,33 @@ function JobDetailPage() {
   const sourceStatusText = isClosed
     ? "Closed"
     : displayStatus === "verified"
-      ? "Open — traced to official source"
+      ? "Open — checked on employer's site"
       : displayStatus === "likely"
-        ? "Open — source under confirmation"
+        ? "Open — not confirmed on employer's site yet"
         : displayStatus === "new"
           ? "New opening"
-          : "Checking source";
+          : "Still checking";
 
   const breadcrumbText = job.agency_acronym || job.agency_name || "Agency";
   const canonicalSlug = jobSlug(job.title, job.ref);
   const daysLeft = daysLeftLabel(job.closing_date);
   const pageTitle = isClosed
-    ? `${job.title} (Closed) — Recruitment Summary | RecruitmentAlert`
+    ? `${job.title} (Closed) | RecruitmentAlert`
     : `${job.title} — Closing Date & How to Apply | RecruitmentAlert`;
   const applyBefore = unconfirmedApplyBefore(job.closing_date, job.deadline);
+  const statesFree = advertStatesApplicationFree(structuredDescription);
   const freeMetaSuffix =
     institution.kind === "private-university"
-      ? `${job.agency_name} is a private university — direct application is free.`
+      ? statesFree
+        ? `${job.agency_name} is a private university. The university says applying is free.`
+        : `${job.agency_name} is a private university, not a government job.`
       : institution.kind === "private-company"
-        ? "Private employer opening — direct application is free."
-        : "Official Nigerian government recruitment is free.";
+        ? statesFree
+          ? `${job.agency_name} is a private company, not a government job. Application is free on the official careers page.`
+          : `${job.agency_name} is a private company, not a government job.`
+        : "Government recruitment is free.";
   const pageDescription = isClosed
-    ? `${job.title} by ${job.agency_name} (${job.agency_acronym}) closed on ${closingLabel(job.closing_date, job.deadline)}. Archived summary and official portal reference on RecruitmentAlert.`
+    ? `${job.title} by ${job.agency_name} (${job.agency_acronym}) closed on ${closingLabel(job.closing_date, job.deadline)}. We leave it up so you can still see it.`
     : applyBefore
       ? `${job.title} by ${job.agency_name} (${job.agency_acronym}): exact closing date unconfirmed — apply well before ${applyBefore}. Who can apply, positions and how to apply. ${freeMetaSuffix}`
       : `${job.title} by ${job.agency_name} (${job.agency_acronym}): closing date ${closingLabel(job.closing_date, job.deadline)}${daysLeft && !isClosed ? ` (${daysLeft})` : ""}, who can apply, positions and how to apply. ${freeMetaSuffix}`;
@@ -656,22 +661,26 @@ function JobDetailPage() {
 
   const freeQuickAnswer =
     institution.kind === "private-university"
-      ? `Yes. Applying directly through ${job.agency_name} is free. Note that ${job.agency_name} is a private university, not a government agency. Never pay any agent or third party for a form, shortlist, or application slot.`
+      ? statesFree
+        ? `${job.agency_name} is a private university, not a government agency. The university says applying is free. Never pay anyone for a form, shortlist or application slot.`
+        : `${job.agency_name} is a private university, not a government agency. Check the employer's advert before you apply, and never pay any agent or third party for a form, shortlist or application slot.`
       : institution.kind === "private-company"
-        ? `Yes. Application is free on the official ${job.agency_name} careers page. This is a private employer opening, not a government job. Never pay anyone for a form, shortlist, or application slot.`
-        : "Yes. Official Nigerian government recruitment is free. Never pay anyone for a form, shortlist, or application slot.";
+        ? statesFree
+          ? `${job.agency_name} is a private company, not a government job. Application is free on the official careers page. Never pay anyone for a form, shortlist or application slot.`
+          : `${job.agency_name} is a private company, not a government job. Apply only on the official careers page and never pay anyone for a form, shortlist or application slot.`
+        : "Yes. Government recruitment is free. Never pay anyone for a form, shortlist or application slot.";
 
   const howToApplyQuickAnswer = isClosed
-    ? "No — applications for this notice have closed. The official source notice is retained for reference only."
+    ? "No. Applications have closed. We leave this page up so you can still see it."
     : appMethod.method === "paper"
-      ? `This is a paper application — there is no online submission portal. Follow the physical submission steps in Recruitment Details above and confirm them on the official notice${sourceHost ? ` (${sourceHost})` : ""}.`
+      ? `This is a paper application — there is no online portal. Follow the physical submission steps above and check the employer's advert${sourceHost ? ` (${sourceHost})` : ""}.`
       : appMethod.method === "email"
-        ? `Applications are submitted by email${appMethod.emailAddress ? ` to ${appMethod.emailAddress}` : ""}. Follow the exact subject line and attachment instructions in Recruitment Details above and confirm against the official announcement${sourceHost ? ` on ${sourceHost}` : ""}.`
+        ? `${appMethod.singlePdfRequired ? "Send one PDF by email" : "Apply by email"}${appMethod.emailAddress ? ` to ${appMethod.emailAddress}` : ""}. Follow the steps above and check the employer's advert${sourceHost ? ` on ${sourceHost}` : ""}.`
         : appMethod.method === "google-form"
           ? appMethod.hasDistinctOfficialSource
-            ? `${job.agency_name} uses an application form hosted on ${appMethod.applyHost}, linked directly from its official announcement on ${sourceHost}. Confirm the link from ${sourceHost} before submitting personal details.`
-            : `This listing points to an external form (${appMethod.applyHost}) without a separate institutional announcement URL on file. Confirm the form link directly on ${job.agency_name}'s official website before submitting any personal details.`
-          : `Apply directly through the official ${job.agency_acronym} link on this page${sourceHost ? ` (${sourceHost})` : ""}. Do not apply through look-alike sites or anyone asking for payment.`;
+            ? `${job.agency_name} uses a form on ${appMethod.applyHost}, linked from its own advert on ${sourceHost}. Check the link on ${sourceHost} before you enter your details.`
+            : `This job points to an external form (${appMethod.applyHost}) without a separate link on the employer's own site. Check ${job.agency_name}'s website directly before you enter your details.`
+          : `Apply on the employer's own page linked above${sourceHost ? ` (${sourceHost})` : ""}. Do not apply through look-alike sites or anybody asking for money.`;
 
   const quickAnswers = [
     {
@@ -679,8 +688,8 @@ function JobDetailPage() {
       a: isClosed
         ? `Applications are closed. The closing date was ${closingLabel(job.closing_date, job.deadline)}.`
         : applyBefore
-          ? `The exact closing date is unconfirmed. Apply well before ${applyBefore} and confirm the closing date on the official announcement. Advert wording: ${job.deadline}`
-          : `It closes ${closingLabel(job.closing_date, job.deadline)}${daysLeft ? ` — ${daysLeft.toLowerCase()}` : ""}. ${job.deadline && job.closing_date ? `Advert wording: ${job.deadline}` : "Confirm the date on the official announcement before applying."}`,
+          ? `The exact closing date is unconfirmed. Apply well before ${applyBefore} and check the employer's advert. The advert says: ${job.deadline}`
+          : `It closes ${closingLabel(job.closing_date, job.deadline)}${daysLeft ? ` (${daysLeft.toLowerCase()})` : ""}. ${job.deadline && job.closing_date ? `The advert says: ${job.deadline}` : "Check the date on the employer's advert before you apply."}`,
     },
     {
       q: `Is ${job.agency_acronym} recruitment free?`,
@@ -689,10 +698,10 @@ function JobDetailPage() {
     {
       q: isClosed ? `Who could apply for ${job.title}?` : `Who can apply for ${job.title}?`,
       a: isClosed
-        ? `This recruitment is now closed. See the archived eligibility requirements in Recruitment Details above for future reference.`
+        ? `Applications have closed. The requirements are still listed above so you can see them.`
         : requirementLines.length > 0
           ? requirementLines.slice(0, 2).join(" ")
-          : `See the positions and eligibility requirements in Recruitment Details above, then confirm them on the official ${job.agency_acronym} announcement.`,
+          : `See the positions and requirements above, then check them on the employer's own advert.`,
     },
     {
       q: isClosed ? `Are applications still open?` : `How do I apply?`,
@@ -874,7 +883,9 @@ function JobDetailPage() {
             )}
             {!isClosed && appMethod.method === "email" && (
               <p className="text-xs leading-relaxed text-muted-foreground">
-                <strong className="font-semibold text-foreground">Email application:</strong> Submit by email{appMethod.emailAddress ? ` (${appMethod.emailAddress})` : ""} following the exact instructions in Recruitment Details below.
+                <strong className="font-semibold text-foreground">Email application:</strong>{" "}
+                {appMethod.singlePdfRequired ? "Send one PDF by email" : "Apply by email"}
+                {appMethod.emailAddress ? ` to ${appMethod.emailAddress}` : ""}. Follow the steps below.
               </p>
             )}
             {!isClosed && appMethod.method === "google-form" && (
@@ -882,7 +893,7 @@ function JobDetailPage() {
                 {appMethod.hasDistinctOfficialSource && safeSourceHref ? (
                   <>
                     <strong className="font-semibold text-foreground">Why this links to a form ({appMethod.applyHost}):</strong>{" "}
-                    {job.agency_name} published this application form directly inside its official notice on{" "}
+                    {job.agency_name} put this form inside its own advert on{" "}
                     <a
                       href={safeSourceHref}
                       target="_blank"
@@ -891,12 +902,12 @@ function JobDetailPage() {
                     >
                       {sourceHost}
                     </a>
-                    . Confirm the link on {sourceHost} before submitting personal details.
+                    . Check the link on {sourceHost} before you enter your details.
                   </>
                 ) : (
                   <>
                     <strong className="font-semibold text-foreground">External form notice:</strong>{" "}
-                    We do not link directly to a standalone {appMethod.applyHost} form without an institutional source URL on file. Confirm the official form directly on {job.agency_name}&apos;s website before submitting personal details.
+                    We do not link straight to a standalone {appMethod.applyHost} form without a link on the employer&apos;s own site. Check {job.agency_name}&apos;s website directly before you enter your details.
                   </>
                 )}
               </div>
@@ -917,14 +928,9 @@ function JobDetailPage() {
 
         <Divider />
 
-        {/* RECRUITMENT DETAILS SECTION — brought forward for immediate readability */}
+        {/* RECRUITMENT DETAILS SECTION */}
         <section>
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="text-[22px] font-bold tracking-tight text-foreground">Recruitment Details</h2>
-            <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-              Independent summary
-            </span>
-          </div>
+          <h2 className="text-[22px] font-bold tracking-tight text-foreground">Recruitment Details</h2>
           {renderFormattedDescription(structuredDescription)}
 
           {showSeparatePositionsRequirements && positionItems.length >= 2 ? (
@@ -1015,7 +1021,7 @@ function JobDetailPage() {
 
             {isClosed && (
               <p className="text-xs text-muted-foreground font-sans">
-                This recruitment window has closed. Check back or subscribe for future verified openings.
+                Applications have closed. We leave this page up so you can still see it.
               </p>
             )}
           </div>
@@ -1051,7 +1057,7 @@ function JobDetailPage() {
               )}
               {job.deadline && (
                 <div className="min-w-0">
-                  <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Advert deadline wording</dt>
+                  <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">The advert says</dt>
                   <dd className="mt-1 font-medium break-words">{job.deadline}</dd>
                 </div>
               )}
@@ -1106,7 +1112,7 @@ function JobDetailPage() {
               </Link>
             </div>
             <p className="mt-4 text-[12px] leading-relaxed text-muted-foreground">
-              RecruitmentAlert is an independent summary. The official announcement above is the authority — always confirm requirements and closing dates there before applying.
+              This is our summary. The employer&apos;s advert is the real one — check it before you apply.
             </p>
           </div>
         </section>
@@ -1115,9 +1121,6 @@ function JobDetailPage() {
 
         <section aria-label="Quick answers">
           <h2 className="text-[22px] font-bold tracking-tight text-foreground">Quick answers</h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            RecruitmentAlert editorial summary based on the official notice.
-          </p>
           <div className="mt-4 flex flex-col divide-y divide-border border-t border-b border-border">
             {quickAnswers.map((item) => (
               <div key={item.q} className="py-4">

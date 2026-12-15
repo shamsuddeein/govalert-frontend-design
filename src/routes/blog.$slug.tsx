@@ -651,20 +651,20 @@ function BlogPostDetailPage() {
         {!isTechCategory && (
           <div className="max-w-[680px] mx-auto mb-8 rounded-[14px] border border-border bg-muted/60 dark:bg-card p-5 space-y-2.5">
             <p className="text-xs font-bold uppercase tracking-[0.1em] text-foreground">
-              Verify before you apply
+              Check before you apply
             </p>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              Always check an organisation&apos;s genuine portal address in our directory and never pay anyone for a government job form or shortlist.
+              Always check an agency&apos;s real portal address in our directory and do not pay anybody for a government job form or shortlist.
             </p>
             <div className="flex flex-wrap gap-4 pt-1 text-xs font-semibold">
               <Link to="/agencies" className="inline-flex min-h-[32px] items-center text-primary hover:underline underline-offset-4">
                 Check Agency Directory <span aria-hidden="true" className="ml-1">›</span>
               </Link>
               <Link to="/verification" className="inline-flex min-h-[32px] items-center text-primary hover:underline underline-offset-4">
-                How alerts are checked <span aria-hidden="true" className="ml-1">›</span>
+                How to know a job is real <span aria-hidden="true" className="ml-1">›</span>
               </Link>
               <Link to="/contact" className="inline-flex min-h-[32px] items-center text-primary hover:underline underline-offset-4">
-                Report a fake portal <span aria-hidden="true" className="ml-1">›</span>
+                Report a fake site <span aria-hidden="true" className="ml-1">›</span>
               </Link>
             </div>
           </div>
@@ -696,8 +696,8 @@ function BlogPostDetailPage() {
               </p>
               <p className="text-xs text-muted-foreground font-sans mt-1 leading-relaxed">
                 {isFounder
-                  ? "Founder of RecruitmentAlert — independent Nigerian recruitment alerts with official source links and real closing dates."
-                  : "Editorial contributor at RecruitmentAlert."}
+                  ? "Founder of RecruitmentAlert. Posts real Nigerian jobs with the employer's own link and closing date."
+                  : "Contributor at RecruitmentAlert."}
               </p>
             </div>
           </div>

@@ -27,8 +27,8 @@ function TelegramVerificationPage() {
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans selection:bg-secondary/25">
       <SeoHead
-        title="Get Nigerian Recruitment Alerts on Telegram — RecruitmentAlert"
-        description="Join the RecruitmentAlert Telegram channel (@RecruitmentAlertch) and verify our genuine Telegram bot (@govalerts_bot) to avoid Telegram recruitment scams."
+        title="RecruitmentAlert on Telegram"
+        description="Join @RecruitmentAlertch and check @govalerts_bot. Fake bots copy our name and ask for money."
         canonicalUrl="/telegram"
         jsonLd={[breadcrumbSchema]}
       />
@@ -46,12 +46,11 @@ function TelegramVerificationPage() {
             RecruitmentAlert on Telegram
           </h1>
           <p className="text-sm sm:text-base text-muted-foreground leading-relaxed max-w-2xl">
-            Scammers often create clone bots on Telegram to impersonate recruitment platforms and ask for money. Use the official handles below so you know you are on the real RecruitmentAlert channel and bot.
+            Check the username well. Fake bots copy our name and ask for money.
           </p>
           <p className="rounded-[10px] border border-border bg-muted/60 dark:bg-card px-4 py-3 text-xs text-muted-foreground leading-relaxed">
-            <strong className="text-foreground">Independent notice:</strong> RecruitmentAlert and{" "}
-            <code className="font-mono text-foreground">@govalerts_bot</code> are run independently. We are{" "}
-            <strong>not</strong> affiliated with the Federal Government of Nigeria or any hiring agency.
+            <strong className="text-foreground">Not a government site:</strong> RecruitmentAlert and{" "}
+            <code className="font-mono text-foreground">@govalerts_bot</code> are independent. We are not part of the Federal Government, FCSC, or any agency hiring here.
           </p>
         </div>
 
@@ -124,10 +123,10 @@ function TelegramVerificationPage() {
               <svg className="size-5 text-warning shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
               </svg>
-              <h2 className="text-sm font-bold text-foreground">Important Fraud Notice</h2>
+              <h2 className="text-sm font-bold text-foreground">Do not pay anybody</h2>
             </div>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              RecruitmentAlert will NEVER send you private direct messages asking for money, recharge cards, or bank transfers. To ask a question or report a fake Telegram bot or channel, use the{" "}
+              We will never message you first to ask for money. If you open our bot yourself, that is fine. To ask a question or report a fake Telegram bot or channel, use the{" "}
               <Link to="/contact" className="text-primary font-semibold hover:underline underline-offset-2">
                 Contact page
               </Link>

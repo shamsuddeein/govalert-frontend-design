@@ -10,6 +10,7 @@ import { AgencyLogo } from "../components/AgencyLogo";
 import { SeoHead } from "../components/SeoHead";
 import { jobSlug } from "../lib/jobSlug";
 import { blogPosts } from "../lib/blogData";
+import { SITE_SELF_DESCRIPTION } from "../lib/siteCopy";
 import {
   JobCardSkeleton,
   JobListRow,
@@ -94,7 +95,7 @@ function Hero({
       <div className="mx-auto max-w-[1184px] px-4 sm:px-6 w-full min-w-0 grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-center">
         <div className="min-w-0 w-full max-w-3xl space-y-5 text-left">
           <p className="text-xs font-medium text-muted-foreground">
-            Independent alerts site. Not a government agency.
+            {SITE_SELF_DESCRIPTION}
           </p>
 
           <h1 className="text-4xl sm:text-5xl md:text-[56px] font-bold tracking-tight text-foreground leading-[1.06] break-words">
@@ -102,7 +103,7 @@ function Hero({
           </h1>
 
           <p className="text-base sm:text-lg leading-relaxed text-muted-foreground max-w-2xl font-sans">
-            Current recruitment from federal and state agencies, with the official application link and the real closing date for every opening.
+            Federal, state and university jobs that are really open — plus a few private employers we have checked.
           </p>
 
           {/* One pill primary button; chevron text links for the rest (Apple-style) */}
@@ -239,7 +240,7 @@ function ClosingSoon({ soon, loading }: { soon: Job[]; loading: boolean }) {
       <div className="mx-auto max-w-[1184px] px-4 sm:px-6">
         <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Deadlines</p>
         <h2 className="mt-1 text-[28px] sm:text-[32px] font-bold tracking-tight text-foreground">Closing soon</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Openings closing next.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Sorted by closing date. The one closing first is on top.</p>
         <div className="mt-6 flex flex-col divide-y divide-border border-t border-b border-border">
           {soon.map((job) => (
             <Link
@@ -335,7 +336,7 @@ function LatestJobs({
                   {searchQuery && <span className="font-semibold text-primary">&ldquo;{searchQuery}&rdquo;</span>}
                 </span>
               ) : (
-                "Every listing links to the official source, ordered by closing date."
+                "Sorted by closing date. The one closing first is on top."
               )}
             </p>
           </div>
@@ -488,7 +489,7 @@ function EmailCapture() {
                 Get an email when an agency opens
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                One email per new opening, with the closing date and official link. Free, unsubscribe anytime.
+                We email you when a real job opens. You can stop the emails anytime.
               </p>
               <a
                 href="https://t.me/RecruitmentAlertch"
@@ -502,8 +503,8 @@ function EmailCapture() {
             <div>
               <KeywordSubscriptionForm
                 queryText="all openings"
-                headline="New openings by email"
-                description="Closing date and official link in every email."
+                headline="New jobs by email"
+                description="We email you when a real job opens. You can stop the emails anytime."
               />
             </div>
           </div>
@@ -519,9 +520,9 @@ function FreeNotice() {
       <div className="mx-auto max-w-[1184px] px-4 sm:px-6">
         <div className="rounded-[16px] bg-muted/70 dark:bg-card border border-border/70 px-5 py-5 sm:px-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <p className="text-sm sm:text-[15px] leading-relaxed text-foreground font-sans">
-            <span className="font-bold">Official government recruitment in Nigeria is free.</span>{" "}
+            <span className="font-bold">Government recruitment in Nigeria is free.</span>{" "}
             <span className="text-muted-foreground">
-              Never pay for a form, a shortlist, or an application.
+              Do not pay anybody for a form, a shortlist, or a slot.
             </span>
           </p>
           <div className="flex flex-wrap items-center gap-4 shrink-0">
@@ -609,8 +610,7 @@ export function Index() {
     name: "RecruitmentAlert",
     url: "https://www.recruitmentalert.com.ng",
     logo: "https://www.recruitmentalert.com.ng/icon-512.png",
-    description:
-      "Current recruitment from Nigerian federal and state agencies, with the official application link and real closing date for every opening.",
+    description: SITE_SELF_DESCRIPTION,
     sameAs: ["https://t.me/RecruitmentAlertch"],
   };
 
@@ -633,7 +633,7 @@ export function Index() {
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25">
       <SeoHead
         title="RecruitmentAlert — Your Gateway to Nigerian Government Job Opportunities"
-        description="Current recruitment from Nigerian federal and state agencies, with the official application link and the real closing date for every opening."
+        description={SITE_SELF_DESCRIPTION}
         canonicalUrl="/"
         jsonLd={[organizationSchema, websiteSchema]}
       />

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { isAuthenticated, api } from "../lib/api";
+import { SITE_SELF_DESCRIPTION } from "../lib/siteCopy";
 
 export const THEME_CHANGE_EVENT = "recruitmentalert-theme-change";
 
@@ -286,7 +287,7 @@ export function Nav() {
                   className="flex items-center min-h-[44px] px-3 rounded-[8px] text-[15px] font-medium text-foreground hover:bg-muted transition-colors"
                   activeProps={{ className: "bg-primary/10 text-primary font-semibold" }}
                 >
-                  Search Openings
+                  Search jobs
                 </Link>
               </div>
 
@@ -360,17 +361,17 @@ export function Footer() {
     {
       heading: "Directory",
       links: [
-        { label: "Job Openings", to: "/jobs" },
-        { label: "Advanced Search", to: "/search" },
-        { label: "Agency Directory", to: "/agencies" },
-        { label: "Telegram Alerts", to: "/telegram" },
+        { label: "Latest jobs", to: "/jobs" },
+        { label: "Search jobs", to: "/search" },
+        { label: "Agencies", to: "/agencies" },
+        { label: "Telegram alerts", to: "/telegram" },
       ],
     },
     {
       heading: "Guides & Safety",
       links: [
-        { label: "Blog & Guides", to: "/blog" },
-        { label: "How Notices Are Checked", to: "/verification" },
+        { label: "Guides", to: "/blog" },
+        { label: "How to know a job is real", to: "/verification" },
         { label: "FAQ", to: "/faq" },
         { label: "Contact", to: "/contact" },
       ],
@@ -393,7 +394,7 @@ export function Footer() {
           <div className="col-span-2 md:col-span-1">
             <Logo />
             <p className="mt-4 max-w-xs text-xs leading-relaxed text-muted-foreground">
-              RecruitmentAlert is an independent alerts service, not affiliated with the Federal Government of Nigeria. Every opening links to the official application source with its real closing date.
+              {SITE_SELF_DESCRIPTION}
             </p>
           </div>
           {cols.map((c) => (
@@ -419,7 +420,7 @@ export function Footer() {
             {"© " + new Date().getFullYear() + " RecruitmentAlert. All rights reserved."}
           </p>
           <p className="text-[11px] text-muted-foreground">
-            Agency logos are shown for identification only and do not imply endorsement.
+            Logos only help you recognise the agency. They don&apos;t mean the agency supports us.
           </p>
         </div>
       </div>

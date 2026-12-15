@@ -29,6 +29,8 @@ const AGENCY_CATEGORIES = [
   "Health",
   "Education",
   "Transport and Infrastructure",
+  "Technology & Telecoms",
+  "Environment & Agriculture",
   "Statistics & Data",
   "Judiciary & Legal",
   "Other",

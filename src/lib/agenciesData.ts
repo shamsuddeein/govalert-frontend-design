@@ -58,11 +58,11 @@ export const agenciesData: Agency[] = [
   {
     short: "NCS",
     name: "Nigeria Customs Service",
-    category: "Civil Service",
+    category: "Security and Law Enforcement",
     portalStatus: "online",
     lastChecked: "5 mins ago",
     description:
-      "The Nigeria Customs Service (NCS) is a paramilitary organization under the Federal Ministry of Finance. It is responsible for the collection of customs revenue, prevention of smuggling activities, and trade facilitation across all land borders and maritime ports.",
+      "Customs officers check goods coming into and leaving Nigeria, collect duty at borders and ports, and stop smuggling. Follow if you want officer or support work (ICT, accounts, driving).",
     activeCount: 1,
     historyCount: 9,
     officialWebsite: "https://customs.gov.ng",
@@ -118,7 +118,7 @@ export const agenciesData: Agency[] = [
     portalStatus: "warning",
     lastChecked: "4 mins ago",
     description:
-      "The Central Bank of Nigeria (CBN) is the apex monetary authority of the Federal Republic of Nigeria. It regulates the financial sector, manages the Naira, controls inflation, and drives national monetary policy guidelines.",
+      "CBN controls Nigeria's money policy and supervises banks. Openings are rare, so fake CBN adverts are common. Be extra careful.",
     activeCount: 1,
     historyCount: 3,
     officialWebsite: "https://cbn.gov.ng",
@@ -142,11 +142,11 @@ export const agenciesData: Agency[] = [
   {
     short: "NAF",
     name: "Nigerian Air Force",
-    category: "Civil Service",
+    category: "Security and Law Enforcement",
     portalStatus: "closed",
     lastChecked: "1h ago",
     description:
-      "The Nigerian Air Force (NAF) is the air branch of the Nigerian Armed Forces. It stands as one of the largest in Africa, charged with securing Nigeria's airspace, conducting aerial reconnaissance, and supporting land and maritime forces.",
+      "The air branch of the Nigerian Armed Forces. Recruits airmen and airwomen (BMTC) and Direct Short Service officers across engineering, medical and flying trades.",
     activeCount: 0,
     historyCount: 11,
     officialWebsite: "https://airforce.mil.ng",
@@ -198,11 +198,11 @@ export const agenciesData: Agency[] = [
   {
     short: "NIMC",
     name: "National Identity Management Commission",
-    category: "Energy and Resources",
+    category: "Technology & Telecoms",
     portalStatus: "online",
     lastChecked: "8 mins ago",
     description:
-      "The National Identity Management Commission (NIMC) is the federal body responsible for national identification systems, biometric databases, National Identification Number (NIN) registrations, and identity verification.",
+      "Runs Nigeria's National Identification Number (NIN) database and identity checks. Hires enrolment officers, software engineers, database admins and support staff.",
     activeCount: 1,
     historyCount: 4,
     officialWebsite: "https://nimc.gov.ng",
@@ -246,7 +246,7 @@ export const agenciesData: Agency[] = [
     portalStatus: "online",
     lastChecked: "15 mins ago",
     description:
-      "The Nigeria Police Force is the lead internal security agency in Nigeria, operating across all 36 states and the Federal Capital Territory under the Police Service Commission.",
+      "Nigeria's police force across all 36 states and the FCT. Recruits Police Constables and Specialist officers jointly with the Police Service Commission.",
     activeCount: 1,
     historyCount: 14,
     officialWebsite: "https://npf.gov.ng",
@@ -290,7 +290,7 @@ export const agenciesData: Agency[] = [
     portalStatus: "online",
     lastChecked: "45 mins ago",
     description:
-      "The Federal Ministry of Health formulations govern primary, secondary, and tertiary public healthcare assets. It oversees national medical commissions and coordinates health worker recruitment programs.",
+      "Makes national health policy. Most health workers are hired by federal hospitals and agencies under it — follow those pages too.",
     activeCount: 1,
     historyCount: 8,
     officialWebsite: "https://health.gov.ng",

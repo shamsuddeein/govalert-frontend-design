@@ -183,8 +183,8 @@ function BlogIndexPage() {
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans selection:bg-secondary/25">
       <SeoHead
-        title="Recruitment Guides and Tech Tutorials — RecruitmentAlert Blog"
-        description="Practical articles on spotting fake Nigerian recruitment portals, checking official .gov.ng addresses, and technical career guides."
+        title="Guides: How to Apply and How to Avoid Scams — RecruitmentAlert"
+        description="Guides that help you apply safely — prepare documents, check official portals, avoid scams, understand what happens after you apply."
         canonicalUrl="/blog"
         jsonLd={[breadcrumbSchema]}
       />
@@ -200,11 +200,11 @@ function BlogIndexPage() {
               Guides
             </span>
             <h1 className="text-[clamp(2rem,6vw,2.75rem)] font-bold tracking-tight text-foreground leading-[1.08] mt-1">
-              Recruitment Guides
+              Guides: how to apply, and how to avoid scams
             </h1>
           </div>
           <p className="text-sm sm:text-base text-muted-foreground max-w-2xl leading-relaxed">
-            Guides on spotting fake recruitment portals, checking real .gov.ng addresses, applying properly, and tech tutorials.
+            Guides that help you apply safely — prepare documents, check official portals, avoid scams, understand what happens after you apply.
           </p>
 
           {/* Category Filter Tabs + Search */}

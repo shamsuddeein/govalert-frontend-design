@@ -23,7 +23,7 @@ const applicantChecks = [
   },
   {
     title: "Only fill a Google Form if you found it on the employer's own site",
-    detail: "A few Nigerian universities genuinely use Google Forms linked from their .edu.ng site, while scammers circulate standalone forms on WhatsApp. Always confirm the form on the employer's website first.",
+    detail: "A few Nigerian universities link a Google Form from their .edu.ng site, while scammers share standalone forms on WhatsApp. Always confirm the form on the employer's website first.",
   },
 ];
 
@@ -40,8 +40,8 @@ function VerificationPage() {
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25 font-sans">
       <SeoHead
-        title="How to Check Any Nigerian Recruitment Notice — RecruitmentAlert"
-        description="Every RecruitmentAlert listing carries its official source link and real closing date. Learn how to confirm official domains, read status labels, and spot recruitment scams."
+        title="How to Know a Job Here Is Real — RecruitmentAlert"
+        description="Each job shows where we found it and the real closing date. Four simple checks before you apply."
         canonicalUrl="/verification"
         jsonLd={breadcrumbSchema}
       />
@@ -56,10 +56,10 @@ function VerificationPage() {
             Checks
           </p>
           <h1 className="mt-3 text-[clamp(2rem,6vw,2.75rem)] font-bold tracking-tight text-foreground leading-[1.08]">
-            How to check a recruitment notice
+            How to know a job here is real
           </h1>
           <p className="mt-4 text-base sm:text-lg leading-relaxed text-muted-foreground">
-            Do not trust any website blindly, including this one. Every listing here carries the official source link and the real closing date so you can confirm it yourself before applying.
+            Do not trust any website blindly, including ours. Each job shows where we found it and the real closing date so you can confirm it yourself before you apply.
           </p>
         </div>
 
@@ -91,25 +91,25 @@ function VerificationPage() {
             <div className="py-4 flex flex-col sm:flex-row sm:items-baseline gap-2 sm:gap-6">
               <div className="w-40 shrink-0"><StatusBadge status="verified" /></div>
               <p className="text-sm leading-relaxed text-muted-foreground">
-                Open listing matched to the employer&apos;s official notice or portal, with the closing date recorded.
+                Open now. Checked on the employer&apos;s own website, with the closing date from the advert.
               </p>
             </div>
             <div className="py-4 flex flex-col sm:flex-row sm:items-baseline gap-2 sm:gap-6">
               <div className="w-40 shrink-0"><StatusBadge status="likely" /></div>
               <p className="text-sm leading-relaxed text-muted-foreground">
-                Real announcement, but the direct portal link or exact closing date is still being confirmed.
+                It looks real, but we have not confirmed it on the employer&apos;s own site yet. Check there before you apply.
               </p>
             </div>
             <div className="py-4 flex flex-col sm:flex-row sm:items-baseline gap-2 sm:gap-6">
               <div className="w-40 shrink-0"><StatusBadge status="unknown" /></div>
               <p className="text-sm leading-relaxed text-muted-foreground">
-                Source details are still being checked. Confirm directly on the employer&apos;s website before applying.
+                We are still checking this one.
               </p>
             </div>
             <div className="py-4 flex flex-col sm:flex-row sm:items-baseline gap-2 sm:gap-6">
               <div className="w-40 shrink-0"><StatusBadge status="closed" /></div>
               <p className="text-sm leading-relaxed text-muted-foreground">
-                The closing date has passed (Nigeria time) or applications have ended. Kept for reference only.
+                We leave it up so you can still see it. You cannot apply.
               </p>
             </div>
           </div>

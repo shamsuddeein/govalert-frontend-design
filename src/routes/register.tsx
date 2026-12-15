@@ -117,7 +117,7 @@ function RegisterPage() {
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Create an account</h1>
             <p className="mt-1.5 text-sm text-muted-foreground">
-              Save jobs, keep their deadlines in one place, and follow matching recruitment alerts.
+              Save jobs, keep their closing dates in one place, and get alerts for agencies you follow.
             </p>
           </div>
 

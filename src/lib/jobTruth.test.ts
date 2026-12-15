@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { classifyInstitution, detectApplicationMethod, isThirdPartyFormUrl } from "./jobTruth";
+import {
+  advertStatesApplicationFree,
+  classifyInstitution,
+  detectApplicationMethod,
+  isThirdPartyFormUrl,
+} from "./jobTruth";
 
 describe("classifyInstitution", () => {
   it("classifies Claretian University and Fortune University as private universities even under Education category", () => {
@@ -14,7 +19,7 @@ describe("classifyInstitution", () => {
 
     expect(
       classifyInstitution({
-        name: "Fortune University, Igbotako",
+        name: "Fortune University, Magama",
         acronym: "FU",
         slug: "fortune-university",
         category: "Education",
@@ -66,16 +71,23 @@ describe("detectApplicationMethod", () => {
     expect(res.ctaLabel).toBe("Open official announcement");
   });
 
-  it("detects email application on Claretian University and extracts the employer email", () => {
+  it("detects email application and single-PDF requirement on Claretian University", () => {
     const res = detectApplicationMethod({
       title: "Claretian University Academic Staff Recruitment 2026",
-      description: "## How to apply\n\n1. Send your CV and credentials to registrar@claretianuniversity.edu.ng before the closing date.",
+      description: "## How to apply\n\n1. Send your CV and certificates as one PDF to registrar@claretianuniversity.edu.ng before the closing date.",
       sourceUrl: "https://claretianuniversity.edu.ng/careers",
       agencyAcronym: "CUN",
     });
     expect(res.method).toBe("email");
     expect(res.emailAddress).toBe("registrar@claretianuniversity.edu.ng");
+    expect(res.singlePdfRequired).toBe(true);
     expect(res.ctaLabel).toBe("Open official announcement");
+  });
+
+  it("only marks private adverts as free when the advert text explicitly says so", () => {
+    expect(advertStatesApplicationFree("The university says applying is free.")).toBe(true);
+    expect(advertStatesApplicationFree("Application is free on the official careers page.")).toBe(true);
+    expect(advertStatesApplicationFree("Send one PDF by email to registrar@claretianuniversity.edu.ng.")).toBe(false);
   });
 
   it("flags Google Forms (FUHSO) and distinguishes verified institutional source vs standalone form", () => {

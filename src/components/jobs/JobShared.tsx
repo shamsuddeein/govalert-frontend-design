@@ -94,11 +94,11 @@ export function KeywordSubscriptionForm({
   const resolvedHeadline =
     headline ??
     (isSpecificQuery
-      ? `Get an email when a "${queryText.trim()}" opening is published.`
-      : "Get new recruitment openings by email.");
+      ? `Get an email when a "${queryText.trim()}" job opens.`
+      : "Get new jobs by email.");
   const resolvedDescription =
     description ??
-    "One email per confirmed opening with the closing date and official source. Every alert email includes a one-click unsubscribe link.";
+    "We email you when a real job opens. You can stop the emails anytime.";
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -216,14 +216,14 @@ export function JobsEmptyState({
 
       <div className="max-w-md space-y-1.5">
         <h3 className="text-base sm:text-lg font-bold text-foreground font-sans leading-snug">
-          {queryText ? `No open matches for "${queryText}" right now.` : "No matching recruitment alerts right now."}
+          {queryText ? `No open jobs for "${queryText}" right now.` : "No open jobs right now."}
         </h3>
         <p className="text-xs sm:text-sm text-muted-foreground font-sans leading-relaxed">
-          We only publish openings traced to an official notice. Subscribe below and we will email you when a matching opening is confirmed, or browse the{" "}
+          We only post jobs checked on the employer&apos;s own site. Leave your email below and we will write when one opens, or check the{" "}
           <Link to="/agencies" className="text-primary font-medium hover:underline underline-offset-2">
             agency directory
           </Link>{" "}
-          to check official portals directly.
+          for official portal addresses.
         </p>
       </div>
 
@@ -456,10 +456,10 @@ export function JobListRow({
         <Link
           to="/jobs/$jobId"
           params={{ jobId: slug }}
-          aria-label={`View details for ${job.title} (${job.agencyShort})`}
+          aria-label={`${isClosed ? "See closed advert" : "See how to apply"} for ${job.title} (${job.agencyShort})`}
           className="inline-flex items-center min-h-[36px] py-1.5 text-sm font-semibold text-primary hover:underline underline-offset-4"
         >
-          View details <span aria-hidden="true" className="ml-1">›</span>
+          {isClosed ? "See closed advert" : "See how to apply"} <span aria-hidden="true" className="ml-1">›</span>
         </Link>
       </div>
     </article>

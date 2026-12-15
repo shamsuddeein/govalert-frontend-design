@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { Nav, Footer } from "../components/layout";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
+import { SITE_SELF_DESCRIPTION } from "../lib/siteCopy";
 
 export const Route = createFileRoute("/about")({
   component: AboutPage,
@@ -20,8 +21,8 @@ function AboutPage() {
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25 font-sans">
       <SeoHead
-        title="About RecruitmentAlert — How Each Alert Is Checked"
-        description="An independent alerts service. Each Nigerian government recruitment notice is checked against its official source, and only real openings are posted."
+        title="About RecruitmentAlert"
+        description={SITE_SELF_DESCRIPTION}
         canonicalUrl="/about"
         jsonLd={[breadcrumbSchema]}
       />
@@ -39,18 +40,18 @@ function AboutPage() {
             About RecruitmentAlert
           </h1>
           <p className="mt-4 text-base sm:text-lg leading-relaxed text-muted-foreground">
-            An independent alerts service. Each Nigerian government recruitment notice is checked against its official source, and only the ones that are real are posted.
+            {SITE_SELF_DESCRIPTION}
           </p>
         </div>
 
         <section className="mt-12 border-t border-border pt-10">
           <h2 className="text-2xl font-bold tracking-tight text-foreground">What we do</h2>
           <p className="mt-4 text-base leading-relaxed text-foreground">
-            When a federal or state ministry, department, agency, or public institution announces a recruitment, the notice is checked against its official website. We confirm the closing date and the real application link, and only then is the alert posted here.
+            We find government and university jobs, check them on the employer&apos;s own website, then post them with the real closing date.
           </p>
           <p className="mt-4 text-sm text-muted-foreground leading-relaxed">
             <Link to="/verification" className="text-primary font-semibold hover:underline underline-offset-4">
-              How notices are checked <span aria-hidden="true">›</span>
+              How to know a job here is real <span aria-hidden="true">›</span>
             </Link>
           </p>
         </section>
@@ -58,22 +59,22 @@ function AboutPage() {
         <section className="mt-12 border-t border-border pt-10">
           <h2 className="text-2xl font-bold tracking-tight text-foreground">Why it matters</h2>
           <p className="mt-4 text-base leading-relaxed text-foreground">
-            Unverified websites frequently copy official government logos, fabricate deadline dates, and charge applicants fees for form submissions or screening pins. Official government recruitment in Nigeria requires no payment at any stage. Every notice is compared against the official site so you can see whether a recruitment is real before you spend time or money on it.
+            Fake job websites copy government logos, invent deadlines, and ask applicants to pay for forms or screening pins. Official government recruitment in Nigeria is free. Every job here links to the employer&apos;s own page so you can check it yourself before spending time or money.
           </p>
           <p className="mt-4 text-base leading-relaxed text-foreground">
-            Each alert links straight to the official announcement so you can confirm it yourself. Nothing here is posted on a rumour.
+            Nothing here is posted on a rumour.
           </p>
           <p className="mt-4 text-sm text-muted-foreground leading-relaxed">
-            Agency logos are shown for identification only and never as proof of endorsement.
+            Logos only help you recognise the agency. They don&apos;t mean the agency supports us.
           </p>
         </section>
 
         <section className="mt-12 border-t border-border pt-10">
           <h2 className="text-2xl font-bold tracking-tight text-foreground">Who runs it</h2>
           <p className="mt-4 text-base leading-relaxed text-foreground">
-            It was started by Shamsuddeen Yusuf, a Nigerian software developer who saw too many job seekers lose money to fake recruitment portals and wanted a cleaner, safer way to find government jobs. RecruitmentAlert operates independently and holds no affiliation with any government agency. To read more about the developer behind the site, visit the{" "}
+            RecruitmentAlert was started by Shamsuddeen Yusuf, a developer in Kaduna who saw too many job seekers lose money to fake recruitment sites. We are not part of the Federal Government, FCSC, or any agency hiring here. Read more on the{" "}
             <Link to="/shamsuddeen" className="font-semibold text-primary hover:underline underline-offset-4">
-              Shamsuddeen Yusuf developer profile
+              Shamsuddeen Yusuf profile
             </Link>
             .
           </p>

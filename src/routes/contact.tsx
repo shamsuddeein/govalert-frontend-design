@@ -87,7 +87,7 @@ function ContactPage() {
     setSubmittedNote(null);
 
     if (!name.trim() || !email.trim() || !subject.trim() || !message.trim()) {
-      setSubmitError("Please complete all required fields marked with *.");
+      setSubmitError("Fields marked * are required.");
       return;
     }
 
@@ -155,7 +155,7 @@ function ContactPage() {
               <span>Send a message</span>
             </h2>
             <p className="text-xs text-muted-foreground mb-6">
-              Fields marked with <span className="text-destructive font-semibold" aria-hidden="true">*</span> are required.
+              Fields marked <span className="text-destructive font-semibold">*</span> are required.
             </p>
 
             <form onSubmit={handleSubmit} className="space-y-4" noValidate>
@@ -199,7 +199,7 @@ function ContactPage() {
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
                   <label htmlFor="contact-department" className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                    Inquiry Department
+                    Enquiry Topic
                   </label>
                   <select
                     id="contact-department"
@@ -305,7 +305,7 @@ function ContactPage() {
             <section className="bg-muted/70 dark:bg-card border border-border/70 rounded-[16px] p-6">
               <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-foreground font-sans mb-3 flex items-center gap-2">
                 <AlertTriangle className="size-4 text-warning shrink-0" aria-hidden="true" />
-                <span>Report a fake portal</span>
+                <span>Report a fake site</span>
               </h2>
               <p className="text-sm text-muted-foreground leading-relaxed">
                 If you see a WhatsApp broadcast, Facebook post, or SMS pointing to a recruitment site that does not match the agency&apos;s real domain, send the link here. Look-alike domains are the biggest trap, and reporting them helps warn other applicants.

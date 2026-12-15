@@ -9,6 +9,8 @@ import { isValidEmail } from "../src/lib/validation";
 import { facetCounts, locationMatches, normalizeLocationLabel, searchMatches } from "../src/lib/jobFilters";
 import { keywordMatches, escapeHtml } from "../src/lib/notificationLogic";
 import { agencyLogoIsInitialsFallback } from "../src/lib/agencyLogos";
+import { blogPosts as staticBlogPosts } from "../src/lib/blogData";
+import { structuredJobDescriptions } from "../src/lib/jobStructuredContent";
 import { sendJobEmail, sendContactEmail, sendPasswordResetEmail } from "./email";
 import {
   ensureContentMigrated,
@@ -952,13 +954,84 @@ async function ensurePrivateSectorCategory() {
     // Scrub any token-shaped example string in public blog tutorials (audit P1).
     await client.execute({
       sql: `UPDATE blog_posts
-            SET content = REPLACE(COALESCE(content, ''), '7192847192:AAH9f2kLskP19823k_ExampleTokenHere', '<YOUR_TELEGRAM_BOT_TOKEN>'),
-                body = REPLACE(COALESCE(body, ''), '7192847192:AAH9f2kLskP19823k_ExampleTokenHere', '<YOUR_TELEGRAM_BOT_TOKEN>'),
+            SET content = REPLACE(REPLACE(COALESCE(content, ''), '7192847192:AAH9f2kLskP19823k_ExampleTokenHere', 'YOUR_BOT_TOKEN'), '<YOUR_TELEGRAM_BOT_TOKEN>', 'YOUR_BOT_TOKEN'),
+                body = REPLACE(REPLACE(COALESCE(body, ''), '7192847192:AAH9f2kLskP19823k_ExampleTokenHere', 'YOUR_BOT_TOKEN'), '<YOUR_TELEGRAM_BOT_TOKEN>', 'YOUR_BOT_TOKEN'),
                 updated_at = CURRENT_TIMESTAMP
             WHERE content LIKE '%7192847192:AAH9f2kLskP19823k_ExampleTokenHere%'
-               OR body LIKE '%7192847192:AAH9f2kLskP19823k_ExampleTokenHere%'`,
+               OR body LIKE '%7192847192:AAH9f2kLskP19823k_ExampleTokenHere%'
+               OR content LIKE '%<YOUR_TELEGRAM_BOT_TOKEN>%'
+               OR body LIKE '%<YOUR_TELEGRAM_BOT_TOKEN>%'`,
       args: [],
     }).catch(() => undefined);
+
+    // Fix misclassified agency categories identified in Content Voice Audit.
+    await client.execute({
+      sql: "UPDATE agencies SET category = 'Technology & Telecoms', updated_at = CURRENT_TIMESTAMP WHERE slug IN ('ncc', 'nitda', 'nimc') AND category IN ('Civil Service', 'Energy and Resources', 'OTHER')",
+      args: [],
+    }).catch(() => undefined);
+    await client.execute({
+      sql: "UPDATE agencies SET category = 'Environment & Agriculture', updated_at = CURRENT_TIMESTAMP WHERE slug IN ('fmenv', 'fmard') AND category IN ('Civil Service', 'OTHER')",
+      args: [],
+    }).catch(() => undefined);
+    await client.execute({
+      sql: "UPDATE agencies SET category = 'Judiciary & Legal', updated_at = CURRENT_TIMESTAMP WHERE slug IN ('scn', 'njc', 'bauchi-jsc') AND category IN ('Civil Service', 'OTHER')",
+      args: [],
+    }).catch(() => undefined);
+    await client.execute({
+      sql: "UPDATE agencies SET category = 'Security and Law Enforcement', updated_at = CURRENT_TIMESTAMP WHERE slug IN ('ncs', 'naf') AND category = 'Civil Service'",
+      args: [],
+    }).catch(() => undefined);
+
+    // Refresh static blog rows in DB ONLY if they still carry old AI-template text
+    // so any custom edits saved in /admin are never overwritten.
+    const blogVoiceMarkers: Record<string, string> = {
+      "documents-to-prepare-before-government-recruitment": "that list wins over any general guide",
+      "how-to-write-your-cv-for-nigerian-government-jobs": "Here is that format, section by section, in plain English.",
+      "what-happens-after-you-apply-government-recruitment": "Government recruitment is a multi-stage process",
+      "how-to-build-a-telegram-bot-with-python-and-django-that-sends-automatic-notifications": "Building real-time notification infrastructure",
+      "how-to-spot-a-fake-nnpc-recruitment": "7 definitive warning signs",
+      "official-gov-ng-recruitment-portals-the-verified-list-for-2026": "master verified directory",
+      "why-legitimate-nigerian-government-jobs-never-ask-for-payment": "anti-graft laws",
+    };
+    for (const post of staticBlogPosts) {
+      const marker = blogVoiceMarkers[post.slug];
+      if (!marker) continue;
+      await client.execute({
+        sql: `UPDATE blog_posts
+              SET title = ?, excerpt = ?, meta_description = ?, content = ?, body = ?, updated_at = CURRENT_TIMESTAMP
+              WHERE slug = ? AND (COALESCE(content, '') LIKE ? OR COALESCE(body, '') LIKE ? OR COALESCE(excerpt, '') LIKE ?)`,
+        args: [
+          post.title,
+          post.excerpt,
+          post.meta_description || post.excerpt,
+          post.content,
+          post.content,
+          post.slug,
+          `%${marker}%`,
+          `%${marker}%`,
+          `%${marker}%`,
+        ],
+      }).catch(() => undefined);
+    }
+
+    // Light human-voice polish on live alert rows where exact old phrases remain.
+    await client.execute({
+      sql: `UPDATE alerts
+            SET description = REPLACE(COALESCE(description, ''), 'five days only', 'You have only five days.'),
+                updated_at = CURRENT_TIMESTAMP
+            WHERE description LIKE '%five days only%'`,
+      args: [],
+    }).catch(() => undefined);
+    for (const [ref, text] of Object.entries(structuredJobDescriptions)) {
+      const idNum = parseInt(ref.replace(/[^0-9]/g, ""), 10);
+      if (!Number.isFinite(idNum) || idNum <= 0) continue;
+      await client.execute({
+        sql: `UPDATE alerts
+              SET description = ?, updated_at = CURRENT_TIMESTAMP
+              WHERE id = ? AND (COALESCE(description, '') LIKE '%Last verified%' OR COALESCE(description, '') LIKE '%photocopies of your credentials%' OR COALESCE(description, '') LIKE '%where applicable%')`,
+        args: [text, idNum],
+      }).catch(() => undefined);
+    }
     hasEnsuredPrivateSector = true;
   } catch (err) {
     console.warn("Failed to ensure Private Sector category:", err);
@@ -979,7 +1052,7 @@ async function ensureBugHuntCleanup() {
     hasEnsuredBugHuntCleanup = true;
   } catch (err) { console.warn("Bug-hunt cleanup failed:", err); }
 }
-const STARTUP_PATCH_MARKER = "startup-patches-v2";
+const STARTUP_PATCH_MARKER = "startup-patches-v3";
 let startupPatchesPromise: Promise<void> | null = null;
 function ensureStartupDataPatches(): Promise<void> {
   if (!startupPatchesPromise) {

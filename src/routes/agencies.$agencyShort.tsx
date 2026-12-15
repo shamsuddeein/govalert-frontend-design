@@ -3,7 +3,7 @@ import { useState, useEffect } from "react";
 import { Nav, Footer, Divider } from "../components/layout";
 import { StatusBadge, KeywordSubscriptionForm, type Status } from "../components/jobs/JobShared";
 import { api, ApiAgency, safeExternalUrl, validateAndSanitizeAgency } from "../lib/api";
-import { classifyInstitution } from "../lib/jobTruth";
+import { advertStatesApplicationFree, classifyInstitution } from "../lib/jobTruth";
 import { getAgencyProfileDescription } from "../lib/agencyProfiles";
 import { fetchAgencyDetailForSsr, fetchAgencyJobsForSsr } from "../lib/ssr-data";
 import { safeFormatDate, closingLabel, daysLeftLabel, isJobClosed } from "../lib/formatDate";
@@ -188,18 +188,39 @@ function AgencyProfilePage() {
   const closedJobs = allJobs.filter((job) => isJobClosed(job.status === "new" ? "verified" : job.status, job.closingDate));
 
   const isRecruiting = openJobs.length > 0;
+  const soonestOpen = openJobs[0];
+  const soonestClosing = soonestOpen ? closingLabel(soonestOpen.closingDate, soonestOpen.deadline) : "";
+  const isNbPrivateFree =
+    (agency.slug || "").toLowerCase() === "nigerian-breweries" ||
+    advertStatesApplicationFree(agency.description);
+
   const statusAnswer = isRecruiting
-    ? `Yes, ${openJobs.length} ${agency.acronym} opening${openJobs.length === 1 ? " is" : "s are"} currently open on RecruitmentAlert, with the official source and closing date below.`
-    : safePortalUrl
-      ? `No open ${agency.acronym} recruitment is currently listed on RecruitmentAlert. Check the official portal linked above (${portalHostname}) for new announcements, and never pay anyone claiming a hidden form or shortlist.`
-      : `No open ${agency.acronym} recruitment is currently listed on RecruitmentAlert. Confirm any recruitment claim directly through ${agency.name}'s official channels, and never pay anyone for a form or shortlist.`;
+    ? institution.kind === "private-university"
+      ? `${agency.name} is a private university, not a government job.${soonestClosing ? ` Closes ${soonestClosing}.` : ""} Follow the application steps on the job page below.`
+      : institution.kind === "private-company"
+        ? `${agency.name} is a private company, not a government job.${soonestClosing ? ` Closes ${soonestClosing}.` : ""} Apply on their official careers page.`
+        : `Yes, ${agency.acronym} is recruiting.${soonestClosing ? ` Closes ${soonestClosing}.` : ""} Apply only through the official link on the job page — not through anybody's WhatsApp number.`
+    : institution.kind === "private-university"
+      ? `Not on RecruitmentAlert. ${agency.name} is a private university, not a government job. No open job is listed here right now.`
+      : institution.kind === "private-company"
+        ? `Not on RecruitmentAlert. ${agency.name} is a private company, not a government job. No open job is listed here right now.`
+        : `Not on RecruitmentAlert. We have no opening to show you today. That is not the same as saying they will never recruit — nothing official has reached us yet.`;
+
+  const whatToDoNow =
+    !isRecruiting && safePortalUrl
+      ? `Leave your email below and we will write when a real opening comes, with the closing date and official source. Check ${portalHostname} yourself from time to time.`
+      : !isRecruiting
+        ? `Leave your email below and we will write when a real opening comes, with the closing date and official source.`
+        : "";
 
   const freeAnswer =
     institution.kind === "private-university"
-      ? `Yes. Applying directly through ${agency.name} is free. Note that ${agency.name} is a private university, not a government agency. Never pay any third party for a form, shortlist, or application slot.`
+      ? `${agency.name} is a private university, not a government job. Check the employer's advert before you apply, and never pay any third party or agent for a form, a slot or a shortlist.`
       : institution.kind === "private-company"
-        ? `Yes. Application is free on the official ${agency.name} careers page. This is a private company programme, not a government job. Never pay anyone for a form, shortlist, or application slot.`
-        : "Yes. Official Nigerian government recruitment is free. Never pay for a form, shortlist, or application slot.";
+        ? isNbPrivateFree
+          ? `${agency.name} is a private company, not a government job. Application is free on the official careers page. Never pay anybody for this application.`
+          : `${agency.name} is a private company, not a government job. Apply only on the official careers page and do not pay any third party.`
+        : "Do not pay anybody. Government recruitment is free. If somebody asks for money for a form, a slot or a shortlist, it is a scam. Walk away.";
 
   const pageTitle = `Is ${agency.acronym} Recruiting Now? ${agency.acronym} Recruitment & Official Portal | RecruitmentAlert`;
   const pageMetaDescription = `${statusAnswer} ${agency.name} recruitment status on RecruitmentAlert.`;
@@ -291,18 +312,27 @@ function AgencyProfilePage() {
           <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Recruitment status</p>
           <h2 className="mt-1 text-[20px] font-bold tracking-tight text-foreground">Is {agency.acronym} recruiting now?</h2>
           <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">{statusAnswer}</p>
+          {whatToDoNow && (
+            <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">{whatToDoNow}</p>
+          )}
           <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">
             {institution.kind === "private-university" ? (
               <>
-                <span className="font-bold text-foreground">Direct application is free.</span> {agency.name} is a private university, not a government agency. Never pay any third party for a form or shortlist.
+                <span className="font-bold text-foreground">Private university, not a government job.</span> Check the advert before you apply, and do not pay any third party for a form or shortlist.
               </>
             ) : institution.kind === "private-company" ? (
-              <>
-                <span className="font-bold text-foreground">Application is free</span> on the official company careers page. This is a private company programme, not a government job. Never pay anyone for this application.
-              </>
+              isNbPrivateFree ? (
+                <>
+                  <span className="font-bold text-foreground">Application is free</span> on the official careers page. This is a private company, not a government job. Do not pay anybody for this application.
+                </>
+              ) : (
+                <>
+                  <span className="font-bold text-foreground">Private company, not a government job.</span> Apply only on the official careers page and do not pay any third party.
+                </>
+              )
             ) : (
               <>
-                <span className="font-bold text-foreground">Official government recruitment is free.</span> Never pay for a form, a shortlist, or an application.
+                <span className="font-bold text-foreground">Do not pay anybody.</span> Government recruitment is free. If somebody asks for money for a form, a slot or a shortlist, it is a scam. Walk away.
               </>
             )}
           </p>
@@ -349,20 +379,18 @@ function AgencyProfilePage() {
             </div>
           ) : (
             <div className="mt-5 flex flex-col items-center justify-center rounded-[16px] bg-muted/60 dark:bg-card border border-border/70 p-6 sm:p-10 text-center space-y-5">
-              <svg className="size-10 text-muted-foreground" fill="none" stroke="currentColor" strokeWidth="1.25" viewBox="0 0 24 24" aria-hidden="true">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-              </svg>
               <div className="space-y-1.5 max-w-md">
                 <h3 className="text-[17px] font-semibold text-foreground">
-                  No open recruitment posted for {agency.acronym} right now
+                  Get an email when {agency.acronym} opens
                 </h3>
                 <p className="text-[14px] text-muted-foreground">
-                  Get an email when {agency.acronym} opens recruitment, or follow our Telegram channel.
+                  We will send you the closing date and the employer&apos;s own link as soon as a real job is posted.
                 </p>
               </div>
               <KeywordSubscriptionForm
                 queryText={agency.acronym}
-                headline={`Notify me when ${agency.acronym} opens recruitment`}
+                headline={`Notify me when ${agency.acronym} opens`}
+                description="We email you when a real job opens. You can stop the emails anytime."
               />
               <a
                 href="https://t.me/RecruitmentAlertch"
@@ -385,7 +413,7 @@ function AgencyProfilePage() {
                 Past / Closed Recruitments ({closedJobs.length})
               </h2>
               <p className="mt-1 text-xs text-muted-foreground">
-                Kept for reference only. Applications are closed.
+                We leave these up so you can still see them. You cannot apply.
               </p>
               <div className="mt-4 flex flex-col divide-y divide-border border-t border-b border-border">
                 {closedJobs.map((job) => (

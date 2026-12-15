@@ -391,6 +391,9 @@ function AdminJobsCreate() {
                     <option value="Education">Education</option>
                     <option value="Health">Health</option>
                     <option value="Transport and Infrastructure">Transport and Infrastructure</option>
+                    <option value="Technology & Telecoms">Technology &amp; Telecoms</option>
+                    <option value="Environment & Agriculture">Environment &amp; Agriculture</option>
+                    <option value="Judiciary & Legal">Judiciary &amp; Legal</option>
                     <option value="Civil Service">Civil Service</option>
                     <option value="Energy and Resources">Energy and Resources</option>
                     <option value="Private Sector">Private Sector</option>

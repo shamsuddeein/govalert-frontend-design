@@ -14,6 +14,7 @@ import { fetchJobsListForSsr, fetchAgenciesListForSsr } from "../lib/ssr-data";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 import { jobSlug } from "../lib/jobSlug";
+import { SITE_SELF_DESCRIPTION } from "../lib/siteCopy";
 
 type SortKey = "deadline" | "recent" | "oldest" | "alpha";
 const ALLOWED_SORTS = new Set<SortKey>(["deadline", "recent", "oldest", "alpha"]);
@@ -73,7 +74,7 @@ export const Route = createFileRoute("/search")({
             agency: deps.agency,
             category: deps.category,
             location: deps.location,
-            status: deps.status,
+            status: deps.status === "all" ? "" : deps.status || "open",
             ordering: sortToOrdering(deps.sort),
             pageSize: 50,
           },
@@ -214,7 +215,7 @@ function SearchPage() {
           search: params.q || undefined,
           category: params.category || undefined,
           state: params.location || undefined,
-          status: params.status || undefined,
+          status: params.status === "all" ? undefined : params.status || "open",
           agency: params.agency || undefined,
           sortBy: params.sort,
           page: 1,
@@ -369,8 +370,8 @@ function SearchPage() {
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between selection:bg-secondary/25">
       <SeoHead
-        title="Search Nigerian Job Listings — Government & Public-Sector Openings | RecruitmentAlert"
-        description="Search current Nigerian recruitment openings by keyword, agency, category and state. Every listing shows its official application link and real closing date."
+        title="Search Jobs — RecruitmentAlert"
+        description={SITE_SELF_DESCRIPTION}
         canonicalUrl="/search"
         noindex={Boolean(debouncedKeyword || agency || category || location || status)}
         jsonLd={[breadcrumbSchema, itemListSchema]}
@@ -382,10 +383,10 @@ function SearchPage() {
         </div>
         <div className="mb-8">
           <h1 className="text-[clamp(2rem,6vw,2.75rem)] font-bold tracking-tight text-foreground leading-[1.08]">
-            Advanced Search
+            Search jobs
           </h1>
           <p className="mt-2 text-sm text-muted-foreground max-w-2xl">
-            Search current openings across federal and state agencies, universities, and selected employers — every listing links to its official application source.
+            {SITE_SELF_DESCRIPTION}
           </p>
         </div>
 
@@ -549,22 +550,22 @@ function SearchPage() {
                   className="min-h-[44px] w-full rounded-[8px] border border-border bg-background px-3 text-base sm:text-xs text-foreground cursor-pointer focus-visible:ring-2 focus-visible:ring-primary focus:border-primary"
                 >
                   <option value="" className="bg-card text-foreground">
-                    All Statuses{counts ? ` (${counts.total})` : ""}
+                    Open jobs only{counts ? ` (${counts.open})` : ""}
                   </option>
-                  <option value="open" className="bg-card text-foreground">
-                    Open{counts ? ` (${counts.open})` : ""}
+                  <option value="all" className="bg-card text-foreground">
+                    All jobs, including closed{counts ? ` (${counts.total})` : ""}
+                  </option>
+                  <option value="closing_soon" className="bg-card text-foreground">
+                    Closing Soon{counts ? ` (${counts.closing_soon})` : ""}
                   </option>
                   <option value="new_opening" className="bg-card text-foreground">
                     New Opening{counts ? ` (${counts.new_opening})` : ""}
                   </option>
                   <option value="verified" className="bg-card text-foreground">
-                    Confirmed Source{counts ? ` (${counts.verified})` : ""}
+                    Checked Source{counts ? ` (${counts.verified})` : ""}
                   </option>
                   <option value="likely" className="bg-card text-foreground">
                     Source Unconfirmed{counts ? ` (${counts.likely})` : ""}
-                  </option>
-                  <option value="closing_soon" className="bg-card text-foreground">
-                    Closing Soon{counts ? ` (${counts.closing_soon})` : ""}
                   </option>
                   <option value="closed" className="bg-card text-foreground">
                     Closed{counts ? ` (${counts.closed})` : ""}
@@ -598,11 +599,33 @@ function SearchPage() {
             </span>
           ) : (
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Found <strong className="text-foreground">{totalCount}</strong> matching{" "}
-              {totalCount === 1 ? "recruitment" : "recruitments"}
+              <strong className="text-foreground">{totalCount}</strong>{" "}
+              {status === "all"
+                ? totalCount === 1
+                  ? "job found"
+                  : "jobs found"
+                : status === "closed"
+                  ? totalCount === 1
+                    ? "closed job found"
+                    : "closed jobs found"
+                  : totalCount === 1
+                    ? "open job found"
+                    : "open jobs found"}
+              {status === "" && counts && counts.closed > 0 && (
+                <>
+                  {" · "}
+                  <button
+                    type="button"
+                    onClick={() => setStatus("all")}
+                    className="text-primary font-semibold hover:underline underline-offset-2 cursor-pointer"
+                  >
+                    Include closed jobs ({counts.closed})
+                  </button>
+                </>
+              )}
               {" · "}
               <Link to="/jobs" className="text-primary font-semibold hover:underline underline-offset-2">
-                Browse full feed
+                See all latest jobs
               </Link>
             </p>
           )}
@@ -644,7 +667,7 @@ function SearchPage() {
           ) : (
             <div className="space-y-10">
               {openResults.length > 0 ? (
-                <section aria-label="Open matching recruitments">
+                <section aria-label="Open jobs">
                   <div className="flex flex-col divide-y divide-border border-t border-b border-border">
                     {openResults.map((job) => (
                       <JobListRow key={job.id} job={job} headingLevel="h2" showLocation />
@@ -660,13 +683,13 @@ function SearchPage() {
               )}
 
               {closedResults.length > 0 && (
-                <section aria-label="Closed matching recruitments" className="pt-2">
+                <section aria-label="Closed jobs" className="pt-2">
                   <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
                     <h2 className="text-lg font-bold tracking-tight text-foreground">
-                      Closed recruitments ({closedResults.length})
+                      Closed jobs ({closedResults.length})
                     </h2>
                     <span className="text-xs text-muted-foreground">
-                      Past openings matching your search — kept for reference.
+                      We leave these up so you can still see them. You cannot apply.
                     </span>
                   </div>
                   <div className="flex flex-col divide-y divide-border border-t border-b border-border">

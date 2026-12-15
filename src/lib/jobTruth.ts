@@ -160,12 +160,26 @@ export type ApplicationMethod = "paper" | "email" | "google-form" | "portal";
 export interface ApplicationMethodInfo {
   method: ApplicationMethod;
   emailAddress: string | null;
+  singlePdfRequired: boolean;
   applyHost: string;
   sourceHost: string;
   ctaLabel: string;
   sourceLabel: string;
   usesExternalForm: boolean;
   hasDistinctOfficialSource: boolean;
+}
+
+/**
+ * Returns true only when the employer's advert text explicitly states that
+ * applying is free. Used so private universities/companies are never falsely
+ * given the government-free sentence unless their own advert says so.
+ */
+export function advertStatesApplicationFree(description?: string | null): boolean {
+  const text = String(description || "");
+  if (!text.trim()) return false;
+  return /\b(?:applying\s+is\s+free|application\s+is\s+free|free\s+to\s+apply|no\s+(?:application\s+)?fee|free\s+of\s+charge|free\s+on\s+the\s+official|says\s+applying\s+is\s+free)\b/i.test(
+    text,
+  );
 }
 
 const PAPER_RE =
@@ -221,6 +235,7 @@ export function detectApplicationMethod(input: {
     return {
       method: "paper",
       emailAddress: null,
+      singlePdfRequired: false,
       applyHost,
       sourceHost,
       ctaLabel: "Open official announcement",
@@ -233,6 +248,7 @@ export function detectApplicationMethod(input: {
   // 2. Email submission (e.g. Claretian University)
   const emailMatchInScope = EMAIL_ACTION_RE.test(searchScope) || EMAIL_ACTION_RE.test(fullText);
   const employerEmail = findEmployerEmail(howToApply || description);
+  const singlePdfRequired = /\b(?:single|one)\s+pdf\b/i.test(fullText);
   const hasDistinctPortalUrl = Boolean(
     input.applyUrl &&
       input.sourceUrl &&
@@ -243,6 +259,7 @@ export function detectApplicationMethod(input: {
     return {
       method: "email",
       emailAddress: employerEmail,
+      singlePdfRequired,
       applyHost,
       sourceHost,
       ctaLabel: "Open official announcement",
@@ -257,6 +274,7 @@ export function detectApplicationMethod(input: {
     return {
       method: "google-form",
       emailAddress: null,
+      singlePdfRequired: false,
       applyHost,
       sourceHost,
       ctaLabel: hasDistinctOfficialSource ? "Open application form" : "Confirm on official site",
@@ -270,6 +288,7 @@ export function detectApplicationMethod(input: {
   return {
     method: "portal",
     emailAddress: null,
+    singlePdfRequired: false,
     applyHost,
     sourceHost,
     ctaLabel: "Apply on official site",

@@ -160,7 +160,10 @@ function AgenciesIndexPage() {
             Agencies and Official Portals
           </h1>
           <p className="text-[15px] text-muted-foreground max-w-3xl leading-relaxed">
-            Official portal addresses for Nigerian federal and state agencies, universities, and selected employers. Agency logos are shown for identification only.
+            {loading
+              ? "Ministries, agencies, universities and employers."
+              : `${agencies.length} ministries, agencies, universities and employers.`}{" "}
+            For each one we show the official portal and any opening we have checked. Logos only help you recognise the organisation. Always finish your application on the official site.
           </p>
         </div>
 
@@ -286,7 +289,7 @@ function AgenciesIndexPage() {
           <>
             <div className="mb-6 border-b border-border/60 pb-3 font-sans">
               <p className="text-[13px] text-muted-foreground">
-                <span className="font-semibold text-foreground">{filteredAgencies.length}</span> registered agencies and employers
+                <span className="font-semibold text-foreground">{filteredAgencies.length}</span> agencies and employers in the directory
               </p>
             </div>
 

@@ -2,6 +2,7 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 import { Nav, Footer } from "../components/layout";
+import { SITE_SELF_DESCRIPTION } from "../lib/siteCopy";
 
 export const Route = createFileRoute("/privacy")({
   component: PrivacyPolicyPage,
@@ -11,8 +12,8 @@ export function PrivacyPolicyPage() {
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25 font-sans">
       <SeoHead
-        title="Privacy Policy — RecruitmentAlert (NDPA 2023 Compliant)"
-        description="Read the Privacy Policy for RecruitmentAlert. NDPA 2023 and NDPR compliant data privacy guidelines for Nigerian job seekers."
+        title="Privacy Policy — RecruitmentAlert"
+        description={SITE_SELF_DESCRIPTION}
         canonicalUrl="/privacy"
       />
       <Nav />
@@ -35,20 +36,20 @@ export function PrivacyPolicyPage() {
 
         <section className="mt-10 border-t border-border pt-8">
           <div className="rounded-[16px] bg-muted/70 dark:bg-card border border-border/70 p-6">
-            <h2 className="text-2xl font-bold tracking-tight text-foreground">1. Our Commitment to Your Privacy</h2>
+            <h2 className="text-2xl font-bold tracking-tight text-foreground">1. Your privacy</h2>
             <p className="mt-4 text-base leading-relaxed text-foreground">
-              RecruitmentAlert.com.ng (&quot;we&quot;, &quot;our&quot;, or &quot;us&quot;) is an independent recruitment alerts platform operated by Shamsuddeen Yusuf (Kaduna, Nigeria), covering Nigerian federal, state, university, and selected employer openings. We respect the privacy of every job seeker who visits our site, creates an account, or subscribes to alerts.
+              {SITE_SELF_DESCRIPTION} RecruitmentAlert.com.ng is run by Shamsuddeen Yusuf in Kaduna, Nigeria.
             </p>
             <p className="mt-4 text-base leading-relaxed text-foreground">
-              This Privacy Policy explains what personal data we collect, why we collect it, how long we retain it, and how you can exercise your legal rights under the <strong>Nigeria Data Protection Act 2023 (NDPA 2023)</strong> and the <strong>Nigeria Data Protection Regulation (NDPR 2019)</strong>.
+              This page explains what personal data we collect, why we collect it, how long we keep it, and your rights under the <strong>Nigeria Data Protection Act 2023 (NDPA 2023)</strong> and the <strong>Nigeria Data Protection Regulation (NDPR 2019)</strong>.
             </p>
           </div>
         </section>
 
         <section className="mt-10 border-t border-border pt-8">
-          <h2 className="text-2xl font-bold tracking-tight text-foreground">2. Personal Data We Collect &amp; Lawful Basis</h2>
+          <h2 className="text-2xl font-bold tracking-tight text-foreground">2. What we collect &amp; why</h2>
           <p className="mt-4 text-base leading-relaxed text-foreground">
-            We collect only the minimum data necessary to deliver recruitment alerts and saved job tools. We never sell or rent your personal data.
+            We collect only what we need to send you alerts and save your jobs. We never sell or rent your personal data.
           </p>
           <div className="mt-6 overflow-x-auto rounded-[12px] border border-border">
             <table className="w-full text-left text-sm">
@@ -83,10 +84,10 @@ export function PrivacyPolicyPage() {
                   <td className="py-3 px-4 align-top text-muted-foreground">Until you disable push notifications in browser or Dashboard Settings</td>
                 </tr>
                 <tr>
-                  <td className="py-3 px-4 align-top font-medium">IP Address &amp; Security Metadata</td>
-                  <td className="py-3 px-4 align-top text-muted-foreground">Abuse prevention, rate-limiting &amp; platform security</td>
+                  <td className="py-3 px-4 align-top font-medium">IP Address &amp; Security Logs</td>
+                  <td className="py-3 px-4 align-top text-muted-foreground">Abuse prevention, rate-limiting, and keeping the site running safely</td>
                   <td className="py-3 px-4 align-top font-medium">Legitimate Interest (s.25(1)(b)(v))</td>
-                  <td className="py-3 px-4 align-top text-muted-foreground">Ephemeral in-memory rate-limit counters; hosting request logs follow provider retention</td>
+                  <td className="py-3 px-4 align-top text-muted-foreground">Short-lived in-memory rate-limit counters; hosting request logs follow provider retention</td>
                 </tr>
               </tbody>
             </table>
@@ -120,7 +121,7 @@ export function PrivacyPolicyPage() {
         <section className="mt-10 border-t border-border pt-8">
           <h2 className="text-2xl font-bold tracking-tight text-foreground">4. Third-Party Infrastructure &amp; Security</h2>
           <p className="mt-4 text-base leading-relaxed text-foreground">
-            We do not share, rent, or sell your personal data with third-party marketers. To operate reliably, we use the following infrastructure providers strictly as data processors:
+            We do not share, rent, or sell your personal data to marketers. We use the services below only to run the site and send alerts:
           </p>
           <ul className="mt-4 list-disc space-y-2.5 pl-5 text-base leading-relaxed text-muted-foreground">
             <li>

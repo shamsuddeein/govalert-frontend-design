@@ -2,6 +2,7 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 import { Nav, Footer } from "../components/layout";
+import { SITE_SELF_DESCRIPTION } from "../lib/siteCopy";
 
 export const Route = createFileRoute("/terms")({
   component: TermsOfServicePage,
@@ -12,7 +13,7 @@ export function TermsOfServicePage() {
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25 font-sans">
       <SeoHead
         title="Terms of Service — RecruitmentAlert"
-        description="Read the Terms of Service for RecruitmentAlert.com.ng — independent Nigerian recruitment alerts."
+        description={SITE_SELF_DESCRIPTION}
         canonicalUrl="/terms"
       />
       <Nav />
@@ -35,31 +36,31 @@ export function TermsOfServicePage() {
 
         <section className="mt-10 border-t border-border pt-8">
           <div className="rounded-[16px] bg-muted/70 dark:bg-card border border-border/70 p-6">
-            <h2 className="text-2xl font-bold tracking-tight text-foreground">Zero-Fee Policy: Beware of Scams</h2>
+            <h2 className="text-2xl font-bold tracking-tight text-foreground">Do not pay anybody</h2>
             <p className="mt-4 text-base leading-relaxed text-foreground">
-              <strong>Official Nigerian government recruitment is 100% free.</strong> Legitimate federal and state agencies never demand money, processing fees, scratch cards, or transfers for application forms or shortlists. Selected private-sector employer openings listed on RecruitmentAlert also link directly to the employer&apos;s free official careers page. RecruitmentAlert.com.ng will NEVER charge you to view or apply for a job.
+              <strong>Government recruitment in Nigeria is free.</strong> Real federal and state agencies do not ask for money, scratch cards, or bank transfers for job forms or shortlists. RecruitmentAlert.com.ng will never ask you to pay to see or apply for a job.
             </p>
           </div>
         </section>
 
         <section className="mt-10 border-t border-border pt-8">
-          <h2 className="text-2xl font-bold tracking-tight text-foreground">1. Independent Service Disclaimer</h2>
+          <h2 className="text-2xl font-bold tracking-tight text-foreground">1. Not a government site</h2>
           <p className="mt-4 text-base leading-relaxed text-foreground">
-            RecruitmentAlert.com.ng is an independent recruitment alerts website covering federal and state agencies, public institutions, and selected employers. We are not affiliated, associated, authorized, endorsed by, or officially connected with the Federal Government of Nigeria, the Federal Civil Service Commission (FCSC), or any hiring organisation. Organisation logos appear strictly for identification.
+            {SITE_SELF_DESCRIPTION} We are not part of the Federal Government, FCSC, or any agency hiring here. Logos only help you recognise the agency. They don&apos;t mean the agency supports us.
           </p>
         </section>
 
         <section className="mt-10 border-t border-border pt-8">
-          <h2 className="text-2xl font-bold tracking-tight text-foreground">2. Nature of Information &amp; User Verification</h2>
+          <h2 className="text-2xl font-bold tracking-tight text-foreground">2. Check the employer&apos;s own advert</h2>
           <p className="mt-4 text-base leading-relaxed text-foreground">
-            We review notices against official sources and clearly label verification status before publishing. Even so:
+            We check every advert on the employer&apos;s own website before posting it. Even so:
           </p>
           <ul className="mt-4 list-disc space-y-2.5 pl-5 text-base leading-relaxed text-muted-foreground">
-            <li>We do not originate, control, or guarantee employer recruitment announcements.</li>
+            <li>We do not run or control any employer&apos;s recruitment.</li>
             <li>
-              Users are responsible for verifying every recruitment notice directly on the employer&apos;s official website before submitting personal credentials — always inspect the browser domain carefully.
+              Always check the employer&apos;s own website before you enter your details — check the web address carefully in your browser.
             </li>
-            <li>Deadlines, quotas, and eligibility requirements are controlled exclusively by the hiring organisation and may change without prior notice.</li>
+            <li>Closing dates, positions, and requirements are set by the hiring organisation and can change at any time.</li>
           </ul>
         </section>
 

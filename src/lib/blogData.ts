@@ -25,18 +25,18 @@ export const blogPosts: BlogPost[] = [
   {
     slug: "documents-to-prepare-before-government-recruitment",
     title: "Documents to prepare before any government recruitment",
-    excerpt: "The documents Nigerian government recruitments ask for again and again \u2014 NIN, certificates, NYSC, origin certificate \u2014 and how to get them ready before a portal opens.",
+    excerpt: "Many people miss a government job before the test because one document is missing, expired, or carrying a different name. Gather these early and follow the official advert first.",
     date: "10 December 2026",
     published_date: "2026-12-10T20:30:00Z",
     author: "Shamsuddeen Yusuf",
     category: "recruitment",
     category_display: "Recruitment Guides",
     meta_description: "Prepare your NIN, academic certificates, NYSC certificate and origin certificate before a government recruitment portal opens. A plain checklist for Nigerian applicants.",
-    content: `Many applicants lose a government job before the test stage. Not because they are not qualified — because a document was missing, expired, or different from the name on their certificate.
+    content: `Many people miss a government job before the test. Sometimes one document is missing, expired, or carrying a different name.
 
-Portals often open for a short time. If your documents are ready before the advert comes, you apply calmly and correctly.
+Portals often open for a short time. If your documents are ready before the advert comes out, you apply calmly and without rushing.
 
-This checklist covers the documents Nigerian government recruitments ask for again and again. Always follow the exact list in the official advert for the job you want — that list wins over any general guide.
+This checklist covers the documents Nigerian government adverts ask for again and again. Gather your documents now, and always follow the official advert first.
 
 ### 1. National Identification Number (NIN)
 
@@ -51,7 +51,7 @@ Prepare clear copies of every certificate the advert asks for. Common ones:
 - First School Leaving Certificate
 - WAEC, NECO, NABTEB or GCE O'Level certificate
 - ND, NCE, HND or degree certificate, as the role requires
-- Professional licence or membership certificate, where the role requires it
+- Professional licence or membership certificate, if the role asks for it
 
 If you only have a statement of result, check whether the advert accepts it. Some adverts accept it; some ask for the certificate itself.
 
@@ -85,21 +85,21 @@ NYSC states that a person who is over 30 at graduation is exempted from service 
 - Keep an updated CV ready. Our guide on [writing your CV for Nigerian government jobs](/blog/how-to-write-your-cv-for-nigerian-government-jobs) shows the official format many institutions ask for.
 - Note the names, addresses, phone numbers and emails of your referees. Some adverts ask referees to send confidential reports directly.
 
-### How to organise them
+### Arrange your documents well
 
 1. Scan every document clearly. Blurry uploads can delay or spoil an application.
 2. Name each file clearly, for example: surname-nin, surname-degree, surname-nysc.
 3. Keep originals in one folder for physical screening, and photocopies separate.
 4. Check every name spelling across all documents. If they differ, fix it through the issuing body before you apply — do not edit a certificate yourself.
 
-### Common mistakes
+### Mistakes to avoid
 
 - Applying with a different name order from the NIN record.
 - Uploading a result printout where the advert asked for a certificate.
 - Waiting until the closing week to look for the origin certificate.
-- Paying an agent to "arrange" documents. Government recruitment is free — read [why legitimate government jobs never ask for payment](/blog/why-legitimate-nigerian-government-jobs-never-ask-for-payment).
+- Paying an agent to "arrange" documents. Government recruitment is free — read [why government jobs never ask for payment](/blog/why-legitimate-nigerian-government-jobs-never-ask-for-payment).
 
-### Frequently asked questions
+### Questions people ask
 
 **Can I apply without NYSC?**
 It depends on the role and the advert. Some roles do not require it. Graduate roles commonly require discharge, exemption or exclusion. Read the advert.
@@ -107,32 +107,32 @@ It depends on the role and the advert. Some roles do not require it. Graduate ro
 **My certificate name is different from my NIN. What should I do?**
 Correct the record with the body that issued it before applying. Screening officers compare documents.
 
-**Where do I see current verified openings?**
-Check our [current job alerts](/jobs) and the [agency directory](/agencies) for official portal addresses.
+**Where do I see current open jobs?**
+Check our [latest jobs](/jobs) and the [agency directory](/agencies) for official portal addresses.
 
 ### Sources
 
 - National Identity Management Commission (NIMC), "The National Identification Number (NIN)": https://nimc.gov.ng/nin/
 - National Youth Service Corps (NYSC), certificate of exemption requirements: https://www.nysc.gov.ng/certcollectexp.html
-- Official adverts linked from each alert on RecruitmentAlert.
+- Official adverts linked from each job on RecruitmentAlert.
 
-Last verified: 10 December 2026.`
+Last checked: 15 December 2026.`
   },
   {
     slug: "how-to-write-your-cv-for-nigerian-government-jobs",
     title: "How to write your CV for Nigerian government jobs",
-    excerpt: "Government institutions often ask for a CV in an official format. Here is that format, section by section, in plain English.",
+    excerpt: "A government CV is not a private-company CV. Follow the exact format given — fine design will not help if a required section is missing.",
     date: "10 December 2026",
     published_date: "2026-12-10T20:20:00Z",
     author: "Shamsuddeen Yusuf",
     category: "recruitment",
     category_display: "Recruitment Guides",
-    meta_description: "The official CV format Nigerian government institutions ask for \u2014 personal details, education, experience, referees \u2014 explained section by section.",
-    content: `A private-sector CV and a government CV are not the same thing.
+    meta_description: "A government CV is not a private-company CV. Follow the exact official format Nigerian institutions ask for — personal details, education, experience and referees.",
+    content: `A government CV is not a private-company CV.
 
-Many Nigerian government institutions — universities, teaching hospitals and agencies — ask for your CV in an official format. If the advert gives a format, follow it exactly. A beautiful design will not save a CV that is missing required sections.
+Many Nigerian government institutions — universities, teaching hospitals and agencies — ask for your CV in a fixed format. Follow the exact format given. Fine design will not help if a required section is missing.
 
-This guide uses the format in the Federal University of Health Sciences, Otukpo (FUHSO) advert as the example, because it is a complete official format. Other institutions ask for the same sections with small differences.
+This guide uses the Federal University of Health Sciences, Otukpo (FUHSO) advert as an example, because it lists every section clearly. Other institutions ask for almost the same sections with small differences.
 
 ### Before you start
 
@@ -140,7 +140,7 @@ This guide uses the format in the Federal University of Health Sciences, Otukpo 
 - Write your surname first, in capital letters, as many official formats require.
 - Every date and qualification in the CV must match your certificates.
 
-### The official format, section by section
+### Sections in the official format
 
 **1. Full name**
 Surname first, in capitals, then your other names. Example shape: YUSUF Shamsuddeen.
@@ -164,16 +164,16 @@ Where the format asks, state your marital status and the number and ages of your
 List each school, the years you attended, and the qualification you obtained. Most recent first.
 
 **7. Qualifications obtained**
-List each qualification with the year. Include professional qualifications and licences where they apply to the role.
+List each qualification with the year. Include professional qualifications and licences if they apply to the role.
 
 **8. Work experience**
 List where you worked, your role, and the dates. Most recent first. Keep each entry short and true.
 
 **9. Publications**
-For academic roles, list your publications. If you have none and the role is not academic, this section may not apply — follow the advert.
+For academic roles, list your publications. If you have none and the role is not academic, follow what the advert asks.
 
 **10. Honours and distinctions**
-Awards or honours, with the year, where you have them.
+Awards or honours, with the year, if you have them.
 
 **11. Extra-curricular activities**
 Brief and relevant. This section is small; do not pad it.
@@ -182,7 +182,7 @@ Brief and relevant. This section is small; do not pad it.
 Write the exact post title from the advert. If the advert has post codes, include the code.
 
 **13. Referees**
-Names and addresses of three referees, as the FUHSO format requires. Tell your referees before you submit — some institutions ask them to forward confidential reports directly to the Registrar.
+Names and addresses of three referees (as in the FUHSO example). Tell your referees before you submit — some institutions ask them to send confidential reports directly to the Registrar.
 
 **14. NYSC certificate**
 State your NYSC discharge, exemption or exclusion status clearly.
@@ -194,7 +194,7 @@ Only information that helps this application. Keep it short.
 
 1. **Truth only.** Screening compares your CV against original certificates. One invented date can end the process.
 2. **Match your documents.** Names, dates and qualification titles must agree across CV, certificates and NIN.
-3. **Follow the advert's copy count.** FUHSO asked for five hard copies of the application, credentials and CV in a sealed envelope. Another institution may ask for a different number — obey that advert.
+3. **Follow the advert's copy count.** For example, FUHSO asked for five hard copies of the application, certificates and CV in a sealed envelope — that is one example only. Another institution may ask for a different number, so follow the advert you are applying to.
 4. **Print cleanly.** Check every page before sealing or uploading.
 5. **Keep a copy.** Save the final CV file and one printed copy for screening day.
 
@@ -202,7 +202,7 @@ Only information that helps this application. Keep it short.
 
 Your CV travels with your certificates. Our checklist of [documents to prepare before any government recruitment](/blog/documents-to-prepare-before-government-recruitment) covers the full set.
 
-### Frequently asked questions
+### Questions people ask
 
 **Should I add a photo to a government CV?**
 Only if the advert asks for one. Many ask for a separate passport photograph instead.
@@ -215,26 +215,26 @@ As long as the required sections need — complete and clear beats short and mis
 
 ### Sources
 
-- Federal University of Health Sciences, Otukpo (FUHSO) recruitment advert, official CV format — see our [FUHSO alert](/jobs/0037-GA) for the official source link.
-- Official adverts linked from each alert on RecruitmentAlert.
+- Federal University of Health Sciences, Otukpo (FUHSO) recruitment advert (example official CV format) — see our [FUHSO job page](/jobs/0037-GA) for the official link.
+- Official adverts linked from each job on RecruitmentAlert.
 
-Last verified: 10 December 2026.`
+Last checked: 15 December 2026.`
   },
   {
     slug: "what-happens-after-you-apply-government-recruitment",
     title: "What happens after you apply: shortlist, CBT and screening",
-    excerpt: "Submitting the form is only stage one. Here is what usually happens next in Nigerian government recruitment, and how to prepare for each stage.",
+    excerpt: "You have submitted your form. Then you hear nothing. Silence is normal — here is what happens next, from shortlisting to screening and appointment.",
     date: "10 December 2026",
     published_date: "2026-12-10T20:10:00Z",
     author: "Shamsuddeen Yusuf",
     category: "recruitment",
     category_display: "Recruitment Guides",
-    meta_description: "Shortlisting, CBT, physical screening, interview and appointment explained in plain English, so Nigerian applicants know what to expect after applying.",
-    content: `You have submitted your application. Then silence.
+    meta_description: "Shortlisting, CBT, physical screening, interview and appointment explained simply so Nigerian applicants know what to expect after applying.",
+    content: `You have submitted your form. Then you hear nothing.
 
-That silence is normal. Government recruitment is a multi-stage process, and each stage removes some candidates. Knowing the stages helps you prepare instead of worrying — and helps you spot scammers who promise to skip them.
+Do not panic — silence is normal. Each stage removes some candidates, and weeks can pass between stages. Knowing what comes next helps you prepare and helps you spot scammers who promise to jump the line.
 
-Every agency runs its own process, so stages and order can differ. This is the common pattern. The official advert and the agency portal are always the final word.
+Every agency runs its own process, so the order can differ. Always follow the official advert and the agency portal first.
 
 ### Stage 1: Application screening
 
@@ -242,24 +242,24 @@ The agency checks applications against the advert:
 
 - Age limit for the role
 - Required qualification
-- Required documents uploaded correctly
+- Required documents uploaded clearly
 - One application per person, where the advert says so
 
-Applications that fail these checks are removed here, even if the form submitted successfully.
+Applications that fail these checks are dropped here, even if the form submitted.
 
 ### Stage 2: Shortlisting
 
 Candidates who pass screening are shortlisted for the next stage.
 
-Important: **shortlisted does not mean employed.** It means you may proceed.
+**Shortlisted does not mean you have the job.** It only means you can move to the next stage.
 
-How you hear about it varies:
+How agencies announce shortlists varies:
 
 - A list or status check on the official portal
 - Email or SMS from the agency
 - A notice on the agency website
 
-Do not rely on SMS alone. Check the official portal yourself. Our [agency directory](/agencies) lists official portal addresses.
+Check the portal yourself; do not depend on SMS. Our [agency directory](/agencies) lists official portal addresses.
 
 ### Stage 3: Computer-Based Test (CBT) or written test
 
@@ -270,9 +270,9 @@ Many recruitments include a test. It commonly covers:
 - General knowledge and current affairs
 - Knowledge related to the role
 
-Prepare by practising timed questions, and confirm your venue, date and what to bring from the official notice only.
+Practise timed questions, and check your venue, date and what to bring on the official notice only.
 
-### Stage 4: Physical screening and document verification
+### Stage 4: Physical screening and document check
 
 Here officers compare you and your originals against your application:
 
@@ -280,12 +280,12 @@ Here officers compare you and your originals against your application:
 - NIN and identity documents
 - Birth certificate or declaration of age
 - State or local government of origin certificate
-- NYSC discharge, exemption or exclusion document, where required
+- NYSC discharge, exemption or exclusion document, if the role requires it
 - Passport photographs and your invitation or acknowledgement slip
 
 A name or date that does not match can end your process at this stage. Our [documents checklist](/blog/documents-to-prepare-before-government-recruitment) helps you get ready early.
 
-Some services also check physical and medical fitness at this stage, as their adverts state.
+Some uniformed services also check physical and medical fitness at this stage, as their adverts state.
 
 ### Stage 5: Interview
 
@@ -299,18 +299,18 @@ Answer plainly and truthfully. Panels compare answers with your documents.
 
 ### Stage 6: Final list and appointment
 
-Successful candidates are published or notified through official channels and issued appointment letters. Documentation and posting follow the agency's process.
+Successful candidates are notified through official channels and issued appointment letters. Documentation and posting follow the agency's process.
 
 Until you hold an official appointment letter from the agency, nobody can honestly promise you the job.
 
 ### How to protect yourself while you wait
 
-- **Never pay** for shortlisting, CBT questions, screening or appointment. Read [why legitimate government jobs never ask for payment](/blog/why-legitimate-nigerian-government-jobs-never-ask-for-payment).
+- **Do not pay anybody** for shortlisting, CBT questions, screening or appointment. Read [why government jobs never ask for payment](/blog/why-legitimate-nigerian-government-jobs-never-ask-for-payment).
 - Check only the official portal and agency website for lists. Fake shortlists circulate on social media.
-- Keep your phone number and email active — the ones on your application.
+- Keep the phone number and email on your application active.
 - Keep your documents folder ready; screening notices can give short notice.
 
-### Frequently asked questions
+### Questions people ask
 
 **How long does the whole process take?**
 It varies by agency and exercise. Weeks to months is common. Anybody promising a fixed fast date for money is a warning sign.
@@ -318,98 +318,94 @@ It varies by agency and exercise. Weeks to months is common. Anybody promising a
 **I was not shortlisted. Can I appeal?**
 Only through a channel the agency itself publishes. Do not pay anybody who claims they can add your name.
 
-**Where do I check current openings while I wait?**
-See our [current job alerts](/jobs) — each one links to the official source with the real closing date.
+**Where do I check open jobs while I wait?**
+See our [latest jobs](/jobs) — each one links to the employer's own page with the real closing date.
 
 ### Sources
 
 - Federal Civil Service Commission (FCSC) official notices: https://www.fedcivilservice.gov.ng/post-press
-- Official adverts and portal notices linked from each alert on RecruitmentAlert.
+- Official adverts and portal notices linked from each job on RecruitmentAlert.
 
-Last verified: 10 December 2026.`
+Last checked: 15 December 2026.`
   },
   {
     slug: "how-to-build-a-telegram-bot-with-python-and-django-that-sends-automatic-notifications",
     title: "How to build a Telegram bot with Python and Django that sends automatic notifications",
-    excerpt: "Learn how to build an automated Telegram notification bot in Python and Django. Step-by-step tutorial covering BotFather configuration, webhook handlers, storing chat IDs in PostgreSQL, and broadcasting messages.",
+    excerpt: "I will show you how to build a simple Telegram bot with Python, Django and PostgreSQL — BotFather setup, webhook handling, saving chat IDs, and posting alerts to a channel.",
     date: "29 July 2026",
     published_date: "2026-07-29T12:00:00Z",
     author: "Shamsuddeen Yusuf",
     category: "tech",
     category_display: "Tech Guides",
-    meta_description: "A complete step-by-step developer guide on building an automated notification Telegram bot using Python, Django REST Framework, and PostgreSQL.",
-    content: `Building real-time notification infrastructure is essential for modern web applications. At RecruitmentAlert, verified recruitment alerts are posted to our Telegram channel, @RecruitmentAlertch, for job seekers who follow it.
+    meta_description: "Step-by-step guide to building a simple Telegram bot with Python, Django REST Framework and PostgreSQL — BotFather setup, webhook handler, and channel posting.",
+    content: `I will show you how to build a simple Telegram bot with Python, Django REST Framework, and PostgreSQL.
 
-In this tutorial, you will learn step-by-step how to build a fully functional, production-ready Telegram notification bot using Python, Django REST Framework, and PostgreSQL.
+This is the basic pattern we started with when setting up automated posts to our Telegram channel, @RecruitmentAlertch. It handles incoming \`/start\` and \`/help\` messages via a webhook, saves chat IDs in PostgreSQL, and posts new alerts to a channel.
 
----
-
-### Prerequisites & Architecture Overview
-
-Before we start writing code, ensure you have:
-1. Python 3.10+ and Django installed in your virtual environment.
-2. A PostgreSQL database connected to your Django application.
-3. A public HTTPS URL (or Ngrok during local development) for receiving webhook requests from Telegram.
-
-Our architecture consists of four main building blocks:
-1. **Bot Creation:** Obtaining an API Access Token from Telegram's BotFather.
-2. **Database Model:** Storing subscriber chat IDs and preference states in PostgreSQL.
-3. **Webhook Handler View:** A Django REST endpoint receiving incoming Telegram webhook JSON updates.
-4. **Channel Posting:** A Python utility that posts each verified alert once to the RecruitmentAlert Telegram channel via HTTP POST requests to Telegram's Bot API, so channel members see new alerts as they are published.
+*(Note: the examples below use synchronous HTTP calls with \`requests\` so the code stays easy to read. Before putting a high-traffic bot into production, verify the Telegram secret-token header on every webhook request and move outbound sends to a background queue like Celery.)*
 
 ---
 
-### Step 1: Registering Your Bot with BotFather
+### What you need
 
-Open your Telegram desktop or mobile app and search for \`@BotFather\`. Start a conversation and send the \`/newbot\` command:
+1. Python 3.10+ and Django installed in a virtual environment.
+2. PostgreSQL connected to your Django project.
+3. A public HTTPS URL (or Ngrok while testing locally) so Telegram can reach your webhook.
+
+---
+
+### Step 1: Create the bot with BotFather
+
+Open Telegram, search for \`@BotFather\`, and send \`/newbot\`:
 
 \`\`\`bash
-# Telegram Chat Session with @BotFather
 /newbot
-# Response: Alright, a new bot. How are we going to call it? Please choose a name.
+# BotFather asks for a display name:
 RecruitmentAlert Bot
 
-# Response: Good. Now let's choose a username. It must end in \`bot\`.
+# BotFather asks for a username ending in "bot":
 govalerts_bot
 
-# Response: Done! Congratulations on your new bot.
-# Use this token to access the HTTP API:
-# <YOUR_TELEGRAM_BOT_TOKEN>
+# BotFather replies with your HTTP API token:
+# YOUR_BOT_TOKEN
 \`\`\`
 
-Save your token securely in your Django \`.env\` file (never commit real tokens to source control):
+Keep the token in your \`.env\` file and never commit it to Git:
 
 \`\`\`bash
-TELEGRAM_BOT_TOKEN=<YOUR_TELEGRAM_BOT_TOKEN>
+TELEGRAM_BOT_TOKEN=YOUR_BOT_TOKEN
+TELEGRAM_WEBHOOK_SECRET=YOUR_WEBHOOK_SECRET
+TELEGRAM_CHANNEL_CHAT_ID=@RecruitmentAlertch
 \`\`\`
 
 ---
 
-### Step 2: Defining the Subscriber Model in PostgreSQL
+### Step 2: Save chat IDs in PostgreSQL
 
-In your Django app (e.g. \`apps/bot/models.py\`), create a database model to track users who interact with your bot.
+Create a model in \`apps/bot/models.py\` to record users who start your bot:
 
 \`\`\`python
 # apps/bot/models.py
 from django.db import models
 from django.utils import timezone
 
+
 class TelegramSubscriber(models.Model):
-    chat_id = models.BigIntegerField(unique=True, db_index=True, help_text="Telegram User/Chat ID")
-    username = models.CharField(max_length=150, blank=True, default='')
-    first_name = models.CharField(max_length=150, blank=True, default='')
-    is_active = models.BooleanField(default=True, db_index=True, help_text="Set false if user blocks the bot")
+    chat_id = models.BigIntegerField(unique=True, db_index=True)
+    username = models.CharField(max_length=150, blank=True, default="")
+    first_name = models.CharField(max_length=150, blank=True, default="")
+    is_active = models.BooleanField(default=True, db_index=True)
     subscribed_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
-        db_table = 'telegram_subscribers'
-        ordering = ['-subscribed_at']
+        db_table = "telegram_subscribers"
+        ordering = ["-subscribed_at"]
 
     def __str__(self):
         return f"{self.first_name} ({self.chat_id})"
 \`\`\`
 
-Run Django migrations to create the database table in PostgreSQL:
+Run migrations:
 
 \`\`\`bash
 python manage.py makemigrations bot
@@ -418,28 +414,36 @@ python manage.py migrate bot
 
 ---
 
-### Step 3: Writing the Webhook Handler View in Django
+### Step 3: Write the Django webhook view
 
-Telegram sends incoming messages as HTTP POST requests containing JSON updates. We will write a Django REST API view (\`APIView\`) decorated with \`@csrf_exempt\` to handle incoming \`/start\` and \`/help\` commands.
+Telegram sends each message as an HTTP POST JSON payload. Check the \`X-Telegram-Bot-Api-Secret-Token\` header so random callers cannot fake updates, then handle \`/start\` and \`/help\`:
 
 \`\`\`python
 # apps/bot/views.py
-import os
+import hmac
 import logging
-from django.views.decorators.csrf import csrf_exempt
-from django.utils.decorators import method_decorator
-from rest_framework.views import APIView
-from rest_framework.response import Response
-from rest_framework import status
+import os
 import requests
-CHANNEL_CHAT_ID = os.getenv("TELEGRAM_CHANNEL_CHAT_ID", "@RecruitmentAlertch")
+from django.utils.decorators import method_decorator
+from django.views.decorators.csrf import csrf_exempt
+from rest_framework import status
+from rest_framework.response import Response
+from rest_framework.views import APIView
+from .models import TelegramSubscriber
 
 logger = logging.getLogger(__name__)
-BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
+BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
+WEBHOOK_SECRET = os.getenv("TELEGRAM_WEBHOOK_SECRET", "")
 
-@method_decorator(csrf_exempt, name='dispatch')
+
+@method_decorator(csrf_exempt, name="dispatch")
 class TelegramWebhookView(APIView):
     def post(self, request):
+        if WEBHOOK_SECRET:
+            header_secret = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
+            if not hmac.compare_digest(header_secret, WEBHOOK_SECRET):
+                return Response({"status": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
+
         data = request.data
         if not data or "message" not in data:
             return Response({"status": "ignored"}, status=status.HTTP_200_OK)
@@ -453,44 +457,44 @@ class TelegramWebhookView(APIView):
         if not chat_id:
             return Response({"status": "error"}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Handle /start Command
         if text.startswith("/start"):
-            subscriber, created = TelegramSubscriber.objects.get_or_create(
+            subscriber, _ = TelegramSubscriber.objects.get_or_create(
                 chat_id=chat_id,
                 defaults={
                     "first_name": first_name,
                     "username": username,
                     "is_active": True,
-                }
+                },
             )
             if not subscriber.is_active:
                 subscriber.is_active = True
-                subscriber.save()
+                subscriber.save(update_fields=["is_active"])
 
-            welcome_msg = (
+            welcome = (
                 f"Hello {first_name}! Welcome to RecruitmentAlert.\\n\\n"
-                "New verified alerts are posted to our Telegram channel, "
-                "@RecruitmentAlertch. Join the channel to see new alerts as they are published."
+                "New jobs are posted to @RecruitmentAlertch with the employer's own link and closing date."
             )
-            self.send_telegram_message(chat_id, welcome_msg)
+            self.send_message(chat_id, welcome)
+        elif text.startswith("/help"):
+            help_text = (
+                "Available commands:\\n"
+                "/start - Welcome message and channel link\\n"
+                "/help - Show this message\\n\\n"
+                "Follow @RecruitmentAlertch for new job posts."
+            )
+            self.send_message(chat_id, help_text)
 
         return Response({"status": "ok"}, status=status.HTTP_200_OK)
 
-    def send_telegram_message(self, chat_id: int, text: str):
+    def send_message(self, chat_id: int, text: str):
         url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
-        payload = {
-            "chat_id": chat_id,
-            "text": text,
-            "parse_mode": "Markdown",
-            "disable_web_page_preview": False,
-        }
         try:
-            requests.post(url, json=payload, timeout=5)
-        except Exception as e:
-            logger.error(f"Failed to send Telegram message to {chat_id}: {e}")
+            requests.post(url, json={"chat_id": chat_id, "text": text}, timeout=5)
+        except requests.RequestException as err:
+            logger.error("Failed to send Telegram message to %s: %s", chat_id, err)
 \`\`\`
 
-Register the view URL in your Django \`urls.py\`:
+Wire the route in \`apps/bot/urls.py\`:
 
 \`\`\`python
 # apps/bot/urls.py
@@ -498,24 +502,24 @@ from django.urls import path
 from .views import TelegramWebhookView
 
 urlpatterns = [
-    path('webhook/', TelegramWebhookView.as_view(), name='telegram_webhook'),
+    path("webhook/", TelegramWebhookView.as_view(), name="telegram_webhook"),
 ]
 \`\`\`
 
 ---
 
-### Step 4: Registering the Webhook URL with Telegram API
+### Step 4: Register the webhook with Telegram
 
-To instruct Telegram to forward incoming updates to your Django endpoint, send a HTTP GET or POST request to Telegram's \`setWebhook\` endpoint:
+Point Telegram at your HTTPS URL and pass the same \`secret_token\` you set in \`.env\`:
 
 \`\`\`bash
-# Register Webhook with Telegram
-curl -X POST "https://api.telegram.org/bot7192847192:AAH9f2kLskP19823k_ExampleTokenHere/setWebhook" \\
+curl -X POST "https://api.telegram.org/botYOUR_BOT_TOKEN/setWebhook" \\
      -H "Content-Type: application/json" \\
-     -d '{"url": "https://www.recruitmentalert.com.ng/telegram/webhook/"}'
+     -d '{"url": "https://example.com/telegram/webhook/", "secret_token": "YOUR_WEBHOOK_SECRET"}'
 \`\`\`
 
-Response verification:
+A working registration returns:
+
 \`\`\`json
 {
   "ok": true,
@@ -526,304 +530,296 @@ Response verification:
 
 ---
 
-### Step 5: Posting Alerts to the RecruitmentAlert Channel
+### Step 5: Post an alert to a Telegram channel
 
-When a new verified recruitment opening is created in Django, post it once to the RecruitmentAlert Telegram channel. The GovAlerts bot is a helper that sends the channel post, it does not send alerts to individual subscribers, and channel members see the new alert as soon as it is published. The bot must be an admin of the channel to post there.
+Add your bot as an administrator on your channel, then call \`sendMessage\` with the channel handle whenever you publish a new opening:
 
 \`\`\`python
 # apps/bot/services.py
+import logging
 import os
 import requests
-import logging
-CHANNEL_CHAT_ID = os.getenv("TELEGRAM_CHANNEL_CHAT_ID", "@RecruitmentAlertch")
 
 logger = logging.getLogger(__name__)
-BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
+BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
+CHANNEL_CHAT_ID = os.getenv("TELEGRAM_CHANNEL_CHAT_ID", "@RecruitmentAlertch")
 
-def post_recruitment_alert_to_channel(job_title: str, agency_name: str, portal_url: str):
 
-    message_text = (
-        f"🚨 **VERIFIED RECRUITMENT ALERT**\\n\\n"
-        f"**Agency:** {agency_name}\\n"
-        f"**Position:** {job_title}\\n\\n"
-        f"**Official Portal:** [Apply Here]({portal_url})\\n\\n"
-        f"⚡ *Government recruitment is 100% free. Never pay for job forms.*"
+def post_alert_to_channel(job_title: str, agency_name: str, job_url: str) -> bool:
+    text = (
+        f"NEW JOB POST\\n\\n"
+        f"Agency: {agency_name}\\n"
+        f"Title: {job_title}\\n"
+        f"Details & how to apply: {job_url}\\n\\n"
+        f"Government recruitment is free. Do not pay anybody."
     )
-
-    api_url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
-
-    payload = {
-        "chat_id": CHANNEL_CHAT_ID,
-        "text": message_text,
-        "parse_mode": "Markdown",
-        "disable_web_page_preview": True,
-    }
+    url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
     try:
-        res = requests.post(api_url, json=payload, timeout=5)
+        res = requests.post(
+            url,
+            json={
+                "chat_id": CHANNEL_CHAT_ID,
+                "text": text,
+                "disable_web_page_preview": True,
+            },
+            timeout=5,
+        )
         if res.status_code == 200:
-            return {"success": True}
-        logger.error(f"Failed to post alert to channel: {res.status_code}")
-        return {"success": False}
-    except Exception as err:
-        logger.error(f"Error posting alert to channel: {err}")
-        return {"success": False}
+            return True
+        logger.error("Telegram returned status %s", res.status_code)
+        return False
+    except requests.RequestException as err:
+        logger.error("Error posting to Telegram channel: %s", err)
+        return False
 \`\`\`
 
 ---
 
-### Conclusion
+### Next steps before heavy use
 
-You now have a production-ready, asynchronous notification architecture with Python, Django, PostgreSQL, and Telegram — the early architectural pattern that inspired RecruitmentAlert (which now runs on TanStack Start and Turso/libSQL while keeping the same verification-first workflow).
-`
+This code is synchronous — each Telegram call runs inside the request cycle. For a busy site, queue \`post_alert_to_channel\` in Celery or a background job, handle Telegram's rate limits, and keep \`TELEGRAM_WEBHOOK_SECRET\` enabled so only Telegram can trigger your webhook.
+
+*(RecruitmentAlert started on Python and Django and now runs on TypeScript, TanStack Start, and Turso/libSQL, using the same simple channel-posting approach.)*
+
+Last checked: 15 December 2026.`
   },
   {
     slug: "how-to-spot-a-fake-nnpc-recruitment",
     title: "How to spot a fake NNPC recruitment",
-    excerpt: "Learn how to identify fake NNPC recruitment websites, fraudulent WhatsApp groups, and scam portal URLs before wasting your time and money.",
+    excerpt: "Scammers like NNPC's name because many Nigerians want to work there. Seven plain checks before you click any NNPC job link or enter your details.",
     date: "24 July 2026",
     published_date: "2026-07-24T10:00:00Z",
     author: "Shamsuddeen Yusuf",
     category: "recruitment",
     category_display: "Recruitment Guides",
-    meta_description: "Learn how to identify fake NNPC recruitment websites, fraudulent WhatsApp groups, and scam portal URLs before wasting your time and money.",
-    content: `Searching for a job in Nigeria can be challenging, but dealing with fraudsters impersonating major federal agencies makes it exhausting. The Nigerian National Petroleum Company Limited (NNPC) is one of the most targeted institutions by recruitment scammers. Every year, thousands of unsuspecting job seekers fall victim to fake NNPC recruitment portals, losing millions of Naira in fraudulent application fees and scratch card processing payments.
+    meta_description: "Scammers like NNPC's name because many Nigerians want to work there. Seven plain checks to spot fake NNPC portals and WhatsApp broadcasts.",
+    content: `Scammers like NNPC's name because many Nigerians want to work there. Fake portals and WhatsApp broadcasts pop up every few weeks, even when NNPC Limited is not hiring.
 
-At RecruitmentAlert, we check official Nigerian government portals by hand before we post any alert, to protect job seekers. Below are the 7 definitive warning signs that an NNPC recruitment notification is fraudulent.
+Here are seven plain checks before you click a link or enter your details.
 
 ---
 
-### 1. The Website URL Does Not End in .nnpcgroup.com
-This is the single most important rule. Official NNPC recruitment notices are published strictly on their verified enterprise domain: [https://www.nnpcgroup.com](https://www.nnpcgroup.com) or dedicated subdomains like **careers.nnpcgroup.com**.
+### 1. Check the web address — it must be on nnpcgroup.com
 
-Scammers create fake websites using similar-sounding domain names like:
+NNPC Limited posts real recruitment notices on its own website, [https://www.nnpcgroup.com](https://www.nnpcgroup.com) (and its careers subdomain, \`careers.nnpcgroup.com\`).
+
+Fake sites change the address slightly, using names like:
+
 - \`nnpcrecruitment2026-portal.online\`
 - \`nnpc-job-portal.com.ng\`
 - \`nnpc-careers-apply.site\`
 
-Always inspect the address bar in your browser. If the domain name does not end in \`.nnpcgroup.com\`, it is 100% fake. You can cross-check the official address anytime on our [NNPC agency page](/agencies/nnpc) or in the [Agency Directory](/agencies).
+Look closely at the address bar in your browser. If the main domain does not end in \`nnpcgroup.com\`, close the page. You can check the official link anytime on our [NNPC agency page](/agencies/nnpc).
 
 ---
 
-### 2. You Are Asked to Pay an "Application Fee" or "Processing Charge"
-**Legitimate Nigerian federal government recruitment processes are 100% free.** 
+### 2. Anybody asking for money is running a scam
 
-Fake websites will ask you to pay between ₦2,000 and ₦10,000 for:
-- "Form processing fees"
-- "Aptitude test registration"
-- "Medical clearance screening pin"
-- "Guarantor verification form"
+NNPC recruitment is free. Do not pay for a form, screening pin, test registration, medical check, or guarantor form.
 
-No genuine Nigerian government agency (whether NNPC, Customs, EFCC, or Immigration) requires job applicants to transfer money into a bank account or pay via OPay/PalmPay.
+No real agency asks job applicants to transfer money into a personal bank account, OPay, or PalmPay wallet. If a site or agent asks for payment, walk away.
 
 ---
 
-### 3. Unsolicited Forms Hosted on Free Platforms (Google Forms / Blogspot)
-NNPC Limited operates enterprise digital infrastructure and will never collect application details, CVs, or National Identification Numbers (NIN) through unsolicited Google Forms, Typeform, Blogspot, or WordPress links.
+### 3. Watch out for standalone Google Forms and Blogspot links
 
-If an NNPC recruitment link redirects you to a \`forms.gle\` or \`blogspot.com\` page, close it immediately. *(Note: a few smaller Nigerian universities occasionally embed a Google Form directly inside an announcement on their own verified \`.edu.ng\` website — never trust a standalone form sent via chat unless you first confirm it on the institution's official domain.)*
+NNPC Limited runs its own careers portal on \`nnpcgroup.com\`. It does not collect graduate trainee or experienced-hire applications through random \`forms.gle\`, \`blogspot.com\`, or free blog pages shared on WhatsApp.
 
----
-
-### 4. Pressure Tactics and Short Deadlines ("Closing in 24 Hours!")
-Recruitment scams rely on urgency to make you act before thinking. You will often see countdown timers or messages stating:
-*"NNPC Recruitment 2026 is closing today at midnight! Only 500 slots remaining!"*
-
-Official federal recruitment drives run for multiple weeks (typically 3 to 6 weeks) to allow candidates from all 36 states and the FCT to submit their credentials. Deadlines are published formally in national newspapers and gazettes.
+*(Note: a few Nigerian universities do link a Google Form directly from their own \`.edu.ng\` site. Never fill any standalone form sent in a chat unless you first confirm it on the employer's own website.)*
 
 ---
 
-### 5. Telegram Groups or WhatsApp Admins Promising "Direct Placement"
-Scammers set up Telegram channels and WhatsApp groups claiming to be run by "NNPC HR Directors" or "Board Members". They promise guaranteed employment slots in exchange for cash deposits.
+### 4. Watch out for panic messages ("closing tonight!")
 
-RecruitmentAlert has one official Telegram channel: @RecruitmentAlertch, run by our bot @govalerts_bot. Every alert there links to the official announcement. We never accept payments and never ask for money in private messages.
+Scammers rush you so you do not stop to check. They add countdown timers or write things like: *"NNPC recruitment closes at midnight! Only 500 slots left!"*
 
----
-
-### 6. Grammatical Errors and Unprofessional Formatting
-Official announcements from federal agencies pass through corporate communications and legal vetting. Fraudulent websites are usually rushed and filled with spelling mistakes, awkward phrasing, and mismatched agency logos.
-
-Look out for strange capitalization, bad English, or obsolete logos (such as using the old NNPC Corporation emblem instead of NNPC Limited).
+Real NNPC adverts give clear closing dates published on \`nnpcgroup.com\` and in national newspapers. Take two minutes to check the official site before acting.
 
 ---
 
-### 7. Demanding Your ATM Card PIN or BVN Details
-No job application form requires your Bank Verification Number (BVN), ATM Card Number, Expiry Date, or CVV. Fake recruitment websites use form fields to steal your banking credentials and drain your bank account.
+### 5. Watch out for WhatsApp or Telegram admins promising a "slot"
+
+Fake groups claim to be run by "NNPC HR" or "board members" offering direct placement in exchange for money. Nobody can sell you an NNPC slot.
+
+RecruitmentAlert has one Telegram channel: \`@RecruitmentAlertch\`, and one bot: \`@govalerts_bot\`. We will never message you first to ask for money.
 
 ---
 
-### Summary Checklist for NNPC Job Seekers
-Before applying or sharing any recruitment link on social media:
-1. **Verify the URL:** Is it \`nnpcgroup.com\`? Check our [NNPC portal page](/agencies/nnpc).
-2. **Check the Fee:** Is it free? (It must be).
-3. **Confirm or report:** Check the live status on our [NNPC page](/agencies/nnpc), and if you see a suspicious portal, [report it here](/contact).
+### 6. Check the logo and spelling
+
+Fake portals are often put together in a hurry. Watch out for sloppy English, broken pages, or the old NNPC Corporation emblem instead of NNPC Limited's current branding.
+
+---
+
+### 7. Never enter your BVN or ATM card details
+
+No job form needs your BVN, ATM card number, expiry date, or CVV. Any recruitment site asking for banking details is trying to steal from your account.
+
+---
+
+### Quick check before you apply or forward a link
+
+1. **Check the address:** Is it \`nnpcgroup.com\`? Compare it with our [NNPC page](/agencies/nnpc).
+2. **Check for fees:** Is anybody asking for money? If yes, leave immediately.
+3. **Warn others:** If you spot a fake NNPC site, [report it on our contact page](/contact).
 
 ### Sources
-- Nigerian National Petroleum Company Limited official site: https://www.nnpcgroup.com
-- RecruitmentAlert NNPC portal record: /agencies/nnpc
 
-Last checked: 15 December 2026.
-`
+- NNPC Limited official website: https://www.nnpcgroup.com
+- RecruitmentAlert NNPC status page: /agencies/nnpc
+
+Last checked: 15 December 2026.`
   },
   {
     slug: "official-gov-ng-recruitment-portals-the-verified-list-for-2026",
-    title: "Official gov.ng recruitment portals — the verified list for 2026",
-    excerpt: "The master verified directory of official Nigerian federal agency recruitment portals. Bookmark this page to avoid fake job sites.",
+    title: "Official Nigerian government recruitment portals for 2026",
+    excerpt: "Scammers copy government websites and change the address small-small. Twelve official portals checked for 2026, including non-.gov.ng exceptions like cdcfib.career and nnpcgroup.com.",
     date: "26 July 2026",
     published_date: "2026-07-26T10:00:00Z",
     author: "Shamsuddeen Yusuf",
     category: "recruitment",
     category_display: "Recruitment Guides",
-    meta_description: "The master verified directory of official Nigerian federal agency recruitment portals. Bookmark this page to avoid fake job sites.",
-    content: `One of the most effective ways to protect yourself from recruitment scams in Nigeria is knowing the exact official portal address for every Federal Ministry, Department, and Agency (MDA).
+    meta_description: "Scammers copy government websites and change the address small-small. Twelve official Nigerian agency portals checked for 2026.",
+    content: `Scammers copy government websites and change the address small-small — adding extra hyphens or swapping \`.gov.ng\` for \`.online\`, \`.site\`, or \`.com.ng\`.
 
-Scammers build look-alike websites with URLs like \`customs-recruitment.com\` or \`efcc-jobs.ng\` to trap job seekers. To help Nigerian job seekers navigate authentic civil service recruitments, RecruitmentAlert keeps a directory of official federal agency portal endpoints. Below are 12 key portals for 2026, grouped by sector.
+This page lists 12 official portals checked for 2026. Most Nigerian federal agencies use \`.gov.ng\`, while a few use their own official domains (like \`cdcfib.career\` and \`nnpcgroup.com\`). Both are marked clearly below.
 
-Below is the verified master list for 2026 grouped by federal sector.
+**Important:** HTTPS (the padlock icon in your browser) alone proves nothing — fake sites use HTTPS too. Always read the actual domain name in the address bar.
 
 ---
 
-### Security, Armed Forces & Law Enforcement MDAs
+### Security, Police & Paramilitary
 
-1. **Nigeria Police Force (NPF) / Police Service Commission**
-   - Official Portal: [https://npfrecruitment.gov.ng](https://npfrecruitment.gov.ng) (and PSC portal [https://recruitment.psc.gov.ng](https://recruitment.psc.gov.ng))
-   - Sector: Defense & Law Enforcement
-   - Key Information: Constable and specialist intake notices are published on the official NPF and PSC recruitment portals. Recruitment is completely free.
+1. **Nigeria Police Force (NPF) / Police Service Commission (PSC)**
+   - Official portals: [https://npfrecruitment.gov.ng](https://npfrecruitment.gov.ng) and [https://recruitment.psc.gov.ng](https://recruitment.psc.gov.ng)
+   - Note: Constable and specialist recruitment notices are posted jointly by the NPF and PSC. Applying is free.
 
 2. **Economic and Financial Crimes Commission (EFCC)**
-   - Official Portal: [https://www.efcc.gov.ng](https://www.efcc.gov.ng)
-   - Sector: Anti-Corruption & Intelligence
-   - Key Information: Detective Superintendent and Inspectorate Cadre intake notices are published on the main domain.
+   - Official website: [https://www.efcc.gov.ng](https://www.efcc.gov.ng)
+   - Note: Detective cadre adverts and disclaimers are posted on the main \`efcc.gov.ng\` domain.
 
 3. **Nigeria Customs Service (NCS)**
-   - Official Portal: [https://customs.gov.ng](https://customs.gov.ng)
-   - Sector: Revenue & Border Security
-   - Key Information: Support Superintendent and Inspectorate cadres. Always confirm on \`customs.gov.ng\`.
+   - Official website: [https://customs.gov.ng](https://customs.gov.ng)
+   - Note: Always check \`customs.gov.ng\` directly before trusting any WhatsApp link.
 
-4. **Nigeria Immigration Service (NIS) / CDCFIB**
-   - Official Portal: [https://cdcfib.career](https://cdcfib.career)
-   - Sector: Civil Defence, Correctional, Fire & Immigration Services Board
-   - Key Information: Joint recruitment portal for NIS, NSCDC, NCoS, and Federal Fire Service.
+4. **CDCFIB (NIS, NSCDC, NCoS & Federal Fire Service)**
+   - Official portal: [https://cdcfib.career](https://cdcfib.career)
+   - Note: Non-\`.gov.ng\` exception — this is the joint board portal for Immigration, Civil Defence, Correctional Service, and Federal Fire Service.
 
 5. **National Drug Law Enforcement Agency (NDLEA)**
-   - Official Portal: [https://www.ndlea.gov.ng](https://www.ndlea.gov.ng)
-   - Sector: Narcotics & Law Enforcement
+   - Official website: [https://www.ndlea.gov.ng](https://www.ndlea.gov.ng)
 
 ---
 
-### Federal Ministries & Civil Service Commission
+### Civil Service & Education
 
 6. **Federal Civil Service Commission (FCSC)**
-   - Official Portal: [https://www.fedcivilservice.gov.ng](https://www.fedcivilservice.gov.ng)
-   - Sector: Federal Civil Service Administration
-   - Key Information: Manages core recruitment into Federal Ministries (Education, Health, Works, Water Resources).
+   - Official website: [https://www.fedcivilservice.gov.ng](https://www.fedcivilservice.gov.ng)
+   - Recruitment portal (when open): [https://recruitment.fedcivilservice.gov.ng](https://recruitment.fedcivilservice.gov.ng)
+   - Note: FCSC handles recruitment into core federal ministries. Check press notices on \`fedcivilservice.gov.ng\` first — fake FCSC links are very common on WhatsApp.
 
 7. **Teachers' Registration Council of Nigeria (TRCN)**
-   - Official Portal: [https://trcn.gov.ng](https://trcn.gov.ng)
-   - Sector: Professional Education Vetting
+   - Official website: [https://trcn.gov.ng](https://trcn.gov.ng)
 
 8. **Universal Basic Education Commission (UBEC)**
-   - Official Portal: [https://ubec.gov.ng](https://ubec.gov.ng)
-   - Sector: Basic Education Development
+   - Official website: [https://ubec.gov.ng](https://ubec.gov.ng)
 
 ---
 
-### Financial, Revenue & Energy Institutions
+### Finance, Tax, Energy & Ports
 
-9. **Nigerian National Petroleum Company Limited (NNPC)**
-   - Official Portal: [https://www.nnpcgroup.com](https://www.nnpcgroup.com)
-   - Sector: Energy & Oil
+9. **NNPC Limited**
+   - Official website: [https://www.nnpcgroup.com](https://www.nnpcgroup.com)
+   - Note: Non-\`.gov.ng\` exception — real NNPC jobs appear on \`nnpcgroup.com\` and \`careers.nnpcgroup.com\`.
 
-10. **Nigeria Revenue Service (NRS — formerly FIRS)**
-    - Official Portal: Confirm current recruitment links on the [NRS agency page](/agencies/nrs) (transitioned from the former Federal Inland Revenue Service; check \`nrs.gov.ng\` and legacy \`firs.gov.ng\` notices directly before applying — updated 15 December 2026)
-    - Sector: Federal Tax & Revenue
+10. **Nigeria Revenue Service (NRS, formerly FIRS)**
+    - Official status: Nigeria's federal tax authority transitioned from FIRS to the Nigeria Revenue Service (NRS). Check our [NRS agency page](/agencies/nrs) and confirm current notices on \`nrs.gov.ng\` (and official transition notices from \`firs.gov.ng\`) directly before applying. Checked 15 December 2026.
 
 11. **Central Bank of Nigeria (CBN)**
-    - Official Portal: [https://www.cbn.gov.ng](https://www.cbn.gov.ng)
-    - Sector: Banking & Financial Regulation
+    - Official website: [https://www.cbn.gov.ng](https://www.cbn.gov.ng)
+    - Note: CBN openings are rare, so fake CBN adverts are common.
 
 12. **Nigerian Ports Authority (NPA)**
-    - Official Portal: [https://nigerianports.gov.ng](https://nigerianports.gov.ng)
-    - Sector: Maritime Infrastructure
+    - Official website: [https://nigerianports.gov.ng](https://nigerianports.gov.ng)
 
 ---
 
-### How RecruitmentAlert Checks Portal Endpoints
+### Need another agency?
 
-The portals listed here are verified against each organisation's official web presence and checked over HTTPS. For the full directory of 60+ Nigerian agencies, visit our [Agency Directory](/agencies) or [report a broken or fake link](/contact).
+We keep 65 ministries, agencies, universities and employers in our [Agency Directory](/agencies). If you spot a broken link or a fake portal, [report it on our contact page](/contact).
 
 ### Sources
-- Official agency portals listed above and the [RecruitmentAlert Agency Directory](/agencies).
 
-Last checked: 15 December 2026.
-`
+- Official agency websites listed above and the [RecruitmentAlert Agency Directory](/agencies).
+
+Last checked: 15 December 2026.`
   },
   {
     slug: "why-legitimate-nigerian-government-jobs-never-ask-for-payment",
-    title: "Why legitimate Nigerian government jobs never ask for payment",
-    excerpt: "Understand federal civil service regulations, anti-graft laws, and why any job portal demanding money is guaranteed to be a scam.",
+    title: "Why Nigerian government jobs never ask for payment",
+    excerpt: "No federal agency should collect money for recruitment — not for forms, screening, medicals, training or appointment letters. If somebody asks you to pay, it is a scam.",
     date: "27 July 2026",
     published_date: "2026-07-27T10:00:00Z",
     author: "Shamsuddeen Yusuf",
     category: "recruitment",
     category_display: "Recruitment Guides",
-    meta_description: "Understand federal civil service regulations, anti-graft laws, and why any job portal demanding money is guaranteed to be a scam.",
-    content: `One of the most persistent lies told to Nigerian job seekers is that you must pay for a "scratch card", "processing pin", or "guarantor registration fee" to apply for a federal government job.
+    meta_description: "No federal agency should collect money for recruitment — not for forms, screening, medicals, training or appointment letters. If somebody asks you to pay, it is a scam.",
+    content: `No federal agency should collect money for recruitment. Not for a form, not for screening, not for medicals, not for training, and not for an appointment letter.
 
-This article explains the legal and regulatory framework that governs recruitment into Federal Ministries, Departments, and Agencies (MDAs) in Nigeria, and why **any website demanding payment for a government job form is 100% fraudulent.**
-
----
-
-### 1. Federal Civil Service Rules Explicitly Prohibit Application Fees
-Under the **Public Service Rules (PSR)** and guidelines established by the Federal Civil Service Commission (FCSC), recruitment into the public service is funded through budgetary appropriations approved by the National Assembly.
-
-Government agencies are allocated funds specifically for:
-- Publishing recruitment notices in national newspapers.
-- Developing and maintaining digital recruitment portals.
-- Conducting computer-based aptitude tests (CBT).
-- Conducting physical screening and documentation.
-
-Because these operational costs are covered by public funds, agencies are legally prohibited from charging job applicants.
+If somebody asks you to pay, it is a scam. Walk away.
 
 ---
 
-### 2. Equal Opportunity and National Character Principles
-Section 14(3) of the 1999 Constitution of the Federal Republic of Nigeria mandates the **Federal Character Principle**, which guarantees equal employment opportunities for citizens across all 36 states and the FCT.
+### 1. Public recruitment is already funded by budget
 
-Charging application fees creates an economic barrier that discriminates against low-income citizens and unemployed graduates. To uphold constitutional fairness, all official application processes are open and free to all qualified Nigerians.
+Federal ministries, departments and agencies receive public funds through the federal budget to publish adverts, run recruitment portals, hold CBT exams, and screen applicants.
 
----
-
-### 3. Common Tactics Used by Scam Portals
-Fraudsters exploit the desperation of job seekers by inventing realistic-sounding fee justifications:
-
-- *"₦3,000 for Portal Maintenance & CBT Slot Reservation"*
-- *"₦5,000 for Medical Examination & Clearance Pin"*
-- *"₦10,000 for Uniform Measurement & Biometric Verification"*
-
-These fees are collected through personal bank accounts, fintech wallet apps (OPay, PalmPay, Moniepoint), or fake payment gateways. Once the money is sent, the scammers disappear or block the victim.
+Both the Federal Civil Service Commission (FCSC) and individual agencies repeatedly state in official adverts that applying is free of charge.
 
 ---
 
-### 4. How Official Agencies Communicate
-Genuine agencies publish recruitment drives through official channels:
-- Official government websites ending in \`.gov.ng\`, accredited institution domains (\`.edu.ng\`), or official corporate domains (e.g. \`nnpcgroup.com\`).
-- Verified social media handles (Twitter/X, LinkedIn) with official verification checkmarks.
-- National daily newspapers (Daily Trust, Punch, Vanguard, The Guardian) and Federal Character Commission notices.
+### 2. Equal access under the Federal Character Principle
 
-They will never contact you via private WhatsApp messages, personal Gmail addresses, or unofficial Telegram groups demanding money for "guaranteed placement". If someone asks you to pay for a government job, [report the link on our contact page](/contact).
+Section 14(3) of the 1999 Constitution of the Federal Republic of Nigeria sets out the Federal Character Principle so appointments reflect the whole federation across all 36 states and the FCT.
+
+Charging job seekers for forms would lock out qualified Nigerians who cannot pay. Real public recruitment stays open and free to every qualified applicant.
+
+---
+
+### 3. Excuses scammers use to ask for money
+
+Scammers invent official-sounding labels to make a transfer feel normal. Common ones include:
+
+- "Portal maintenance fee" or "CBT slot reservation"
+- "Medical clearance pin" or "scratch card"
+- "Guarantor verification fee"
+- "Uniform, kit, or documentation fee before shortlist"
+
+Do not transfer money to any personal bank account, OPay, PalmPay, or third-party payment link for a government job.
+
+---
+
+### 4. How real agencies publish openings
+
+Real federal and state agencies announce recruitment through:
+
+- Their own \`.gov.ng\` website (or official domain like \`cdcfib.career\` or \`nnpcgroup.com\`).
+- National newspapers and Federal Character Commission notices.
+- Official social media accounts linked from their main website.
+
+They do not send private WhatsApp messages, Gmail offers, or Telegram DMs asking for money for a job slot. If someone asks you to pay for a government job, [report the link on our contact page](/contact).
 
 ### Sources
-- Public Service Rules (PSR), Federal Civil Service Commission: https://www.fedcivilservice.gov.ng
-- Constitution of the Federal Republic of Nigeria 1999 (Section 14(3), Federal Character Principle)
 
-Last verified: 15 December 2026.
-`
-  }
+- Federal Civil Service Commission (FCSC) official website & notices: https://www.fedcivilservice.gov.ng
+- Constitution of the Federal Republic of Nigeria 1999, Section 14(3) (Federal Character Principle)
+
+Last checked: 15 December 2026.`
+  },
 ];
 
-// Read time is derived from each article's body text with one formula
-// (word count ÷ 200, rounded up, minimum 1 minute) so the same article
-// always shows the same read time wherever it appears.
+// Derive readTime dynamically from word count (~200 wpm) so static
+// entries can never drift from their body text.
 for (const post of blogPosts) {
   post.readTime = formatReadTime(post.content);
 }

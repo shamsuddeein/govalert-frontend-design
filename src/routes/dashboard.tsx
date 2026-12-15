@@ -564,10 +564,10 @@ function DashboardPage() {
                             <Link
                               to="/jobs/$jobId"
                               params={{ jobId: jobSlug(job.title || "", ref) }}
-                              aria-label={`View details for ${job.title}`}
+                              aria-label={`See how to apply for ${job.title}`}
                               className="inline-flex min-h-[38px] items-center text-[13px] text-primary hover:underline font-semibold"
                             >
-                              View details ›
+                              See how to apply ›
                             </Link>
                           </div>
                         </article>
@@ -677,7 +677,7 @@ function DashboardPage() {
                   <div className="text-center py-14 px-5 border border-dashed border-border rounded-[16px] bg-card">
                     <h3 className="text-base font-semibold text-foreground">No keyword alerts yet</h3>
                     <p className="mt-2 text-sm text-muted-foreground max-w-xs mx-auto">
-                      Add a keyword above or use Notify Me on a search to receive matching recruitment alerts.
+                      Add a keyword above or use Notify Me on a search to get an email when a matching job opens.
                     </p>
                     <Link
                       to="/search"
