@@ -73,13 +73,38 @@ export const fetchAgencyJobsForSsr = createServerFn({ method: "GET" })
 // receive; a null return means the loader hands over nothing and the
 // page falls back to its existing client fetch.
 export const fetchJobsListForSsr = createServerFn({ method: "GET" })
-  .validator((data?: { search?: string; pageSize?: number }) => ({
-    search: String(data?.search ?? "").trim().slice(0, 100),
-    pageSize: Math.min(100, Math.max(1, Number(data?.pageSize) || 100)),
-  }))
+  .validator(
+    (data?: {
+      search?: string;
+      agency?: string;
+      category?: string;
+      location?: string;
+      status?: string;
+      ordering?: string;
+      page?: number;
+      pageSize?: number;
+    }) => ({
+      search: String(data?.search ?? "").trim().slice(0, 100),
+      agency: String(data?.agency ?? "").trim().slice(0, 80),
+      category: String(data?.category ?? "").trim().slice(0, 80),
+      location: String(data?.location ?? "").trim().slice(0, 80),
+      status: String(data?.status ?? "").trim().slice(0, 40),
+      ordering: String(data?.ordering ?? "").trim().slice(0, 40),
+      page: Math.max(1, Number(data?.page) || 1),
+      pageSize: Math.min(100, Math.max(1, Number(data?.pageSize) || 100)),
+    }),
+  )
   .handler(async ({ data }) => {
-    const qs = new URLSearchParams({ page_size: String(data.pageSize) });
+    const qs = new URLSearchParams({
+      page_size: String(data.pageSize),
+      page: String(data.page),
+    });
     if (data.search) qs.set("search", data.search);
+    if (data.agency) qs.set("agency", data.agency);
+    if (data.category) qs.set("category", data.category);
+    if (data.location) qs.set("location", data.location);
+    if (data.status) qs.set("status", data.status);
+    if (data.ordering) qs.set("ordering", data.ordering);
     return callApi(`/api/v1/jobs?${qs.toString()}`);
   });
 

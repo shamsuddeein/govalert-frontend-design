@@ -37,15 +37,22 @@ export function serializeJsonLd(schema: Record<string, any>): string {
     .replace(/\u2029/g, "\\u2029");
 }
 
-function resolveSocialImage(ogImage?: string): string {
+export function resolveSocialImage(ogImage?: string): string {
   const raw = String(ogImage || "").trim();
   if (!raw) return DEFAULT_OG_IMAGE;
   const absolute = toAbsoluteSiteUrl(raw);
   // Social crawlers (WhatsApp, Facebook, X, LinkedIn, Telegram) do not
-  // render SVG og:image tags; fall back to the branded PNG share card.
+  // render SVG og:image tags. Direct .svg URLs fall back to the branded
+  // PNG share card; DB-backed /api/v1/media/ assets append ?og=1 so the
+  // server unwraps embedded raster bytes or redirects pure SVGs cleanly.
   try {
-    const pathname = new URL(absolute).pathname.toLowerCase();
+    const parsed = new URL(absolute);
+    const pathname = parsed.pathname.toLowerCase();
     if (pathname.endsWith(".svg")) return DEFAULT_OG_IMAGE;
+    if (pathname.startsWith("/api/v1/media/")) {
+      parsed.searchParams.set("og", "1");
+      return parsed.toString();
+    }
   } catch {
     return DEFAULT_OG_IMAGE;
   }

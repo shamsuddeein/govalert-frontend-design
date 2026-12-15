@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Offline Mode: RecruitmentAlert</title>
+  <title>Offline Mode — RecruitmentAlert</title>
   <meta name="theme-color" content="#0a5c38" />
-  <meta name="description" content="You are currently viewing RecruitmentAlert in offline mode. Cached verified Nigerian government recruitment alerts remain available." />
+  <meta name="description" content="You are currently viewing RecruitmentAlert in offline mode. Previously visited pages cached on your device remain available." />
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -17,21 +17,31 @@
       --bg: #fafafa;
       --surface: #ffffff;
       --text: #141414;
-      --muted: #5a6370;
+      --muted: #525a66;
       --border: #e5e7eb;
       --green: #0a5c38;
       --green-deep: #0f7a4a;
+      --badge-bg: rgba(190, 18, 60, 0.1);
+      --badge-fg: #be123c;
+      --badge-border: rgba(190, 18, 60, 0.28);
     }
     .dark {
       --bg: #0c1015;
       --surface: #141a20;
       --text: #e8edf2;
-      --muted: #8b9aad;
+      --muted: #94a3b8;
       --border: #242c38;
       --green: #3fb68e;
       --green-deep: #0a5c38;
+      --badge-bg: rgba(251, 113, 133, 0.14);
+      --badge-fg: #fda4af;
+      --badge-border: rgba(251, 113, 133, 0.32);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    a:focus-visible, button:focus-visible {
+      outline: 2px solid var(--green);
+      outline-offset: 2px;
+    }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
       background-color: var(--bg);
@@ -50,6 +60,8 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
     }
     .brand {
       display: flex;
@@ -64,35 +76,35 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      background: rgba(225, 29, 72, 0.12);
-      color: #f43f5e;
-      font-size: 11px;
+      background: var(--badge-bg);
+      color: var(--badge-fg);
+      font-size: 12px;
       font-weight: 600;
-      padding: 4px 10px;
+      padding: 4px 11px;
       border-radius: 20px;
-      border: 1px solid rgba(225, 29, 72, 0.25);
+      border: 1px solid var(--badge-border);
     }
     .dot {
       width: 6px;
       height: 6px;
       border-radius: 50%;
-      background: #f43f5e;
+      background: var(--badge-fg);
     }
     main {
       max-width: 680px;
       width: 100%;
       margin: 0 auto;
-      padding: 40px 20px;
+      padding: 36px 20px;
       flex: 1;
     }
     .offline-card {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 12px;
+      border-radius: 14px;
       padding: 32px 24px;
       text-align: center;
       margin-bottom: 32px;
-      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.06);
     }
     .offline-icon {
       width: 56px;
@@ -103,7 +115,7 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      margin-bottom: 20px;
+      margin-bottom: 18px;
     }
     h1 {
       font-size: 22px;
@@ -128,8 +140,9 @@
       align-items: center;
       justify-content: center;
       gap: 8px;
-      padding: 12px 24px;
-      border-radius: 8px;
+      min-height: 44px;
+      padding: 10px 22px;
+      border-radius: 999px;
       font-size: 14px;
       font-weight: 600;
       cursor: pointer;
@@ -167,11 +180,12 @@
     .cached-item {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 8px;
+      border-radius: 10px;
       padding: 16px;
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 12px;
       text-decoration: none;
       color: var(--text);
       transition: border-color 0.15s;
@@ -188,6 +202,15 @@
       color: var(--muted);
       margin-top: 2px;
     }
+    .empty-cache {
+      background: var(--surface);
+      border: 1px dashed var(--border);
+      border-radius: 10px;
+      padding: 20px;
+      text-align: center;
+      font-size: 13px;
+      color: var(--muted);
+    }
     footer {
       border-top: 1px solid var(--border);
       padding: 20px;
@@ -201,22 +224,22 @@
 
   <header>
     <a href="/" class="brand">
-      <svg width="20" height="24" viewBox="0 0 24 28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <svg width="20" height="24" viewBox="0 0 24 28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M4 3h11l5 5v17a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" />
         <path d="M15 3v5h5" />
         <path d="M8 16.5l3 3 6-7" />
       </svg>
       <span>RecruitmentAlert</span>
     </a>
-    <div class="badge">
-      <span class="dot"></span>
+    <div class="badge" role="status">
+      <span class="dot" aria-hidden="true"></span>
       <span>Connection Offline</span>
     </div>
   </header>
 
   <main id="main-content">
     <div class="offline-card">
-      <div class="offline-icon">
+      <div class="offline-icon" aria-hidden="true">
         <svg width="28" height="28" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" stroke-linejoin="round" d="M18.364 5.636a9 9 0 010 12.728m0 0l-2.829-2.829m2.829 2.829L21 21M15.536 8.464a5 5 0 010 7.072m0 0l-2.829-2.829m-4.243 2.829a9 9 0 010-12.728m0 0l2.829 2.829M3 3l18 18" />
         </svg>
@@ -224,97 +247,148 @@
 
       <h1>You are currently offline</h1>
       <p class="desc">
-        No active network connection detected. Don't worry, your recently viewed recruitment notices are cached locally for offline reading.
+        No active network connection was detected. Any RecruitmentAlert pages you visited earlier are listed below for offline reading.
       </p>
 
       <div class="action-group">
-        <button onclick="window.location.reload()" class="btn btn-primary">
-          <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <button type="button" onclick="window.location.reload()" class="btn btn-primary">
+          <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
           </svg>
           Retry Connection
         </button>
 
-        <a href="https://t.me/RecruitmentAlertch" target="_blank" rel="noreferrer" class="btn btn-secondary">
-          <svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24">
+        <a href="https://t.me/RecruitmentAlertch" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">
+          <svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69.01-.03.01-.14-.07-.2-.08-.06-.19-.04-.27-.02-.11.02-1.93 1.23-5.46 3.62-.51.35-.98.53-1.39.51-.46-.01-1.33-.26-1.99-.47-.8-.27-1.44-.41-1.39-.87.03-.24.35-.49.97-.75 3.79-1.65 6.32-2.73 7.57-3.26 3.61-1.53 4.36-1.8 4.85-1.8.11 0 .35.03.5.15.13.12.17.27.18.39-.01.08-.01.18-.02.26z" />
           </svg>
-          Open the Telegram Channel
+          Open Telegram Channel
         </a>
       </div>
     </div>
 
-    <div>
-      <div class="section-title">Recently Cached Pages</div>
+    <section aria-labelledby="cached-heading">
+      <h2 id="cached-heading" class="section-title">Saved Pages Available Offline</h2>
       <div id="cached-pages-container" class="cached-list">
-        <a href="/" class="cached-item">
-          <div>
-            <div class="item-title">RecruitmentAlert Homepage</div>
-            <div class="item-sub">Verified Nigerian Government Recruitment Alerts</div>
-          </div>
-          <span style="font-size: 12px; color: var(--green); font-weight: 600;">Available &rarr;</span>
-        </a>
-        <a href="/jobs" class="cached-item">
-          <div>
-            <div class="item-title">Verified Jobs Directory</div>
-            <div class="item-sub">All Active Federal Recruitments Feed</div>
-          </div>
-          <span style="font-size: 12px; color: var(--green); font-weight: 600;">Available &rarr;</span>
-        </a>
+        <div class="empty-cache">Checking your device cache…</div>
       </div>
-    </div>
+    </section>
   </main>
 
   <footer>
-    RecruitmentAlert &middot; You are offline — showing saved pages
+    RecruitmentAlert &middot; Independent Nigerian public-sector recruitment tracker
   </footer>
 
   <script>
-    // Inspect CacheStorage for available cached routes
+    function formatRouteLabel(pathname) {
+      if (pathname === "/") return { title: "RecruitmentAlert Homepage", sub: "Saved overview of latest recruitment notices" };
+      if (pathname === "/jobs") return { title: "Jobs Directory", sub: "Saved Nigerian public-sector recruitment listings" };
+      if (pathname === "/agencies") return { title: "Agencies Directory", sub: "Saved Nigerian agency portals & verification directory" };
+      if (pathname === "/blog") return { title: "Guides & Scam Alerts", sub: "Saved recruitment guides and fraud warnings" };
+      if (pathname === "/verification") return { title: "Verification Methodology", sub: "How RecruitmentAlert checks official notices" };
+      if (pathname === "/faq") return { title: "Frequently Asked Questions", sub: "Saved answers about RecruitmentAlert" };
+      var section = "Saved page";
+      var clean = pathname;
+      if (pathname.indexOf("/jobs/") === 0) {
+        section = "Saved job listing";
+        clean = pathname.replace(/^\/jobs\//, "");
+      } else if (pathname.indexOf("/blog/") === 0) {
+        section = "Saved guide article";
+        clean = pathname.replace(/^\/blog\//, "");
+      } else if (pathname.indexOf("/agencies/") === 0) {
+        section = "Saved agency profile";
+        clean = pathname.replace(/^\/agencies\//, "");
+      } else {
+        clean = pathname.replace(/^\//, "");
+      }
+      var words = decodeURIComponent(clean)
+        .replace(/[-_\/]+/g, " ")
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean)
+        .map(function(w) {
+          if (/^\d+ga$/i.test(w) || /^[0-9]{4}$/.test(w)) return w.toUpperCase();
+          return w.charAt(0).toUpperCase() + w.slice(1);
+        })
+        .join(" ");
+      return { title: words || pathname, sub: section + " · Cached on this device" };
+    }
+
     async function loadCachedPages() {
-      if (!('caches' in window)) return;
+      var container = document.getElementById("cached-pages-container");
+      if (!container) return;
+      if (!("caches" in window)) {
+        container.innerHTML = '<div class="empty-cache">Offline page storage is not available in this browser. Reconnect to load listings.</div>';
+        return;
+      }
       try {
-        const cacheNames = await caches.keys();
-        const pageCacheName = cacheNames.find(c => c.includes('recruitmentalert-pages') || c.includes('govalert-pages'));
-        if (!pageCacheName) return;
-        const cache = await caches.open(pageCacheName);
-        const requests = await cache.keys();
-        const container = document.getElementById('cached-pages-container');
-        if (!container) return;
-
-        for (const req of requests) {
-          const url = new URL(req.url);
+        var cacheNames = await caches.keys();
+        var pageCacheName = cacheNames.find(function(c) { return c.indexOf("recruitmentalert-pages") !== -1 || c.indexOf("govalert-pages") !== -1; });
+        if (!pageCacheName) {
+          container.innerHTML = '<div class="empty-cache">No pages have been saved for offline reading yet. Pages you browse while online are stored here automatically.</div>';
+          return;
+        }
+        var cache = await caches.open(pageCacheName);
+        var requests = await cache.keys();
+        var seen = new Set();
+        var items = [];
+        for (var i = 0; i < requests.length; i++) {
+          var url = new URL(requests[i].url);
           if (url.origin !== window.location.origin) continue;
-          if (url.pathname === '/' || url.pathname === '/jobs' || url.pathname.startsWith('/admin') || url.pathname.startsWith('/dashboard')) continue;
+          if (/^\/(admin|login|dashboard|sign-in|register|forgot-password)(\/|$)/.test(url.pathname)) continue;
+          if (seen.has(url.pathname)) continue;
+          seen.add(url.pathname);
+          items.push(url.pathname);
+        }
 
-          const link = document.createElement('a');
-          link.href = url.pathname;
-          link.className = 'cached-item';
+        container.textContent = "";
+        if (items.length === 0) {
+          var empty = document.createElement("div");
+          empty.className = "empty-cache";
+          empty.textContent = "No pages have been saved on this device yet. Browse while online and visited pages will remain available offline.";
+          container.appendChild(empty);
+          return;
+        }
 
-          const left = document.createElement('div');
-          const titleEl = document.createElement('div');
-          titleEl.className = 'item-title';
-          titleEl.textContent = url.pathname.replace(/^\/jobs\//, '').replace(/\//g, ' ').trim().toUpperCase() || url.pathname;
+        items.sort(function(a, b) {
+          var rank = { "/": 0, "/jobs": 1, "/agencies": 2, "/blog": 3 };
+          var ra = a in rank ? rank[a] : 10;
+          var rb = b in rank ? rank[b] : 10;
+          return ra - rb;
+        });
 
-          const subEl = document.createElement('div');
-          subEl.className = 'item-sub';
-          subEl.textContent = 'Cached for offline access';
+        for (var j = 0; j < items.length; j++) {
+          var path = items[j];
+          var meta = formatRouteLabel(path);
+          var link = document.createElement("a");
+          link.href = path;
+          link.className = "cached-item";
+
+          var left = document.createElement("div");
+          var titleEl = document.createElement("div");
+          titleEl.className = "item-title";
+          titleEl.textContent = meta.title;
+
+          var subEl = document.createElement("div");
+          subEl.className = "item-sub";
+          subEl.textContent = meta.sub;
 
           left.appendChild(titleEl);
           left.appendChild(subEl);
 
-          const cta = document.createElement('span');
-          cta.style.fontSize = '12px';
-          cta.style.color = 'var(--green)';
-          cta.style.fontWeight = '600';
-          cta.textContent = 'View \u2192';
+          var cta = document.createElement("span");
+          cta.style.fontSize = "12px";
+          cta.style.color = "var(--green)";
+          cta.style.fontWeight = "600";
+          cta.style.whiteSpace = "nowrap";
+          cta.textContent = "Open \u2192";
 
           link.appendChild(left);
           link.appendChild(cta);
           container.appendChild(link);
         }
       } catch (e) {
-        console.log('Cache inspect failed:', e);
+        container.innerHTML = '<div class="empty-cache">Unable to inspect saved offline pages right now. Tap Retry Connection once your network returns.</div>';
       }
     }
     loadCachedPages();

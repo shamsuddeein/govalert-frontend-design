@@ -573,7 +573,7 @@ def post_recruitment_alert_to_channel(job_title: str, agency_name: str, portal_u
 
 ### Conclusion
 
-You now have a production-ready, asynchronous notification system integrated with Python, Django, PostgreSQL, and Telegram — the same pattern RecruitmentAlert uses to post verified alerts to its channel.
+You now have a production-ready, asynchronous notification architecture with Python, Django, PostgreSQL, and Telegram — the early architectural pattern that inspired RecruitmentAlert (which now runs on TanStack Start and Turso/libSQL while keeping the same verification-first workflow).
 `
   },
   {
@@ -600,7 +600,7 @@ Scammers create fake websites using similar-sounding domain names like:
 - \`nnpc-job-portal.com.ng\`
 - \`nnpc-careers-apply.site\`
 
-Always inspect the address bar in your browser. If the domain name does not end in \`.nnpcgroup.com\`, it is 100% fake. You can check the portal address against the verified list in our blog and the agency directory on this site.
+Always inspect the address bar in your browser. If the domain name does not end in \`.nnpcgroup.com\`, it is 100% fake. You can cross-check the official address anytime on our [NNPC agency page](/agencies/nnpc) or in the [Agency Directory](/agencies).
 
 ---
 
@@ -617,10 +617,10 @@ No genuine Nigerian government agency (whether NNPC, Customs, EFCC, or Immigrati
 
 ---
 
-### 3. Registration Forms Hosted on Free Platforms (Google Forms / Blogspot)
-NNPC operates multi-billion Naira digital infrastructure. They will never collect application details, CVs, or National Identification Numbers (NIN) using Google Forms, Typeform, Blogspot, or WordPress sites.
+### 3. Unsolicited Forms Hosted on Free Platforms (Google Forms / Blogspot)
+NNPC Limited operates enterprise digital infrastructure and will never collect application details, CVs, or National Identification Numbers (NIN) through unsolicited Google Forms, Typeform, Blogspot, or WordPress links.
 
-If a link redirects you to a \`forms.gle\` or \`blogspot.com\` page asking for personal credentials, close it immediately.
+If an NNPC recruitment link redirects you to a \`forms.gle\` or \`blogspot.com\` page, close it immediately. *(Note: a few smaller Nigerian universities occasionally embed a Google Form directly inside an announcement on their own verified \`.edu.ng\` website — never trust a standalone form sent via chat unless you first confirm it on the institution's official domain.)*
 
 ---
 
@@ -653,9 +653,15 @@ No job application form requires your Bank Verification Number (BVN), ATM Card N
 
 ### Summary Checklist for NNPC Job Seekers
 Before applying or sharing any recruitment link on social media:
-1. **Verify the URL:** Is it \`nnpcgroup.com\`?
+1. **Verify the URL:** Is it \`nnpcgroup.com\`? Check our [NNPC portal page](/agencies/nnpc).
 2. **Check the Fee:** Is it free? (It must be).
-3. **Check RecruitmentAlert:** we post a recruitment here only after checking it against the official source — if it is not here and not on the official site, treat it with suspicion.
+3. **Check RecruitmentAlert:** Review [how we check alerts](/verification), and if you see a suspicious portal, [report it to our Scam Desk](/contact).
+
+### Sources
+- Nigerian National Petroleum Company Limited official site: https://www.nnpcgroup.com
+- RecruitmentAlert verification standards: /verification
+
+Last verified: 15 December 2026.
 `
   },
   {
@@ -678,10 +684,10 @@ Below is the verified master list for 2026 grouped by federal sector.
 
 ### Security, Armed Forces & Law Enforcement MDAs
 
-1. **Nigerian Police Force (NPF)**
-   - Official Portal: [https://www.policerecruitment.gov.ng](https://www.policerecruitment.gov.ng)
+1. **Nigeria Police Force (NPF) / Police Service Commission**
+   - Official Portal: [https://npfrecruitment.gov.ng](https://npfrecruitment.gov.ng) (and PSC portal [https://recruitment.psc.gov.ng](https://recruitment.psc.gov.ng))
    - Sector: Defense & Law Enforcement
-   - Key Information: Annual constable and cadet officer recruitment. Recruitment is completely free.
+   - Key Information: Constable and specialist intake notices are published on the official NPF and PSC recruitment portals. Recruitment is completely free.
 
 2. **Economic and Financial Crimes Commission (EFCC)**
    - Official Portal: [https://www.efcc.gov.ng](https://www.efcc.gov.ng)
@@ -707,7 +713,7 @@ Below is the verified master list for 2026 grouped by federal sector.
 ### Federal Ministries & Civil Service Commission
 
 6. **Federal Civil Service Commission (FCSC)**
-   - Official Portal: [https://fcsc.gov.ng](https://fcsc.gov.ng)
+   - Official Portal: [https://www.fedcivilservice.gov.ng](https://www.fedcivilservice.gov.ng)
    - Sector: Federal Civil Service Administration
    - Key Information: Manages core recruitment into Federal Ministries (Education, Health, Works, Water Resources).
 
@@ -727,8 +733,8 @@ Below is the verified master list for 2026 grouped by federal sector.
    - Official Portal: [https://www.nnpcgroup.com](https://www.nnpcgroup.com)
    - Sector: Energy & Oil
 
-10. **Federal Inland Revenue Service (FIRS)**
-    - Official Portal: [https://www.firs.gov.ng](https://www.firs.gov.ng)
+10. **Nigeria Revenue Service (NRS, formerly FIRS)**
+    - Official Portal: [https://www.firs.gov.ng](https://www.firs.gov.ng) (confirm updates on the [NRS agency page](/agencies/nrs))
     - Sector: Federal Tax & Revenue
 
 11. **Central Bank of Nigeria (CBN)**
@@ -741,9 +747,14 @@ Below is the verified master list for 2026 grouped by federal sector.
 
 ---
 
-### How RecruitmentAlert Verifies Portal Endpoints
+### How RecruitmentAlert Checks Portal Endpoints
 
-The portals listed here are the agencies' real official addresses, they load over HTTPS, and their announcements match what each agency itself published.
+The portals listed here are verified against each organisation's official web presence and checked over HTTPS. For the full directory of 60+ Nigerian agencies, visit our [Agency Directory](/agencies) or [report a broken or fake link](/contact).
+
+### Sources
+- Official agency portals listed above and the [RecruitmentAlert Agency Directory](/agencies).
+
+Last verified: 15 December 2026.
 `
   },
   {
@@ -795,11 +806,17 @@ These fees are collected through personal bank accounts, fintech wallet apps (OP
 
 ### 4. How Official Agencies Communicate
 Genuine agencies publish recruitment drives through official channels:
-- Official government websites ending in \`.gov.ng\` or official corporate domains (e.g. \`nnpcgroup.com\`).
+- Official government websites ending in \`.gov.ng\`, accredited institution domains (\`.edu.ng\`), or official corporate domains (e.g. \`nnpcgroup.com\`).
 - Verified social media handles (Twitter/X, LinkedIn) with official verification checkmarks.
-- National daily newspapers (Daily Trust, Punch, Vanguard, The Guardian).
+- National daily newspapers (Daily Trust, Punch, Vanguard, The Guardian) and Federal Character Commission notices.
 
-They will never contact you via private WhatsApp messages, personal Gmail addresses, or unofficial Telegram groups demanding money for "guaranteed placement".
+They will never contact you via private WhatsApp messages, personal Gmail addresses, or unofficial Telegram groups demanding money for "guaranteed placement". If someone asks you to pay for a government job, [report the link on our Scam Desk](/contact).
+
+### Sources
+- Public Service Rules (PSR), Federal Civil Service Commission: https://www.fedcivilservice.gov.ng
+- Constitution of the Federal Republic of Nigeria 1999 (Section 14(3), Federal Character Principle)
+
+Last verified: 15 December 2026.
 `
   }
 ];

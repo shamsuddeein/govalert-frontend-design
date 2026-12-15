@@ -4,6 +4,7 @@ import { Lock, User, AlertTriangle, Loader2, Eye, EyeOff } from "lucide-react";
 import { adminApi } from "../lib/adminApi";
 import { Logo, ThemeToggle } from "../components/layout";
 import { SeoHead } from "../components/SeoHead";
+import { BackButton } from "../components/BackButton";
 
 export const Route = createFileRoute("/admin/login")({
   component: AdminLoginComponent,
@@ -45,17 +46,16 @@ function AdminLoginComponent() {
         canonicalUrl="/admin/login"
         noindex
       />
-      {/* Top Brand Border Indicator (Nigerian Flag Green) */}
-      <div className="h-[3px] w-full bg-[#0a5c38] dark:bg-[#3fb68e]" />
+      <div className="h-[3px] w-full bg-primary" />
 
       <main id="main-content" tabIndex={-1} className="flex-1 flex items-center justify-center p-4 outline-none">
-        <div className="w-full max-w-md bg-card border border-border rounded-[8px] p-8 shadow-sm space-y-6 relative">
-          <div className="absolute top-4 right-4">
+        <div className="w-full max-w-md bg-card border border-border rounded-[16px] p-6 sm:p-8 shadow-sm space-y-6 relative">
+          <div className="flex items-center justify-between gap-2">
+            <BackButton to="/" label="Back to Home" />
             <ThemeToggle />
           </div>
 
-          {/* Header with Official Logo */}
-          <div className="text-center space-y-3 pt-2">
+          <div className="text-center space-y-3">
             <div className="flex justify-center">
               <Logo />
             </div>
@@ -69,29 +69,32 @@ function AdminLoginComponent() {
             </div>
           </div>
 
-          {/* Error Alert */}
           {error && (
-            <div className="flex items-start gap-3 p-3.5 rounded-[6px] bg-destructive/10 border border-destructive/30 text-destructive text-xs animate-fadeIn font-sans">
-              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+            <div
+              role="alert"
+              className="flex items-start gap-3 p-3.5 rounded-[8px] bg-destructive/10 border border-destructive/30 text-destructive text-xs font-sans"
+            >
+              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
               <div className="flex-1">{error}</div>
             </div>
           )}
 
-          {/* Form */}
           <form onSubmit={handleSubmit} className="space-y-4 font-sans">
             <div className="space-y-1.5">
               <label htmlFor="admin-username" className="block text-xs font-semibold text-foreground uppercase tracking-wider font-sans">
                 Username or Email
               </label>
               <div className="relative">
-                <User className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" aria-hidden="true" />
                 <input
                   id="admin-username"
+                  name="username"
                   type="text"
+                  autoComplete="username"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder="admin@recruitmentalert.com.ng or username"
-                  className="w-full pl-9 pr-4 py-2.5 bg-background border border-border rounded-[6px] text-sm text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary font-sans transition-colors"
+                  className="w-full min-h-[44px] pl-9 pr-4 py-2.5 bg-background border border-border rounded-[8px] text-base sm:text-sm text-foreground placeholder-muted-foreground focus:border-primary focus-visible:ring-2 focus-visible:ring-primary/30 font-sans transition-colors"
                   disabled={loading}
                   autoFocus
                 />
@@ -103,27 +106,30 @@ function AdminLoginComponent() {
                 Password
               </label>
               <div className="relative">
-                <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" aria-hidden="true" />
                 <input
                   id="admin-password"
+                  name="password"
                   type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••••••"
-                  className="w-full pl-9 pr-10 py-2.5 bg-background border border-border rounded-[6px] text-sm text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary transition-colors font-sans"
+                  className="w-full min-h-[44px] pl-9 pr-12 py-2.5 bg-background border border-border rounded-[8px] text-base sm:text-sm text-foreground placeholder-muted-foreground focus:border-primary focus-visible:ring-2 focus-visible:ring-primary/30 transition-colors font-sans"
                   disabled={loading}
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="absolute right-3 top-3 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                  aria-pressed={showPassword}
+                  className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex size-10 items-center justify-center rounded-[6px] text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary transition-colors cursor-pointer"
                   disabled={loading}
                 >
                   {showPassword ? (
-                    <EyeOff className="h-4 w-4" />
+                    <EyeOff className="h-4 w-4" aria-hidden="true" />
                   ) : (
-                    <Eye className="h-4 w-4" />
+                    <Eye className="h-4 w-4" aria-hidden="true" />
                   )}
                 </button>
               </div>
@@ -132,11 +138,11 @@ function AdminLoginComponent() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full mt-2 py-3 px-4 bg-[#0a5c38] hover:bg-[#0f7a4a] dark:bg-[#3fb68e] dark:hover:bg-[#3fb68e]/90 text-white dark:text-[#0c1015] font-semibold text-sm rounded-[6px] transition-all flex items-center justify-center gap-2 shadow-sm cursor-pointer font-sans"
+              className="w-full min-h-[44px] mt-2 py-3 px-4 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-sm rounded-[8px] transition-colors flex items-center justify-center gap-2 shadow-sm cursor-pointer font-sans disabled:opacity-50"
             >
               {loading ? (
                 <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                   <span>Authenticating...</span>
                 </>
               ) : (

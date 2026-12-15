@@ -98,48 +98,51 @@ export function PwaInstallPrompt() {
     <div
       role="region"
       aria-label="Install RecruitmentAlert Progressive Web App"
-      className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-6 sm:max-w-md z-50 bg-card border border-[#0a5c38]/40 dark:border-[#3fb68e]/40 rounded-[12px] p-4 shadow-2xl animate-in slide-in-from-bottom-5 duration-300 font-sans"
+      className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-6 sm:max-w-md z-50 bg-card border border-primary/40 rounded-[12px] p-4 shadow-2xl animate-in slide-in-from-bottom-5 duration-300 font-sans"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-3">
-          <div className="size-10 rounded-[8px] bg-[#0a5c38] text-white dark:bg-[#3fb68e] dark:text-[#0c1015] flex items-center justify-center shrink-0 shadow-sm mt-0.5">
+          <div className="size-10 rounded-[8px] bg-primary text-primary-foreground flex items-center justify-center shrink-0 shadow-sm mt-0.5">
             <Download className="size-5" aria-hidden="true" />
           </div>
           <div className="space-y-1">
-            <div className="flex items-center gap-1.5">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <p className="text-xs font-bold uppercase tracking-wider text-foreground">
                 Install RecruitmentAlert
-              </h3>
-              <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#0a5c38] dark:text-[#3fb68e] bg-[#0a5c38]/10 px-1.5 py-0.5 rounded">
+              </p>
+              <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-primary bg-primary/10 dark:bg-primary/15 px-1.5 py-0.5 rounded">
                 <ShieldCheck className="size-3" aria-hidden="true" />
                 Instant Alerts
               </span>
             </div>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Add RecruitmentAlert to your home screen for instant job updates & offline access. No app store download needed.
+              Add RecruitmentAlert to your home screen for instant job updates &amp; offline access. No app store download needed.
             </p>
           </div>
         </div>
 
         <button
+          type="button"
           onClick={handleDismiss}
           aria-label="Dismiss app install banner"
-          className="text-muted-foreground hover:text-foreground p-1 rounded-[4px] hover:bg-muted transition-colors cursor-pointer shrink-0"
+          className="inline-flex size-9 items-center justify-center text-muted-foreground hover:text-foreground rounded-[6px] hover:bg-muted transition-colors cursor-pointer shrink-0"
         >
-          <X className="size-4" />
+          <X className="size-4" aria-hidden="true" />
         </button>
       </div>
 
       <div className="mt-3 pt-3 border-t border-border flex items-center justify-end gap-2">
         <button
+          type="button"
           onClick={handleDismiss}
-          className="px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground cursor-pointer rounded-[6px]"
+          className="min-h-[36px] px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground cursor-pointer rounded-[6px]"
         >
           Not now
         </button>
         <button
+          type="button"
           onClick={handleInstallClick}
-          className="px-4 py-1.5 text-xs font-semibold text-white bg-[#0a5c38] hover:bg-[#0f7a4a] dark:bg-[#3fb68e] dark:hover:bg-[#3fb68e]/90 dark:text-[#0c1015] rounded-[6px] transition-all cursor-pointer shadow-sm flex items-center gap-1.5"
+          className="min-h-[36px] px-4 py-1.5 text-xs font-semibold text-primary-foreground bg-primary hover:bg-primary/90 rounded-[6px] transition-colors cursor-pointer shadow-sm flex items-center gap-1.5"
         >
           <span>Add to Home Screen</span>
         </button>

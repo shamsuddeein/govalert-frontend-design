@@ -1,7 +1,9 @@
 import { createFileRoute, Link, notFound, redirect, useRouter } from "@tanstack/react-router";
 import React, { useState, useEffect } from "react";
 import { Nav, Footer, Divider } from "../components/layout";
-import { StatusBadge, type Status } from "./index";
+import { StatusBadge, type Status } from "../components/jobs/JobShared";
+import { Breadcrumb } from "../components/Breadcrumb";
+import { BackButton } from "../components/BackButton";
 import { safeFormatDate, closingLabel, daysLeftLabel, isJobClosed, unconfirmedApplyBefore } from "../lib/formatDate";
 import { api, ApiJobDetail, isAuthenticated, safeExternalUrl, validateAndSanitizeJob } from "../lib/api";
 import { fetchJobDetailForSsr, fetchJobsListForSsr } from "../lib/ssr-data";
@@ -300,14 +302,6 @@ function JobDetailPage() {
   const [isSaved, setIsSaved] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const handleGoBack = () => {
-    if (typeof window !== "undefined" && window.history.length > 1) {
-      router.history.back();
-    } else {
-      router.navigate({ to: "/jobs" });
-    }
-  };
-
   const fetchJobDetails = async () => {
     setLoading(true);
     setError(null);
@@ -335,7 +329,16 @@ function JobDetailPage() {
   const handleToggleSave = async () => {
     if (!job) return;
     if (!isAuthenticated()) {
-      toast.error("Please sign in to save job listings to your dashboard.");
+      const currentPath =
+        typeof window !== "undefined" ? `${window.location.pathname}${window.location.search}` : `/jobs/${jobId}`;
+      toast("Sign in to save job listings to your dashboard.", {
+        action: {
+          label: "Sign In",
+          onClick: () => {
+            router.navigate({ to: "/sign-in", search: { redirect: currentPath } as any });
+          },
+        },
+      });
       return;
     }
 
@@ -418,12 +421,12 @@ function JobDetailPage() {
     return (
       <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans">
         <Nav />
-        <main id="main-content" tabIndex={-1} className="flex-1 mx-auto max-w-[1184px] w-full px-4 sm:px-6 py-10 space-y-8 outline-none">
+        <main id="main-content" tabIndex={-1} className="flex-1 mx-auto max-w-[760px] w-full px-4 sm:px-6 py-10 space-y-8 outline-none">
           <div className="h-4 w-48 bg-muted rounded animate-pulse" />
-          <div className="rounded-[18px] bg-muted/50 dark:bg-muted/20 p-8 animate-pulse space-y-6">
+          <div className="rounded-[16px] bg-muted/60 dark:bg-card border border-border/60 p-8 animate-pulse space-y-6">
             <div className="flex justify-between items-start">
               <div className="flex items-center gap-4">
-                <div className="size-12 rounded-full bg-muted" />
+                <div className="size-12 rounded-[10px] bg-muted" />
                 <div className="space-y-2">
                   <div className="h-6 w-64 bg-muted rounded" />
                   <div className="h-4 w-32 bg-muted rounded" />
@@ -445,26 +448,27 @@ function JobDetailPage() {
         <Nav />
         <main id="main-content" tabIndex={-1} className="flex-1 mx-auto max-w-[500px] w-full px-4 sm:px-6 py-16 text-center space-y-6 outline-none">
           <div className="mx-auto grid size-12 place-items-center rounded-full bg-destructive/10 text-destructive">
-            <svg className="size-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <svg className="size-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
             </svg>
           </div>
           <div>
-            <h3 className="text-[22px] font-bold tracking-tight text-foreground">Listing Not Found</h3>
+            <h1 className="text-[22px] font-bold tracking-tight text-foreground">Listing Not Found</h1>
             <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
               {error || "The recruitment notice you are looking for is unavailable or has been removed."}
             </p>
           </div>
-          <div className="flex flex-col sm:flex-row gap-3 pt-2">
+          <div className="flex flex-col sm:flex-row gap-3 pt-2 justify-center">
             <button
+              type="button"
               onClick={fetchJobDetails}
-              className="flex-1 px-4 py-2 text-xs font-semibold text-white bg-[#0a5c38] dark:bg-[#3fb68e] dark:text-[#0c1015] rounded-full hover:opacity-90 transition-opacity cursor-pointer font-sans shadow-sm"
+              className="min-h-[44px] px-5 py-2 text-xs font-semibold text-primary-foreground bg-primary rounded-full hover:bg-primary/90 transition-colors cursor-pointer font-sans"
             >
               Try Again
             </button>
             <Link
               to="/jobs"
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-[#0a5c38] dark:text-[#3fb68e] hover:underline font-sans"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 px-5 py-2 text-xs font-semibold text-primary border border-border rounded-full hover:bg-muted font-sans"
             >
               <span aria-hidden="true">‹</span> Back to All Jobs
             </Link>
@@ -480,17 +484,28 @@ function JobDetailPage() {
   const safeSourceHref = safeExternalUrl(job.source_url || job.official_url);
 
   const displayStatus = (isClosed ? "closed" : job.status === "new_opening" ? "new" : job.status) as Status;
+  const verificationStatusText = isClosed
+    ? "Closed"
+    : displayStatus === "verified"
+      ? "Verified Open"
+      : displayStatus === "likely"
+        ? "Likely official — not fully verified"
+        : displayStatus === "new"
+          ? "New opening"
+          : "Checking";
 
-  // Breadcrumb: short agency name only — never a mid-word title slice.
-  const breadcrumbText = job.agency_acronym || job.agency_name || "MDA";
-
+  const breadcrumbText = job.agency_acronym || job.agency_name || "Agency";
   const canonicalSlug = jobSlug(job.title, job.ref);
   const daysLeft = daysLeftLabel(job.closing_date);
-  const pageTitle = `${job.title} — Closing Date & How to Apply | RecruitmentAlert`;
+  const pageTitle = isClosed
+    ? `${job.title} (Closed) — Recruitment Summary | RecruitmentAlert`
+    : `${job.title} — Closing Date & How to Apply | RecruitmentAlert`;
   const applyBefore = unconfirmedApplyBefore(job.closing_date, job.deadline);
-  const pageDescription = applyBefore
-    ? `${job.title} by ${job.agency_name} (${job.agency_acronym}): exact closing date unconfirmed — apply well before ${applyBefore}. Who can apply, positions and the official application link. Government recruitment is free.`
-    : `${job.title} by ${job.agency_name} (${job.agency_acronym}): closing date ${closingLabel(job.closing_date, job.deadline)}${daysLeft && !isClosed ? ` (${daysLeft})` : ""}, who can apply, positions and the official application link. ${/private/i.test(job.category||"") ? "Application is free on the official company careers page." : "Government recruitment is free."}`;
+  const pageDescription = isClosed
+    ? `${job.title} by ${job.agency_name} (${job.agency_acronym}) closed on ${closingLabel(job.closing_date, job.deadline)}. Archived summary and official portal reference on RecruitmentAlert.`
+    : applyBefore
+      ? `${job.title} by ${job.agency_name} (${job.agency_acronym}): exact closing date unconfirmed — apply well before ${applyBefore}. Who can apply, positions and the official application link. Government recruitment is free.`
+      : `${job.title} by ${job.agency_name} (${job.agency_acronym}): closing date ${closingLabel(job.closing_date, job.deadline)}${daysLeft && !isClosed ? ` (${daysLeft})` : ""}, who can apply, positions and the official application link. ${/private/i.test(job.category || "") ? "Application is free on the official company careers page." : "Government recruitment is free."}`;
 
   // Cover from the database (uploaded/migrated in admin) wins; the
   // legacy registry file is only a fallback.
@@ -604,9 +619,21 @@ function JobDetailPage() {
     ]
   };
 
+  const positionsCountMatch = (structuredDescription || "").match(/there are\s+(\d[\d,]*)\s+open\s+roles/i);
+  const positionsDisplay =
+    job.positions_summary ||
+    jobPositionSummaries[job.ref] ||
+    (positionsCountMatch
+      ? `${positionsCountMatch[1]} open roles (see breakdown below)`
+      : positionItems.length >= 2
+        ? `${positionItems.length} position groups listed below`
+        : job.positions && job.positions.length <= 60
+          ? job.positions
+          : "See positions below");
+
   const quickAnswers = [
     {
-      q: `When does ${job.title} close?`,
+      q: `When ${isClosed ? "did" : "does"} ${job.title} close?`,
       a: isClosed
         ? `Applications are closed. The closing date was ${closingLabel(job.closing_date, job.deadline)}.`
         : applyBefore
@@ -617,18 +644,20 @@ function JobDetailPage() {
       q: `Is ${job.agency_acronym} recruitment free?`,
       a: /private/i.test(job.category || "")
         ? `Yes. Application is free on the official ${job.agency_name} careers page. This is a private company programme, not a government job. Never pay anyone for a form, shortlist or application slot.`
-        : "Yes. Government recruitment is free. Never pay anyone for a form, shortlist or application slot.",
+        : "Yes. Official Nigerian government recruitment is free. Never pay anyone for a form, shortlist or application slot.",
     },
     {
-      q: `Who can apply for ${job.title}?`,
-      a: requirementLines.length > 0
-        ? requirementLines.slice(0, 2).join(" ")
-        : `See the positions and requirements in the recruitment details below, then confirm your eligibility on the official ${job.agency_acronym} announcement.`,
-    },
-    {
-      q: `How do I apply?`,
+      q: isClosed ? `Who could apply for ${job.title}?` : `Who can apply for ${job.title}?`,
       a: isClosed
-        ? "Applications are closed, so there is no application link for this opening. Watch RecruitmentAlert and Telegram for the next verified opening."
+        ? `This recruitment is now closed. See the archived eligibility requirements in the recruitment details below for future reference.`
+        : requirementLines.length > 0
+          ? requirementLines.slice(0, 2).join(" ")
+          : `See the positions and requirements in the recruitment details below, then confirm your eligibility on the official ${job.agency_acronym} announcement.`,
+    },
+    {
+      q: isClosed ? `Are applications still open?` : `How do I apply?`,
+      a: isClosed
+        ? "No — applications for this notice have closed. The official source notice is retained for archival reference only. Join our Telegram channel or email alerts for future verified openings."
         : paperOnly
           ? "This is a paper application. Open the official announcement above and follow its submission instructions exactly — there is no online portal for this one."
           : `Use the official application link on this page (${sourceHost || job.agency_acronym + " portal"}). Do not apply through look-alike sites or anyone asking for payment.`,
@@ -644,6 +673,8 @@ function JobDetailPage() {
     })),
   };
 
+  const visibleRelatedJobs = relatedJobs.slice(0, 4);
+
   return (
     <div className="min-h-screen bg-background text-foreground">
       <SeoHead
@@ -656,142 +687,265 @@ function JobDetailPage() {
         jsonLd={[jobPostingSchema, breadcrumbSchema, faqSchema]}
       />
       <Nav />
-      <main id="main-content" tabIndex={-1} className="mx-auto max-w-[720px] px-4 sm:px-6 py-8 sm:py-12 outline-none font-sans">
-        
-        {/* Mobile Full Width & Desktop Back Link */}
-        <div className="mb-3 w-full sm:w-auto flex justify-start">
-          <button
-            type="button"
-            onClick={handleGoBack}
-            className="w-full sm:w-auto inline-flex items-center justify-start gap-1.5 py-1 text-xs text-muted-foreground hover:text-foreground font-semibold font-sans hover:underline cursor-pointer group transition-colors select-none"
-          >
-            <span aria-hidden="true">‹</span>
-            <span>Back to Jobs</span>
-          </button>
+      <main id="main-content" tabIndex={-1} className="mx-auto max-w-[760px] px-4 sm:px-6 py-8 sm:py-12 outline-none font-sans">
+        <div className="mb-3 flex justify-start">
+          <BackButton fallbackTo="/jobs" label="Back to Jobs" />
         </div>
 
-        {/* Improved Breadcrumb: HOME -> JOBS -> Agency - Short Title */}
-        <div className="mb-6 font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground break-words leading-relaxed">
-          <Link to="/" className="hover:text-primary">HOME</Link> › <Link to="/jobs" className="hover:text-primary">JOBS</Link> › <span className="text-foreground font-semibold">{breadcrumbText}</span>
-        </div>
+        <Breadcrumb
+          items={[
+            { label: "Home", to: "/" },
+            { label: "Jobs", to: "/jobs" },
+            { label: breadcrumbText },
+          ]}
+        />
 
         {/* Status Badge */}
-        <div className="mb-4 inline-flex">
+        <div className="mb-3 inline-flex">
           <StatusBadge status={displayStatus} />
         </div>
 
         {/* Heading & Agency */}
-        <h1 className="text-[clamp(1.625rem,6vw,2.5rem)] font-bold leading-[1.12] tracking-tight text-foreground break-words">
+        <h1 className="text-[clamp(1.625rem,5.5vw,2.5rem)] font-bold leading-[1.12] tracking-tight text-foreground break-words">
           {job.title}
         </h1>
         <div className="mt-3 flex flex-wrap items-center gap-3 min-w-0">
-          <AgencyCrest name={job.agency_name} acronym={job.agency_acronym} logoUrl={job.agency_logo_url} size={64} />
+          <AgencyCrest name={job.agency_name} acronym={job.agency_acronym} logoUrl={job.agency_logo_url} size={56} />
           <Link
             to="/agencies/$agencyShort"
             params={{ agencyShort: job.agency_slug || job.agency_acronym.toLowerCase() || "" }}
-            className="min-w-0 max-w-full break-words text-[11px] font-bold uppercase tracking-[0.08em] sm:tracking-[0.14em] text-[#0a5c38] dark:text-[#3fb68e] hover:underline"
+            className="min-w-0 max-w-full break-words text-xs font-bold uppercase tracking-[0.08em] text-primary hover:underline underline-offset-4 py-1"
           >
             {job.agency_name}
           </Link>
-          
         </div>
 
-        <div className="mt-5">
-          <ShareButtons title={job.title} path={`/jobs/${canonicalSlug}`} />
+        {/* Above-the-fold Key Metadata & Primary Actions */}
+        <div className="mt-6 rounded-[16px] border border-border bg-card p-5 sm:p-6">
+          <div className="grid grid-cols-1 xs:grid-cols-2 gap-y-4 sm:gap-y-5 gap-x-4 text-[13px] sm:grid-cols-3">
+            <div>
+              <div className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                {isClosed ? "Closed" : "Deadline"}
+              </div>
+              <div className="mt-1 font-semibold text-foreground">
+                {closingLabel(job.closing_date, job.deadline)}
+                {daysLeft && !isClosed ? (
+                  <span className="ml-2 font-bold text-primary">· {daysLeft}</span>
+                ) : null}
+              </div>
+            </div>
+            <div>
+              <div className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                Official source
+              </div>
+              <div className="mt-0.5">
+                <OfficialSourceLink url={job.official_url} agencyShort={job.agency_acronym} label={sourceLabel} />
+              </div>
+            </div>
+            <div>
+              <div className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Category</div>
+              <div className="mt-1 font-medium text-foreground">{job.category}</div>
+            </div>
+            <div>
+              <div className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Location</div>
+              <div className="mt-1 font-medium text-foreground">{job.location || job.location_state}</div>
+            </div>
+            <div>
+              <div className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Positions</div>
+              <div className="mt-1 font-medium text-foreground">{positionsDisplay}</div>
+            </div>
+            <div>
+              <div className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Published</div>
+              <div className="mt-1 font-medium text-foreground">{safeFormatDate(job.published_at)}</div>
+            </div>
+          </div>
+
+          <div className="mt-6 pt-5 border-t border-border flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+            {isClosed ? (
+              <button
+                type="button"
+                disabled
+                className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center rounded-full bg-muted px-6 text-[15px] font-semibold text-muted-foreground border border-border cursor-not-allowed select-none"
+              >
+                <span>Applications closed</span>
+              </button>
+            ) : !safeApplyHref ? (
+              <button
+                type="button"
+                disabled
+                title="Official direct portal URL is not provided in source notice"
+                className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center rounded-full bg-muted px-6 text-[15px] font-semibold text-muted-foreground border border-border cursor-not-allowed"
+              >
+                <span>No Direct Application Link Available</span>
+              </button>
+            ) : (
+              <a
+                href={safeApplyHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-primary px-6 text-[15px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary"
+              >
+                <span>{applyLabel}</span>
+                <svg className="size-4 shrink-0" fill="none" viewBox="0 0 16 16" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M3 13 L13 3" />
+                  <path d="M6 3h7v7" />
+                </svg>
+              </a>
+            )}
+
+            <button
+              type="button"
+              onClick={handleToggleSave}
+              disabled={saving}
+              className={`inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-full border px-5 text-[14px] font-semibold transition-colors cursor-pointer ${
+                isSaved
+                  ? "border-primary bg-primary/10 text-primary"
+                  : "border-border bg-background text-foreground hover:bg-muted"
+              }`}
+            >
+              {isSaved ? (
+                <svg className="size-4 shrink-0" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                  <path d="M3 2a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v12.5l-5-3.5-5 3.5V2z" />
+                </svg>
+              ) : (
+                <svg className="size-4 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M3 2a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v12.5l-5-3.5-5 3.5V2z" />
+                </svg>
+              )}
+              <span>{saving ? "Updating..." : isSaved ? "Saved" : "Save Job"}</span>
+            </button>
+          </div>
         </div>
 
         {cover && (
           <img
             src={cover.url}
-            alt={`Illustration for the ${job.agency_name} recruitment`}
+            alt=""
+            aria-hidden="true"
             width={cover.width}
             height={cover.height}
-            className="mt-6 h-auto w-full rounded-[18px] border border-border bg-[#f5f5f7] dark:bg-white/[0.06] object-cover"
+            className="mt-6 h-auto w-full rounded-[16px] border border-border bg-muted/60 dark:bg-card object-cover"
           />
         )}
 
-        {/* Top Metadata Row */}
-        <div className="mt-6 sm:mt-8 grid grid-cols-1 xs:grid-cols-2 gap-y-4 sm:gap-y-6 gap-x-4 text-[13px] sm:grid-cols-3">
-          <div>
-            <div className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Deadline</div>
-            <div className="mt-1 font-medium">{closingLabel(job.closing_date, job.deadline)}{daysLeft && !isClosed ? <span className="ml-2 font-bold text-[#0a5c38] dark:text-[#3fb68e]">· {daysLeft}</span> : null}</div>
-          </div>
-          <div>
-            <div className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Official source</div>
-            <OfficialSourceLink url={job.official_url} label={sourceLabel} />
-          </div>
-          <div>
-            <div className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Category</div>
-            <div className="mt-1 font-medium">{job.category}</div>
-          </div>
-          <div>
-            <div className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Location</div>
-            <div className="mt-1 font-medium">{job.location || job.location_state}</div>
-          </div>
-          <div>
-            <div className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Positions</div>
-            <div className="mt-1 font-medium">{job.positions_summary || jobPositionSummaries[job.ref] || (positionItems.length >= 2 ? `${positionItems.length} roles listed below` : (job.positions && job.positions.length <= 60 ? job.positions : "See positions below"))}</div>
-          </div>
-          <div>
-            <div className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Published</div>
-            <div className="mt-1 font-medium">{safeFormatDate(job.published_at)}</div>
-          </div>
-        </div>
-
-        {/* Primary action near the deadline — repeated after the details below */}
-        <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-          {isClosed ? (
-            <button disabled className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center rounded-full bg-muted px-6 text-[15px] font-semibold text-muted-foreground border border-border cursor-not-allowed select-none opacity-75">
-              <span>Applications closed</span>
-            </button>
-          ) : !safeApplyHref ? (
-            <button disabled title="Official direct portal URL is not provided in source notice" className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center rounded-full bg-muted px-6 text-[15px] font-semibold text-muted-foreground border border-border cursor-not-allowed opacity-70">
-              <span>No Direct Application Link Available</span>
-            </button>
-          ) : (
-            <a href={safeApplyHref} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-[#0a5c38] px-6 text-[15px] font-semibold text-white transition-colors hover:bg-[#084d2f] dark:bg-[#3fb68e] dark:text-[#06231a] dark:hover:bg-[#359e7c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a5c38]">
-              <span>{applyLabel}</span>
-             {" "}<span aria-hidden="true">›</span>
-            </a>
-          )}
-          <a href="https://t.me/RecruitmentAlertch" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-full border border-border bg-muted/50 px-6 text-[15px] font-semibold text-foreground transition-colors hover:bg-muted dark:bg-muted/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a5c38]">
-            <span>Get Alerts on Telegram</span>
-           {" "}<span aria-hidden="true">›</span>
-          </a>
-        </div>
-
         <Divider />
 
-        <section aria-label="Quick answers">
-          <h2 className="text-[22px] font-bold tracking-tight text-foreground">Quick answers</h2>
-          <div className="mt-4 flex flex-col divide-y divide-border border-t border-b border-border">
-            {quickAnswers.map((item) => (
-              <div key={item.q} className="py-4">
-                <h3 className="text-[15px] font-bold text-foreground">{item.q}</h3>
-                <p className="mt-1.5 text-[14px] leading-relaxed text-muted-foreground">{item.a}</p>
-              </div>
-            ))}
+        {/* RECRUITMENT DETAILS SECTION — brought forward for immediate readability */}
+        <section>
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-[22px] font-bold tracking-tight text-foreground">Recruitment Details</h2>
+            <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+              Independent summary
+            </span>
+          </div>
+          {renderFormattedDescription(structuredDescription)}
+
+          {showSeparatePositionsRequirements && positionItems.length >= 2 ? (
+            <>
+              <h3 className="mt-6 text-[14px] font-semibold text-foreground">Positions</h3>
+              <ul className="mt-3 list-disc pl-5 space-y-2 text-[14px] text-muted-foreground">
+                {positionItems.map((pos, idx) => (
+                  <li key={idx}>{linkifyText(pos, `pos-${idx}`)}</li>
+                ))}
+              </ul>
+            </>
+          ) : showSeparatePositionsRequirements && positionItems.length === 1 ? (
+            <>
+              <h3 className="mt-6 text-[14px] font-semibold text-foreground">Positions</h3>
+              <p className="mt-3 text-[14px] leading-relaxed text-muted-foreground">{linkifyText(job.positions, "positions")}</p>
+            </>
+          ) : null}
+
+          {showSeparatePositionsRequirements && requirementLines.length > 0 && (
+            <>
+              <h3 className="mt-6 text-[14px] font-semibold text-foreground">Requirements</h3>
+              <ul className="mt-3 list-disc pl-5 space-y-2 text-[14px] text-muted-foreground">
+                {requirementLines.map((req, idx) => (
+                  <li key={idx}>{linkifyText(req, `req-${idx}`)}</li>
+                ))}
+              </ul>
+            </>
+          )}
+
+          {!structuredDescription?.trim() && positionItems.length === 0 && requirementLines.length === 0 && (
+            <p className="mt-4 text-sm text-muted-foreground leading-relaxed">No detailed description provided for this recruitment notice.</p>
+          )}
+
+          {/* Bottom Action Buttons Row */}
+          <div className="mt-8 flex flex-col gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              {isClosed ? (
+                <button
+                  type="button"
+                  disabled
+                  className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center rounded-full bg-muted text-muted-foreground px-5 text-[14px] font-semibold border border-border cursor-not-allowed select-none"
+                >
+                  <span>Applications closed</span>
+                </button>
+              ) : !safeApplyHref ? (
+                <button
+                  type="button"
+                  disabled
+                  title="Official direct portal URL is not provided in source notice"
+                  className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-muted text-muted-foreground px-5 text-[14px] font-semibold cursor-not-allowed border border-border font-sans"
+                >
+                  <span>No Direct Application Link Available</span>
+                </button>
+              ) : (
+                <a
+                  href={safeApplyHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-primary hover:bg-primary/90 text-primary-foreground px-5 text-[14px] font-semibold transition-colors cursor-pointer"
+                >
+                  <span>{applyLabel}</span>
+                  <svg className="size-4 shrink-0" fill="none" viewBox="0 0 16 16" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M3 13 L13 3" />
+                    <path d="M6 3h7v7" />
+                  </svg>
+                </a>
+              )}
+
+              <a
+                href="https://t.me/RecruitmentAlertch"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-border bg-card px-5 text-[14px] font-semibold text-primary hover:bg-muted transition-colors cursor-pointer font-sans"
+              >
+                <svg className="size-4 fill-current shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69.01-.03.01-.14-.07-.2-.08-.06-.19-.04-.27-.02-.11.02-1.93 1.23-5.46 3.62-.51.35-.98.53-1.39.51-.46-.01-1.33-.26-1.99-.47-.8-.27-1.44-.41-1.39-.87.03-.24.35-.49.97-.75 3.79-1.65 6.32-2.73 7.57-3.26 3.61-1.53 4.36-1.8 4.85-1.8.11 0 .35.03.5.15.13.12.17.27.18.39-.01.08-.01.18-.02.26z" />
+                </svg>
+                <span>Get Alerts on Telegram</span>
+                <span aria-hidden="true">›</span>
+              </a>
+            </div>
+
+            {isClosed && (
+              <p className="text-xs text-muted-foreground font-sans">
+                This recruitment window has closed. Check back or subscribe for future verified openings.
+              </p>
+            )}
           </div>
         </section>
 
+        <div className="mt-7 pt-6 border-t border-border">
+          <ShareButtons title={job.title} path={`/jobs/${canonicalSlug}`} />
+        </div>
+
         <Divider />
 
-        {/* VERIFICATION RECORD — truth-first: the evidence itself, in a
-            calm grey callout. Every row comes from the listing record;
-            unknown fields are omitted, never filled in. There is no
-            original-publication-date column yet, so that date is shown
-            only when the advert deadline wording itself states it. */}
+        {/* VERIFICATION RECORD — linked directly to /verification/<ref> and /contact */}
         <section>
           <h2 className="text-[22px] font-bold tracking-tight text-foreground">Verification</h2>
-          <div className="mt-6 rounded-[18px] bg-muted/50 dark:bg-muted/20 px-5 py-5 sm:px-6">
+          <div className="mt-5 rounded-[16px] bg-muted/70 dark:bg-card border border-border/70 px-5 py-5 sm:px-6">
             <dl className="grid grid-cols-1 gap-x-8 gap-y-4 text-[13px] sm:grid-cols-2">
               <div className="min-w-0">
                 <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Official employer</dt>
                 <dd className="mt-1 font-medium break-words">{job.agency_name}</dd>
               </div>
               <div className="min-w-0">
-                <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Status</dt>
-                <dd className="mt-1 font-medium">{isClosed ? "Closed" : "Open"}</dd>
+                <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Verification status</dt>
+                <dd className="mt-1 font-medium">{verificationStatusText}</dd>
               </div>
               {job.closing_date && (
                 <div className="min-w-0">
@@ -825,175 +979,103 @@ function JobDetailPage() {
                 </div>
               )}
             </dl>
-            <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+            <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
               {safeSourceHref && (
-                <a href={safeSourceHref} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-border bg-background px-5 text-[13px] font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a5c38]">
+                <a
+                  href={safeSourceHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-border bg-background px-5 text-[13px] font-semibold text-foreground transition-colors hover:bg-muted"
+                >
                   <span>Open official source</span>
-                 {" "}<span aria-hidden="true">›</span>
+                  <svg className="size-3.5 shrink-0" fill="none" viewBox="0 0 16 16" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M3 13 L13 3" />
+                    <path d="M6 3h7v7" />
+                  </svg>
                 </a>
               )}
-              {!isClosed && safeApplyHref && (
-                <a href={safeApplyHref} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-[#0a5c38] px-5 text-[13px] font-semibold text-white transition-colors hover:bg-[#084d2f] dark:bg-[#3fb68e] dark:text-[#06231a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a5c38]">
-                  <span>{applyLabel}</span>
-                 {" "}<span aria-hidden="true">›</span>
-                </a>
-              )}
+              <Link
+                to="/verification/$jobId"
+                params={{ jobId: job.ref }}
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 px-5 text-[13px] font-semibold text-primary transition-colors hover:bg-primary/15"
+              >
+                <span>View verification report</span>
+                <span aria-hidden="true">›</span>
+              </Link>
+              <Link
+                to="/contact"
+                className="inline-flex min-h-[36px] items-center py-1 text-xs font-semibold text-muted-foreground hover:text-foreground hover:underline underline-offset-2"
+              >
+                Report a broken or suspicious link
+              </Link>
             </div>
             <p className="mt-4 text-[12px] leading-relaxed text-muted-foreground">
-              RecruitmentAlert is an independent summary. The official announcement above is the authority — always confirm the deadline there before applying.
+              RecruitmentAlert is an independent summary. The official announcement above is the authority — always confirm requirements and closing dates there before applying.
             </p>
           </div>
         </section>
 
         <Divider />
 
-        {/* RECRUITMENT DETAILS SECTION */}
-        <section>
-          <h2 className="text-[22px] font-bold tracking-tight text-foreground">Recruitment Details</h2>
-          {renderFormattedDescription(structuredDescription)}
-
-          {showSeparatePositionsRequirements && positionItems.length >= 2 ? (
-            <>
-              <h3 className="mt-6 text-[13px] font-semibold text-foreground">Positions</h3>
-              <ul className="mt-3 list-disc pl-5 space-y-2 text-[14px] text-muted-foreground">
-                {positionItems.map((pos, idx) => (
-                  <li key={idx}>{linkifyText(pos, `pos-${idx}`)}</li>
-                ))}
-              </ul>
-            </>
-          ) : showSeparatePositionsRequirements && positionItems.length === 1 ? (
-            <>
-              <h3 className="mt-6 text-[13px] font-semibold text-foreground">Positions</h3>
-              <p className="mt-3 text-[14px] leading-relaxed text-muted-foreground">{linkifyText(job.positions, "positions")}</p>
-            </>
-          ) : null}
-
-          {showSeparatePositionsRequirements && requirementLines.length > 0 && (
-            <>
-              <h3 className="mt-6 text-[13px] font-semibold text-foreground">Requirements</h3>
-              <ul className="mt-3 list-disc pl-5 space-y-2 text-[14px] text-muted-foreground">
-                {requirementLines.map((req, idx) => (
-                  <li key={idx}>{linkifyText(req, `req-${idx}`)}</li>
-                ))}
-              </ul>
-            </>
-          )}
-
-          {!structuredDescription?.trim() && positionItems.length === 0 && requirementLines.length === 0 && (
-            <p className="mt-4 text-sm text-muted-foreground leading-relaxed">No detailed description provided for this recruitment notice.</p>
-          )}
-          
-          {/* Action Buttons Row */}
-          <div className="mt-8 flex flex-col gap-2">
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-              {/* Task 1: Closed Recruitment Handling */}
-              {isClosed ? (
-                <button
-                  disabled
-                  className="inline-flex h-[44px] w-full sm:w-auto items-center justify-center rounded-full bg-muted text-muted-foreground px-[20px] text-[14px] font-semibold border border-border cursor-not-allowed pointer-events-none select-none opacity-75"
-                >
-                  <span>Applications closed</span>
-                </button>
-              ) : !safeApplyHref ? (
-                <button
-                  disabled
-                  title="Official direct portal URL is not provided in source notice"
-                  className="inline-flex h-[44px] w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-muted text-muted-foreground px-[20px] text-[14px] font-semibold opacity-70 cursor-not-allowed border border-border font-sans"
-                >
-                  <span>No Direct Application Link Available</span>
-                </button>
-              ) : (
-                <a
-                  href={safeApplyHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex h-[44px] w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-[#0a5c38] hover:bg-[#084d2f] text-white dark:bg-[#3fb68e] dark:text-[#06231a] dark:hover:bg-[#359e7c] px-[20px] text-[14px] font-semibold transition-colors cursor-pointer"
-                >
-                  <span>{applyLabel}</span>
-                  <svg className="size-4 shrink-0" fill="none" viewBox="0 0 16 16" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M3 13 L13 3" />
-                    <path d="M6 3h7v7" />
-                  </svg>
-                </a>
-              )}
-
-              {/* Get Alerts (Remains active) */}
-              <a
-                href="https://t.me/RecruitmentAlertch"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 text-[14px] font-semibold text-[#0a5c38] dark:text-[#3fb68e] hover:underline transition-colors cursor-pointer font-sans"
-              >
-                <svg className="size-[16px] fill-current shrink-0" viewBox="0 0 24 24">
-                  <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69.01-.03.01-.14-.07-.2-.08-.06-.19-.04-.27-.02-.11.02-1.93 1.23-5.46 3.62-.51.35-.98.53-1.39.51-.46-.01-1.33-.26-1.99-.47-.8-.27-1.44-.41-1.39-.87.03-.24.35-.49.97-.75 3.79-1.65 6.32-2.73 7.57-3.26 3.61-1.53 4.36-1.8 4.85-1.8.11 0 .35.03.5.15.13.12.17.27.18.39-.01.08-.01.18-.02.26z" />
-                </svg>
-                <span>Get Alerts on Telegram</span>{" "}<span aria-hidden="true">›</span>
-              </a>
-
-              {/* Save Job (Remains active) */}
-              <button
-                onClick={handleToggleSave}
-                disabled={saving}
-                className={`inline-flex items-center gap-2 text-[14px] font-semibold transition-colors cursor-pointer ${
-                  isSaved
-                    ? "text-[#0a5c38] dark:text-[#3fb68e]"
-                    : "text-foreground hover:text-[#0a5c38] dark:hover:text-[#3fb68e]"
-                }`}
-              >
-                {isSaved ? (
-                  <svg className="size-4 shrink-0" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                    <path d="M3 2a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v12.5l-5-3.5-5 3.5V2z" />
-                    <path d="M5.5 7.5l1.5 1.5 3-3" stroke="white" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" fill="none" />
-                  </svg>
-                ) : (
-                  <svg className="size-4 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M3 2a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v12.5l-5-3.5-5 3.5V2z" />
-                  </svg>
-                )}
-                <span>{saving ? "Updating..." : isSaved ? "Bookmarked" : "Save Job"}</span>
-              </button>
-            </div>
-
-            {/* Note below button for closed recruitments */}
-            {isClosed && (
-              <p className="mt-2 text-xs text-muted-foreground font-sans italic">
-                This recruitment window has closed. Check back here for future openings.
-              </p>
-            )}
+        <section aria-label="Quick answers">
+          <h2 className="text-[22px] font-bold tracking-tight text-foreground">Quick answers</h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            RecruitmentAlert editorial summary based on the official notice.
+          </p>
+          <div className="mt-4 flex flex-col divide-y divide-border border-t border-b border-border">
+            {quickAnswers.map((item) => (
+              <div key={item.q} className="py-4">
+                <h3 className="text-[15px] font-bold text-foreground">{item.q}</h3>
+                <p className="mt-1.5 text-[14px] leading-relaxed text-muted-foreground">{item.a}</p>
+              </div>
+            ))}
           </div>
         </section>
 
-        {/* MORE ALERTS — other currently-open listings, server-rendered
-            with the page. Renders nothing when none are open. */}
-        {relatedJobs.length > 0 && (
+        {visibleRelatedJobs.length > 0 && (
           <>
             <Divider />
             <section>
-              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">More alerts</p>
-              <h2 className="mt-1 text-[22px] font-bold tracking-tight text-foreground">Other open alerts</h2>
+              <div className="flex flex-wrap items-end justify-between gap-2">
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">More alerts</p>
+                  <h2 className="mt-1 text-[22px] font-bold tracking-tight text-foreground">Other open alerts</h2>
+                </div>
+                <Link
+                  to="/jobs"
+                  className="inline-flex min-h-[36px] items-center py-1 text-sm font-semibold text-primary hover:underline underline-offset-4"
+                >
+                  View all open listings <span aria-hidden="true" className="ml-1">›</span>
+                </Link>
+              </div>
               <div className="mt-4 flex flex-col divide-y divide-border border-t border-b border-border">
-                {relatedJobs.map((related) => (
+                {visibleRelatedJobs.map((related) => (
                   <Link
                     key={related.ref}
                     to="/jobs/$jobId"
                     params={{ jobId: jobSlug(related.title, related.ref) }}
-                    className="group py-5 block"
+                    className="group py-4 flex items-center justify-between gap-4"
                   >
-                    <h3 className="text-[17px] font-bold text-foreground leading-snug group-hover:underline underline-offset-4">
-                      {related.title}
-                    </h3>
-                    <p className="mt-1.5 text-[13px] text-muted-foreground font-sans">
-                      {related.agency_name}
-                      {" · "}
-                      {related.closing_date ? "Closes " : ""}<span className="font-semibold text-foreground">{closingLabel(related.closing_date, related.deadline)}</span>
-                    </p>
+                    <div className="min-w-0">
+                      <h3 className="text-[16px] font-bold text-foreground leading-snug group-hover:text-primary group-hover:underline underline-offset-4">
+                        {related.title}
+                      </h3>
+                      <p className="mt-1 text-[13px] text-muted-foreground font-sans">
+                        {related.agency_name}
+                        {" · "}
+                        {related.closing_date ? "Closes " : ""}
+                        <span className="font-semibold text-foreground">
+                          {closingLabel(related.closing_date, related.deadline)}
+                        </span>
+                      </p>
+                    </div>
+                    <span aria-hidden="true" className="text-primary font-semibold shrink-0">›</span>
                   </Link>
                 ))}
               </div>
             </section>
           </>
         )}
-
       </main>
       <Footer />
     </div>

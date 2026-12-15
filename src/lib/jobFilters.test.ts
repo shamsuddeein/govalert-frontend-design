@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { facetCounts, locationMatches, searchMatches } from "./jobFilters";
+import { facetCounts, locationMatches, normalizeLocationLabel, searchMatches } from "./jobFilters";
 
 describe("locationMatches", () => {
   it("matches displayed state with or without 'State' suffix", () => {
@@ -30,5 +30,16 @@ describe("searchMatches", () => {
 describe("facetCounts", () => {
   it("counts present values only", () => {
     expect(facetCounts(["Education", "Health", "Education", "", null])).toEqual({ Education: 2, Health: 1 });
+  });
+});
+
+describe("normalizeLocationLabel", () => {
+  it("strips trailing State suffix and collapses whitespace", () => {
+    expect(normalizeLocationLabel("Bauchi State")).toBe("Bauchi");
+    expect(normalizeLocationLabel("Ogun state")).toBe("Ogun");
+    expect(normalizeLocationLabel("  Federal  ")).toBe("Federal");
+    expect(normalizeLocationLabel("FCT Abuja")).toBe("FCT Abuja");
+    expect(normalizeLocationLabel("")).toBe("");
+    expect(normalizeLocationLabel(null)).toBe("");
   });
 });

@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from '@tanstack/react-router';
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { Nav, Footer } from "../components/layout";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
@@ -12,33 +12,33 @@ function ShamsuddeenProfilePage() {
   const profileSchema = {
     "@context": "https://schema.org",
     "@type": "Person",
-    "name": "Shamsuddeen Yusuf",
-    "jobTitle": "Full Stack Developer",
-    "address": {
+    name: "Shamsuddeen Yusuf",
+    jobTitle: "Full Stack Developer",
+    address: {
       "@type": "PostalAddress",
-      "addressLocality": "Kaduna",
-      "addressCountry": "Nigeria"
+      addressLocality: "Kaduna",
+      addressCountry: "Nigeria",
     },
-    "almaMater": "Kaduna Polytechnic",
-    "url": "https://www.recruitmentalert.com.ng/shamsuddeen",
-    "sameAs": [
+    almaMater: "Kaduna Polytechnic",
+    url: "https://www.recruitmentalert.com.ng/shamsuddeen",
+    sameAs: [
       "https://github.com/shamsuddeein",
       "https://x.com/shamsuddeein",
       "https://linkedin.com/in/shamsuddeiin",
-      "https://instagram.com/devdeein"
-    ]
+      "https://instagram.com/devdeein",
+    ],
   };
 
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25 font-sans">
       <SeoHead
         title="Shamsuddeen Yusuf — Founder, RecruitmentAlert"
-        description="Software Engineer and founder of RecruitmentAlert. Nigerian government recruitment alerts, each linked to its official source."
+        description="Full stack software developer and founder of RecruitmentAlert — independent Nigerian recruitment alerts linked to official sources."
         canonicalUrl="/shamsuddeen"
         jsonLd={[profileSchema]}
       />
       <Nav />
-      <main id="main-content" tabIndex={-1} className="mx-auto max-w-[760px] px-4 sm:px-6 py-12 space-y-10 outline-none font-sans">
+      <main id="main-content" tabIndex={-1} className="mx-auto max-w-[760px] px-4 sm:px-6 py-8 sm:py-12 space-y-10 outline-none font-sans">
         <div>
           <BackButton to="/" label="Back to Home" />
         </div>
@@ -50,52 +50,83 @@ function ShamsuddeenProfilePage() {
             Shamsuddeen Yusuf
           </h1>
           <p className="text-sm sm:text-base text-muted-foreground leading-relaxed max-w-2xl">
-            Full stack developer based in Kaduna, Nigeria.
+            Full stack software developer based in Kaduna, Nigeria.
           </p>
         </div>
         <section className="border-t border-border pt-8">
-          <article className="space-y-6 text-[15px] sm:text-[16px] leading-[1.75] text-foreground font-sans">
+          <article className="space-y-5 text-[15px] sm:text-[16px] leading-[1.75] text-foreground font-sans">
             <p>
-              Shamsuddeen Yusuf is a full stack developer based in Kaduna, Nigeria. He is currently completing an HND in Software & Web Development at Kaduna Polytechnic and has experience building web applications, backend services, and Telegram bots.
+              Shamsuddeen Yusuf is a full stack developer based in Kaduna, Nigeria. He is completing an HND in Software &amp; Web Development at Kaduna Polytechnic and builds web applications, APIs, and automated Telegram bots.
             </p>
             <p>
-              He built RecruitmentAlert, an independent service that posts Nigerian federal government recruitment alerts, each linked to its official source. He built GovAlerts, the Telegram bot behind the RecruitmentAlert channel (@RecruitmentAlertch), which launched in December 2026.
+              He founded RecruitmentAlert in 2026 as an independent alerts platform covering Nigerian federal, state, university, and selected employer recruitment openings — each linked directly to its official source. He also built the Telegram channel (<code className="font-mono text-sm">@RecruitmentAlertch</code>) and companion lookup bot (<code className="font-mono text-sm">@govalerts_bot</code>).
             </p>
             <p>
-              His stack is Python, Django, Django REST Framework, PostgreSQL, React, TanStack Router, and Telegram bot development. He works primarily with Python and Django for backend services, React for frontend interfaces, and PostgreSQL for data storage.
+              His stack spans TypeScript, React, TanStack Start, Turso (libSQL), Python, Django, PostgreSQL, and Telegram bot engineering — focused on fast, accessible web products built for mobile users across Nigeria.
             </p>
             <p>
-              I am available for remote full stack roles, freelance work, and technical collaboration. You can reach me through any of the channels below.
+              He is available for remote full stack roles, freelance engineering, and technical collaboration via any of the channels below.
             </p>
           </article>
         </section>
         <section className="border-t border-border pt-8 space-y-3.5">
-          <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground font-sans">
+          <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground font-sans">
             Connect
-          </span>
-          <div className="flex items-center gap-2">
-            <a href="mailto:contact@recruitmentalert.com.ng" aria-label="Email" className="flex size-11 items-center justify-center rounded-full text-[#0a5c38] dark:text-[#3fb68e] transition hover:bg-[#0a5c38]/10 dark:hover:bg-[#3fb68e]/10">
-              <Mail className="size-6" />
+          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href="mailto:contact@recruitmentalert.com.ng"
+              aria-label="Email Shamsuddeen Yusuf"
+              className="flex size-11 items-center justify-center rounded-full text-primary transition hover:bg-primary/10"
+            >
+              <Mail className="size-6" aria-hidden="true" />
             </a>
-            <a href="https://github.com/shamsuddeein" target="_blank" rel="noopener noreferrer" aria-label="GitHub" className="flex size-11 items-center justify-center rounded-full text-[#0a5c38] dark:text-[#3fb68e] transition hover:bg-[#0a5c38]/10 dark:hover:bg-[#3fb68e]/10">
-              <Github className="size-6" />
+            <a
+              href="https://github.com/shamsuddeein"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="GitHub (opens in new tab)"
+              className="flex size-11 items-center justify-center rounded-full text-primary transition hover:bg-primary/10"
+            >
+              <Github className="size-6" aria-hidden="true" />
             </a>
-            <a href="https://x.com/shamsuddeein" target="_blank" rel="noopener noreferrer" aria-label="X" className="flex size-11 items-center justify-center rounded-full text-[#0a5c38] dark:text-[#3fb68e] transition hover:bg-[#0a5c38]/10 dark:hover:bg-[#3fb68e]/10">
+            <a
+              href="https://x.com/shamsuddeein"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="X (opens in new tab)"
+              className="flex size-11 items-center justify-center rounded-full text-primary transition hover:bg-primary/10"
+            >
               <svg className="size-5 fill-current" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
               </svg>
             </a>
-            <a href="https://linkedin.com/in/shamsuddeiin" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" className="flex size-11 items-center justify-center rounded-full text-[#0a5c38] dark:text-[#3fb68e] transition hover:bg-[#0a5c38]/10 dark:hover:bg-[#3fb68e]/10">
-              <Linkedin className="size-6" />
+            <a
+              href="https://linkedin.com/in/shamsuddeiin"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="LinkedIn (opens in new tab)"
+              className="flex size-11 items-center justify-center rounded-full text-primary transition hover:bg-primary/10"
+            >
+              <Linkedin className="size-6" aria-hidden="true" />
             </a>
-            <a href="https://instagram.com/devdeein" target="_blank" rel="noopener noreferrer" aria-label="Instagram" className="flex size-11 items-center justify-center rounded-full text-[#0a5c38] dark:text-[#3fb68e] transition hover:bg-[#0a5c38]/10 dark:hover:bg-[#3fb68e]/10">
-              <Instagram className="size-6" />
+            <a
+              href="https://instagram.com/devdeein"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Instagram (opens in new tab)"
+              className="flex size-11 items-center justify-center rounded-full text-primary transition hover:bg-primary/10"
+            >
+              <Instagram className="size-6" aria-hidden="true" />
             </a>
           </div>
         </section>
         <section className="border-t border-border pt-8">
-          <Link to="/about" className="text-[#0a5c38] dark:text-[#3fb68e] hover:underline font-semibold">
-            ‹ About RecruitmentAlert
+          <Link
+            to="/about"
+            className="inline-flex min-h-[36px] items-center text-sm text-primary hover:underline underline-offset-4 font-semibold"
+          >
+            <span aria-hidden="true" className="mr-1">‹</span> About RecruitmentAlert
           </Link>
         </section>
       </main>

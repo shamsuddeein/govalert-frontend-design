@@ -1,15 +1,8 @@
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Loader2, Trash2 } from "lucide-react";
 
 // Reusable in-app confirmation dialog for destructive admin actions.
-// Replaces native window.confirm() dialogs (which render as the browser's
-// raw "<domain> says" popup). Visual pattern mirrors DeleteAlertConfirmModal
-// in src/routes/admin.alerts.tsx so every admin confirmation looks the same.
-//
-// Contract: onConfirm performs the action and closes the dialog itself on
-// success (by clearing the parent's state). If onConfirm fails, it leaves the
-// dialog open and surfaces the error its own way (toast / banner), exactly
-// like the alerts delete modal does.
+// Includes body scroll lock, Escape handling, focus trapping, and focus restoration.
 export function ConfirmDialog({
   title,
   description,
@@ -27,10 +20,51 @@ export function ConfirmDialog({
 }) {
   const [busy, setBusy] = useState(false);
   const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    previousFocusRef.current = document.activeElement as HTMLElement | null;
+    document.body.style.overflow = "hidden";
+    const timer = setTimeout(() => {
+      const firstBtn = dialogRef.current?.querySelector<HTMLElement>("button:not([disabled])");
+      if (firstBtn) firstBtn.focus();
+      else dialogRef.current?.focus();
+    }, 30);
+
+    return () => {
+      clearTimeout(timer);
+      document.body.style.overflow = "";
+      if (previousFocusRef.current && typeof previousFocusRef.current.focus === "function") {
+        previousFocusRef.current.focus();
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !busy) onClose();
+      if (e.key === "Escape" && !busy) {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      if (e.key === "Tab" && dialogRef.current) {
+        const focusables = Array.from(
+          dialogRef.current.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          ),
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -53,10 +87,12 @@ export function ConfirmDialog({
       }}
     >
       <div
+        ref={dialogRef}
         role="alertdialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="bg-card border border-destructive/30 rounded-lg p-6 max-w-md w-full space-y-4 shadow-xl text-foreground font-sans"
+        tabIndex={-1}
+        className="bg-card border border-destructive/30 rounded-[12px] p-6 max-w-md w-full space-y-4 shadow-xl text-foreground font-sans outline-none"
       >
         <div className="flex items-center gap-3 text-destructive">
           <div className="p-2 bg-destructive/10 rounded-full border border-destructive/20">
@@ -73,7 +109,7 @@ export function ConfirmDialog({
         )}
 
         {details && (
-          <div className="bg-muted/50 p-3 rounded-[6px] border border-border text-xs space-y-1">
+          <div className="bg-muted/60 p-3 rounded-[8px] border border-border text-xs space-y-1">
             {details}
           </div>
         )}
@@ -82,7 +118,8 @@ export function ConfirmDialog({
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 border border-border rounded-[6px] hover:bg-muted text-muted-foreground text-xs font-semibold cursor-pointer"
+            disabled={busy}
+            className="min-h-[36px] px-4 py-2 border border-border rounded-[8px] hover:bg-muted text-muted-foreground text-xs font-semibold cursor-pointer disabled:opacity-50"
           >
             Cancel
           </button>
@@ -90,9 +127,9 @@ export function ConfirmDialog({
             type="button"
             onClick={handleConfirm}
             disabled={busy}
-            className="px-5 py-2 bg-destructive hover:bg-destructive/90 text-destructive-foreground font-semibold rounded-[6px] text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="min-h-[36px] px-5 py-2 bg-destructive hover:bg-destructive/90 text-destructive-foreground font-semibold rounded-[8px] text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : confirmLabel}
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : confirmLabel}
           </button>
         </div>
       </div>

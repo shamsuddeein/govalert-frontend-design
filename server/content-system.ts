@@ -18,6 +18,7 @@
 import { readFile } from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import { client } from "../db/index";
+import { agencyLogoSlug } from "../src/lib/agencyLogos";
 import { blogPosts as staticBlogPosts } from "../src/lib/blogData";
 import {
   structuredJobDescriptions,
@@ -27,8 +28,30 @@ import {
 export const MEDIA_KINDS = ["logo", "job-cover", "blog-cover"] as const;
 export type MediaKind = (typeof MEDIA_KINDS)[number];
 
-const MAX_MEDIA_BYTES = 3 * 1024 * 1024; // 3 MB per uploaded image
+const MAX_LOGO_BYTES = 250 * 1024; // 250 KB max for agency crests/logos
+const MAX_MEDIA_BYTES = Math.floor(1.5 * 1024 * 1024); // 1.5 MB max for job/blog covers
 const UPLOAD_MIMES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+
+/**
+ * Unwraps single-element `<svg><image href="data:image/...;base64,..."/></svg>`
+ * shells so browsers and social crawlers receive raw raster bytes instead of
+ * an SVG wrapper (+33% overhead, unsupported by WhatsApp/Telegram OG cards).
+ * Pure vector SVGs (or SVGs with extra vector elements) return null unchanged.
+ */
+export function extractRasterFromSvgWrapper(
+  svgText: string,
+): { mimeType: string; dataBase64: string } | null {
+  const trimmed = svgText.trim();
+  const m = trimmed.match(
+    /^<svg\b[^>]*>\s*<image\b[^>]*\b(?:xlink:)?href=["']data:(image\/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=\s]+)["'][^>]*\/?>(?:\s*<\/image>)?\s*<\/svg>$/i,
+  );
+  if (!m) return null;
+  const rawMime = m[1].toLowerCase();
+  const mimeType = rawMime === "image/jpg" ? "image/jpeg" : rawMime;
+  const dataBase64 = m[2].replace(/\s+/g, "");
+  if (!dataBase64) return null;
+  return { mimeType, dataBase64 };
+}
 
 export function mediaUrl(kind: MediaKind, key: string, version?: string | null): string {
   const base = `/api/v1/media/${kind}/${encodeURIComponent(key)}`;
@@ -190,6 +213,7 @@ function matchesImageMagicBytes(mimeType: string, buf: Buffer): boolean {
 // cannot be stored under an image MIME type.
 export function parseUploadedImage(
   dataUrl: unknown,
+  kind: MediaKind = "job-cover",
 ): { ok: true; mimeType: string; dataBase64: string } | { ok: false; error: string } {
   const raw = String(dataUrl || "").trim();
   const match = raw.match(/^data:([a-z0-9.+/-]+);base64,([A-Za-z0-9+/=]+)$/i);
@@ -198,16 +222,18 @@ export function parseUploadedImage(
   if (!UPLOAD_MIMES.has(mimeType)) {
     return { ok: false, error: `Image type ${mimeType} is not accepted. Use PNG, JPEG, WebP or GIF.` };
   }
+  const maxBytes = kind === "logo" ? MAX_LOGO_BYTES : MAX_MEDIA_BYTES;
+  const limitLabel = kind === "logo" ? "250 KB" : "1.5 MB";
   const dataBase64 = match[2];
   const estimatedSize = Math.floor((dataBase64.length * 3) / 4);
   if (estimatedSize === 0) return { ok: false, error: "Uploaded image is empty." };
-  if (estimatedSize > MAX_MEDIA_BYTES + 16) {
-    return { ok: false, error: "Image is too large. Keep uploads under 3 MB." };
+  if (estimatedSize > maxBytes + 16) {
+    return { ok: false, error: `Image is too large. Keep ${kind === "logo" ? "logo " : ""}uploads under ${limitLabel}.` };
   }
   const buf = Buffer.from(dataBase64, "base64");
   if (buf.length === 0) return { ok: false, error: "Uploaded image is empty." };
-  if (buf.length > MAX_MEDIA_BYTES) {
-    return { ok: false, error: "Image is too large. Keep uploads under 3 MB." };
+  if (buf.length > maxBytes) {
+    return { ok: false, error: `Image is too large. Keep ${kind === "logo" ? "logo " : ""}uploads under ${limitLabel}.` };
   }
   if (!matchesImageMagicBytes(mimeType, buf)) {
     return { ok: false, error: "Uploaded file contents do not match a valid PNG, JPEG, WebP or GIF image." };
@@ -307,16 +333,25 @@ async function runMigration(): Promise<string> {
   ).catch(() => ({ rows: [] as any[] }));
   const agencyByKey = new Map<string, any>();
   for (const row of agencyRows.rows as any[]) {
-    agencyByKey.set(String(row.acronym || "").toLowerCase(), row);
-    agencyByKey.set(String(row.slug || "").toLowerCase(), row);
+    const acronym = String(row.acronym || "").toLowerCase();
+    const rowSlug = String(row.slug || "").toLowerCase();
+    const mappedSlug = agencyLogoSlug(row.acronym);
+    if (acronym) agencyByKey.set(acronym, row);
+    if (rowSlug) agencyByKey.set(rowSlug, row);
+    if (mappedSlug) agencyByKey.set(mappedSlug, row);
   }
+  const unwrapSvgIfRaster = (b64: string): { mimeType: string; dataBase64: string } => {
+    const unwrapped = extractRasterFromSvgWrapper(Buffer.from(b64, "base64").toString("utf8"));
+    return unwrapped || { mimeType: "image/svg+xml", dataBase64: b64 };
+  };
   for (const slug of LEGACY_LOGOS) {
     const existing = await getMedia("logo", slug);
     let url = mediaUrl("logo", slug);
     if (!existing) {
       const b64 = await loadPublicAssetAsBase64(`/agencies/${slug}.svg`);
       if (!b64) continue;
-      url = await storeMedia("logo", slug, "image/svg+xml", b64);
+      const asset = unwrapSvgIfRaster(b64);
+      url = await storeMedia("logo", slug, asset.mimeType, asset.dataBase64);
       counts.logos++;
     }
     const agency = agencyByKey.get(slug);
@@ -357,7 +392,8 @@ async function runMigration(): Promise<string> {
       if (!existing) {
         const b64 = await loadPublicAssetAsBase64(`/jobs/${coverFile}`);
         if (b64) {
-          url = await storeMedia("job-cover", ref, "image/svg+xml", b64);
+          const asset = unwrapSvgIfRaster(b64);
+          url = await storeMedia("job-cover", ref, asset.mimeType, asset.dataBase64);
           counts.jobCovers++;
           coverStored = true;
         }
@@ -415,7 +451,8 @@ async function runMigration(): Promise<string> {
     if (!existing) {
       const b64 = await loadPublicAssetAsBase64(`/blog/${file}`);
       if (!b64) continue;
-      url = await storeMedia("blog-cover", slug, "image/svg+xml", b64);
+      const asset = unwrapSvgIfRaster(b64);
+      url = await storeMedia("blog-cover", slug, asset.mimeType, asset.dataBase64);
       counts.blogCovers++;
     }
     await client.execute({

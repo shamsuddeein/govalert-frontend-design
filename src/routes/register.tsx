@@ -9,30 +9,49 @@ import { GoogleAuthButton } from "../lib/googleAuth";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 
+function safeRedirectTarget(raw: unknown): string {
+  const s = String(raw || "").trim();
+  if (/^\/(?!\/)/.test(s) && !s.startsWith("/sign-in") && !s.startsWith("/register")) {
+    return s;
+  }
+  return "/dashboard";
+}
+
 export const Route = createFileRoute("/register")({
+  validateSearch: (search: Record<string, unknown>): { redirect?: string } => ({
+    redirect: typeof search.redirect === "string" && search.redirect ? search.redirect : undefined,
+  }),
   component: RegisterPage,
 });
 
 function RegisterPage() {
   const navigate = useNavigate();
+  const { redirect } = Route.useSearch();
+  const nextPath = safeRedirectTarget(redirect);
+
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [agree, setAgree] = useState(false);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const handleGoogleCredential = async (idToken: string) => {
     setGoogleLoading(true);
+    setFormError(null);
     const res = await api.googleAuth(idToken);
     setGoogleLoading(false);
     if (res.tokens) {
       toast.success("Successfully registered with Google!");
-      navigate({ to: "/dashboard" });
+      navigate({ to: nextPath as any });
     } else {
-      toast.error(res.error || "Google sign-up failed. Please try again.");
+      const msg = res.error || "Google sign-up failed. Please try again.";
+      setFormError(msg);
+      toast.error(msg);
     }
   };
 
@@ -42,28 +61,37 @@ function RegisterPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
     if (!hasMinLength || !hasNumber) {
-      toast.error("Password does not meet requirements.");
+      const msg = "Password must be at least 8 characters and include at least 1 number.";
+      setFormError(msg);
+      toast.error(msg);
       return;
     }
     if (password !== confirmPassword) {
-      toast.error("Passwords do not match!");
+      const msg = "Passwords do not match.";
+      setFormError(msg);
+      toast.error(msg);
       return;
     }
     if (!agree) {
-      toast.error("You must agree to the Terms of Service & Privacy Policy.");
+      const msg = "You must agree to the Terms of Service and Privacy Policy.";
+      setFormError(msg);
+      toast.error(msg);
       return;
     }
     setLoading(true);
 
-    const res = await api.register(name, email, password);
+    const res = await api.register(name.trim(), email.trim(), password);
     setLoading(false);
 
     if (res.tokens) {
       toast.success("Account created successfully!");
-      navigate({ to: "/dashboard" });
+      navigate({ to: nextPath as any });
     } else {
-      toast.error(res.error || "Failed to create account.");
+      const msg = res.error || "Failed to create account.";
+      setFormError(msg);
+      toast.error(msg);
     }
   };
 
@@ -71,100 +99,126 @@ function RegisterPage() {
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between selection:bg-secondary/25">
       <SeoHead
         title="Create an Account — RecruitmentAlert"
-        description="Create a free RecruitmentAlert account to save jobs and follow verified Nigerian federal government recruitment openings."
+        description="Create a free RecruitmentAlert account to bookmark openings, track deadlines, and manage Nigerian public-sector recruitment alerts."
         canonicalUrl="/register"
         noindex
       />
       <Nav />
-      <main id="main-content" tabIndex={-1} className="flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-6 sm:py-12 md:py-16 outline-none">
-        <div className="w-full max-w-md rounded-[18px] bg-white dark:bg-white/[0.04] border border-border p-5 sm:p-8 relative">
+      <main id="main-content" tabIndex={-1} className="flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-8 sm:py-12 md:py-16 outline-none">
+        <div className="w-full max-w-md rounded-[18px] bg-card border border-border p-5 sm:p-8 relative shadow-sm">
           <div className="mb-4">
             <BackButton to="/" label="Back to Home" />
           </div>
           <div className="text-center mb-6">
-            <div className="flex items-center justify-center gap-2 mb-3">
-              <span className="text-2xl font-extrabold tracking-tight text-[#0a5c38] dark:text-[#3fb68e]">
+            <div className="flex items-center justify-center gap-2 mb-3 select-none">
+              <span className="text-xl font-extrabold tracking-tight text-primary">
                 RecruitmentAlert
               </span>
             </div>
-            <h1 className="text-3xl font-bold tracking-tight text-foreground">Create an account</h1>
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Create an account</h1>
             <p className="mt-1.5 text-sm text-muted-foreground">
-              Save jobs, keep their deadlines in one place, and follow new verified openings.
+              Save jobs, keep their deadlines in one place, and follow matching recruitment alerts.
             </p>
           </div>
 
-          {/* Prominent Official Google Auth Button */}
-          <GoogleAuthButton onCredential={handleGoogleCredential} text="signup_with" disabled={googleLoading || loading} />
+          <div className="w-full flex justify-center">
+            <GoogleAuthButton onCredential={handleGoogleCredential} text="signup_with" disabled={googleLoading || loading} />
+          </div>
 
-          
+          <div className="my-5 flex w-full items-center gap-3" aria-hidden="true">
+            <span className="h-px flex-1 bg-border" />
+            <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">or with email</span>
+            <span className="h-px flex-1 bg-border" />
+          </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="register-name" className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Full Name</label>
+              <label htmlFor="register-name" className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                Full Name
+              </label>
               <div className="relative">
                 <User className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" aria-hidden="true" />
                 <input
                   id="register-name"
+                  name="name"
                   type="text"
+                  autoComplete="name"
                   required
                   placeholder="Your full name"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full rounded-[10px] border border-border bg-background py-2.5 pl-10 pr-4 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
+                  className="w-full min-h-[44px] rounded-[10px] border border-border bg-background py-2.5 pl-10 pr-4 text-base sm:text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus-visible:ring-2 focus-visible:ring-primary/30"
                 />
               </div>
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="register-email" className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Email Address</label>
+              <label htmlFor="register-email" className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                Email Address
+              </label>
               <div className="relative">
                 <Mail className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" aria-hidden="true" />
                 <input
                   id="register-email"
+                  name="email"
                   type="email"
+                  autoComplete="email"
                   required
                   placeholder="name@example.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full rounded-[10px] border border-border bg-background py-2.5 pl-10 pr-4 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
+                  className="w-full min-h-[44px] rounded-[10px] border border-border bg-background py-2.5 pl-10 pr-4 text-base sm:text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus-visible:ring-2 focus-visible:ring-primary/30"
                 />
               </div>
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="register-password" className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Password</label>
+              <label htmlFor="register-password" className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                Password
+              </label>
               <div className="relative">
                 <Lock className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" aria-hidden="true" />
                 <input
                   id="register-password"
+                  name="password"
                   type={showPassword ? "text" : "password"}
+                  autoComplete="new-password"
                   required
+                  aria-describedby="password-requirements"
                   placeholder="Create a password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full rounded-[10px] border border-border bg-background py-2.5 pl-10 pr-10 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
+                  className="w-full min-h-[44px] rounded-[10px] border border-border bg-background py-2.5 pl-10 pr-12 text-base sm:text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus-visible:ring-2 focus-visible:ring-primary/30"
                 />
                 <button
                   type="button"
-                  onClick={() => setShowPassword(!showPassword)}
+                  onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  aria-pressed={showPassword}
+                  className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex size-10 items-center justify-center rounded-[8px] text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
                 >
-                  {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                  {showPassword ? (
+                    <EyeOff className="size-4" aria-hidden="true" />
+                  ) : (
+                    <Eye className="size-4" aria-hidden="true" />
+                  )}
                 </button>
               </div>
 
-              {/* Live Password Requirement Checklist */}
-              <div aria-live="polite" className="mt-1 rounded-[10px] bg-muted/50 p-2.5 space-y-1.5 font-sans">
+              <div
+                id="password-requirements"
+                aria-live="polite"
+                className="mt-1 rounded-[10px] bg-muted/70 border border-border/60 p-2.5 space-y-1.5 font-sans"
+              >
                 <div className="flex items-center gap-2">
                   <CheckCircle2
                     className={cn(
                       "size-3.5 shrink-0 transition-colors",
-                      hasMinLength ? "text-[#166534] dark:text-[#3fb68e]" : "text-[#9CA3AF]"
+                      hasMinLength ? "text-primary" : "text-muted-foreground/60",
                     )}
                     aria-hidden="true"
                   />
-                  <span className={cn("text-[11px] font-medium transition-colors", hasMinLength ? "text-[#166534] dark:text-[#3fb68e]" : "text-muted-foreground")}>
+                  <span className={cn("text-xs font-medium transition-colors", hasMinLength ? "text-primary" : "text-muted-foreground")}>
                     Minimum 8 characters {hasMinLength ? "✓" : ""}
                   </span>
                 </div>
@@ -173,27 +227,29 @@ function RegisterPage() {
                   <CheckCircle2
                     className={cn(
                       "size-3.5 shrink-0 transition-colors",
-                      hasNumber ? "text-[#166534] dark:text-[#3fb68e]" : "text-[#9CA3AF]"
+                      hasNumber ? "text-primary" : "text-muted-foreground/60",
                     )}
                     aria-hidden="true"
                   />
-                  <span className={cn("text-[11px] font-medium transition-colors", hasNumber ? "text-[#166534] dark:text-[#3fb68e]" : "text-muted-foreground")}>
+                  <span className={cn("text-xs font-medium transition-colors", hasNumber ? "text-primary" : "text-muted-foreground")}>
                     At least one number {hasNumber ? "✓" : ""}
                   </span>
                 </div>
 
-                {password.length > 0 && confirmPassword.length > 0 && (<div className="flex items-center gap-2">
-                  <CheckCircle2
-                    className={cn(
-                      "size-3.5 shrink-0 transition-colors",
-                      passwordsMatch ? "text-[#166534] dark:text-[#3fb68e]" : "text-[#9CA3AF]"
-                    )}
-                    aria-hidden="true"
-                  />
-                  <span className={cn("text-[11px] font-medium transition-colors", passwordsMatch ? "text-[#166534] dark:text-[#3fb68e]" : "text-muted-foreground")}>
-                    Passwords match {passwordsMatch ? "✓" : ""}
-                  </span>
-                </div>)}
+                {password.length > 0 && confirmPassword.length > 0 && (
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2
+                      className={cn(
+                        "size-3.5 shrink-0 transition-colors",
+                        passwordsMatch ? "text-primary" : "text-muted-foreground/60",
+                      )}
+                      aria-hidden="true"
+                    />
+                    <span className={cn("text-xs font-medium transition-colors", passwordsMatch ? "text-primary" : "text-muted-foreground")}>
+                      Passwords match {passwordsMatch ? "✓" : ""}
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -205,29 +261,45 @@ function RegisterPage() {
                 <Lock className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" aria-hidden="true" />
                 <input
                   id="register-confirm-password"
-                  type="password"
+                  name="confirm-password"
+                  type={showConfirmPassword ? "text" : "password"}
+                  autoComplete="new-password"
                   required
                   placeholder="Confirm your password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="w-full rounded-[10px] border border-border bg-background py-2.5 pl-10 pr-4 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
+                  className="w-full min-h-[44px] rounded-[10px] border border-border bg-background py-2.5 pl-10 pr-12 text-base sm:text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus-visible:ring-2 focus-visible:ring-primary/30"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowConfirmPassword((prev) => !prev)}
+                  aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
+                  aria-pressed={showConfirmPassword}
+                  className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex size-10 items-center justify-center rounded-[8px] text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+                >
+                  {showConfirmPassword ? (
+                    <EyeOff className="size-4" aria-hidden="true" />
+                  ) : (
+                    <Eye className="size-4" aria-hidden="true" />
+                  )}
+                </button>
               </div>
             </div>
 
-            <div className="flex items-start">
+            <label
+              htmlFor="agree"
+              className="flex min-h-[44px] items-start gap-2.5 py-1.5 text-xs text-muted-foreground leading-relaxed select-none cursor-pointer"
+            >
               <input
                 id="agree"
+                name="agree"
                 type="checkbox"
                 required
                 checked={agree}
                 onChange={(e) => setAgree(e.target.checked)}
-                className="mt-1 size-4 rounded border-border text-primary focus:ring-primary"
+                className="mt-0.5 size-4 shrink-0 rounded border-border accent-primary"
               />
-              <label
-                htmlFor="agree"
-                className="ml-2 text-xs text-muted-foreground leading-relaxed select-none cursor-pointer"
-              >
+              <span>
                 I agree to the{" "}
                 <Link to="/terms" className="text-primary hover:underline font-medium">
                   Terms of Service
@@ -237,22 +309,35 @@ function RegisterPage() {
                   Privacy Policy
                 </Link>
                 .
-              </label>
-            </div>
+              </span>
+            </label>
+
+            {formError && (
+              <div
+                role="alert"
+                className="rounded-[10px] border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-destructive text-center"
+              >
+                {formError}
+              </div>
+            )}
 
             <button
               type="submit"
               disabled={loading || googleLoading}
-              className="mt-6 w-full inline-flex items-center justify-center gap-2 rounded-full bg-primary py-2.5 text-xs font-semibold text-primary-foreground hover:bg-primary/95 disabled:opacity-50 transition-colors cursor-pointer"
+              className="mt-2 w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50 transition-colors cursor-pointer"
             >
-              {loading ? "Creating..." : "Create Account"}
+              {loading ? "Creating account..." : "Create Account"}
               {!loading && <ArrowRight className="size-4" aria-hidden="true" />}
             </button>
           </form>
 
-          <div className="mt-8 border-t border-border pt-6 text-center text-xs text-muted-foreground">
+          <div className="mt-7 border-t border-border pt-5 text-center text-[13px] text-muted-foreground">
             Already have an account?{" "}
-            <Link to="/sign-in" className="font-semibold text-primary hover:underline">
+            <Link
+              to="/sign-in"
+              search={{ redirect: redirect || "" }}
+              className="font-semibold text-primary hover:underline"
+            >
               Sign in ›
             </Link>
           </div>

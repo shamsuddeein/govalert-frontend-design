@@ -421,6 +421,7 @@ function AdminBlogManagementComponent() {
               </div>
 
               <ImageUpload
+                kind="cover"
                 label="Cover image"
                 currentUrl={editingPost?.cover_image}
                 onChange={setFormCoverDataUrl}

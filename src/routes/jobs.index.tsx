@@ -1,92 +1,138 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState, useMemo, useEffect, useRef } from "react";
 import { Nav, Footer } from "../components/layout";
-import { AgencyLogo } from "../components/AgencyLogo";
-import { StatusBadge, JobCardSkeleton, JobsEmptyState, JobsErrorState, type Job, type Status } from "./index";
+import {
+  JobCardSkeleton,
+  JobListRow,
+  JobsEmptyState,
+  JobsErrorState,
+  mapApiJobToJob,
+  type Job,
+} from "../components/jobs/JobShared";
 import { api, ApiAgency, ApiJob, JobListCounts, JobListFacets, isAuthenticated, validateAndSanitizeJob } from "../lib/api";
 import { fetchJobsListForSsr } from "../lib/ssr-data";
-import { safeFormatDate, closingLabel, isJobClosed } from "../lib/formatDate";
-
+import { safeScrollBehavior } from "../lib/motion";
 import { toast } from "sonner";
-import { OfficialSourceLink } from "../components/OfficialSourceLink";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
-import { jobSlug } from "../lib/jobSlug";
 
-// One mapping from an API job row to the listing shape, shared by the
-// server loader and the client fetch so both render identical rows.
-function mapListJob(item: ApiJob): Job {
-  return {
-    id: item.ref,
-    title: item.title,
-    agency: item.agency_name,
-    agencyShort: item.agency_acronym,
-    agencyLogoUrl: item.agency_logo_url || "",
-    category: item.category,
-    detected: safeFormatDate(item.published_at),
-    status: (item.status === "new_opening" ? "new" : item.status) as Status,
-    deadline: item.deadline,
-    positions: item.positions,
-    state: item.location_state,
-    locationState: item.location_state,
-    createdAt: item.published_at || "",
-    closingDate: item.closing_date || null,
-    officialUrl: item.official_url,
-  };
+type SortKey = "recent" | "oldest" | "alpha" | "deadline";
+
+const ALLOWED_SORTS = new Set<SortKey>(["recent", "oldest", "alpha", "deadline"]);
+
+function sortToOrdering(sort: SortKey): string | undefined {
+  if (sort === "oldest") return "published_at";
+  if (sort === "alpha") return "title";
+  if (sort === "deadline") return "deadline";
+  return undefined;
+}
+
+function getWindowedPages(current: number, total: number): Array<number | "ellipsis"> {
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+  const pages: Array<number | "ellipsis"> = [1];
+  const start = Math.max(2, current - 1);
+  const end = Math.min(total - 1, current + 1);
+  if (start > 2) pages.push("ellipsis");
+  for (let p = start; p <= end; p++) pages.push(p);
+  if (end < total - 1) pages.push("ellipsis");
+  pages.push(total);
+  return pages;
+}
+
+interface JobsSearch {
+  q?: string;
+  agency?: string;
+  category?: string;
+  state?: string;
+  status?: string;
+  sort?: SortKey;
+  page?: number;
 }
 
 export const Route = createFileRoute("/jobs/")({
-  // Load the full listings on the server (newest first, as the API
-  // returns them) so the first HTML already carries every alert card
-  // instead of skeletons. A loader miss returns nulls and the page
-  // falls back to its existing client fetch; filters, search and sort
-  // keep working on the client exactly as before.
-  loader: async () => {
+  validateSearch: (search: Record<string, unknown>): JobsSearch => {
+    const out: JobsSearch = {};
+    const q = String(search.q ?? "").slice(0, 100);
+    const agency = String(search.agency ?? "").slice(0, 80);
+    const category = String(search.category ?? "").slice(0, 80);
+    const state = String(search.state ?? "").slice(0, 80);
+    const status = String(search.status ?? "").slice(0, 40);
+    const sortRaw = String(search.sort ?? "recent");
+    const pageNum = Math.max(1, parseInt(String(search.page ?? "1"), 10) || 1);
+    if (q) out.q = q;
+    if (agency) out.agency = agency;
+    if (category) out.category = category;
+    if (state) out.state = state;
+    if (status) out.status = status;
+    if (ALLOWED_SORTS.has(sortRaw as SortKey) && sortRaw !== "recent") out.sort = sortRaw as SortKey;
+    if (pageNum > 1) out.page = pageNum;
+    return out;
+  },
+  loaderDeps: ({ search }) => ({
+    q: search.q ?? "",
+    agency: search.agency ?? "",
+    category: search.category ?? "",
+    state: search.state ?? "",
+    status: search.status ?? "",
+    sort: (search.sort ?? "recent") as SortKey,
+    page: search.page ?? 1,
+  }),
+  loader: async ({ deps }) => {
     let initialJobs: Job[] | null = null;
     let initialCount: number | null = null;
     let initialCounts: JobListCounts | null = null;
     let initialFacets: JobListFacets | null = null;
     try {
-      const data = await fetchJobsListForSsr({ data: { pageSize: 12 } });
+      const data = await fetchJobsListForSsr({
+        data: {
+          search: deps.q,
+          agency: deps.agency,
+          category: deps.category,
+          location: deps.state,
+          status: deps.status,
+          ordering: sortToOrdering(deps.sort),
+          page: deps.page,
+          pageSize: 12,
+        },
+      });
       if (data && Array.isArray(data.results)) {
         initialJobs = data.results
           .map((raw: any) => validateAndSanitizeJob(raw))
           .filter((j: ApiJob | null): j is ApiJob => j !== null)
-          .map(mapListJob);
+          .map(mapApiJobToJob);
         initialCount = typeof data.count === "number" ? data.count : initialJobs.length;
         initialCounts = data.counts ?? null;
         initialFacets = data.facets ?? null;
       }
     } catch {
-      // The client fetch below is the fallback; never block the page.
+      // Client fetch below is fallback.
     }
-    return { initialJobs, initialCount, initialCounts, initialFacets };
+    return { initialJobs, initialCount, initialCounts, initialFacets, initialDeps: deps };
   },
   component: JobsPage,
 });
 
 function JobsPage() {
-  const { initialJobs, initialCount, initialCounts, initialFacets } = Route.useLoaderData();
-  const [search, setSearch] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  useEffect(() => { const id = setTimeout(() => setDebouncedSearch(search.trim()), 300); return () => clearTimeout(id); }, [search]);
-  const [agency, setAgency] = useState("");
-  const [category, setCategory] = useState("");
-  const [state, setState] = useState("");
-  const [status, setStatus] = useState("");
-  const [sortBy, setSortBy] = useState<"recent" | "oldest" | "alpha" | "deadline">("recent");
-  const [currentPage, setCurrentPage] = useState(1);
+  const { initialJobs, initialCount, initialCounts, initialFacets, initialDeps } = Route.useLoaderData();
+  const rawSearch = Route.useSearch();
+  const searchParams = useMemo(
+    () => ({
+      q: rawSearch.q ?? "",
+      agency: rawSearch.agency ?? "",
+      category: rawSearch.category ?? "",
+      state: rawSearch.state ?? "",
+      status: rawSearch.status ?? "",
+      sort: (rawSearch.sort ?? "recent") as SortKey,
+      page: rawSearch.page ?? 1,
+    }),
+    [rawSearch.q, rawSearch.agency, rawSearch.category, rawSearch.state, rawSearch.status, rawSearch.sort, rawSearch.page],
+  );
+  const navigate = useNavigate({ from: "/jobs/" });
+
+  const [searchInput, setSearchInput] = useState(searchParams.q);
+  const [debouncedSearch, setDebouncedSearch] = useState(searchParams.q);
   const [isMobile, setIsMobile] = useState(false);
 
-  useEffect(() => {
-    const handleResize = () => setIsMobile(window.innerWidth < 640);
-    handleResize();
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
-  }, []);
-
-  // One page size everywhere: SSR, desktop and mobile must agree or
-  // the count/pagination lie (9 listings showed a phantom page 2).
   const PAGE_SIZE = 12;
 
   const [jobs, setJobs] = useState<Job[]>(initialJobs ?? []);
@@ -98,14 +144,56 @@ function JobsPage() {
   const [loading, setLoading] = useState(initialJobs === null);
   const [error, setError] = useState<string | null>(null);
 
+  const fetchSeq = useRef(0);
+  const hasInteractedRef = useRef(false);
+
+  const updateUrlParams = (patch: Partial<typeof searchParams>) => {
+    const next = { ...searchParams, ...patch };
+    const clean: JobsSearch = {};
+    if (next.q) clean.q = next.q;
+    if (next.agency) clean.agency = next.agency;
+    if (next.category) clean.category = next.category;
+    if (next.state) clean.state = next.state;
+    if (next.status) clean.status = next.status;
+    if (next.sort && next.sort !== "recent") clean.sort = next.sort;
+    if (next.page && next.page > 1) clean.page = next.page;
+    navigate({
+      search: clean,
+      replace: true,
+    });
+  };
+
+  // Keep input synced if user hits Browser Back/Forward
+  useEffect(() => {
+    setSearchInput(searchParams.q);
+    setDebouncedSearch(searchParams.q);
+  }, [searchParams.q]);
+
+  // Debounce keyword typing into URL search param
+  useEffect(() => {
+    const trimmed = searchInput.trim();
+    if (trimmed === searchParams.q) return;
+    const id = setTimeout(() => {
+      setDebouncedSearch(trimmed);
+      updateUrlParams({ q: trimmed, page: 1 });
+    }, 300);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchInput]);
+
+  useEffect(() => {
+    const handleResize = () => setIsMobile(window.innerWidth < 640);
+    handleResize();
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
+
   useEffect(() => {
     const loadAgenciesAndSaved = async () => {
       try {
         if (!initialFacets || Object.keys(initialFacets.agencies).length === 0) {
           const res = await api.getAgencies();
-          if (res && res.results) {
-            setAgenciesList(res.results);
-          }
+          if (res && res.results) setAgenciesList(res.results);
         }
         if (isAuthenticated()) {
           const saved = await api.getSavedJobs();
@@ -115,7 +203,9 @@ function JobsPage() {
           });
           setSavedRefMap(map);
         }
-      } catch (e) {}
+      } catch {
+        // non-fatal
+      }
     };
     loadAgenciesAndSaved();
   }, [initialFacets]);
@@ -124,12 +214,20 @@ function JobsPage() {
     e.preventDefault();
     e.stopPropagation();
     if (!isAuthenticated()) {
-      toast.error("Please sign in to save jobs!");
+      const currentPath =
+        typeof window !== "undefined" ? `${window.location.pathname}${window.location.search}` : "/jobs";
+      toast("Sign in to save jobs to your dashboard.", {
+        action: {
+          label: "Sign In",
+          onClick: () => {
+            navigate({ to: "/sign-in", search: { redirect: currentPath } as any });
+          },
+        },
+      });
       return;
     }
 
     const isCurrentlySaved = !!savedRefMap[ref];
-    // Optimistic update
     setSavedRefMap((prev) => ({ ...prev, [ref]: !isCurrentlySaved }));
 
     if (isCurrentlySaved) {
@@ -143,7 +241,7 @@ function JobsPage() {
     } else {
       const success = await api.saveJob(ref);
       if (success) {
-        toast.success("Job saved to your dashboard!");
+        toast.success("Job saved to your dashboard.");
       } else {
         setSavedRefMap((prev) => ({ ...prev, [ref]: false }));
         toast.error("Failed to save job.");
@@ -151,65 +249,72 @@ function JobsPage() {
     }
   };
 
-  const fetchSeq = useMemo(() => ({ current: 0 }), []);
-  const fetchJobs = async () => {
+  const fetchJobs = async (overrideParams?: typeof searchParams) => {
+    const active = overrideParams ?? searchParams;
     const seq = ++fetchSeq.current;
     setLoading(true);
     setError(null);
     try {
       const res = await api.getPublicJobs({
-        search: debouncedSearch,
-        agency,
-        category,
-        state,
-        status,
-        sortBy,
-        page: currentPage,
+        search: active.q || debouncedSearch,
+        agency: active.agency,
+        category: active.category,
+        state: active.state,
+        status: active.status,
+        sortBy: active.sort,
+        page: active.page,
         pageSize: PAGE_SIZE,
       });
 
-      if (seq !== fetchSeq.current) return; // stale response
+      if (seq !== fetchSeq.current) return;
       if (res && res.results) {
-        setJobs(res.results.map(mapListJob));
+        setJobs(res.results.map(mapApiJobToJob));
         setTotalCount(res.count);
         if (res.counts) setCounts(res.counts);
         if (res.facets) setFacets(res.facets);
       } else {
         setError("Failed to fetch recruitment listings.");
       }
-    } catch (err: any) {
+    } catch {
       if (seq !== fetchSeq.current) return;
-      console.warn("Error loading jobs:", err);
       setError("Network connection issue while loading jobs.");
     } finally {
       if (seq === fetchSeq.current) setLoading(false);
     }
   };
 
-  const hasFilteredRef = useRef(false);
-
   useEffect(() => {
-    // With loader data in hand and untouched filters on initial mount,
-    // the listings on screen are already the server's. Once the user
-    // has filtered and later resets back to the default view, restore
-    // initialJobs immediately instead of leaving stale filtered rows.
-    const isDefaultView =
-      !debouncedSearch && !agency && !category && !state && !status && sortBy === "recent" && currentPage === 1;
-    if (initialJobs !== null && isDefaultView) {
-      if (hasFilteredRef.current) {
-        setJobs(initialJobs);
-        setTotalCount(initialCount ?? initialJobs.length);
-        if (initialCounts) setCounts(initialCounts);
-        if (initialFacets) setFacets(initialFacets);
-        setError(null);
-        setLoading(false);
-      }
+    const matchesInitial =
+      initialJobs !== null &&
+      searchParams.q === initialDeps.q &&
+      searchParams.agency === initialDeps.agency &&
+      searchParams.category === initialDeps.category &&
+      searchParams.state === initialDeps.state &&
+      searchParams.status === initialDeps.status &&
+      searchParams.sort === initialDeps.sort &&
+      searchParams.page === initialDeps.page;
+
+    if (matchesInitial && !hasInteractedRef.current) {
+      setJobs(initialJobs);
+      setTotalCount(initialCount ?? initialJobs.length);
+      if (initialCounts) setCounts(initialCounts);
+      if (initialFacets) setFacets(initialFacets);
+      setLoading(false);
       return;
     }
-    hasFilteredRef.current = true;
-    fetchJobs();
+
+    hasInteractedRef.current = true;
+    fetchJobs(searchParams);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debouncedSearch, agency, category, state, status, sortBy, currentPage]);
+  }, [
+    searchParams.q,
+    searchParams.agency,
+    searchParams.category,
+    searchParams.state,
+    searchParams.status,
+    searchParams.sort,
+    searchParams.page,
+  ]);
 
   const agencies = useMemo(() => {
     if (facets && Object.keys(facets.agencies).length > 0) return Object.keys(facets.agencies).sort();
@@ -228,333 +333,331 @@ function JobsPage() {
   }, [facets, jobs]);
 
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
-  useEffect(() => { if (currentPage > totalPages) setCurrentPage(totalPages); }, [currentPage, totalPages]);
+  const currentPage = Math.min(searchParams.page, totalPages);
+
+  const hasActiveFilters = Boolean(
+    searchInput ||
+      searchParams.q ||
+      searchParams.agency ||
+      searchParams.category ||
+      searchParams.state ||
+      searchParams.status ||
+      searchParams.sort !== "recent",
+  );
 
   const handlePageChange = (newPage: number) => {
-    setCurrentPage(newPage);
+    updateUrlParams({ page: newPage });
     if (typeof window !== "undefined") {
       const gridEl = document.getElementById("jobs-feed-grid");
       if (gridEl) {
-        gridEl.scrollIntoView({ behavior: "smooth", block: "start" });
+        gridEl.scrollIntoView({ behavior: safeScrollBehavior(), block: "start" });
       } else {
-        window.scrollTo({ top: 250, behavior: "smooth" });
+        window.scrollTo({ top: 250, behavior: safeScrollBehavior() });
       }
     }
   };
 
   const handleClearFilters = () => {
-    setSearch("");
-    setAgency("");
-    setCategory("");
-    setState("");
-    setStatus("");
-    setSortBy("recent");
-    setCurrentPage(1);
+    fetchSeq.current++;
+    hasInteractedRef.current = true;
+    setSearchInput("");
+    setDebouncedSearch("");
+    const empty = { q: "", agency: "", category: "", state: "", status: "", sort: "recent" as SortKey, page: 1 };
+    updateUrlParams(empty);
+    fetchJobs(empty);
   };
 
   const breadcrumbSchema = {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
-    "itemListElement": [
-      {
-        "@type": "ListItem",
-        "position": 1,
-        "name": "Home",
-        "item": "https://www.recruitmentalert.com.ng"
-      },
-      {
-        "@type": "ListItem",
-        "position": 2,
-        "name": "Verified Government Job Openings",
-        "item": "https://www.recruitmentalert.com.ng/jobs"
-      }
-    ]
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: "https://www.recruitmentalert.com.ng" },
+      { "@type": "ListItem", position: 2, name: "Job Openings", item: "https://www.recruitmentalert.com.ng/jobs" },
+    ],
   };
 
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25 font-sans">
       <SeoHead
-        title="Government Job Openings Nigeria 2026 — RecruitmentAlert"
-        description="Browse Nigerian federal and state government recruitment openings. Every opening shows its official application link and its real closing date."
+        title="Nigerian Government & Public-Sector Job Openings — RecruitmentAlert"
+        description="Browse Nigerian federal, state, and public-sector recruitment openings. Every opening shows its official application link and real closing date."
         canonicalUrl="/jobs"
         jsonLd={[breadcrumbSchema]}
       />
       <Nav />
       <main id="main-content" tabIndex={-1} className="mx-auto max-w-[1184px] px-4 sm:px-6 py-8 sm:py-12 outline-none">
-        
-        {/* Mobile Full Width & Desktop Back Link */}
-        <div className="mb-4 w-full sm:w-auto flex justify-start">
+        <div className="mb-4 flex justify-start">
           <BackButton to="/" label="Back to Home" />
         </div>
 
         {/* Header */}
         <div className="mb-8 text-left space-y-2">
           <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground font-mono">
-            <span className="relative flex h-2 w-2">
-              <span className="pulsing-dot absolute inline-flex h-full w-full rounded-full bg-[#0a5c38] dark:bg-[#3fb68e] opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-[#0a5c38] dark:bg-[#3fb68e]"></span>
+            <span className="relative flex h-2 w-2" aria-hidden="true">
+              <span className="pulsing-dot absolute inline-flex h-full w-full rounded-full bg-primary opacity-75" />
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-primary" />
             </span>
-            <span>Government Recruitments</span>
+            <span>Recruitment Alerts Feed</span>
           </div>
           <h1 className="text-[clamp(2rem,6vw,2.75rem)] font-bold tracking-tight text-foreground leading-[1.08] break-words">
-            Government Recruitments Feed
+            Recruitment Openings
           </h1>
           <p className="text-[15px] text-muted-foreground max-w-2xl font-sans leading-relaxed">
-            Every opening shows its official application link and its real closing date. Filter by agency, sector category, or application status.
+            Federal, state, university, and selected employer recruitment openings. Independent alert service — every listing links to the official application portal where available.
+          </p>
+          <p className="text-xs text-muted-foreground pt-1">
+            Official government recruitment is free.{" "}
+            <Link to="/verification" className="text-primary font-semibold hover:underline underline-offset-2">
+              How alerts are checked
+            </Link>{" "}
+            ·{" "}
+            <Link to="/contact" className="text-primary font-semibold hover:underline underline-offset-2">
+              Report a fake portal
+            </Link>
           </p>
         </div>
 
         {/* Search & Filter Controls Panel */}
-        <div className="mb-8 rounded-[18px] bg-muted/50 dark:bg-muted/20 p-4 sm:p-6 space-y-4">
+        <div className="mb-8 rounded-[16px] bg-muted/70 dark:bg-card border border-border/70 p-4 sm:p-6 space-y-4">
           <div className="flex flex-col sm:flex-row gap-3">
             <div className="relative flex-1 min-w-0">
-              <svg className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <label htmlFor="jobs-search" className="sr-only">
+                Search job title, keywords, or agency
+              </label>
+              <svg
+                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2}
+                aria-hidden="true"
+              >
                 <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
               </svg>
               <input
-                type="text"
-                aria-label="Search job title, keywords, or agency"
+                id="jobs-search"
+                name="q"
+                type="search"
                 placeholder="Search job title, keywords, or agency..."
-                value={search}
-                onChange={(e) => { setSearch(e.target.value); setCurrentPage(1); }}
-                className="w-full h-[44px] rounded-full border border-transparent bg-[#f5f5f7] dark:bg-white/[0.08] pl-10 pr-4 text-sm text-foreground outline-none placeholder:text-muted-foreground min-w-0 focus:ring-2 focus:ring-[#0a5c38] dark:focus:ring-[#3fb68e] transition-shadow"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                className="w-full min-h-[44px] rounded-full border border-border bg-background pl-10 pr-4 text-base sm:text-sm text-foreground placeholder:text-muted-foreground min-w-0 focus-visible:ring-2 focus-visible:ring-primary focus:border-primary transition-shadow"
               />
             </div>
           </div>
 
           {/* Filter Dropdowns Grid */}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 font-sans text-xs">
-            <select
-              aria-label="Filter by agency"
-              value={agency}
-              onChange={(e) => { setAgency(e.target.value); setCurrentPage(1); }}
-              className="w-full min-w-0 rounded-[6px] border border-border bg-background p-2 text-foreground outline-none cursor-pointer focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
-            >
-              <option value="">All Agencies</option>
-              {agencies.map((acronym) => (
-                <option key={acronym} value={acronym}>{acronym}{facets?.agencies[acronym] ? ` (${facets.agencies[acronym]})` : ""}</option>
-              ))}
-            </select>
+          <div className="grid grid-cols-1 xs:grid-cols-2 gap-3 sm:grid-cols-4 font-sans">
+            <div>
+              <label htmlFor="jobs-filter-agency" className="sr-only">
+                Filter by agency
+              </label>
+              <select
+                id="jobs-filter-agency"
+                name="agency"
+                value={searchParams.agency}
+                onChange={(e) => updateUrlParams({ agency: e.target.value, page: 1 })}
+                className="w-full min-h-[44px] min-w-0 rounded-[8px] border border-border bg-background px-3 py-2 text-base sm:text-xs text-foreground cursor-pointer focus-visible:ring-2 focus-visible:ring-primary focus:border-primary"
+              >
+                <option value="">All Agencies</option>
+                {agencies.map((acronym) => (
+                  <option key={acronym} value={acronym}>
+                    {acronym}
+                    {facets?.agencies[acronym] ? ` (${facets.agencies[acronym]})` : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-            <select
-              aria-label="Filter by category"
-              value={category}
-              onChange={(e) => { setCategory(e.target.value); setCurrentPage(1); }}
-              className="w-full min-w-0 rounded-[6px] border border-border bg-background p-2 text-foreground outline-none cursor-pointer focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
-            >
-              <option value="">All Categories</option>
-              {categoriesList.map((cat) => (
-                <option key={cat} value={cat}>{cat}{facets?.categories[cat] ? ` (${facets.categories[cat]})` : ""}</option>
-              ))}
-            </select>
+            <div>
+              <label htmlFor="jobs-filter-category" className="sr-only">
+                Filter by category
+              </label>
+              <select
+                id="jobs-filter-category"
+                name="category"
+                value={searchParams.category}
+                onChange={(e) => updateUrlParams({ category: e.target.value, page: 1 })}
+                className="w-full min-h-[44px] min-w-0 rounded-[8px] border border-border bg-background px-3 py-2 text-base sm:text-xs text-foreground cursor-pointer focus-visible:ring-2 focus-visible:ring-primary focus:border-primary"
+              >
+                <option value="">All Categories</option>
+                {categoriesList.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                    {facets?.categories[cat] ? ` (${facets.categories[cat]})` : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-            <select
-              aria-label="Filter by location"
-              value={state}
-              onChange={(e) => { setState(e.target.value); setCurrentPage(1); }}
-              className="w-full min-w-0 rounded-[6px] border border-border bg-background p-2 text-foreground outline-none cursor-pointer focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
-            >
-              <option value="">All Locations</option>
-              {states.map((st) => (
-                <option key={st} value={st}>{st}{facets?.locations[st] ? ` (${facets.locations[st]})` : ""}</option>
-              ))}
-            </select>
+            <div>
+              <label htmlFor="jobs-filter-location" className="sr-only">
+                Filter by location
+              </label>
+              <select
+                id="jobs-filter-location"
+                name="state"
+                value={searchParams.state}
+                onChange={(e) => updateUrlParams({ state: e.target.value, page: 1 })}
+                className="w-full min-h-[44px] min-w-0 rounded-[8px] border border-border bg-background px-3 py-2 text-base sm:text-xs text-foreground cursor-pointer focus-visible:ring-2 focus-visible:ring-primary focus:border-primary"
+              >
+                <option value="">All Locations</option>
+                {states.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                    {facets?.locations[st] ? ` (${facets.locations[st]})` : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-            <select
-              aria-label="Filter by status"
-              value={status}
-              onChange={(e) => { setStatus(e.target.value); setCurrentPage(1); }}
-              className="w-full min-w-0 rounded-[6px] border border-border bg-background p-2 text-foreground outline-none cursor-pointer focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
-            >
-              <option value="">All Statuses{counts ? ` (${counts.total})` : ""}</option>
-              <option value="open">Open{counts ? ` (${counts.open})` : ""}</option>
-              <option value="new_opening">New Opening{counts ? ` (${counts.new_opening})` : ""}</option>
-              <option value="verified">Verified Active{counts ? ` (${counts.verified})` : ""}</option>
-              <option value="likely">Likely Official{counts ? ` (${counts.likely})` : ""}</option>
-              <option value="closing_soon">Closing Soon{counts ? ` (${counts.closing_soon})` : ""}</option>
-              <option value="closed">Closed{counts ? ` (${counts.closed})` : ""}</option>
-            </select>
+            <div>
+              <label htmlFor="jobs-filter-status" className="sr-only">
+                Filter by status
+              </label>
+              <select
+                id="jobs-filter-status"
+                name="status"
+                value={searchParams.status}
+                onChange={(e) => updateUrlParams({ status: e.target.value, page: 1 })}
+                className="w-full min-h-[44px] min-w-0 rounded-[8px] border border-border bg-background px-3 py-2 text-base sm:text-xs text-foreground cursor-pointer focus-visible:ring-2 focus-visible:ring-primary focus:border-primary"
+              >
+                <option value="">All Statuses{counts ? ` (${counts.total})` : ""}</option>
+                <option value="open">Open{counts ? ` (${counts.open})` : ""}</option>
+                <option value="new_opening">New Opening{counts ? ` (${counts.new_opening})` : ""}</option>
+                <option value="verified">Verified Active{counts ? ` (${counts.verified})` : ""}</option>
+                <option value="likely">Likely Official{counts ? ` (${counts.likely})` : ""}</option>
+                <option value="closing_soon">Closing Soon{counts ? ` (${counts.closing_soon})` : ""}</option>
+                <option value="closed">Closed{counts ? ` (${counts.closed})` : ""}</option>
+              </select>
+            </div>
           </div>
         </div>
 
         {/* Listings Section Anchor */}
         <div id="jobs-feed-grid">
           {loading ? (
-            <div className="grid grid-cols-[minmax(0,1fr)] gap-6 md:grid-cols-2 lg:grid-cols-3">
+            <div className="border-t border-border">
               {Array.from({ length: 6 }).map((_, idx) => (
                 <JobCardSkeleton key={idx} />
               ))}
             </div>
           ) : error ? (
-            <JobsErrorState message={error} onRetry={fetchJobs} />
+            <JobsErrorState message={error} onRetry={() => fetchJobs()} />
           ) : (
             <div className="space-y-6">
               {/* Header & Sort Bar */}
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center justify-between border-b border-border pb-4 font-sans text-xs">
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3">
                   <span className="font-mono text-muted-foreground">
-                    Showing <strong className="text-foreground">{jobs.length ? `${(currentPage - 1) * PAGE_SIZE + 1}–${(currentPage - 1) * PAGE_SIZE + jobs.length}` : 0}</strong> of <strong className="text-foreground">{totalCount}</strong> listings
+                    Showing{" "}
+                    <strong className="text-foreground">
+                      {jobs.length ? `${(currentPage - 1) * PAGE_SIZE + 1}–${(currentPage - 1) * PAGE_SIZE + jobs.length}` : 0}
+                    </strong>{" "}
+                    of <strong className="text-foreground">{totalCount}</strong> listings
                   </span>
-                  {(search || agency || category || state || status || sortBy !== "recent") && (
+                  {hasActiveFilters && jobs.length > 0 && (
                     <button
+                      type="button"
                       onClick={handleClearFilters}
-                      className="text-xs font-semibold text-destructive hover:underline cursor-pointer font-mono"
+                      className="inline-flex min-h-[32px] items-center px-1 text-xs font-semibold text-destructive hover:underline cursor-pointer font-mono"
                     >
                       Reset Filters
                     </button>
                   )}
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="font-mono text-xs">Sort:</span>
+                <div className="flex items-center gap-2">
+                  <label htmlFor="jobs-sort" className="font-mono text-xs text-muted-foreground">
+                    Sort:
+                  </label>
                   <select
-                    aria-label="Sort job listings"
-                    value={sortBy}
-                    onChange={(e) => { setSortBy(e.target.value as any); setCurrentPage(1); }}
-                    className="bg-card border border-border rounded-[6px] px-2 py-1 text-xs font-semibold text-foreground outline-none cursor-pointer font-sans"
+                    id="jobs-sort"
+                    name="sort"
+                    value={searchParams.sort}
+                    onChange={(e) => updateUrlParams({ sort: e.target.value as SortKey, page: 1 })}
+                    className="min-h-[38px] bg-card border border-border rounded-[8px] px-3 py-1.5 text-base sm:text-xs font-semibold text-foreground cursor-pointer font-sans focus-visible:ring-2 focus-visible:ring-primary focus:border-primary"
                   >
-                    <option value="recent" className="bg-card text-foreground">Newest First &darr;</option>
+                    <option value="recent" className="bg-card text-foreground">Newest First</option>
                     <option value="oldest" className="bg-card text-foreground">Oldest First</option>
-                    <option value="alpha" className="bg-card text-foreground">Alphabetical (A-Z)</option>
+                    <option value="alpha" className="bg-card text-foreground">Alphabetical (A–Z)</option>
                     <option value="deadline" className="bg-card text-foreground">Nearest Deadline</option>
                   </select>
                 </div>
               </div>
 
-              {/* Job Listings Grid */}
+              {/* Job Listings List */}
               {jobs.length > 0 ? (
                 <div className="flex flex-col divide-y divide-border border-t border-b border-border">
-                  {jobs.map((job) => {
-                    const portalUrl = job.officialUrl || "";
-                    const isClosed = isJobClosed(job.status, job.closingDate);
-
-                    return (
-                      <div
-                        key={job.id}
-                        className={`group py-6 ${isClosed ? "opacity-65" : ""}`}
-                      >
-                        <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-10">
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-3 min-w-0">
-                              <AgencyLogo short={job.agencyShort || job.agency} url={job.agencyLogoUrl} size={52} />
-                              <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground truncate min-w-0">
-                                {job.agency}
-                              </span>
-                              <StatusBadge status={isClosed ? "closed" : job.status} />
-                            </div>
-
-                            <h3 className="mt-3 text-xl sm:text-[22px] font-bold leading-snug text-foreground">
-                              {job.title}
-                            </h3>
-
-                            <p className="mt-2 text-[13px] text-muted-foreground font-sans">
-                              Published {job.detected}
-                            </p>
-                          </div>
-
-                          <div className="shrink-0 sm:text-right">
-                            <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
-                              {isClosed ? "Closed" : "Closing date"}
-                            </p>
-                            <p className="mt-1 text-[17px] font-bold tracking-tight text-foreground">
-                              {closingLabel(job.closingDate, job.deadline)}
-                            </p>
-                            <p className="mt-1.5">
-                              <OfficialSourceLink url={portalUrl} agencyShort={job.agencyShort || job.agency} label="Official source" />
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="mt-4 flex items-center justify-between gap-3">
-                          <button
-                            onClick={(e) => handleToggleBookmark(job.id, e)}
-                            aria-label={`${savedRefMap[job.id] ? "Unsave" : "Save"} ${job.title}`}
-                            className={`inline-flex items-center gap-1.5 h-[44px] px-3 rounded-full text-[13px] font-semibold transition-colors cursor-pointer font-sans shrink-0 ${
-                              savedRefMap[job.id]
-                                ? "bg-[#0a5c38]/10 text-[#0a5c38] dark:bg-[#3fb68e]/15 dark:text-[#3fb68e]"
-                                : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
-                            }`}
-                          >
-                            {savedRefMap[job.id] ? (
-                              <svg className="size-4 shrink-0" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                                <path d="M3 2a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v12.5l-5-3.5-5 3.5V2z" />
-                                <path d="M5.5 7.5l1.5 1.5 3-3" stroke="white" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" fill="none" />
-                              </svg>
-                            ) : (
-                              <svg className="size-4 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                <path d="M3 2a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v12.5l-5-3.5-5 3.5V2z" />
-                              </svg>
-                            )}
-                            <span>{savedRefMap[job.id] ? "Saved" : "Save"}</span>
-                          </button>
-
-                          <Link
-                            to="/jobs/$jobId"
-                            params={{ jobId: jobSlug(job.title, job.id) }}
-                            aria-label={`View details for ${job.title} (${job.agencyShort})`}
-                            className="inline-flex items-center justify-center h-[44px] px-4 rounded-full border border-[#0a5c38] text-[#0a5c38] dark:border-[#3fb68e] dark:text-[#3fb68e] hover:bg-[#0a5c38] hover:text-white dark:hover:bg-[#3fb68e] dark:hover:text-[#0c1015] text-[13px] font-semibold transition-colors font-sans"
-                          >
-                            View details{" "}<span aria-hidden="true">›</span>
-                          </Link>
-                        </div>
-                      </div>
-                    );
-                  })}
+                  {jobs.map((job) => (
+                    <JobListRow
+                      key={job.id}
+                      job={job}
+                      headingLevel="h2"
+                      showSave
+                      isSaved={Boolean(savedRefMap[job.id])}
+                      onToggleSave={handleToggleBookmark}
+                    />
+                  ))}
                 </div>
               ) : (
-                <JobsEmptyState searchQuery={search} onClear={handleClearFilters} />
+                <JobsEmptyState searchQuery={searchInput || searchParams.q} onClear={handleClearFilters} showResetButton />
               )}
 
-              {/* Task 4: Responsive Mobile & Desktop Pagination Controls */}
+              {/* Windowed Responsive Pagination Controls */}
               {totalPages > 1 && (
-                <div className="mt-12 flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-border pt-8 font-sans">
-                  
-                  {/* Previous Button */}
+                <nav aria-label="Pagination" className="mt-10 flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-border pt-8 font-sans">
                   <button
+                    type="button"
                     disabled={currentPage === 1}
                     onClick={() => handlePageChange(Math.max(currentPage - 1, 1))}
-                    className="inline-flex h-[42px] w-full sm:w-auto px-5 items-center justify-center rounded-full border border-border bg-card text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-40 disabled:pointer-events-none cursor-pointer transition-colors shadow-2xs"
+                    className="inline-flex min-h-[44px] w-full sm:w-auto px-5 items-center justify-center rounded-full border border-border bg-card text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-40 disabled:pointer-events-none cursor-pointer transition-colors"
                   >
-                    ← Previous
+                    <span aria-hidden="true" className="mr-1">‹</span> Previous
                   </button>
 
-                  {/* Desktop Page Numbers Enumeration vs Mobile Simple Indicator */}
                   {isMobile ? (
                     <span className="text-xs text-muted-foreground font-mono font-semibold">
                       Page {currentPage} of {totalPages}
                     </span>
                   ) : (
                     <div className="flex items-center gap-1.5">
-                      {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
-                        <button
-                          key={pageNum}
-                          onClick={() => handlePageChange(pageNum)}
-                          className={`size-9 rounded-[6px] text-xs font-mono font-bold transition-colors cursor-pointer ${
-                            currentPage === pageNum
-                              ? "bg-[#0a5c38] text-white dark:bg-[#3fb68e] dark:text-[#0c1015] shadow-xs"
-                              : "bg-card border border-border text-muted-foreground hover:bg-muted hover:text-foreground"
-                          }`}
-                        >
-                          {pageNum}
-                        </button>
-                      ))}
+                      {getWindowedPages(currentPage, totalPages).map((item, idx) =>
+                        item === "ellipsis" ? (
+                          <span key={`e-${idx}`} className="px-2 text-xs text-muted-foreground" aria-hidden="true">
+                            …
+                          </span>
+                        ) : (
+                          <button
+                            key={item}
+                            type="button"
+                            aria-current={currentPage === item ? "page" : undefined}
+                            onClick={() => handlePageChange(item)}
+                            className={`size-10 rounded-[8px] text-xs font-mono font-bold transition-colors cursor-pointer ${
+                              currentPage === item
+                                ? "bg-primary text-primary-foreground"
+                                : "bg-card border border-border text-muted-foreground hover:bg-muted hover:text-foreground"
+                            }`}
+                          >
+                            {item}
+                          </button>
+                        ),
+                      )}
                     </div>
                   )}
 
-                  {/* Next Button */}
                   <button
+                    type="button"
                     disabled={currentPage === totalPages}
                     onClick={() => handlePageChange(Math.min(currentPage + 1, totalPages))}
-                    className="inline-flex h-[42px] w-full sm:w-auto px-5 items-center justify-center rounded-full border border-border bg-card text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-40 disabled:pointer-events-none cursor-pointer transition-colors shadow-2xs"
+                    className="inline-flex min-h-[44px] w-full sm:w-auto px-5 items-center justify-center rounded-full border border-border bg-card text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-40 disabled:pointer-events-none cursor-pointer transition-colors"
                   >
-                    Next{" "}<span aria-hidden="true">›</span>
+                    Next <span aria-hidden="true" className="ml-1">›</span>
                   </button>
-
-                </div>
+                </nav>
               )}
             </div>
           )}
         </div>
-
       </main>
       <Footer />
     </div>

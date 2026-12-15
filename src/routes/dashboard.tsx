@@ -1,38 +1,43 @@
 import { createFileRoute, Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
+import { Eye, EyeOff, Bell, Download, Trash2 } from "lucide-react";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 import { Nav, Footer } from "../components/layout";
-import { StatusBadge, type Status } from "./index";
+import { AccessibleModal } from "../components/AccessibleModal";
+import { StatusBadge, type Status } from "../components/jobs/JobShared";
 import { toast } from "sonner";
-import { safeFormatDate, isJobClosed } from "../lib/formatDate";
+import { safeFormatDate, isJobClosed, closingLabel } from "../lib/formatDate";
 import { jobSlug } from "../lib/jobSlug";
 import { isAuthenticated, api, type ApiWebNotification, type ApiKeywordWatcher } from "../lib/api";
 import { getAdminUser } from "../lib/adminApi";
+import { requestAndSubscribeWebPush } from "../lib/pushManager";
 
-export const Route = createFileRoute("/dashboard")({
-  component: DashboardPage,
-});
+type DashboardTab = "saved" | "notifications" | "alerts" | "profile" | "settings";
 
-function parseTabFromSearch(searchStr: string): "saved" | "notifications" | "alerts" | "profile" | "settings" | null {
-  const tab = new URLSearchParams(searchStr).get("tab");
+function parseTab(raw: unknown): DashboardTab | null {
+  const tab = String(raw || "").trim();
   if (tab === "saved" || tab === "notifications" || tab === "alerts" || tab === "profile" || tab === "settings") {
     return tab;
   }
   return null;
 }
 
+export const Route = createFileRoute("/dashboard")({
+  validateSearch: (search: Record<string, unknown>): { tab?: DashboardTab } => {
+    const tab = parseTab(search.tab);
+    return tab ? { tab } : {};
+  },
+  component: DashboardPage,
+});
+
 function DashboardPage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { tab: searchTab } = Route.useSearch();
   const [isStaff, setIsStaff] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<"saved" | "notifications" | "alerts" | "profile" | "settings">(() => {
-    if (typeof window !== "undefined") {
-      return parseTabFromSearch(window.location.search) || "saved";
-    }
-    return "saved";
-  });
+  const [activeTab, setActiveTab] = useState<DashboardTab>(() => searchTab || "saved");
 
   useEffect(() => {
     const adminUser = getAdminUser();
@@ -40,11 +45,21 @@ function DashboardPage() {
   }, []);
 
   useEffect(() => {
-    const tabFromUrl = parseTabFromSearch(location.searchStr || "");
+    const tabFromUrl = searchTab || parseTab(new URLSearchParams(location.searchStr || "").get("tab"));
     if (tabFromUrl) {
       setActiveTab(tabFromUrl);
     }
-  }, [location.searchStr]);
+  }, [searchTab, location.searchStr]);
+
+  const selectTab = (next: DashboardTab) => {
+    setActiveTab(next);
+    navigate({
+      to: "/dashboard",
+      search: { tab: next === "saved" ? undefined : next },
+      replace: true,
+    });
+  };
+
   const [newKeyword, setNewKeyword] = useState("");
   const [addingKeyword, setAddingKeyword] = useState(false);
   const [savedJobs, setSavedJobs] = useState<any[]>([]);
@@ -61,8 +76,8 @@ function DashboardPage() {
     lastName: "",
     email: "",
     phone: "",
+    authProvider: "email",
   });
-  const [loadingProfile, setLoadingProfile] = useState(true);
   const [savingProfile, setSavingProfile] = useState(false);
 
   // Password Form State
@@ -71,24 +86,42 @@ function DashboardPage() {
     newPassword: "",
     confirmPassword: "",
   });
+  const [showNewPassword, setShowNewPassword] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
 
-  // Load profile, saved jobs, and notifications from API
-  const loadUserData = async () => {
-    if (!isAuthenticated()) {
-      navigate({ to: "/sign-in" });
+  // Push & NDPA Data State
+  const [pushStatus, setPushStatus] = useState<"unsupported" | "default" | "granted" | "denied">("default");
+  const [enablingPush, setEnablingPush] = useState(false);
+  const [exportingData, setExportingData] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [deletingAccount, setDeletingAccount] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (!("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+      setPushStatus("unsupported");
       return;
     }
-    
-  setAuthChecked(true);
+    setPushStatus(Notification.permission as "default" | "granted" | "denied");
+  }, []);
+
+  const loadUserData = async () => {
+    if (!isAuthenticated()) {
+      navigate({ to: "/sign-in", search: { redirect: "/dashboard" } });
+      return;
+    }
+
+    setAuthChecked(true);
     setLoadingJobs(true);
-    setLoadingProfile(true);
 
     try {
       const [profileRes, jobsRes, notifRes, watchersRes] = await Promise.all([
         api.getMe(),
         api.getSavedJobs(),
-        api.getNotifications(), api.getMyKeywordWatchers(),
+        api.getNotifications(),
+        api.getMyKeywordWatchers(),
       ]);
 
       if (profileRes) {
@@ -97,21 +130,16 @@ function DashboardPage() {
           lastName: profileRes.last_name || "",
           email: profileRes.email || "",
           phone: profileRes.phone || "",
+          authProvider: profileRes.auth_provider || "email",
         });
       } else if (!isAuthenticated()) {
         toast.error("Your session has expired. Please sign in again.");
-        navigate({ to: "/sign-in" });
+        navigate({ to: "/sign-in", search: { redirect: "/dashboard" } });
         return;
       }
 
-      if (jobsRes) {
-        setSavedJobs(jobsRes);
-      }
-
-      if (watchersRes) {
-        setKeywordWatchers(watchersRes);
-      }
-
+      if (jobsRes) setSavedJobs(jobsRes);
+      if (watchersRes) setKeywordWatchers(watchersRes);
       if (notifRes) {
         setNotifications(notifRes.results || []);
         setUnreadNotifCount((notifRes.results || []).filter((n) => !n.is_read).length);
@@ -120,7 +148,6 @@ function DashboardPage() {
       console.warn("Failed to load user dashboard data:", e);
     } finally {
       setLoadingJobs(false);
-      setLoadingProfile(false);
     }
   };
 
@@ -131,7 +158,7 @@ function DashboardPage() {
   const handleSignOut = async () => {
     await api.logout();
     toast.success("Signed out successfully.");
-    navigate({ to: "/sign-in" });
+    navigate({ to: "/sign-in", search: { redirect: "" } });
   };
 
   const handleRemoveSaved = async (ref: string) => {
@@ -144,7 +171,7 @@ function DashboardPage() {
     }
   };
 
-    const handleRemoveWatcher = async (id: number) => {
+  const handleRemoveWatcher = async (id: number) => {
     setRemovingWatcherId(id);
     const ok = await api.deleteMyKeywordWatcher(id);
     setRemovingWatcherId(null);
@@ -180,9 +207,9 @@ function DashboardPage() {
     e.preventDefault();
     setSavingProfile(true);
     const res = await api.updateMe({
-      first_name: profileForm.firstName,
-      last_name: profileForm.lastName,
-      phone: profileForm.phone,
+      first_name: profileForm.firstName.trim(),
+      last_name: profileForm.lastName.trim(),
+      phone: profileForm.phone.trim(),
     });
     setSavingProfile(false);
     if (res) {
@@ -194,40 +221,118 @@ function DashboardPage() {
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
-      toast.error("New passwords do not match!");
+    setPasswordError(null);
+    if (passwordForm.newPassword.length < 8 || !/\d/.test(passwordForm.newPassword)) {
+      const msg = "New password must be at least 8 characters and include at least 1 number.";
+      setPasswordError(msg);
+      toast.error(msg);
       return;
     }
-    if (passwordForm.newPassword.length < 8) {
-      toast.error("Password must be at least 8 characters.");
+    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+      const msg = "New passwords do not match.";
+      setPasswordError(msg);
+      toast.error(msg);
       return;
     }
     setChangingPassword(true);
-    const success = await api.changePassword(passwordForm.oldPassword, passwordForm.newPassword);
+    const res = await api.changePassword(passwordForm.oldPassword, passwordForm.newPassword);
     setChangingPassword(false);
-    if (success) {
+    if (res.ok) {
       toast.success("Password changed successfully!");
       setPasswordForm({ oldPassword: "", newPassword: "", confirmPassword: "" });
     } else {
-      toast.error("Failed to change password. Check old password.");
+      const msg = res.error || "Failed to change password. Check your current password.";
+      setPasswordError(msg);
+      toast.error(msg);
     }
   };
+
+  const handleEnablePush = async () => {
+    setEnablingPush(true);
+    const ok = await requestAndSubscribeWebPush();
+    setEnablingPush(false);
+    if (typeof window !== "undefined" && "Notification" in window) {
+      setPushStatus(Notification.permission as "default" | "granted" | "denied");
+    }
+    if (ok) {
+      toast.success("Browser push notifications enabled for this device.");
+    } else {
+      toast.error("Could not enable push alerts. Check browser notification permissions.");
+    }
+  };
+
+  const handleExportData = async () => {
+    setExportingData(true);
+    const data = await api.exportMyData();
+    setExportingData(false);
+    if (!data) {
+      toast.error("Could not export your data right now. Please try again.");
+      return;
+    }
+    try {
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `recruitmentalert-account-data-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast.success("Account data downloaded.");
+    } catch {
+      toast.error("Browser blocked the file download.");
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    if (deleteConfirmText.trim().toUpperCase() !== "DELETE") return;
+    setDeletingAccount(true);
+    const res = await api.deleteMyAccount();
+    setDeletingAccount(false);
+    if (res.ok) {
+      setDeleteOpen(false);
+      toast.success("Your account and data have been permanently deleted.");
+      navigate({ to: "/" });
+    } else {
+      toast.error(res.detail || "Could not delete account.");
+    }
+  };
+
   if (!authChecked) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
+      <div className="min-h-screen bg-background text-foreground flex flex-col font-sans">
         <SeoHead
           title="Applicant Dashboard — RecruitmentAlert"
           description="Manage your saved jobs, keyword alerts, notifications, and account details."
           canonicalUrl="/dashboard"
           noindex
         />
-        <p className="text-sm text-muted-foreground">Loading...</p>
+        <Nav />
+        <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[1184px] flex-1 px-4 sm:px-6 py-10 outline-none">
+          <div className="space-y-4 animate-pulse" aria-busy="true">
+            <div className="h-8 w-56 rounded-md bg-muted" />
+            <div className="h-4 w-80 max-w-full rounded bg-muted" />
+            <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-[240px_1fr]">
+              <div className="h-44 rounded-[16px] bg-muted" />
+              <div className="h-56 rounded-[16px] bg-muted" />
+            </div>
+          </div>
+        </main>
+        <Footer />
       </div>
     );
   }
 
+  const tabButtonClass = (tab: DashboardTab) =>
+    `flex min-h-[44px] items-center justify-between gap-2 rounded-[14px] px-4 py-2.5 text-xs font-semibold shrink-0 cursor-pointer border transition-colors ${
+      activeTab === tab
+        ? "bg-card border-primary/40 text-primary font-bold border-l-[3px] border-l-primary shadow-xs"
+        : "text-muted-foreground border-transparent hover:bg-muted hover:text-foreground"
+    }`;
+
   return (
-    <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25 font-sans">
+    <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25 font-sans flex flex-col">
       <SeoHead
         title="Applicant Dashboard — RecruitmentAlert"
         description="Manage your saved jobs, keyword alerts, notifications, and account details."
@@ -235,15 +340,26 @@ function DashboardPage() {
         noindex
       />
       <Nav />
-      <main id="main-content" tabIndex={-1} className="mx-auto max-w-[1184px] px-4 sm:px-6 py-8 sm:py-12 outline-none font-sans">
+      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[1184px] flex-1 px-4 sm:px-6 py-8 sm:py-12 outline-none font-sans">
         <div className="mb-4">
           <BackButton to="/" label="Back to Home" />
         </div>
+
         {/* Banner/Header */}
-        <div className="mb-8 sm:mb-10 flex flex-col gap-4 sm:gap-6 md:flex-row md:items-center md:justify-between border-b border-border/40 pb-6 sm:pb-8">
+        <div className="mb-8 sm:mb-10 flex flex-col gap-4 sm:gap-6 md:flex-row md:items-center md:justify-between border-b border-border pb-6 sm:pb-8">
           <div>
-            <h1 className="flex flex-wrap items-center gap-3 text-3xl sm:text-4xl font-bold tracking-tight text-primary">Applicant Dashboard{isStaff && (<Link to="/admin" className="rounded-full bg-[#0a5c38] px-3 py-1.5 text-xs font-semibold text-white transition-opacity hover:opacity-90 dark:bg-[#3fb68e] dark:text-zinc-950">Admin</Link>)}</h1>
-            <p className="mt-1 text-sm text-muted-foreground leading-relaxed">
+            <h1 className="flex flex-wrap items-center gap-3 text-3xl sm:text-4xl font-bold tracking-tight text-foreground">
+              Applicant Dashboard
+              {isStaff && (
+                <Link
+                  to="/admin"
+                  className="inline-flex min-h-[32px] items-center rounded-full bg-primary px-3.5 py-1 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+                >
+                  Admin
+                </Link>
+              )}
+            </h1>
+            <p className="mt-1.5 text-sm text-muted-foreground leading-relaxed">
               Your saved jobs, keyword alerts, notifications, and account details.
             </p>
           </div>
@@ -251,7 +367,7 @@ function DashboardPage() {
             <button
               type="button"
               onClick={handleSignOut}
-              className="inline-flex h-10 items-center justify-center rounded-full border border-border bg-card px-4 text-xs font-semibold text-muted-foreground transition-colors hover:border-[#b91c1c]/40 hover:text-[#b91c1c] cursor-pointer"
+              className="inline-flex min-h-[40px] items-center justify-center rounded-full border border-border bg-card px-4 text-xs font-semibold text-foreground transition-colors hover:border-destructive/50 hover:text-destructive cursor-pointer"
             >
               Sign out
             </button>
@@ -261,76 +377,88 @@ function DashboardPage() {
         {/* Outer Shell Grid (240px wide sidebar) */}
         <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-8 lg:grid-cols-[240px_minmax(0,1fr)]">
           {/* Navigation Sidebar */}
-          <aside className="flex flex-row gap-2 overflow-x-auto pb-4 lg:flex-col lg:overflow-visible lg:pb-0 border-b border-border/40 lg:border-b-0 lg:border-r lg:border-border/40 lg:pr-6 no-scrollbar max-w-full min-w-0">
+          <div
+            role="tablist"
+            aria-label="Dashboard sections"
+            className="flex flex-row gap-2 overflow-x-auto pb-4 lg:flex-col lg:overflow-visible lg:pb-0 border-b border-border lg:border-b-0 lg:border-r lg:pr-6 no-scrollbar max-w-full min-w-0"
+          >
             <button
-              onClick={() => setActiveTab("saved")}
-              className={`flex items-center justify-between rounded-[18px] px-4 py-3 text-xs font-semibold shrink-0 cursor-pointer border transition-colors ${
-                activeTab === "saved"
-                  ? "bg-muted border-[#0a5c38]/40 dark:border-[#3fb68e]/40 text-[#0a5c38] dark:text-[#3fb68e] font-bold border-l-3 border-l-[#0a5c38] dark:border-l-[#3fb68e]"
-                  : "text-muted-foreground border-transparent hover:bg-muted hover:text-foreground"
-              }`}
+              type="button"
+              id="tab-saved"
+              role="tab"
+              aria-selected={activeTab === "saved"}
+              aria-controls="panel-saved"
+              onClick={() => selectTab("saved")}
+              className={tabButtonClass("saved")}
             >
               <span className="flex items-center gap-2">
-                <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
                 </svg>
                 Saved Jobs
               </span>
               {savedJobs.length > 0 && (
-                <span className="rounded-full bg-muted/60 border border-border px-1.5 py-0.5 text-[10px] font-bold">
+                <span className="rounded-full bg-muted border border-border px-1.5 py-0.5 text-[10px] font-bold">
                   {savedJobs.length}
                 </span>
               )}
             </button>
 
             <button
-              onClick={() => setActiveTab("notifications")}
-              className={`flex items-center justify-between rounded-[18px] px-4 py-3 text-xs font-semibold shrink-0 cursor-pointer border transition-colors ${
-                activeTab === "notifications"
-                  ? "bg-muted border-[#0a5c38]/40 dark:border-[#3fb68e]/40 text-[#0a5c38] dark:text-[#3fb68e] font-bold border-l-3 border-l-[#0a5c38] dark:border-l-[#3fb68e]"
-                  : "text-muted-foreground border-transparent hover:bg-muted hover:text-foreground"
-              }`}
+              type="button"
+              id="tab-notifications"
+              role="tab"
+              aria-selected={activeTab === "notifications"}
+              aria-controls="panel-notifications"
+              onClick={() => selectTab("notifications")}
+              className={tabButtonClass("notifications")}
             >
               <span className="flex items-center gap-2">
-                <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
                 </svg>
                 Notifications
               </span>
-              {notifications.some((n) => !n.is_read) && (
-                <span className="size-2 rounded-full bg-[#b45309]" />
+              {unreadNotifCount > 0 && (
+                <span className="rounded-full bg-amber-700 dark:bg-amber-400 text-white dark:text-[#0c1015] px-1.5 py-0.5 text-[10px] font-bold">
+                  {unreadNotifCount}
+                </span>
               )}
             </button>
 
-                          <button
-              onClick={() => setActiveTab("alerts")}
-                className={"flex items-center justify-between rounded-[18px] px-4 py-3 text-xs font-semibold shrink-0 cursor-pointer border transition-colors " + (activeTab === "alerts"
-                  ? "bg-muted border-[#0a5c38]/40 dark:border-[#3fb68e]/40 text-[#0a5c38] dark:text-[#3fb68e] font-bold border-l-3 border-l-[#0a5c38] dark:border-l-[#3fb68e]"
-                  : "text-muted-foreground border-transparent hover:bg-muted hover:text-foreground"
-              )}
+            <button
+              type="button"
+              id="tab-alerts"
+              role="tab"
+              aria-selected={activeTab === "alerts"}
+              aria-controls="panel-alerts"
+              onClick={() => selectTab("alerts")}
+              className={tabButtonClass("alerts")}
             >
               <span className="flex items-center gap-2">
-                <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
                 </svg>
                 Keyword Alerts
               </span>
               {keywordWatchers.length > 0 && (
-                <span className="rounded-full bg-muted/60 border border-border px-1.5 py-0.5 text-[10px] font-bold">
+                <span className="rounded-full bg-muted border border-border px-1.5 py-0.5 text-[10px] font-bold">
                   {keywordWatchers.length}
                 </span>
               )}
             </button>
+
             <button
-              onClick={() => setActiveTab("profile")}
-              className={`flex items-center rounded-[18px] px-4 py-3 text-xs font-semibold shrink-0 cursor-pointer border transition-colors ${
-                activeTab === "profile"
-                  ? "bg-muted border-[#0a5c38]/40 dark:border-[#3fb68e]/40 text-[#0a5c38] dark:text-[#3fb68e] font-bold border-l-3 border-l-[#0a5c38] dark:border-l-[#3fb68e]"
-                  : "text-muted-foreground border-transparent hover:bg-muted hover:text-foreground"
-              }`}
+              type="button"
+              id="tab-profile"
+              role="tab"
+              aria-selected={activeTab === "profile"}
+              aria-controls="panel-profile"
+              onClick={() => selectTab("profile")}
+              className={tabButtonClass("profile")}
             >
               <span className="flex items-center gap-2">
-                <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                 </svg>
                 My Profile
@@ -338,31 +466,32 @@ function DashboardPage() {
             </button>
 
             <button
-              onClick={() => setActiveTab("settings")}
-              className={`flex items-center rounded-[18px] px-4 py-3 text-xs font-semibold shrink-0 cursor-pointer border transition-colors ${
-                activeTab === "settings"
-                  ? "bg-muted border-[#0a5c38]/40 dark:border-[#3fb68e]/40 text-[#0a5c38] dark:text-[#3fb68e] font-bold border-l-3 border-l-[#0a5c38] dark:border-l-[#3fb68e]"
-                  : "text-muted-foreground border-transparent hover:bg-muted hover:text-foreground"
-              }`}
+              type="button"
+              id="tab-settings"
+              role="tab"
+              aria-selected={activeTab === "settings"}
+              aria-controls="panel-settings"
+              onClick={() => selectTab("settings")}
+              className={tabButtonClass("settings")}
             >
               <span className="flex items-center gap-2">
-                <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
                   <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                 </svg>
                 Settings
               </span>
             </button>
-          </aside>
+          </div>
 
           {/* Active Screen Area */}
-          <div className="space-y-6">
+          <div className="space-y-6 min-w-0">
             {/* SAVED JOBS SCREEN */}
             {activeTab === "saved" && (
-              <section className="space-y-6 text-left">
-                <div className="flex items-center justify-between border-b border-border/40 pb-3">
-                  <h3 className="text-[16px] font-bold text-primary">Saved Recruitments</h3>
-                  <span className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+              <section id="panel-saved" role="tabpanel" aria-labelledby="tab-saved" className="space-y-6 text-left">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+                  <h2 className="text-lg font-bold text-foreground">Saved Recruitments</h2>
+                  <span className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
                     {savedJobs.length} {savedJobs.length === 1 ? "job" : "jobs"} bookmarked
                   </span>
                 </div>
@@ -370,7 +499,7 @@ function DashboardPage() {
                 {loadingJobs ? (
                   <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:grid-cols-2" aria-busy="true">
                     {[1, 2].map((idx) => (
-                      <div key={idx} className="h-48 animate-pulse rounded-[18px] bg-muted/50 p-6" />
+                      <div key={idx} className="h-48 animate-pulse rounded-[16px] border border-border bg-muted/70 p-6" />
                     ))}
                   </div>
                 ) : savedJobs.length > 0 ? (
@@ -383,10 +512,12 @@ function DashboardPage() {
                         : job.status === "new_opening"
                           ? "new"
                           : ((job.status || "verified") as Status);
+                      const deadlineText = closingLabel(job.closing_date, job.deadline) || "See official notice";
+                      const positionsText = job.positions_summary || job.positions || "See official notice";
                       return (
-                        <div
+                        <article
                           key={ref}
-                          className="group flex flex-col justify-between rounded-[18px] bg-muted/50 p-6 interactive-card"
+                          className="group flex flex-col justify-between rounded-[16px] border border-border bg-card p-5 sm:p-6 interactive-card"
                         >
                           <div className="space-y-4">
                             <div className="flex items-center justify-between gap-2 min-w-0">
@@ -395,10 +526,16 @@ function DashboardPage() {
                             </div>
 
                             <div>
-                              <h4 className="text-[17px] font-semibold leading-snug text-foreground">
-                                {job.title}
-                              </h4>
-                              <p className="mt-1 text-[13px] font-medium text-[#0a5c38] dark:text-[#3fb68e]">
+                              <h3 className="text-[17px] font-semibold leading-snug text-foreground">
+                                <Link
+                                  to="/jobs/$jobId"
+                                  params={{ jobId: jobSlug(job.title || "", ref) }}
+                                  className="hover:text-primary hover:underline"
+                                >
+                                  {job.title}
+                                </Link>
+                              </h3>
+                              <p className="mt-1 text-[13px] font-medium text-primary">
                                 {agency}
                               </p>
                             </div>
@@ -406,44 +543,46 @@ function DashboardPage() {
                             <div className="border-t border-border pt-4 grid grid-cols-2 gap-x-4 gap-y-2 text-[13px]">
                               <div>
                                 <span className="block text-muted-foreground text-[12px]">Deadline</span>
-                                <span className="font-medium text-foreground">{job.deadline ? safeFormatDate(job.deadline) : "See official notice"}</span>
+                                <span className="font-medium text-foreground">{deadlineText}</span>
                               </div>
                               <div>
                                 <span className="block text-muted-foreground text-[12px]">Positions</span>
-                                <span className="font-medium text-foreground">{job.positions || "See official notice"}</span>
+                                <span className="font-medium text-foreground">{positionsText}</span>
                               </div>
                             </div>
                           </div>
 
-                          <div className="mt-6 pt-3 flex items-center justify-between border-t border-border/40">
+                          <div className="mt-5 pt-3 flex items-center justify-between gap-2 border-t border-border">
                             <button
                               type="button"
+                              aria-label={`Remove ${job.title} from saved jobs`}
                               onClick={() => handleRemoveSaved(ref)}
-                              className="inline-flex h-[32px] items-center justify-center rounded-[10px] border border-border bg-card px-3 text-xs font-semibold text-muted-foreground hover:text-[#b91c1c] hover:border-[#b91c1c]/40 cursor-pointer"
+                              className="inline-flex min-h-[38px] items-center justify-center rounded-[10px] border border-border bg-background px-3.5 text-xs font-semibold text-foreground hover:text-destructive hover:border-destructive/50 cursor-pointer"
                             >
                               Remove
                             </button>
                             <Link
                               to="/jobs/$jobId"
                               params={{ jobId: jobSlug(job.title || "", ref) }}
-                              className="text-[13px] text-[#0a5c38] dark:text-[#3fb68e] hover:underline font-semibold"
+                              aria-label={`View details for ${job.title}`}
+                              className="inline-flex min-h-[38px] items-center text-[13px] text-primary hover:underline font-semibold"
                             >
-                              View details &rarr;
+                              View details ›
                             </Link>
                           </div>
-                        </div>
+                        </article>
                       );
                     })}
                   </div>
                 ) : (
-                  <div className="text-center py-16 border border-dashed border-border rounded-[18px] bg-muted/50">
-                    <h4 className="text-sm font-bold text-primary uppercase tracking-wider">No saved jobs yet</h4>
+                  <div className="text-center py-14 px-5 border border-dashed border-border rounded-[16px] bg-card">
+                    <h3 className="text-base font-semibold text-foreground">No saved jobs yet</h3>
                     <p className="mt-2 text-sm text-muted-foreground max-w-xs mx-auto">
-                      Bookmark openings on the Recruitments Feed to keep them here with their deadlines.
+                      Bookmark openings on the Jobs Directory to keep them here with their deadlines.
                     </p>
                     <Link
                       to="/jobs"
-                      className="mt-6 inline-flex h-[40px] items-center justify-center rounded-full bg-primary px-5 text-xs font-semibold text-primary-foreground hover:bg-[#0a5c38]/95"
+                      className="mt-6 inline-flex min-h-[42px] items-center justify-center rounded-full bg-primary px-5 text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
                     >
                       Browse Recruitments
                     </Link>
@@ -452,97 +591,129 @@ function DashboardPage() {
               </section>
             )}
 
-                    {/* KEYWORD ALERTS SCREEN */}
-        {activeTab === "alerts" && (
-          <section className="space-y-6 text-left">
-            <div className="flex items-center justify-between border-b border-border/40 pb-3">
-              <h3 className="text-[16px] font-bold text-primary">
-                Keyword Alerts {keywordWatchers.length > 0 && <span className="ml-2 text-xs px-2 py-0.5 rounded-full bg-[#0a5c38]/10 dark:bg-[#3fb68e]/10 text-[#0a5c38] dark:text-[#3fb68e] font-semibold">{keywordWatchers.length} {keywordWatchers.length === 1 ? "keyword" : "keywords"}</span>}
-              </h3>
-            </div>
-            <p className="text-sm text-muted-foreground">
-              When a new opening matches your keyword, we email you and add it to your Notifications tab. "all openings" matches every new job.
-            </p>
-            <form
-              className="flex flex-col gap-2 sm:flex-row"
-              onSubmit={async (e) => {
-                e.preventDefault();
-                const keyword = newKeyword.trim();
-                if (!keyword || !profileForm.email) return;
-                setAddingKeyword(true);
-                try {
-                  await api.subscribeKeyword(profileForm.email, keyword);
-                  setKeywordWatchers(await api.getMyKeywordWatchers());
-                  setNewKeyword("");
-                  toast.success("Keyword alert added.");
-                } catch (err: any) {
-                  toast.error(err?.message || "Could not add that keyword alert.");
-                } finally { setAddingKeyword(false); }
-              }}
-            >
-              <input aria-label="Keyword alert" value={newKeyword} onChange={(e) => setNewKeyword(e.target.value)} placeholder="e.g. customs, nursing, Kaduna, all openings" maxLength={100} className="flex-1 rounded-full border border-border bg-background px-4 py-2.5 text-sm outline-none focus:border-[#0a5c38] dark:focus:border-[#3fb68e]" />
-              <button type="submit" disabled={addingKeyword || !newKeyword.trim() || !profileForm.email} className="inline-flex h-[42px] items-center justify-center rounded-full bg-[#0a5c38] px-5 text-xs font-semibold text-white dark:bg-[#3fb68e] dark:text-[#0c1015] disabled:opacity-50 cursor-pointer">{addingKeyword ? "Adding…" : "Add alert"}</button>
-            </form>
-            {keywordWatchers.length > 0 ? (
-              <div className="space-y-3">
-                {keywordWatchers.map((w) => (
-                  <div
-                    key={w.id}
-                    className="flex items-center justify-between gap-4 rounded-[18px] border border-border bg-muted/50 p-4"
-                  >
-                    <div className="space-y-1">
-                      <p className="text-sm font-bold text-primary">{w.keyword}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {w.is_active ? "Active" : "Inactive"}
-                        {w.created_at ? " · Since " + safeFormatDate(w.created_at) : ""}
-                      </p>
-                    </div>
-                    <button
-                      onClick={() => handleRemoveWatcher(w.id)}
-                      disabled={removingWatcherId === w.id}
-                      className="inline-flex h-[32px] shrink-0 items-center justify-center rounded-[10px] border border-border bg-card px-3 text-xs font-semibold text-muted-foreground hover:text-[#b91c1c] disabled:opacity-50 cursor-pointer"
-                    >
-                      {removingWatcherId === w.id ? "Removing…" : "Remove"}
-                    </button>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="text-center py-16 border border-dashed border-border rounded-[18px] bg-muted/50">
-                <h4 className="text-sm font-bold text-primary uppercase tracking-wider">No keyword alerts yet</h4>
-                <p className="mt-2 text-sm text-muted-foreground max-w-xs mx-auto">
-                  Use Notify Me on a search to get alerted when a verified alert matches a keyword.
+            {/* KEYWORD ALERTS SCREEN */}
+            {activeTab === "alerts" && (
+              <section id="panel-alerts" role="tabpanel" aria-labelledby="tab-alerts" className="space-y-6 text-left">
+                <div className="flex items-center justify-between border-b border-border pb-3">
+                  <h2 className="text-lg font-bold text-foreground">
+                    Keyword Alerts{" "}
+                    {keywordWatchers.length > 0 && (
+                      <span className="ml-2 text-xs px-2.5 py-0.5 rounded-full bg-primary/10 text-primary font-semibold">
+                        {keywordWatchers.length} {keywordWatchers.length === 1 ? "keyword" : "keywords"}
+                      </span>
+                    )}
+                  </h2>
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  When a new opening matches your keyword, we email you and add it to your Notifications tab. Use &ldquo;all openings&rdquo; to follow every new alert.
                 </p>
-                <Link
-                  to="/search"
-                  search={{ q: "" }}
-                  className="mt-6 inline-flex h-[40px] items-center justify-center rounded-full bg-primary px-5 text-xs font-semibold text-primary-foreground hover:bg-[#0a5c38]/95"
+                <form
+                  className="flex flex-col gap-2 sm:flex-row"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const keyword = newKeyword.trim();
+                    if (!keyword || !profileForm.email) return;
+                    setAddingKeyword(true);
+                    try {
+                      await api.subscribeKeyword(profileForm.email, keyword);
+                      setKeywordWatchers(await api.getMyKeywordWatchers());
+                      setNewKeyword("");
+                      toast.success("Keyword alert added.");
+                    } catch (err: any) {
+                      toast.error(err?.message || "Could not add that keyword alert.");
+                    } finally {
+                      setAddingKeyword(false);
+                    }
+                  }}
                 >
-                  Search Recruitments
-                </Link>
-              </div>
-            )}
-          </section>
-        )}
+                  <label htmlFor="dashboard-new-keyword" className="sr-only">
+                    Add keyword alert
+                  </label>
+                  <input
+                    id="dashboard-new-keyword"
+                    name="keyword"
+                    value={newKeyword}
+                    onChange={(e) => setNewKeyword(e.target.value)}
+                    placeholder="e.g. customs, nursing, Kaduna, all openings"
+                    maxLength={100}
+                    className="flex-1 min-h-[44px] rounded-full border border-border bg-background px-4 py-2.5 text-base sm:text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus-visible:ring-2 focus-visible:ring-primary/30"
+                  />
+                  <button
+                    type="submit"
+                    disabled={addingKeyword || !newKeyword.trim() || !profileForm.email}
+                    className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-primary px-6 text-xs font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50 cursor-pointer"
+                  >
+                    {addingKeyword ? "Adding…" : "Add alert"}
+                  </button>
+                </form>
 
-        {/* NOTIFICATIONS SCREEN */}
+                {keywordWatchers.length > 0 ? (
+                  <div className="space-y-3">
+                    {keywordWatchers.map((w) => (
+                      <div
+                        key={w.id}
+                        className="flex items-center justify-between gap-4 rounded-[16px] border border-border bg-card p-4"
+                      >
+                        <div className="space-y-1 min-w-0">
+                          <p className="text-sm font-bold text-foreground break-words">{w.keyword}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {w.is_active ? "Active" : "Inactive"}
+                            {w.created_at ? " · Since " + safeFormatDate(w.created_at) : ""}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          aria-label={`Remove keyword alert for ${w.keyword}`}
+                          onClick={() => handleRemoveWatcher(w.id)}
+                          disabled={removingWatcherId === w.id}
+                          className="inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-[10px] border border-border bg-background px-3.5 text-xs font-semibold text-foreground hover:text-destructive hover:border-destructive/50 disabled:opacity-50 cursor-pointer"
+                        >
+                          {removingWatcherId === w.id ? "Removing…" : "Remove"}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-center py-14 px-5 border border-dashed border-border rounded-[16px] bg-card">
+                    <h3 className="text-base font-semibold text-foreground">No keyword alerts yet</h3>
+                    <p className="mt-2 text-sm text-muted-foreground max-w-xs mx-auto">
+                      Add a keyword above or use Notify Me on a search to receive matching recruitment alerts.
+                    </p>
+                    <Link
+                      to="/search"
+                      search={{ q: "" }}
+                      className="mt-6 inline-flex min-h-[42px] items-center justify-center rounded-full bg-primary px-5 text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
+                    >
+                      Search Recruitments
+                    </Link>
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* NOTIFICATIONS SCREEN */}
             {activeTab === "notifications" && (
-              <section className="space-y-6 text-left">
-                <div className="flex items-center justify-between border-b border-border/40 pb-3">
-                  <h3 className="text-[16px] font-bold text-primary">
-                    Recent Alerts {unreadNotifCount > 0 && <span className="ml-2 text-xs px-2 py-0.5 rounded-full bg-[#0a5c38]/10 dark:bg-[#3fb68e]/10 text-[#0a5c38] dark:text-[#3fb68e] font-semibold">{unreadNotifCount} unread</span>}
-                  </h3>
+              <section id="panel-notifications" role="tabpanel" aria-labelledby="tab-notifications" className="space-y-6 text-left">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+                  <h2 className="text-lg font-bold text-foreground">
+                    Recent Alerts{" "}
+                    {unreadNotifCount > 0 && (
+                      <span className="ml-2 text-xs px-2.5 py-0.5 rounded-full bg-primary/10 text-primary font-semibold">
+                        {unreadNotifCount} unread
+                      </span>
+                    )}
+                  </h2>
                   {unreadNotifCount > 0 && (
                     <button
+                      type="button"
                       onClick={handleMarkAllRead}
-                      className="text-xs font-semibold text-[#0a5c38] dark:text-[#3fb68e] hover:underline cursor-pointer"
+                      className="inline-flex min-h-[36px] items-center text-xs font-semibold text-primary hover:underline cursor-pointer"
                     >
                       Mark all as read
                     </button>
                   )}
                 </div>
 
-                {/* Notifications List */}
                 {notifications.length > 0 ? (
                   <div className="space-y-3">
                     {notifications.map((notif) => {
@@ -552,46 +723,52 @@ function DashboardPage() {
                           type="button"
                           key={notif.id}
                           onClick={() => handleNotificationClick(notif)}
-                          className={`relative flex w-full text-left items-start gap-4 rounded-[18px] border p-4 transition-all cursor-pointer ${
+                          className={`relative flex w-full text-left items-start gap-3 rounded-[16px] border p-4 transition-colors cursor-pointer ${
                             isUnread
-                              ? "bg-muted/50 border-[#0a5c38]/40 dark:border-[#3fb68e]/40 hover:border-[#0a5c38]"
-                              : "bg-muted/50 border-border hover:border-border/80"
+                              ? "bg-card border-primary/45 hover:border-primary"
+                              : "bg-card border-border hover:border-border/80"
                           }`}
                         >
                           {isUnread && (
-                            <span className="absolute left-2.5 top-3.5 size-2 rounded-full bg-[#0a5c38] dark:bg-[#3fb68e]" aria-hidden="true" />
+                            <span className="mt-1.5 size-2 shrink-0 rounded-full bg-primary" aria-hidden="true" />
                           )}
 
-                          <div className="flex-1 space-y-1 pl-2">
-                            <div className="flex items-center justify-between gap-4">
-                              <div className="flex items-center gap-2">
-                                <span className={`text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${
-                                  notif.notification_type === "NEW_JOB"
-                                    ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
-                                    : notif.notification_type === "DEADLINE_WARNING"
-                                    ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20"
-                                    : "bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20"
-                                }`}>
-                                  {notif.notification_type.replace("_", " ")}
+                          <span className="flex-1 min-w-0 space-y-1.5">
+                            <span className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="flex flex-wrap items-center gap-2 min-w-0">
+                                <span
+                                  className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border ${
+                                    notif.notification_type === "NEW_JOB"
+                                      ? "bg-emerald-500/12 text-emerald-800 dark:text-emerald-300 border-emerald-500/30"
+                                      : notif.notification_type === "DEADLINE_WARNING"
+                                        ? "bg-amber-500/12 text-amber-800 dark:text-amber-300 border-amber-500/30"
+                                        : "bg-sky-500/12 text-sky-800 dark:text-sky-300 border-sky-500/30"
+                                  }`}
+                                >
+                                  {notif.notification_type.replace(/_/g, " ")}
                                 </span>
-                                <h4 className={`text-xs font-bold ${isUnread ? "text-primary font-semibold" : "text-muted-foreground"}`}>
+                                <span className={`text-sm font-semibold ${isUnread ? "text-foreground" : "text-muted-foreground"}`}>
                                   {notif.title}
-                                </h4>
-                              </div>
-                              <span className="text-[10px] text-muted-foreground font-mono shrink-0">
+                                </span>
+                              </span>
+                              <span className="text-[11px] text-muted-foreground font-mono shrink-0">
                                 {safeFormatDate(notif.created_at)}
                               </span>
-                            </div>
-                            <p className="text-sm text-muted-foreground leading-relaxed">{notif.body}</p>
-                          </div>
+                            </span>
+                            <span className="block text-sm text-muted-foreground leading-relaxed">
+                              {notif.body}
+                            </span>
+                          </span>
                         </button>
                       );
                     })}
                   </div>
                 ) : (
-                  <div className="rounded-[18px] border border-dashed border-border p-12 text-center space-y-2">
-                    <p className="text-sm font-semibold text-primary">No Notifications Yet</p>
-                    <p className="text-sm text-muted-foreground">New openings will appear here as soon as they are published. Add a keyword alert to also get them by email.</p>
+                  <div className="rounded-[16px] border border-dashed border-border bg-card p-12 text-center space-y-2">
+                    <h3 className="text-base font-semibold text-foreground">No notifications yet</h3>
+                    <p className="text-sm text-muted-foreground max-w-md mx-auto">
+                      New openings will appear here as soon as they are published. Add a keyword alert to also receive email updates.
+                    </p>
                   </div>
                 )}
               </section>
@@ -599,11 +776,16 @@ function DashboardPage() {
 
             {/* PROFILE SCREEN */}
             {activeTab === "profile" && (
-              <section className="rounded-[18px] bg-muted/50 p-6 space-y-6 text-left">
+              <section
+                id="panel-profile"
+                role="tabpanel"
+                aria-labelledby="tab-profile"
+                className="rounded-[16px] border border-border bg-card p-5 sm:p-6 space-y-6 text-left"
+              >
                 <div>
-                  <h3 className="text-sm font-bold uppercase tracking-wider text-primary">Applicant Profile</h3>
-                  <p className="text-sm text-muted-foreground">
-                    Manage your account details and profile information.
+                  <h2 className="text-lg font-bold text-foreground">Applicant Profile</h2>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Manage your account details and contact information.
                   </p>
                 </div>
 
@@ -615,11 +797,13 @@ function DashboardPage() {
                       </label>
                       <input
                         id="profile-first-name"
+                        name="given-name"
                         type="text"
+                        autoComplete="given-name"
                         required
                         value={profileForm.firstName}
                         onChange={(e) => setProfileForm({ ...profileForm, firstName: e.target.value })}
-                        className="rounded-[10px] border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
+                        className="min-h-[44px] rounded-[10px] border border-border bg-background px-3 py-2.5 text-base sm:text-sm text-foreground focus:border-primary focus-visible:ring-2 focus-visible:ring-primary/30"
                       />
                     </div>
 
@@ -629,11 +813,13 @@ function DashboardPage() {
                       </label>
                       <input
                         id="profile-last-name"
+                        name="family-name"
                         type="text"
+                        autoComplete="family-name"
                         required
                         value={profileForm.lastName}
                         onChange={(e) => setProfileForm({ ...profileForm, lastName: e.target.value })}
-                        className="rounded-[10px] border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
+                        className="min-h-[44px] rounded-[10px] border border-border bg-background px-3 py-2.5 text-base sm:text-sm text-foreground focus:border-primary focus-visible:ring-2 focus-visible:ring-primary/30"
                       />
                     </div>
 
@@ -643,11 +829,21 @@ function DashboardPage() {
                       </label>
                       <input
                         id="profile-email"
+                        name="email"
                         type="email"
+                        autoComplete="email"
                         disabled
+                        aria-describedby="profile-email-note"
                         value={profileForm.email}
-                        className="rounded-[10px] border border-border bg-muted/50 opacity-70 px-3 py-2.5 text-sm outline-none cursor-not-allowed"
+                        className="min-h-[44px] rounded-[10px] border border-border bg-muted text-muted-foreground px-3 py-2.5 text-base sm:text-sm cursor-not-allowed"
                       />
+                      <p id="profile-email-note" className="text-[11px] text-muted-foreground">
+                        Account email is locked for security.{" "}
+                        <Link to="/contact" className="text-primary hover:underline">
+                          Contact support
+                        </Link>{" "}
+                        if you need to change it.
+                      </p>
                     </div>
 
                     <div className="flex flex-col gap-1.5">
@@ -656,11 +852,13 @@ function DashboardPage() {
                       </label>
                       <input
                         id="profile-phone"
-                        type="text"
+                        name="tel"
+                        type="tel"
+                        autoComplete="tel"
                         placeholder="+234 812 345 6789"
                         value={profileForm.phone}
                         onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })}
-                        className="rounded-[10px] border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
+                        className="min-h-[44px] rounded-[10px] border border-border bg-background px-3 py-2.5 text-base sm:text-sm text-foreground focus:border-primary focus-visible:ring-2 focus-visible:ring-primary/30"
                       />
                     </div>
                   </div>
@@ -669,7 +867,7 @@ function DashboardPage() {
                     <button
                       type="submit"
                       disabled={savingProfile}
-                      className="inline-flex h-[40px] items-center justify-center rounded-full bg-[#0a5c38] hover:bg-[#0f7a4a] text-white dark:bg-[#3fb68e] dark:hover:bg-[#3fb68e]/90 dark:text-[#0c1015] px-5 text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                      className="inline-flex min-h-[42px] items-center justify-center rounded-full bg-primary hover:bg-primary/90 text-primary-foreground px-6 text-xs font-semibold disabled:opacity-50 cursor-pointer"
                     >
                       {savingProfile ? "Saving..." : "Save Profile"}
                     </button>
@@ -680,16 +878,58 @@ function DashboardPage() {
 
             {/* SETTINGS SCREEN */}
             {activeTab === "settings" && (
-              <div className="space-y-6">
-                
+              <div id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" className="space-y-6">
+                {/* Browser Push Notifications Card */}
+                <section className="rounded-[16px] border border-border bg-card p-5 sm:p-6 space-y-4 text-left">
+                  <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div>
+                      <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
+                        <Bell className="size-4 text-primary" aria-hidden="true" />
+                        Browser Push Alerts
+                      </h2>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        Receive instant browser notifications on this device when newly verified recruitment alerts are published.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={enablingPush || pushStatus === "unsupported" || pushStatus === "denied"}
+                      onClick={handleEnablePush}
+                      className="inline-flex min-h-[42px] items-center justify-center rounded-full bg-primary hover:bg-primary/90 text-primary-foreground px-5 text-xs font-semibold disabled:opacity-50 cursor-pointer shrink-0"
+                    >
+                      {enablingPush
+                        ? "Enabling..."
+                        : pushStatus === "granted"
+                          ? "Re-sync device alerts"
+                          : pushStatus === "denied"
+                            ? "Blocked in browser"
+                            : pushStatus === "unsupported"
+                              ? "Not supported on browser"
+                              : "Enable push alerts"}
+                    </button>
+                  </div>
+                  {pushStatus === "denied" && (
+                    <p className="text-xs text-muted-foreground">
+                      Notifications are currently blocked for this site in your browser settings. Allow notifications in your site permissions, then reload to enable alerts.
+                    </p>
+                  )}
+                </section>
 
                 {/* Change Password Card */}
-                <section className="rounded-[18px] bg-muted/50 p-6 space-y-6 text-left">
+                <section className="rounded-[16px] border border-border bg-card p-5 sm:p-6 space-y-5 text-left">
                   <div>
-                    <h3 className="text-sm font-bold uppercase tracking-wider text-primary">Security & Password</h3>
-                    <p className="text-sm text-muted-foreground">
-                      Update your account security credentials.
+                    <h2 className="text-lg font-bold text-foreground">Security &amp; Password</h2>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Update your account password. Must be at least 8 characters and include at least 1 number.
                     </p>
+                    {profileForm.authProvider === "google" && (
+                      <p className="mt-2 rounded-[10px] border border-border bg-muted/60 px-3.5 py-2.5 text-xs text-muted-foreground">
+                        You signed up with Google and do not have a local password yet. If you want to add an email password, use{" "}
+                        <Link to="/forgot-password" search={{ token: "" }} className="font-semibold text-primary hover:underline">
+                          Reset Password ›
+                        </Link>
+                      </p>
+                    )}
                   </div>
 
                   <form onSubmit={handleChangePassword} className="space-y-4">
@@ -700,12 +940,14 @@ function DashboardPage() {
                         </label>
                         <input
                           id="password-current"
+                          name="current-password"
                           type="password"
+                          autoComplete="current-password"
                           required
                           placeholder="••••••••"
                           value={passwordForm.oldPassword}
                           onChange={(e) => setPasswordForm({ ...passwordForm, oldPassword: e.target.value })}
-                          className="rounded-[10px] border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
+                          className="min-h-[44px] rounded-[10px] border border-border bg-background px-3 py-2.5 text-base sm:text-sm text-foreground focus:border-primary focus-visible:ring-2 focus-visible:ring-primary/30"
                         />
                       </div>
 
@@ -713,15 +955,28 @@ function DashboardPage() {
                         <label htmlFor="password-new" className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                           New Password
                         </label>
-                        <input
-                          id="password-new"
-                          type="password"
-                          required
-                          placeholder="••••••••"
-                          value={passwordForm.newPassword}
-                          onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
-                          className="rounded-[10px] border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
-                        />
+                        <div className="relative">
+                          <input
+                            id="password-new"
+                            name="new-password"
+                            type={showNewPassword ? "text" : "password"}
+                            autoComplete="new-password"
+                            required
+                            placeholder="8+ chars, 1 number"
+                            value={passwordForm.newPassword}
+                            onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
+                            className="w-full min-h-[44px] rounded-[10px] border border-border bg-background pl-3 pr-11 py-2.5 text-base sm:text-sm text-foreground focus:border-primary focus-visible:ring-2 focus-visible:ring-primary/30"
+                          />
+                          <button
+                            type="button"
+                            aria-label={showNewPassword ? "Hide new password" : "Show new password"}
+                            aria-pressed={showNewPassword}
+                            onClick={() => setShowNewPassword((prev) => !prev)}
+                            className="absolute right-0.5 top-1/2 -translate-y-1/2 inline-flex size-10 items-center justify-center rounded-[8px] text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+                          >
+                            {showNewPassword ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
+                          </button>
+                        </div>
                       </div>
 
                       <div className="flex flex-col gap-1.5">
@@ -730,26 +985,68 @@ function DashboardPage() {
                         </label>
                         <input
                           id="password-confirm"
-                          type="password"
+                          name="confirm-new-password"
+                          type={showNewPassword ? "text" : "password"}
+                          autoComplete="new-password"
                           required
                           placeholder="••••••••"
                           value={passwordForm.confirmPassword}
                           onChange={(e) => setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })}
-                          className="rounded-[10px] border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-[#0a5c38] dark:focus:border-[#3fb68e]"
+                          className="min-h-[44px] rounded-[10px] border border-border bg-background px-3 py-2.5 text-base sm:text-sm text-foreground focus:border-primary focus-visible:ring-2 focus-visible:ring-primary/30"
                         />
                       </div>
                     </div>
+
+                    {passwordError && (
+                      <div role="alert" className="rounded-[10px] border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-destructive">
+                        {passwordError}
+                      </div>
+                    )}
 
                     <div className="border-t border-border pt-4 flex justify-end">
                       <button
                         type="submit"
                         disabled={changingPassword}
-                        className="inline-flex h-[40px] items-center justify-center rounded-full bg-[#0a5c38] hover:bg-[#0f7a4a] text-white dark:bg-[#3fb68e] dark:hover:bg-[#3fb68e]/90 dark:text-[#0c1015] px-5 text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                        className="inline-flex min-h-[42px] items-center justify-center rounded-full bg-primary hover:bg-primary/90 text-primary-foreground px-6 text-xs font-semibold disabled:opacity-50 cursor-pointer"
                       >
                         {changingPassword ? "Updating..." : "Update Password"}
                       </button>
                     </div>
                   </form>
+                </section>
+
+                {/* Privacy & Data Rights (NDPA 2023) */}
+                <section className="rounded-[16px] border border-border bg-card p-5 sm:p-6 space-y-4 text-left">
+                  <div>
+                    <h2 className="text-lg font-bold text-foreground">Privacy &amp; Data Rights</h2>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Under the Nigeria Data Protection Act (NDPA 2023), you can export a copy of your account data or permanently delete your account at any time.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3 pt-1">
+                    <button
+                      type="button"
+                      onClick={handleExportData}
+                      disabled={exportingData}
+                      className="inline-flex min-h-[42px] items-center gap-2 rounded-full border border-border bg-background px-5 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-50 cursor-pointer"
+                    >
+                      <Download className="size-4" aria-hidden="true" />
+                      {exportingData ? "Preparing export..." : "Download my data (JSON)"}
+                    </button>
+                    {!isStaff && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeleteConfirmText("");
+                          setDeleteOpen(true);
+                        }}
+                        className="inline-flex min-h-[42px] items-center gap-2 rounded-full border border-destructive/40 bg-destructive/5 px-5 text-xs font-semibold text-destructive hover:bg-destructive/12 cursor-pointer"
+                      >
+                        <Trash2 className="size-4" aria-hidden="true" />
+                        Delete my account
+                      </button>
+                    )}
+                  </div>
                 </section>
               </div>
             )}
@@ -757,7 +1054,49 @@ function DashboardPage() {
         </div>
       </main>
 
-      
+      <AccessibleModal
+        isOpen={deleteOpen}
+        onClose={() => !deletingAccount && setDeleteOpen(false)}
+        title="Delete your RecruitmentAlert account?"
+        maxWidth="max-w-md"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-muted-foreground leading-relaxed">
+            This permanently removes your profile, saved jobs, keyword alert subscriptions, and in-app notifications. This action cannot be undone.
+          </p>
+          <div className="space-y-1.5">
+            <label htmlFor="confirm-delete-input" className="block text-xs font-semibold text-foreground">
+              Type <span className="font-mono text-destructive">DELETE</span> to confirm
+            </label>
+            <input
+              id="confirm-delete-input"
+              type="text"
+              value={deleteConfirmText}
+              onChange={(e) => setDeleteConfirmText(e.target.value)}
+              placeholder="DELETE"
+              className="w-full min-h-[44px] rounded-[10px] border border-border bg-background px-3 text-base sm:text-sm text-foreground focus:border-destructive"
+            />
+          </div>
+          <div className="flex items-center justify-end gap-3 pt-2">
+            <button
+              type="button"
+              disabled={deletingAccount}
+              onClick={() => setDeleteOpen(false)}
+              className="inline-flex min-h-[40px] items-center rounded-full border border-border bg-background px-4 text-xs font-semibold text-foreground hover:bg-muted cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={deletingAccount || deleteConfirmText.trim().toUpperCase() !== "DELETE"}
+              onClick={handleDeleteAccount}
+              className="inline-flex min-h-[40px] items-center rounded-full bg-destructive px-5 text-xs font-semibold text-destructive-foreground hover:opacity-90 disabled:opacity-40 cursor-pointer"
+            >
+              {deletingAccount ? "Deleting..." : "Permanently Delete"}
+            </button>
+          </div>
+        </div>
+      </AccessibleModal>
 
       <Footer />
     </div>

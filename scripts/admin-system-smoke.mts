@@ -300,6 +300,47 @@ check("password change revokes old JWT and issues fresh JWT",
   pwChange.status === 200 && oldTokenCheck.status === 401 && newTokenCheck.status === 200,
   `change=${pwChange.status}, old=${oldTokenCheck.status}, new=${newTokenCheck.status}`);
 
+// 23. Media endpoint unwraps raster-in-SVG wrappers to native raster bytes for OG/social previews.
+const ogCoverRes = await handleApiRequest(new Request("http://127.0.0.1/api/v1/media/job-cover/0032-GA?og=1"));
+const ogCoverMime = ogCoverRes?.headers.get("content-type") || "";
+check("media ?og=1 serves raster image (not SVG)",
+  ogCoverRes?.status === 200 && /^image\/(jpeg|png|webp)$/i.test(ogCoverMime),
+  `status=${ogCoverRes?.status}, mime=${ogCoverMime}`);
+
+// 24. Agency logo upload enforces the 250 KB cap (prevents 1.68 MB uncompressed uploads).
+const bigPngBuf = Buffer.alloc(300 * 1024, 0);
+Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(bigPngBuf, 0);
+const bigLogoRes = await api("/api/v1/admin/agencies/1", jsonInit("PATCH", {
+  logo_data_url: `data:image/png;base64,${bigPngBuf.toString("base64")}`,
+}, token));
+check("oversized agency logo (>250 KB) rejected with 400",
+  bigLogoRes.status === 400,
+  `status=${bigLogoRes.status}`);
+
+// 25. Contact form validates input and logs valid submissions.
+const badContact = await api("/api/v1/contact", jsonInit("POST", {
+  name: "Test", email: "not-an-email", department: "Scam report", subject: "Fake URL", message: "Details",
+}));
+const goodContact = await api("/api/v1/contact", jsonInit("POST", {
+  name: "Amina Bello", email: "amina@example.com", department: "Scam report", subject: "Suspicious portal", message: "Fake URL found.",
+}));
+check("contact endpoint validates email and accepts valid report",
+  badContact.status === 400 && goodContact.status === 200 && goodContact.json?.ok === true,
+  `bad=${badContact.status}, good=${goodContact.status}`);
+
+// 26. NDPA 2023 self-service data export & account deletion work cleanly for non-staff accounts.
+const freshUserToken = pwChange.json?.access || "";
+const exportRes = await api("/api/v1/auth/me/export/", { headers: { authorization: `Bearer ${freshUserToken}` } });
+check("NDPA data export returns user profile and collections",
+  exportRes.status === 200 && exportRes.json?.profile?.email === "applicant@local.test" && Array.isArray(exportRes.json?.saved_jobs),
+  `status=${exportRes.status}`);
+
+const deleteMeRes = await api("/api/v1/auth/me/", { method: "DELETE", headers: { authorization: `Bearer ${freshUserToken}` } });
+const postDeleteCheck = await api("/api/v1/auth/me/", { headers: { authorization: `Bearer ${freshUserToken}` } });
+check("NDPA self-delete removes user account and invalidates session",
+  deleteMeRes.status === 200 && deleteMeRes.json?.ok === true && postDeleteCheck.status === 401,
+  `delete=${deleteMeRes.status}, postCheck=${postDeleteCheck.status}`);
+
 db.close();
 staticServer.close();
 try {

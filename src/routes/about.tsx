@@ -1,98 +1,110 @@
-import { createFileRoute, Link } from '@tanstack/react-router';
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { Nav, Footer } from "../components/layout";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
-
 
 export const Route = createFileRoute("/about")({
   component: AboutPage,
 });
 
-
 function AboutPage() {
   const breadcrumbSchema = {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
-    "itemListElement": [
-      {
-        "@type": "ListItem",
-        "position": 1,
-        "name": "Home",
-        "item": "https://www.recruitmentalert.com.ng"
-      },
-      {
-        "@type": "ListItem",
-        "position": 2,
-        "name": "About",
-        "item": "https://www.recruitmentalert.com.ng/about"
-      }
-    ]
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: "https://www.recruitmentalert.com.ng" },
+      { "@type": "ListItem", position: 2, name: "About", item: "https://www.recruitmentalert.com.ng/about" },
+    ],
   };
-
 
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25 font-sans">
       <SeoHead
         title="About RecruitmentAlert — How Each Alert Is Checked"
-        description="Learn about RecruitmentAlert — how each alert is traced to its official source and closing date before it is posted, and about its founder, Shamsuddeen Yusuf."
+        description="Learn about RecruitmentAlert — an independent Nigerian recruitment alerts platform tracing openings to official portals with real closing dates."
         canonicalUrl="/about"
         jsonLd={[breadcrumbSchema]}
       />
       <Nav />
-      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-3xl px-5 pt-10 pb-24 sm:px-6 outline-none">
-        <div className="mb-8">
+      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[760px] px-4 sm:px-6 pt-10 pb-20 outline-none">
+        <div className="mb-6">
           <BackButton to="/" label="Back to Home" />
         </div>
 
-        <header>
+        <div>
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
             About
           </p>
           <h1 className="mt-3 text-[clamp(2rem,6vw,2.75rem)] font-bold tracking-tight text-foreground leading-[1.08]">
             About RecruitmentAlert
           </h1>
-          <p className="mt-4 text-lg leading-relaxed text-muted-foreground">
-            An independent alerts service. Each Nigerian government recruitment notice is traced to its official source, and only the ones that are real are posted.
+          <p className="mt-4 text-base sm:text-lg leading-relaxed text-muted-foreground">
+            An independent Nigerian recruitment alerts service. We trace federal, state, university, and selected employer recruitment notices to official sources and clearly label their verification status before posting.
           </p>
-        </header>
+        </div>
 
-        <section className="mt-12 border-t pt-10">
-          <h2 className="text-2xl font-bold tracking-tight">What we do</h2>
-          <p className="mt-4 text-base leading-relaxed">
-            When a federal or state ministry, department or agency announces a recruitment, the notice is traced to the official government website, the closing date and the real application link are confirmed, and only then is the alert posted here.
+        <section className="mt-12 border-t border-border pt-10">
+          <h2 className="text-2xl font-bold tracking-tight text-foreground">What we do</h2>
+          <p className="mt-4 text-base leading-relaxed text-foreground">
+            When a federal or state ministry, agency, public university, or selected employer announces a recruitment, we review the notice against the organisation&apos;s official website or FCC publication, record the closing date wording and application link, and publish an easy-to-read summary.
+          </p>
+          <p className="mt-4 text-sm text-muted-foreground leading-relaxed">
+            Want to see how we review notices and label verification statuses?{" "}
+            <Link to="/verification" className="text-primary font-semibold hover:underline underline-offset-4">
+              Read our verification process <span aria-hidden="true">›</span>
+            </Link>
           </p>
         </section>
 
-        <section className="mt-12 border-t pt-10">
-          <h2 className="text-2xl font-bold tracking-tight">Why it matters</h2>
-          <p className="mt-4 text-base leading-relaxed">
-            Unverified websites frequently copy official government logos, fabricate deadline dates, and charge job applicants fees for form submissions or pin access. Official government recruitment in Nigeria requires no payment at any stage of the application process. Every notice is compared against the official agency website, so you can see whether a recruitment is real before you spend time or money on it.
+        <section className="mt-12 border-t border-border pt-10">
+          <h2 className="text-2xl font-bold tracking-tight text-foreground">Why it matters</h2>
+          <p className="mt-4 text-base leading-relaxed text-foreground">
+            Unverified websites frequently copy official government logos, fabricate deadlines, and demand illegal payments for form submissions or screening pins. Official Nigerian government recruitment requires no payment at any stage. Every RecruitmentAlert listing links directly to the employer&apos;s official announcement so you can confirm details yourself before applying.
           </p>
-          <p className="mt-4 text-base leading-relaxed">
-            Each alert links straight to the official announcement so you can confirm it yourself. Nothing here is posted on a rumour.
+          <p className="mt-4 text-sm text-muted-foreground leading-relaxed">
+            Organisation logos on RecruitmentAlert are shown strictly for identification and never as proof of endorsement or affiliation.
           </p>
         </section>
 
-        <section className="mt-12 border-t pt-10">
-          <h2 className="text-2xl font-bold tracking-tight">Who runs it</h2>
-          <p className="mt-4 text-base leading-relaxed">
-            It was started by Shamsuddeen Yusuf, a Nigerian software developer who saw too many job seekers lose money to fake recruitment portals and wanted a cleaner, safer way to find government jobs. RecruitmentAlert operates independently and holds no affiliation with any government agency. To read more about the developer behind the platform, visit the <Link to="/shamsuddeen" className="font-medium text-foreground underline decoration-muted-foreground underline-offset-4 hover:text-muted-foreground">Shamsuddeen Yusuf developer profile</Link>.
+        <section className="mt-12 border-t border-border pt-10">
+          <h2 className="text-2xl font-bold tracking-tight text-foreground">Who runs it</h2>
+          <p className="mt-4 text-base leading-relaxed text-foreground">
+            RecruitmentAlert was started by Shamsuddeen Yusuf, a Nigerian software developer who saw too many job seekers lose money to fake recruitment portals and wanted a calmer, clearer way to track real openings. RecruitmentAlert operates independently and holds no affiliation with any government agency. Read more on the{" "}
+            <Link to="/shamsuddeen" className="font-semibold text-primary hover:underline underline-offset-4">
+              Shamsuddeen Yusuf developer profile
+            </Link>
+            .
           </p>
-          <div className="mt-6 rounded-[18px] bg-muted/50 p-6">
+          <div className="mt-6 rounded-[16px] bg-muted/70 dark:bg-card border border-border/70 p-6">
             <p className="text-sm leading-relaxed text-muted-foreground">
-              For technical inquiries or portal reporting, email us at contact@recruitmentalert.com.ng.
+              Need to report a fake recruitment portal, flag a broken link, or ask a question? Reach us via our Contact &amp; Scam Desk or at <span className="font-mono text-foreground">contact@recruitmentalert.com.ng</span>.
             </p>
-            <a href="mailto:contact@recruitmentalert.com.ng" className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-full border border-border bg-muted/50 px-6 text-[15px] font-semibold text-foreground transition-colors hover:bg-muted dark:bg-muted/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a5c38] mt-4">
-              <span>Email us</span>
-             {" "}<span aria-hidden="true">›</span>
-            </a>
+            <div className="mt-4 flex flex-wrap gap-3">
+              <Link
+                to="/contact"
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-border bg-background px-5 text-sm font-semibold text-foreground transition-colors hover:bg-muted"
+              >
+                <span>Open Contact &amp; Scam Desk</span>
+                <span aria-hidden="true">›</span>
+              </Link>
+              <a
+                href="mailto:contact@recruitmentalert.com.ng"
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-border bg-background px-5 text-sm font-semibold text-primary transition-colors hover:bg-muted"
+              >
+                <span>Email us</span>
+                <span aria-hidden="true">›</span>
+              </a>
+            </div>
           </div>
         </section>
 
-        <div className="mt-12 border-t pt-8">
-          <Link to="/jobs" className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-[#0a5c38] px-6 text-[15px] font-semibold text-white transition-colors hover:bg-[#084d2f] dark:bg-[#3fb68e] dark:text-[#06231a] dark:hover:bg-[#359e7c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a5c38]">
-            <span>See the latest verified alerts</span>
-           {" "}<span aria-hidden="true">›</span>
+        <div className="mt-12 border-t border-border pt-8">
+          <Link
+            to="/jobs"
+            className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-primary px-6 text-[15px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary"
+          >
+            <span>Browse latest job openings</span>
+            <span aria-hidden="true">›</span>
           </Link>
         </div>
       </main>

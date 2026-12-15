@@ -12,11 +12,11 @@ import { blogCoverUrl } from "../lib/blogCovers";
 import { fetchBlogListForSsr } from "../lib/ssr-data";
 import { BLOG_SLUG_REDIRECTS } from "../lib/permanent-redirects";
 
+const TECH_SLUG_OVERRIDES = new Set([
+  "free-ai-course-dubai-s-one-million-prompters-is-open-certificate-included",
+]);
+
 export const Route = createFileRoute("/blog/")({
-  // Server-render the real article list (same treatment as /jobs):
-  // without this the served HTML only carried the four static
-  // fallback posts, so newer articles were missing from the index
-  // for crawlers and no-JS readers until the client fetch landed.
   loader: async () => {
     let initialPosts: BlogPost[] | null = null;
     try {
@@ -25,7 +25,7 @@ export const Route = createFileRoute("/blog/")({
         initialPosts = mergePosts(mapApiPosts(data.results));
       }
     } catch {
-      // Client fetch below is the fallback; never block the page.
+      // Client fetch fallback
     }
     return { initialPosts };
   },
@@ -37,7 +37,6 @@ type CategoryFilter = "all" | "recruitment" | "tech";
 export function getExcerpt(text: string, fallbackExcerpt: string): string {
   if (fallbackExcerpt && fallbackExcerpt.trim()) return fallbackExcerpt;
   if (!text) return "";
-  // Strip markdown headings, code blocks, bold/italics
   const clean = text
     .replace(/```[\s\S]*?```/g, "")
     .replace(/^#+\s+/gm, "")
@@ -45,8 +44,7 @@ export function getExcerpt(text: string, fallbackExcerpt: string): string {
     .replace(/`/g, "")
     .replace(/\n+/g, " ")
     .trim();
-  
-  // Extract first two sentences
+
   const sentences = clean.match(/[^.!?]+[.!?]+/g);
   if (sentences && sentences.length >= 2) {
     return (sentences[0] + " " + sentences[1]).trim();
@@ -54,44 +52,75 @@ export function getExcerpt(text: string, fallbackExcerpt: string): string {
   return clean.slice(0, 160) + "...";
 }
 
-// One mapping from an API blog row to the card shape, shared by the
-// server loader and the client fetch. Duplicate-slug rows are folded
-// onto their canonical slug (see permanent-redirects), and static
-// fallback articles the API list does not carry are merged in, so
-// the index lists every article exactly once under its real URL.
-function mapApiPosts(results: any[]): BlogPost[] {
+function classifyBlogCategory(rawCategory: string | undefined, slug: string): "tech" | "recruitment" {
+  if (TECH_SLUG_OVERRIDES.has(slug)) return "tech";
+  return (rawCategory || "").toLowerCase().includes("tech") ? "tech" : "recruitment";
+}
+
+function mapApiPosts(results: any[]): Array<BlogPost & { _isCanonicalRow?: boolean }> {
   return results.map((p: any) => {
-    const slug = BLOG_SLUG_REDIRECTS[p.slug] ?? p.slug;
+    const rawSlug = String(p.slug || "");
+    const slug = BLOG_SLUG_REDIRECTS[rawSlug] ?? rawSlug;
     const fb = fallbackPosts.find((s) => s.slug === slug);
-    // Database article wins (Admin System); static fallback only
-    // fills gaps for rows the migration has not reached yet.
+    const bodyText = p.body || p.content || fb?.content || "";
+    const cat = classifyBlogCategory(p.category || fb?.category, slug);
     return {
       id: p.id,
       slug,
-      title: p.title || fb?.title,
-      excerpt: p.excerpt || fb?.excerpt || getExcerpt(p.body || p.content || "", ""),
+      title: p.title || fb?.title || slug,
+      excerpt: p.excerpt || fb?.excerpt || getExcerpt(bodyText, ""),
       date: formatBlogDate(p.publishedDate || p.published_date || p.createdAt || p.created_at, fb?.date ?? ""),
       published_date: p.publishedDate ?? p.published_date ?? p.createdAt ?? p.created_at ?? fb?.published_date,
-      readTime: formatReadTime(p.body || p.content || fb?.content || ""),
+      readTime: formatReadTime(bodyText),
       author: p.author || "Shamsuddeen Yusuf",
-      category: (p.category || fb?.category || "recruitment").toLowerCase().includes("tech") ? "tech" : "recruitment",
-      category_display: (p.category || fb?.category || "").toLowerCase().includes("tech") ? "Tech Guides" : "Recruitment Guides",
-      content: p.body || p.content || fb?.content || "",
+      category: cat,
+      category_display: cat === "tech" ? "Tech Guides" : "Recruitment Guides",
+      content: bodyText,
       meta_description: p.meta_description || p.metaDescription,
       cover_image: p.coverImageUrl || p.cover_image_url || p.coverImage || p.cover_image || undefined,
+      _isCanonicalRow: rawSlug === slug,
     };
   });
 }
 
-function mergePosts(apiPosts: BlogPost[]): BlogPost[] {
-  const seen = new Set<string>();
-  const merged: BlogPost[] = [];
-  for (const post of [...apiPosts, ...fallbackPosts]) {
-    if (seen.has(post.slug)) continue;
-    seen.add(post.slug);
-    merged.push(post);
+// Prefer canonical DB rows over shorter alias/redirect rows so /blog cards
+// and /blog/$slug headers always agree on readTime, excerpt, and cover.
+function mergePosts(apiPosts: Array<BlogPost & { _isCanonicalRow?: boolean }>): BlogPost[] {
+  const bySlug = new Map<string, BlogPost & { _isCanonicalRow?: boolean }>();
+  const allCandidates: Array<BlogPost & { _isCanonicalRow?: boolean }> = [
+    ...apiPosts,
+    ...fallbackPosts.map((p) => {
+      const cat = classifyBlogCategory(p.category, p.slug);
+      return {
+        ...p,
+        category: cat,
+        category_display: cat === "tech" ? "Tech Guides" : "Recruitment Guides",
+        readTime: formatReadTime(p.content),
+        _isCanonicalRow: true,
+      };
+    }),
+  ];
+
+  for (const post of allCandidates) {
+    const existing = bySlug.get(post.slug);
+    if (!existing) {
+      bySlug.set(post.slug, post);
+      continue;
+    }
+    const preferIncoming =
+      (!existing._isCanonicalRow && Boolean(post._isCanonicalRow)) ||
+      (Boolean(existing._isCanonicalRow) === Boolean(post._isCanonicalRow) &&
+        (post.content || "").length > (existing.content || "").length);
+    if (preferIncoming) {
+      bySlug.set(post.slug, {
+        ...existing,
+        ...post,
+        cover_image: post.cover_image || existing.cover_image,
+      });
+    }
   }
-  return merged.sort((a, b) => {
+
+  return Array.from(bySlug.values()).sort((a, b) => {
     const ta = Date.parse(a.published_date || a.created_at || "");
     const tb = Date.parse(b.published_date || b.created_at || "");
     return (Number.isNaN(tb) ? 0 : tb) - (Number.isNaN(ta) ? 0 : ta);
@@ -100,8 +129,9 @@ function mergePosts(apiPosts: BlogPost[]): BlogPost[] {
 
 function BlogIndexPage() {
   const { initialPosts } = Route.useLoaderData();
-  const [posts, setPosts] = useState<BlogPost[]>(initialPosts ?? fallbackPosts);
+  const [posts, setPosts] = useState<BlogPost[]>(() => initialPosts ?? mergePosts([]));
   const [activeCategory, setActiveCategory] = useState<CategoryFilter>("all");
+  const [searchQuery, setSearchQuery] = useState("");
 
   useEffect(() => {
     if (initialPosts !== null) return;
@@ -111,53 +141,55 @@ function BlogIndexPage() {
         if (res && res.results && res.results.length > 0) {
           setPosts(mergePosts(mapApiPosts(res.results)));
         }
-      } catch (e) {
+      } catch {
         // Fallback to static articles
       }
     }
     loadPosts();
   }, [initialPosts]);
 
+  const counts = useMemo(() => {
+    const tech = posts.filter((p) => (p.category || "").toLowerCase().includes("tech")).length;
+    return {
+      all: posts.length,
+      recruitment: posts.length - tech,
+      tech,
+    };
+  }, [posts]);
+
   const filteredPosts = useMemo(() => {
-    if (activeCategory === "all") return posts;
+    const q = searchQuery.trim().toLowerCase();
     return posts.filter((p) => {
       const cat = (p.category || "").toLowerCase();
-      if (activeCategory === "recruitment") return cat === "recruitment" || cat.includes("scam") || cat.includes("verified");
-      if (activeCategory === "tech") return cat === "tech" || cat.includes("tech");
+      if (activeCategory === "recruitment" && cat.includes("tech")) return false;
+      if (activeCategory === "tech" && !cat.includes("tech")) return false;
+      if (q) {
+        const haystack = `${p.title} ${p.excerpt}`.toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
       return true;
     });
-  }, [posts, activeCategory]);
+  }, [posts, activeCategory, searchQuery]);
 
   const breadcrumbSchema = {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
-    "itemListElement": [
-      {
-        "@type": "ListItem",
-        "position": 1,
-        "name": "Home",
-        "item": "https://www.recruitmentalert.com.ng"
-      },
-      {
-        "@type": "ListItem",
-        "position": 2,
-        "name": "Blog",
-        "item": "https://www.recruitmentalert.com.ng/blog"
-      }
-    ]
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: "https://www.recruitmentalert.com.ng" },
+      { "@type": "ListItem", position: 2, name: "Blog", item: "https://www.recruitmentalert.com.ng/blog" },
+    ],
   };
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans selection:bg-secondary/25">
       <SeoHead
         title="Recruitment Guides and Tech Tutorials — RecruitmentAlert Blog"
-        description="Practical articles on spotting fake Nigerian recruitment portals and software development tutorials by Shamsuddeen Yusuf."
+        description="Practical articles on spotting fake Nigerian recruitment portals, checking official .gov.ng addresses, and technical career guides."
         canonicalUrl="/blog"
         jsonLd={[breadcrumbSchema]}
       />
       <Nav />
-      <main id="main-content" tabIndex={-1} className="flex-1 mx-auto max-w-[1040px] w-full px-4 sm:px-6 py-12 space-y-10 outline-none">
-        
+      <main id="main-content" tabIndex={-1} className="flex-1 mx-auto max-w-[1184px] w-full px-4 sm:px-6 py-8 sm:py-12 space-y-10 outline-none">
         <div>
           <BackButton to="/" label="Back to Home" />
         </div>
@@ -165,75 +197,117 @@ function BlogIndexPage() {
         <div className="space-y-4 text-left">
           <div>
             <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground font-sans">
-              Knowledge Hub & Developer Guides
+              Knowledge Hub &amp; Anti-Scam Guides
             </span>
             <h1 className="text-[clamp(2rem,6vw,2.75rem)] font-bold tracking-tight text-foreground leading-[1.08] mt-1">
               RecruitmentAlert Blog
             </h1>
           </div>
           <p className="text-sm sm:text-base text-muted-foreground max-w-2xl leading-relaxed">
-            Practical guides on spotting recruitment scams, verifying federal portal addresses, and software engineering tutorials by Shamsuddeen Yusuf.
+            Practical guides on spotting recruitment scams, verifying official agency portal addresses, preparing applications, and technical learning resources.
           </p>
 
-          {/* Category Filter Tabs */}
-          <div className="flex items-center gap-2 pt-4">
-            <button
-              onClick={() => setActiveCategory("all")}
-              className={`px-4 py-2 text-xs font-semibold rounded-full transition-all cursor-pointer ${
-                activeCategory === "all"
-                  ? "bg-[#0a5c38] dark:bg-[#3fb68e] text-white dark:text-[#0c1015] shadow-xs"
-                  : "bg-white dark:bg-transparent text-muted-foreground hover:bg-[#f5f5f7] dark:hover:bg-white/[0.08] hover:text-foreground border border-border"
-              }`}
-            >
-              All Articles ({posts.length})
-            </button>
-            <button
-              onClick={() => setActiveCategory("recruitment")}
-              className={`px-4 py-2 text-xs font-semibold rounded-full transition-all cursor-pointer ${
-                activeCategory === "recruitment"
-                  ? "bg-[#0a5c38] dark:bg-[#3fb68e] text-white dark:text-[#0c1015] shadow-xs"
-                  : "bg-white dark:bg-transparent text-muted-foreground hover:bg-[#f5f5f7] dark:hover:bg-white/[0.08] hover:text-foreground border border-border"
-              }`}
-            >
-              Recruitment Guides
-            </button>
-            <button
-              onClick={() => setActiveCategory("tech")}
-              className={`px-4 py-2 text-xs font-semibold rounded-full transition-all cursor-pointer ${
-                activeCategory === "tech"
-                  ? "bg-[#0a5c38] dark:bg-[#3fb68e] text-white dark:text-[#0c1015] shadow-xs"
-                  : "bg-white dark:bg-transparent text-muted-foreground hover:bg-[#f5f5f7] dark:hover:bg-white/[0.08] hover:text-foreground border border-border"
-              }`}
-            >
-              Tech Guides
-            </button>
+          {/* Category Filter Tabs + Search */}
+          <div className="flex flex-col gap-3 pt-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter articles by category">
+              <button
+                type="button"
+                aria-pressed={activeCategory === "all"}
+                onClick={() => setActiveCategory("all")}
+                className={`min-h-[40px] px-4 py-2 text-xs font-semibold rounded-full transition-colors cursor-pointer ${
+                  activeCategory === "all"
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-card text-muted-foreground hover:bg-muted hover:text-foreground border border-border"
+                }`}
+              >
+                All Articles ({counts.all})
+              </button>
+              <button
+                type="button"
+                aria-pressed={activeCategory === "recruitment"}
+                onClick={() => setActiveCategory("recruitment")}
+                className={`min-h-[40px] px-4 py-2 text-xs font-semibold rounded-full transition-colors cursor-pointer ${
+                  activeCategory === "recruitment"
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-card text-muted-foreground hover:bg-muted hover:text-foreground border border-border"
+                }`}
+              >
+                Recruitment Guides ({counts.recruitment})
+              </button>
+              <button
+                type="button"
+                aria-pressed={activeCategory === "tech"}
+                onClick={() => setActiveCategory("tech")}
+                className={`min-h-[40px] px-4 py-2 text-xs font-semibold rounded-full transition-colors cursor-pointer ${
+                  activeCategory === "tech"
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-card text-muted-foreground hover:bg-muted hover:text-foreground border border-border"
+                }`}
+              >
+                Tech Guides ({counts.tech})
+              </button>
+            </div>
+
+            <div className="w-full sm:w-64">
+              <label htmlFor="blog-search" className="sr-only">
+                Search blog articles
+              </label>
+              <input
+                id="blog-search"
+                name="blog_search"
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search guides..."
+                className="min-h-[40px] w-full rounded-full border border-border bg-card px-4 text-base sm:text-xs text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-primary focus:border-primary"
+              />
+            </div>
           </div>
         </div>
 
-        {/* Articles Grid */}
+        {/* Articles Grid — entire card including cover image is clickable */}
         {filteredPosts.length === 0 ? (
-          <div className="text-center py-16 bg-muted/50 dark:bg-muted/20 rounded-[18px]">
-            <p className="text-sm text-muted-foreground">No articles found in this category.</p>
+          <div className="text-center py-16 bg-muted/60 dark:bg-card border border-border rounded-[16px] space-y-3">
+            <p className="text-sm text-muted-foreground">No articles match your current filter.</p>
+            {(activeCategory !== "all" || searchQuery) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveCategory("all");
+                  setSearchQuery("");
+                }}
+                className="min-h-[40px] px-4 rounded-full border border-border bg-background text-xs font-semibold text-foreground hover:bg-muted cursor-pointer"
+              >
+                Show all articles
+              </button>
+            )}
           </div>
         ) : (
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {filteredPosts.map((post) => {
               const isTech = (post.category || "").toLowerCase().includes("tech");
               const categoryTag = isTech ? "Tech Guides" : "Recruitment Guides";
 
               return (
-                <article
+                <Link
                   key={post.slug}
-                  className="group flex min-w-0 flex-col"
+                  to="/blog/$slug"
+                  params={{ slug: post.slug }}
+                  className="group flex min-w-0 flex-col rounded-[16px] border border-border bg-card p-4 transition-colors hover:border-primary/40"
                 >
                   <div className="mb-4">
-                    <BlogCover coverImage={post.cover_image || blogCoverUrl(post.slug)} categoryDisplay={categoryTag} variant="index" title={post.title} />
+                    <BlogCover
+                      coverImage={post.cover_image || blogCoverUrl(post.slug)}
+                      slug={post.slug}
+                      categoryDisplay={categoryTag}
+                      variant="index"
+                      title={post.title}
+                      decorative
+                    />
                   </div>
-                  <div className="space-y-3">
+                  <div className="space-y-2.5 flex-1">
                     <div className="flex items-center justify-between text-xs">
-                      <span
-                        className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#0a5c38] dark:text-[#3fb68e]"
-                      >
+                      <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-primary">
                         {categoryTag}
                       </span>
                       <span className="font-sans text-muted-foreground text-[11px]">
@@ -241,10 +315,8 @@ function BlogIndexPage() {
                       </span>
                     </div>
 
-                    <h2 className="text-xl sm:text-[22px] font-bold text-foreground leading-snug">
-                      <Link to="/blog/$slug" params={{ slug: post.slug }}>
-                        {post.title}
-                      </Link>
+                    <h2 className="text-lg sm:text-[19px] font-bold text-foreground leading-snug group-hover:text-primary group-hover:underline underline-offset-4">
+                      {post.title}
                     </h2>
 
                     <p className="text-sm text-muted-foreground leading-relaxed line-clamp-2">
@@ -252,30 +324,28 @@ function BlogIndexPage() {
                     </p>
                   </div>
 
-                  <div className="mt-auto flex items-center justify-between pt-4 text-xs">
+                  <div className="mt-4 flex items-center justify-between pt-3 border-t border-border/60 text-xs">
                     <span className="text-muted-foreground font-sans text-[11px]">{post.date}</span>
-                    <Link
-                      to="/blog/$slug"
-                      params={{ slug: post.slug }}
-                      className="text-[#0a5c38] dark:text-[#3fb68e] font-semibold hover:underline flex items-center gap-1"
-                    >
+                    <span className="text-primary font-semibold inline-flex items-center gap-1">
                       <span>Read article</span>
                       <span aria-hidden="true">›</span>
-                    </Link>
+                    </span>
                   </div>
-                </article>
+                </Link>
               );
             })}
           </div>
         )}
 
-        <div className="pt-4 text-xs text-muted-foreground">
-          Spot a suspicious portal?{" "}
-          <Link to="/agencies" className="text-[#0a5c38] dark:text-[#3fb68e] font-semibold hover:underline">
-            See the agency directory <span aria-hidden="true">›</span>
+        <div className="pt-4 border-t border-border flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
+          <span>Spot a suspicious recruitment portal?</span>
+          <Link to="/contact" className="inline-flex min-h-[36px] items-center text-primary font-semibold hover:underline underline-offset-4">
+            Report it to our Scam Desk <span aria-hidden="true" className="ml-1">›</span>
+          </Link>
+          <Link to="/agencies" className="inline-flex min-h-[36px] items-center text-muted-foreground hover:text-foreground font-semibold hover:underline underline-offset-4">
+            Verify official portals in Agency Directory <span aria-hidden="true" className="ml-1">›</span>
           </Link>
         </div>
-
       </main>
       <Footer />
     </div>

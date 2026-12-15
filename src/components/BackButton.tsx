@@ -26,14 +26,16 @@ export function BackButton({
     }
   };
 
+  const baseClass = `inline-flex min-h-[36px] items-center gap-1.5 px-3 py-1.5 rounded-[8px] text-xs font-semibold text-muted-foreground hover:text-foreground bg-muted/60 hover:bg-muted border border-border/70 transition-colors cursor-pointer group select-none ${className}`;
+
   if (to) {
     return (
       <Link
         to={to as any}
         params={params as any}
-        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] text-xs font-semibold text-muted-foreground hover:text-foreground bg-muted/40 hover:bg-muted border border-border/60 transition-all cursor-pointer group select-none ${className}`}
+        className={baseClass}
       >
-        <ArrowLeft className="size-3.5 group-hover:-translate-x-0.5 transition-transform text-[#0a5c38] dark:text-[#3fb68e]" />
+        <ArrowLeft className="size-3.5 group-hover:-translate-x-0.5 transition-transform text-primary" aria-hidden="true" />
         <span>{label}</span>
       </Link>
     );
@@ -43,9 +45,9 @@ export function BackButton({
     <button
       type="button"
       onClick={handleBack}
-      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] text-xs font-semibold text-muted-foreground hover:text-foreground bg-muted/40 hover:bg-muted border border-border/60 transition-all cursor-pointer group select-none ${className}`}
+      className={baseClass}
     >
-      <ArrowLeft className="size-3.5 group-hover:-translate-x-0.5 transition-transform text-[#0a5c38] dark:text-[#3fb68e]" />
+      <ArrowLeft className="size-3.5 group-hover:-translate-x-0.5 transition-transform text-primary" aria-hidden="true" />
       <span>{label}</span>
     </button>
   );

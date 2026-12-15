@@ -632,6 +632,7 @@ function AdminJobsCreate() {
                 className="w-full p-3 rounded-[6px] bg-background border border-border text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-[#0a5c38] font-sans" />
             </div>
             <ImageUpload
+              kind="cover"
               label="Cover image"
               onChange={setCoverDataUrl}
               hint="Clean flat illustration, Nigerian people, white background, emerald accent, no text or logos."

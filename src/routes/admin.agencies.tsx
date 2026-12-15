@@ -446,10 +446,11 @@ function AgencyFormModal({
     </div>
 
     <ImageUpload
+      kind="logo"
       label="Agency logo / crest"
       currentUrl={agency?.logo_url}
       onChange={setLogoDataUrl}
-      hint="Genuine official logo from the organisation's official website only — never a random image. Stored in the database and shown across the site."
+      hint="Genuine official logo from the organisation's official website only — never a random image. Automatically optimised to max 320px and stored in the database."
     />
 
     {!logoDataUrl && agencyLogoIsInitialsFallback(acronym, logoUrl) && (

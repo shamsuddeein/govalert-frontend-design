@@ -1,8 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { Nav, Footer } from "../components/layout";
-import { Mail, Send, AlertTriangle, MessageSquare, MapPin } from "lucide-react";
-
+import { Mail, Send, AlertTriangle, MessageSquare, MapPin, Copy, Check } from "lucide-react";
+import { toast } from "sonner";
+import { api } from "../lib/api";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 
@@ -10,178 +11,338 @@ export const Route = createFileRoute("/contact")({
   component: ContactPage,
 });
 
+const SUPPORT_EMAIL = "contact@recruitmentalert.com.ng";
+
+const DEPARTMENT_LABELS: Record<string, string> = {
+  scam: "Scam report — fake portal",
+  uptime: "Broken official link",
+  support: "Technical support",
+  partnership: "Partnerships & Press",
+};
+
+const SUBJECT_PLACEHOLDERS: Record<string, string> = {
+  scam: "e.g., Suspicious URL: nnpc-portal.xyz",
+  uptime: "e.g., Broken link on UNIZIK listing",
+  support: "e.g., Account sign-in or alert help",
+  partnership: "e.g., Media or institutional enquiry",
+};
+
 function ContactPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [inquiryType, setInquiryType] = useState("scam");
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
-  const [mailed, setMailed] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submittedNote, setSubmittedNote] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [copiedEmail, setCopiedEmail] = useState(false);
+  const [copiedReport, setCopiedReport] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const buildPlainReport = () => {
+    const dept = DEPARTMENT_LABELS[inquiryType] || "Enquiry";
+    return [
+      `To: ${SUPPORT_EMAIL}`,
+      `Department: ${dept}`,
+      `Name: ${name || "(not provided)"}`,
+      `Email: ${email || "(not provided)"}`,
+      `Subject: ${subject || "(not provided)"}`,
+      "",
+      message || "",
+    ].join("\n");
+  };
+
+  const handleCopyEmail = async () => {
+    try {
+      await navigator.clipboard.writeText(SUPPORT_EMAIL);
+      setCopiedEmail(true);
+      toast.success("Support email copied");
+      setTimeout(() => setCopiedEmail(false), 2000);
+    } catch {
+      toast.error(`Please copy ${SUPPORT_EMAIL} manually.`);
+    }
+  };
+
+  const handleCopyReport = async () => {
+    try {
+      await navigator.clipboard.writeText(buildPlainReport());
+      setCopiedReport(true);
+      toast.success("Report details copied");
+      setTimeout(() => setCopiedReport(false), 2000);
+    } catch {
+      toast.error("Could not copy report text.");
+    }
+  };
+
+  const handleOpenMailto = () => {
+    const dept = DEPARTMENT_LABELS[inquiryType] || "Enquiry";
+    const subjectLine = subject.trim() ? `${dept}: ${subject.trim()}` : `RecruitmentAlert — ${dept}`;
+    const body = buildPlainReport();
+    window.location.href = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subjectLine)}&body=${encodeURIComponent(body)}`;
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const typeLabels: Record<string, string> = {
-      scam: "Scam report",
-      uptime: "Broken official link",
-      support: "Technical support",
-      partnership: "Partnerships & press",
-    };
-    const typeLabel = typeLabels[inquiryType] || "Enquiry";
-    const subjectLine = subject.trim() ? `${typeLabel}: ${subject.trim()}` : `RecruitmentAlert enquiry — ${typeLabel}`;
-    const body = ["Name: " + name, "Email: " + email, "Inquiry type: " + typeLabel, "Subject: " + subject, "", message].join("\n");
-    window.location.href = "mailto:contact@recruitmentalert.com.ng?subject=" + encodeURIComponent(subjectLine) + "&body=" + encodeURIComponent(body);
-    setMailed(true);
+    setSubmitError(null);
+    setSubmittedNote(null);
+
+    if (!name.trim() || !email.trim() || !subject.trim() || !message.trim()) {
+      setSubmitError("Please complete all required fields marked with *.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await api.submitContact({
+        name: name.trim(),
+        email: email.trim(),
+        department: DEPARTMENT_LABELS[inquiryType] || "Enquiry",
+        subject: subject.trim(),
+        message: message.trim(),
+      });
+      if (res?.ok) {
+        setSubmittedNote(
+          res.emailed
+            ? "Your report has been received and forwarded to the RecruitmentAlert review desk. Thank you for helping keep job seekers safe."
+            : "Your report has been logged by RecruitmentAlert. If you also want to send attachments, you can copy our support email below.",
+        );
+        toast.success("Report submitted.");
+        setSubject("");
+        setMessage("");
+      } else {
+        setSubmitError(
+          res?.detail || "Could not send directly right now. Use Copy Report or Open Email App below so nothing you typed is lost.",
+        );
+      }
+    } catch {
+      setSubmitError("Network error while sending. Use Copy Report or Open Email App below so nothing you typed is lost.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans selection:bg-secondary/25">
       <SeoHead
         title="Contact RecruitmentAlert — Report Fake Portals & Support"
-        description="Contact RecruitmentAlert to report a fake job portal or ask about a recruitment notice."
+        description="Contact RecruitmentAlert to report a fake job portal, flag a broken official link, or ask about a recruitment notice."
         canonicalUrl="/contact"
       />
       <Nav />
-      <main id="main-content" tabIndex={-1} className="flex-1 mx-auto max-w-[1040px] w-full px-4 sm:px-6 py-12 space-y-10 outline-none">
+      <main id="main-content" tabIndex={-1} className="flex-1 mx-auto max-w-[1040px] w-full px-4 sm:px-6 py-8 sm:py-12 space-y-10 outline-none">
         <div>
           <BackButton to="/" label="Back to Home" />
         </div>
-        <div className="space-y-4 text-left">
+        <div className="space-y-3 text-left">
           <div>
             <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground font-sans">
               Contact
             </span>
             <h1 className="text-[clamp(2rem,6vw,2.75rem)] font-bold tracking-tight text-foreground leading-[1.08] mt-1">
-              Contact & Scam Desk
+              Contact &amp; Scam Desk
             </h1>
           </div>
           <p className="text-sm sm:text-base text-muted-foreground max-w-2xl leading-relaxed">
-            Report a fake recruitment portal, tell us about a broken official link, or request general
-            information.
+            Report a fake recruitment portal, flag a broken official link, or send a support enquiry directly from this page — no email app required.
           </p>
         </div>
 
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-8 border-t border-border pt-10 lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
+        <div className="grid grid-cols-1 gap-8 border-t border-border pt-10 lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
           {/* Contact Form */}
-          <div className="bg-muted/50 dark:bg-muted/20 rounded-[18px] p-6 sm:p-8">
-            <h2 className="text-xl font-bold tracking-tight mb-6 flex items-center gap-2">
-              <MessageSquare className="size-5 text-muted-foreground" />
-              Inquiry & Reporting Details
+          <div className="bg-muted/70 dark:bg-card border border-border/70 rounded-[16px] p-5 sm:p-8">
+            <h2 className="text-xl font-bold tracking-tight mb-2 flex items-center gap-2 text-foreground">
+              <MessageSquare className="size-5 text-primary" aria-hidden="true" />
+              <span>Inquiry &amp; Reporting Details</span>
             </h2>
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+            <p className="text-xs text-muted-foreground mb-6">
+              Fields marked with <span className="text-destructive font-semibold" aria-hidden="true">*</span> are required.
+            </p>
+
+            <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
-                  <label htmlFor="contact-name" className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Your Name</label>
+                  <label htmlFor="contact-name" className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Your Name <span className="text-destructive" aria-hidden="true">*</span>
+                  </label>
                   <input
                     id="contact-name"
+                    name="name"
                     type="text"
+                    autoComplete="name"
                     placeholder="Your full name"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     required
-                    className="h-11 w-full rounded-[10px] border border-border bg-background px-3.5 py-2 text-xs focus:border-primary focus:outline-none"
+                    aria-invalid={Boolean(submitError && !name.trim())}
+                    className="min-h-[44px] w-full rounded-[8px] border border-border bg-background px-3.5 py-2 text-base sm:text-sm text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:border-primary"
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <label htmlFor="contact-email" className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Your Email</label>
+                  <label htmlFor="contact-email" className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Your Email <span className="text-destructive" aria-hidden="true">*</span>
+                  </label>
                   <input
                     id="contact-email"
+                    name="email"
                     type="email"
+                    autoComplete="email"
                     placeholder="name@example.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     required
-                    className="h-11 w-full rounded-[10px] border border-border bg-background px-3.5 py-2 text-xs focus:border-primary focus:outline-none"
+                    aria-invalid={Boolean(submitError && !email.trim())}
+                    className="min-h-[44px] w-full rounded-[8px] border border-border bg-background px-3.5 py-2 text-base sm:text-sm text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:border-primary"
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
-                  <label htmlFor="contact-department" className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Inquiry Department</label>
+                  <label htmlFor="contact-department" className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Inquiry Department
+                  </label>
                   <select
                     id="contact-department"
+                    name="department"
                     value={inquiryType}
                     onChange={(e) => setInquiryType(e.target.value)}
-                    className="h-11 w-full min-w-0 rounded-[10px] border border-border bg-background px-3.5 pr-10 py-2 text-sm focus:border-primary focus:outline-none"
+                    className="min-h-[44px] w-full min-w-0 rounded-[8px] border border-border bg-background px-3.5 py-2 text-base sm:text-sm text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:border-primary cursor-pointer"
                   >
                     <option value="scam">Scam report — fake portal</option>
                     <option value="uptime">Broken official link</option>
                     <option value="support">Technical support</option>
-                    <option value="partnership">Partnerships & Press</option>
+                    <option value="partnership">Partnerships &amp; Press</option>
                   </select>
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <label htmlFor="contact-subject" className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Subject / Portal URL</label>
+                  <label htmlFor="contact-subject" className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Subject / Portal URL <span className="text-destructive" aria-hidden="true">*</span>
+                  </label>
                   <input
                     id="contact-subject"
+                    name="subject"
                     type="text"
-                    placeholder={inquiryType === "scam" ? "e.g., Suspicious Portal URL: http://nnpc-recruitment-portal.xyz" : "e.g., Account sync issue"}
+                    placeholder={SUBJECT_PLACEHOLDERS[inquiryType] || "Short summary or URL"}
                     value={subject}
                     onChange={(e) => setSubject(e.target.value)}
                     required
-                    className="h-11 w-full rounded-[10px] border border-border bg-background px-3.5 py-2 text-xs focus:border-primary focus:outline-none"
+                    aria-invalid={Boolean(submitError && !subject.trim())}
+                    className="min-h-[44px] w-full rounded-[8px] border border-border bg-background px-3.5 py-2 text-base sm:text-sm text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:border-primary"
                   />
                 </div>
               </div>
+
               <div className="flex flex-col gap-1.5">
-                <label htmlFor="contact-message" className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Description / Message</label>
+                <label htmlFor="contact-message" className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                  Description / Message <span className="text-destructive" aria-hidden="true">*</span>
+                </label>
                 <textarea
                   id="contact-message"
+                  name="message"
                   rows={5}
                   placeholder="Tell us what you saw — where the link appeared and what it asked you to do."
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
                   required
-                  className="w-full resize-none rounded-[10px] border border-border bg-background px-3.5 py-3 text-xs leading-relaxed focus:border-primary focus:outline-none"
+                  aria-invalid={Boolean(submitError && !message.trim())}
+                  className="w-full resize-y rounded-[8px] border border-border bg-background px-3.5 py-3 text-base sm:text-sm leading-relaxed text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:border-primary"
                 />
               </div>
-              <div className="pt-2 flex justify-end">
+
+              {submitError && (
+                <div role="alert" className="rounded-[10px] border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs font-medium text-destructive space-y-2">
+                  <p>{submitError}</p>
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={handleCopyReport}
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-border bg-background px-3.5 text-xs font-semibold text-foreground hover:bg-muted cursor-pointer"
+                    >
+                      {copiedReport ? <Check className="size-3.5" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
+                      <span>{copiedReport ? "Copied report" : "Copy report text"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleOpenMailto}
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-border bg-background px-3.5 text-xs font-semibold text-foreground hover:bg-muted cursor-pointer"
+                    >
+                      <Mail className="size-3.5" aria-hidden="true" />
+                      <span>Open in email app</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {submittedNote && (
+                <div role="status" aria-live="polite" className="rounded-[10px] border border-primary/30 bg-primary/10 px-4 py-3.5 text-sm text-foreground">
+                  {submittedNote}
+                </div>
+              )}
+
+              <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={handleCopyReport}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-border bg-background px-4 text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer"
+                >
+                  {copiedReport ? <Check className="size-3.5 text-primary" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
+                  <span>{copiedReport ? "Report copied" : "Copy report text"}</span>
+                </button>
                 <button
                   type="submit"
-                  className="inline-flex h-[44px] items-center gap-2 rounded-full bg-[#0a5c38] px-5 text-[13px] font-semibold text-white shadow-xs transition-colors hover:bg-[#084d2f] dark:bg-[#3fb68e] dark:text-[#0c1015] dark:hover:bg-[#359e7c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a5c38] disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+                  disabled={submitting}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-primary px-6 text-[14px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
                 >
-                  <Send className="size-3.5" />
-                  Send Report
+                  <Send className="size-4" aria-hidden="true" />
+                  <span>{submitting ? "Sending..." : "Send Report"}</span>
                 </button>
               </div>
-              {mailed && (
-                <p className="mt-4 bg-muted/50 dark:bg-muted/20 rounded-[18px] px-5 py-4 text-sm text-muted-foreground">
-                  Your email app is opening with your report ready — press Send there and it comes straight
-                  to us. If nothing opens, email us at{" "}
-                  <a href="mailto:contact@recruitmentalert.com.ng" className="font-medium text-foreground underline decoration-muted-foreground underline-offset-4">contact@recruitmentalert.com.ng</a>.
-                </p>
-              )}
             </form>
           </div>
+
+          {/* Sidebar — uses h2 for valid H1 -> H2 hierarchy */}
           <div className="space-y-6">
-            <section className="bg-muted/50 dark:bg-muted/20 rounded-[18px] p-6">
-              <h3 className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground font-sans mb-4">
-                <AlertTriangle className="size-4 text-warning inline-block mr-2 align-[-2px]" />
-                Anti-Scam Operations
-              </h3>
+            <section className="bg-muted/70 dark:bg-card border border-border/70 rounded-[16px] p-6">
+              <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-foreground font-sans mb-3 flex items-center gap-2">
+                <AlertTriangle className="size-4 text-warning shrink-0" aria-hidden="true" />
+                <span>Anti-Scam Operations</span>
+              </h2>
               <p className="text-sm text-muted-foreground leading-relaxed">
-                If you encounter a WhatsApp broadcast, Facebook post, or SMS directing you to a
-                recruitment website whose address does not match the agency's official domain,
-                please submit the link. Look-alike domains are the danger: scammers copy an
-                official name into a slightly different address.
+                If you encounter a WhatsApp broadcast, Facebook post, or SMS directing you to a recruitment website whose address does not match the agency&apos;s official domain, submit the link here. Look-alike domains are the biggest danger.
               </p>
-              <p className="text-sm text-muted-foreground leading-relaxed mt-4">
-                Reports help others avoid portals that do not match the official source.
+              <p className="text-sm text-muted-foreground leading-relaxed mt-3">
+                Reports help other Nigerian job seekers avoid portals that do not match the official source.
               </p>
             </section>
-            <section className="bg-muted/50 dark:bg-muted/20 rounded-[18px] p-6">
-              <h3 className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground font-sans mb-4">Direct Contact</h3>
-              <div className="space-y-3 text-sm text-muted-foreground">
-                <div>
-                  <a href="mailto:contact@recruitmentalert.com.ng" className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-full border border-border bg-muted/50 px-6 text-[15px] font-semibold text-foreground transition-colors hover:bg-muted dark:bg-muted/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a5c38]">
-                    <Mail className="size-4 shrink-0" />
-                    <span>Email us</span>
-                    <span aria-hidden="true">›</span>
-                  </a>
-                  <p className="mt-2 text-[13px]">contact@recruitmentalert.com.ng</p>
+
+            <section className="bg-muted/70 dark:bg-card border border-border/70 rounded-[16px] p-6">
+              <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-foreground font-sans mb-4">
+                Direct Contact
+              </h2>
+              <div className="space-y-4 text-sm text-muted-foreground">
+                <div className="space-y-2.5">
+                  <p className="font-mono text-xs text-foreground break-all">{SUPPORT_EMAIL}</p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={handleCopyEmail}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-border bg-background px-4 text-xs font-semibold text-foreground hover:bg-muted cursor-pointer"
+                    >
+                      {copiedEmail ? <Check className="size-3.5 text-primary" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
+                      <span>{copiedEmail ? "Copied email" : "Copy email"}</span>
+                    </button>
+                    <a
+                      href={`mailto:${SUPPORT_EMAIL}`}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-border bg-background px-4 text-xs font-semibold text-primary hover:bg-muted"
+                    >
+                      <Mail className="size-3.5" aria-hidden="true" />
+                      <span>Open email app</span>
+                    </a>
+                  </div>
                 </div>
-                <p className="flex items-center gap-2">
-                  <MapPin className="size-4 text-muted-foreground shrink-0" />
-                  Kaduna, Nigeria (Shamsuddeen Yusuf)
+                <p className="flex items-center gap-2 text-xs">
+                  <MapPin className="size-4 text-muted-foreground shrink-0" aria-hidden="true" />
+                  <span>Kaduna, Nigeria (Shamsuddeen Yusuf)</span>
                 </p>
               </div>
             </section>

@@ -101,6 +101,7 @@ export interface ApiUserProfile {
   last_name: string;
   phone: string;
   categories_of_interest: string[];
+  auth_provider?: string;
 }
 
 // ─── Safe URL helper ───────────────────────────────────────────────────────────
@@ -661,16 +662,102 @@ export const api = {
     );
   },
 
-  changePassword: async (old_password: string, new_password: string): Promise<boolean> => {
-    const res = await request<{ detail: string; access?: string; refresh?: string }>(
-      "/password/change/",
-      { method: "POST", body: JSON.stringify({ old_password, new_password }) },
-      AUTH_BASE
-    );
-    if (res?.access && res?.refresh) {
-      setAuthTokens({ access: res.access, refresh: res.refresh });
+  changePassword: async (old_password: string, new_password: string): Promise<{ ok: boolean; error?: string }> => {
+    try {
+      const response = await fetch(`${AUTH_BASE}/password/change/`, {
+        method: "POST",
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ old_password, new_password }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        return { ok: false, error: data?.detail || "Could not update password. Please verify your current password." };
+      }
+      if (data?.access && data?.refresh) {
+        setAuthTokens({ access: data.access, refresh: data.refresh });
+      }
+      return { ok: true };
+    } catch {
+      return { ok: false, error: "Network error while updating password." };
     }
-    return Boolean(res);
+  },
+
+  requestPasswordReset: async (email: string): Promise<{ ok: boolean; detail?: string }> => {
+    try {
+      const response = await fetch(`${AUTH_BASE}/password-reset/request/`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        return { ok: false, detail: data?.detail || "Could not request password reset." };
+      }
+      return { ok: Boolean(data?.ok ?? true), detail: data?.detail };
+    } catch {
+      return { ok: false, detail: "Could not reach the server. Please try again." };
+    }
+  },
+
+  confirmPasswordReset: async (token: string, new_password: string): Promise<{ ok: boolean; detail?: string }> => {
+    try {
+      const response = await fetch(`${AUTH_BASE}/password-reset/confirm/`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token, new_password }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        return { ok: false, detail: data?.detail || "This reset link is invalid or expired." };
+      }
+      return { ok: Boolean(data?.ok ?? true), detail: data?.detail };
+    } catch {
+      return { ok: false, detail: "Could not reach the server. Please try again." };
+    }
+  },
+
+  submitContact: async (payload: {
+    name: string;
+    email: string;
+    department: string;
+    subject: string;
+    message: string;
+  }): Promise<{ ok: boolean; emailed?: boolean; detail?: string }> => {
+    try {
+      const response = await fetch(`${API_BASE}/contact`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        return { ok: false, detail: data?.detail || "Could not submit your message right now." };
+      }
+      return { ok: Boolean(data?.ok ?? true), emailed: Boolean(data?.emailed), detail: data?.detail };
+    } catch {
+      return { ok: false, detail: "Network error while sending message." };
+    }
+  },
+
+  exportMyData: async (): Promise<Record<string, unknown> | null> => {
+    return request<Record<string, unknown>>("/me/export/", {}, AUTH_BASE);
+  },
+
+  deleteMyAccount: async (): Promise<{ ok: boolean; detail?: string }> => {
+    try {
+      const response = await fetch(`${AUTH_BASE}/me/`, {
+        method: "DELETE",
+        headers: getAuthHeaders(),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        return { ok: false, detail: data?.detail || "Could not delete account." };
+      }
+      clearAuthTokens();
+      return { ok: true, detail: data?.detail };
+    } catch {
+      return { ok: false, detail: "Network error while deleting account." };
+    }
   },
 
   logout: async () => {

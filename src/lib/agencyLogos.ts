@@ -102,12 +102,23 @@ const LOCAL_LOGO_SLUGS = new Set([
 // these sit on a dark emerald chip instead.
 const DARK_CHIP_SLUGS = new Set(["nscdc", "fmoe", "nuc"]);
 
+// Legacy/alternate acronym aliases that map to a genuine logo in the
+// central library so older acronyms (e.g. FIRS -> NRS) never fall back
+// to generic initials.
+const ACRONYM_SLUG_ALIASES: Record<string, string> = {
+  firs: "nrs",
+  fmh: "fmoh",
+  fme: "fmoe",
+  fma: "fmard",
+};
+
 export function agencyLogoSlug(acronym: string | null | undefined): string {
-  return (acronym || "")
+  const raw = (acronym || "")
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
+  return ACRONYM_SLUG_ALIASES[raw] || raw;
 }
 
 export function hasLocalAgencyLogo(

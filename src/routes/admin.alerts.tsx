@@ -937,6 +937,7 @@ function EditAlertModal({
           </div>
 
           <ImageUpload
+            kind="cover"
             label="Cover image"
             currentUrl={alert.cover_image}
             onChange={setCoverDataUrl}

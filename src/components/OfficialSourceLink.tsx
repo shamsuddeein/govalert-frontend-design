@@ -11,7 +11,7 @@ export function OfficialSourceLink({
   url,
   agencyShort,
   className = "",
-  label = "OFFICIAL SOURCE",
+  label = "Official source",
 }: OfficialSourceLinkProps) {
   const isValidUrl =
     typeof url === "string" &&
@@ -23,11 +23,10 @@ export function OfficialSourceLink({
     return (
       <span
         title="Official direct portal URL is not provided in source notice"
-        className={`inline-flex items-center gap-1 font-sans text-[11px] font-semibold text-muted-foreground/50 cursor-not-allowed select-none tracking-wide ${className}`}
+        className={`inline-flex min-h-[28px] items-center gap-1 py-1 font-sans text-xs font-medium text-muted-foreground cursor-not-allowed select-none ${className}`}
       >
-        {/* Broken link : two chain links separated */}
         <svg
-          className="size-3 shrink-0 opacity-50"
+          className="size-3.5 shrink-0"
           fill="none"
           viewBox="0 0 16 16"
           stroke="currentColor"
@@ -40,11 +39,12 @@ export function OfficialSourceLink({
           <path d="M10 11.5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-.5" />
           <path d="M3.5 3.5l9 9" />
         </svg>
-        <span>NO DIRECT LINK</span>
+        <span>No direct link</span>
       </span>
     );
   }
 
+  const cleanLabel = label.replace(/\s*[›↗]+$/u, "").trim();
   const hostname = (() => {
     try {
       return new URL(url.trim()).hostname.replace(/^www\./, "");
@@ -53,7 +53,7 @@ export function OfficialSourceLink({
     }
   })();
   const targetName = agencyShort || hostname || "portal";
-  const accessibleLabel = `${label} for ${targetName}`;
+  const accessibleLabel = `${cleanLabel} for ${targetName} (opens in new tab)`;
 
   return (
     <a
@@ -61,10 +61,9 @@ export function OfficialSourceLink({
       target="_blank"
       rel="noopener noreferrer"
       aria-label={accessibleLabel}
-      className={`inline-flex items-center gap-1 font-sans text-[11px] font-semibold text-[#0a5c38] dark:text-[#3fb68e] hover:underline underline-offset-2 transition-colors tracking-wide focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#0a5c38] dark:focus-visible:ring-[#3fb68e] rounded-[2px] ${className}`}
+      className={`inline-flex min-h-[28px] items-center gap-1 py-1 font-sans text-xs font-semibold text-primary hover:underline underline-offset-2 transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary rounded-[4px] ${className}`}
     >
-      <span>{label}</span>
-      {/* Diagonal arrow : external link */}
+      <span>{cleanLabel}</span>
       <svg
         className="size-3 shrink-0"
         fill="none"

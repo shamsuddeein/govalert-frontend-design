@@ -1,19 +1,18 @@
-import { createFileRoute, Link, notFound, redirect } from '@tanstack/react-router'
+import { createFileRoute, Link, notFound, redirect } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
-import { Nav, Footer } from "../components/layout";
-import { StatusBadge, type Status } from "./index";
+import { Nav, Footer, Divider } from "../components/layout";
+import { StatusBadge, KeywordSubscriptionForm, type Status } from "../components/jobs/JobShared";
 import { api, ApiAgency, validateAndSanitizeAgency } from "../lib/api";
 import { fetchAgencyDetailForSsr, fetchAgencyJobsForSsr } from "../lib/ssr-data";
 import { safeFormatDate, closingLabel, daysLeftLabel, isJobClosed } from "../lib/formatDate";
-
 import { OfficialSourceLink } from "../components/OfficialSourceLink";
 import { AgencyCrest } from "../components/AgencyCrest";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
+import { Breadcrumb } from "../components/Breadcrumb";
 import { jobSlug } from "../lib/jobSlug";
 import { ShareButtons } from "../components/ShareButtons";
 
-// Jobs arrive as API rows; the agency page shows a small mapped shape.
 function mapAgencyJob(j: any) {
   return {
     id: j.ref || (j as any).id,
@@ -31,13 +30,6 @@ function mapAgencyJob(j: any) {
 }
 
 export const Route = createFileRoute("/agencies/$agencyShort")({
-  // Same SSR treatment as the job and blog detail pages: hand the agency
-  // its data before first render so the served HTML carries the content
-  // and SeoHead tags. Before this the agency page shipped an empty shell
-  // (no title, no content) while all 56 agencies sat in the sitemap.
-  // A loader miss is a real 404, and any key that is not the canonical
-  // lowercase slug (e.g. an uppercase acronym) redirects to it, so
-  // crawlers only ever see one URL per agency.
   loader: async ({ params }) => {
     const raw = await fetchAgencyDetailForSsr({ data: { key: params.agencyShort } });
     const agency = raw ? validateAndSanitizeAgency(raw) : null;
@@ -56,23 +48,19 @@ export const Route = createFileRoute("/agencies/$agencyShort")({
         initialJobs = jobsData.results.map(mapAgencyJob);
       }
     } catch {
-      // Jobs retry on the client; a miss here must not block the page.
+      // Jobs retry on client
     }
     return { initialAgency: agency, initialJobs };
   },
   component: AgencyProfilePage,
 });
 
-function Divider() {
-  return <div className="my-8 h-px w-full bg-border" />;
-}
-
 function AgencyProfilePage() {
   const { agencyShort } = Route.useParams();
   const { initialAgency, initialJobs } = Route.useLoaderData();
 
   const [agency, setAgency] = useState<ApiAgency | null>(initialAgency);
-  const [activeJobs, setActiveJobs] = useState<any[]>(initialJobs);
+  const [allJobs, setAllJobs] = useState<any[]>(initialJobs);
   const [loading, setLoading] = useState(!initialAgency);
   const [error, setError] = useState<string | null>(null);
 
@@ -91,15 +79,14 @@ function AgencyProfilePage() {
         setAgency(agencyData);
         const jobsData = await api.getJobs({ agency: agencyData.acronym });
         if (jobsData && jobsData.results) {
-          setActiveJobs(jobsData.results.map(mapAgencyJob));
+          setAllJobs(jobsData.results.map(mapAgencyJob));
         } else {
-          setActiveJobs([]);
+          setAllJobs([]);
         }
       } else {
         setError("This agency profile could not be retrieved. Please try again.");
       }
-    } catch (err: any) {
-      console.warn("Error fetching agency profile:", err);
+    } catch {
       setError("This agency profile could not be retrieved. Please try again.");
     } finally {
       setLoading(false);
@@ -108,27 +95,22 @@ function AgencyProfilePage() {
 
   useEffect(() => {
     setAgency(initialAgency);
-    setActiveJobs(initialJobs);
+    setAllJobs(initialJobs);
     setError(null);
     setLoading(!initialAgency);
-    // When the loader already supplied the agency, there is nothing to
-    // fetch — the client fetch only runs as a fallback (and for Retry).
     if (initialAgency) return;
     fetchAgencyData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agencyShort, initialAgency, initialJobs]);
 
   if (loading) {
     return (
       <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans">
         <Nav />
-        <main id="main-content" tabIndex={-1} className="mx-auto max-w-[720px] w-full px-4 sm:px-6 py-12 space-y-6">
+        <main id="main-content" tabIndex={-1} className="mx-auto max-w-[760px] w-full px-4 sm:px-6 py-12 space-y-6 outline-none">
           <div className="h-6 bg-muted rounded w-1/4 animate-pulse" />
           <div className="h-8 bg-muted rounded w-1/2 animate-pulse" />
           <div className="h-16 bg-muted rounded w-full animate-pulse" />
-          <div className="grid grid-cols-2 gap-4">
-            <div className="h-10 bg-muted rounded w-full animate-pulse" />
-            <div className="h-10 bg-muted rounded w-full animate-pulse" />
-          </div>
         </main>
         <Footer />
       </div>
@@ -139,28 +121,29 @@ function AgencyProfilePage() {
     return (
       <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans">
         <Nav />
-        <main id="main-content" tabIndex={-1} className="flex-1 flex flex-col items-center justify-center py-20 px-6 max-w-md mx-auto text-center space-y-6">
-          <div className="rounded-[8px] bg-red-100 dark:bg-red-950/50 p-4 text-red-600 dark:text-red-400">
-            <svg className="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <main id="main-content" tabIndex={-1} className="flex-1 flex flex-col items-center justify-center py-20 px-6 max-w-md mx-auto text-center space-y-6 outline-none">
+          <div className="rounded-full bg-destructive/10 p-4 text-destructive">
+            <svg className="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
             </svg>
           </div>
           <div>
-            <h3 className="text-lg font-bold text-primary">Agency Profile Unavailable</h3>
+            <h1 className="text-xl font-bold text-foreground">Agency Profile Unavailable</h1>
             <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
               {error || `The agency profile for "${agencyShort}" could not be found.`}
             </p>
           </div>
-          <div className="flex gap-4 w-full">
+          <div className="flex gap-3 w-full">
             <button
+              type="button"
               onClick={fetchAgencyData}
-              className="flex-1 px-4 py-2 text-sm font-semibold text-white bg-[#0a5c38] dark:bg-[#3fb68e] dark:text-[#0c1015] rounded-full hover:opacity-90 cursor-pointer"
+              className="flex-1 min-h-[44px] px-4 py-2 text-sm font-semibold text-primary-foreground bg-primary rounded-full hover:bg-primary/90 cursor-pointer"
             >
               Retry
             </button>
             <Link
               to="/agencies"
-              className="flex-1 inline-flex items-center justify-center border border-border rounded-full px-4 py-2 text-sm font-semibold hover:bg-muted"
+              className="flex-1 min-h-[44px] inline-flex items-center justify-center border border-border rounded-full px-4 py-2 text-sm font-semibold hover:bg-muted"
             >
               Back to Directory
             </Link>
@@ -171,67 +154,64 @@ function AgencyProfilePage() {
     );
   }
 
-  const portalUrlDisplay = agency.portal_url ? (() => { try { return `${new URL(agency.portal_url).hostname.replace(/^www\./, "")} ›`; } catch { return "Official Portal ›"; } })() : "";
+  const portalHostname = agency.portal_url
+    ? (() => {
+        try {
+          return new URL(agency.portal_url).hostname.replace(/^www\./, "");
+        } catch {
+          return "Official Portal";
+        }
+      })()
+    : "";
 
-  
+  const fallbackDescription = `The ${agency.name} (${agency.acronym}) is a Nigerian ${agency.category || "public"} institution. This page carries its official portal address so job seekers can verify links and avoid fraudulent look-alike sites.`;
+  const agencyDescription =
+    agency.description && agency.description.trim().length > 20 ? agency.description.trim() : fallbackDescription;
 
-  const fallbackDescription = `The ${agency.name} (${agency.acronym}) is a Nigerian ${agency.category || 'government'} institution. This page carries its official portal address so job seekers can avoid fraudulent look-alike recruitment sites.`;
-  const agencyDescription = agency.description && agency.description.trim().length > 20 ? agency.description.trim() : fallbackDescription;
+  const openJobs = allJobs.filter((job) => !isJobClosed(job.status === "new" ? "verified" : job.status, job.closingDate));
+  const closedJobs = allJobs.filter((job) => isJobClosed(job.status === "new" ? "verified" : job.status, job.closingDate));
 
-  const openJobs = activeJobs.filter((job) => !isJobClosed(job.status === "new" ? "verified" : job.status, job.closingDate));
   const isRecruiting = openJobs.length > 0;
   const statusAnswer = isRecruiting
-    ? `Yes — ${openJobs.length} verified ${agency.acronym} opening${openJobs.length === 1 ? " is" : "s are"} currently listed on RecruitmentAlert, with the official application link and real closing date below.`
-    : `No verified ${agency.acronym} opening is currently listed on RecruitmentAlert. That is not a promise the agency will never recruit — check the official portal linked below, and never pay anyone claiming a hidden form or shortlist.`;
+    ? `Yes — ${openJobs.length} verified ${agency.acronym} opening${openJobs.length === 1 ? " is" : "s are"} currently open on RecruitmentAlert, with the official application link and real closing date below.`
+    : `No open ${agency.acronym} recruitment is currently listed on RecruitmentAlert. Always check the official portal linked above for new announcements, and never pay anyone claiming a hidden form or shortlist.`;
+
   const isPrivate = /private/i.test(agency.category || "");
   const freeAnswer = isPrivate
-    ? `Yes. Application is free on the official ${agency.name} careers page. This is a private company programme, not a government job. Never pay anyone for a form, shortlist or application slot.`
-    : "Yes. Government recruitment is free. Never pay for a form, shortlist or application slot.";
+    ? `Yes. Application is free on the official ${agency.name} careers page. This is a private company programme, not a government job. Never pay anyone for a form, shortlist, or application slot.`
+    : "Yes. Official Nigerian government recruitment is free. Never pay for a form, shortlist, or application slot.";
+
   const pageTitle = `Is ${agency.acronym} Recruiting Now? ${agency.acronym} Recruitment & Official Portal | RecruitmentAlert`;
-  const pageMetaDescription = `${statusAnswer} Official ${agency.name} portal address and verified recruitment status. ${isPrivate ? "Application is free on the official company careers page." : "Government recruitment is free."}`;
+  const pageMetaDescription = `${statusAnswer} Official ${agency.name} portal address and recruitment status.`;
   const canonicalAgencySlug = agency.slug || agency.acronym.toLowerCase();
+
   const faqSchema = {
     "@context": "https://schema.org",
     "@type": "FAQPage",
-    "mainEntity": [
-      { "@type": "Question", "name": `Is ${agency.acronym} recruiting now?`, "acceptedAnswer": { "@type": "Answer", "text": statusAnswer } },
-      { "@type": "Question", "name": `Is ${agency.acronym} recruitment free?`, "acceptedAnswer": { "@type": "Answer", "text": freeAnswer } },
+    mainEntity: [
+      { "@type": "Question", name: `Is ${agency.acronym} recruiting now?`, acceptedAnswer: { "@type": "Answer", text: statusAnswer } },
+      { "@type": "Question", name: `Is ${agency.acronym} recruitment free?`, acceptedAnswer: { "@type": "Answer", text: freeAnswer } },
     ],
   };
 
   const govtOrgSchema = {
     "@context": "https://schema.org",
     "@type": isPrivate ? "Organization" : "GovernmentOrganization",
-    "name": agency.name,
-    "alternateName": agency.acronym,
-    "url": agency.portal_url || `https://www.recruitmentalert.com.ng/agencies/${canonicalAgencySlug}`,
-    "description": agencyDescription,
-    "sameAs": agency.portal_url || undefined
+    name: agency.name,
+    alternateName: agency.acronym,
+    url: agency.portal_url || `https://www.recruitmentalert.com.ng/agencies/${canonicalAgencySlug}`,
+    description: agencyDescription,
+    sameAs: agency.portal_url || undefined,
   };
 
   const breadcrumbSchema = {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
-    "itemListElement": [
-      {
-        "@type": "ListItem",
-        "position": 1,
-        "name": "Home",
-        "item": "https://www.recruitmentalert.com.ng"
-      },
-      {
-        "@type": "ListItem",
-        "position": 2,
-        "name": "Agencies",
-        "item": "https://www.recruitmentalert.com.ng/agencies"
-      },
-      {
-        "@type": "ListItem",
-        "position": 3,
-        "name": agency.acronym,
-        "item": `https://www.recruitmentalert.com.ng/agencies/${agency.slug || agency.acronym.toLowerCase()}`
-      }
-    ]
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: "https://www.recruitmentalert.com.ng" },
+      { "@type": "ListItem", position: 2, name: "Agencies", item: "https://www.recruitmentalert.com.ng/agencies" },
+      { "@type": "ListItem", position: 3, name: agency.acronym, item: `https://www.recruitmentalert.com.ng/agencies/${canonicalAgencySlug}` },
+    ],
   };
 
   return (
@@ -239,102 +219,177 @@ function AgencyProfilePage() {
       <SeoHead
         title={pageTitle}
         description={pageMetaDescription}
-        canonicalUrl={`/agencies/${agency.slug || agency.acronym.toLowerCase()}`}
+        canonicalUrl={`/agencies/${canonicalAgencySlug}`}
         jsonLd={[govtOrgSchema, breadcrumbSchema, faqSchema]}
       />
       <Nav />
-      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[720px] px-4 sm:px-6 py-12">
-        <div className="mb-4">
+      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[760px] px-4 sm:px-6 py-8 sm:py-12 outline-none font-sans">
+        <div className="mb-3">
           <BackButton to="/agencies" label="Back to Agency Directory" />
         </div>
-        {/* Breadcrumb */}
-        <div className="mb-6 font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-          <Link to="/" className="hover:text-primary">Home</Link> › <Link to="/agencies" className="hover:text-primary">Agencies</Link> › {agency.acronym}
-        </div>
+
+        <Breadcrumb
+          items={[
+            { label: "Home", to: "/" },
+            { label: "Agencies", to: "/agencies" },
+            { label: agency.acronym },
+          ]}
+        />
 
         {/* Agency Header */}
         <div className="flex items-center gap-4">
           <AgencyCrest name={agency.name} acronym={agency.acronym} logoUrl={agency.logo_url} size={64} />
         </div>
 
-        <h1 className="mt-4 text-[clamp(1.75rem,6vw,2.5rem)] font-bold leading-[1.08] tracking-tight text-foreground break-words">
+        <h1 className="mt-4 text-[clamp(1.75rem,5.5vw,2.5rem)] font-bold leading-[1.08] tracking-tight text-foreground break-words">
           {agency.name}
         </h1>
-        <p className="mt-2 text-[14px] sm:text-[15px] leading-relaxed text-muted-foreground max-w-[600px]">
+        <p className="mt-2 text-[14px] sm:text-[15px] leading-relaxed text-muted-foreground max-w-[640px]">
           {agencyDescription}
         </p>
 
-        {/* Official Portal Link */}
-        <div className="mt-6">
+        {/* Official Portal Link — single clean external icon */}
+        <div className="mt-5">
           <OfficialSourceLink
             url={agency.portal_url}
-            label={agency.portal_url ? portalUrlDisplay : "Official Portal"}
+            agencyShort={agency.acronym}
+            label={portalHostname || "Official Portal"}
             className="text-[14px]"
           />
         </div>
 
-        <div className="mt-6">
-          <ShareButtons title={`Is ${agency.acronym} recruiting now?`} path={`/agencies/${agency.slug || agency.acronym.toLowerCase()}`} />
+        <div className="mt-5">
+          <ShareButtons title={`Is ${agency.acronym} recruiting now?`} path={`/agencies/${canonicalAgencySlug}`} />
         </div>
 
-        <section aria-label="Recruitment status" className="mt-8 rounded-[18px] bg-muted/50 dark:bg-muted/20 px-5 py-5 sm:px-6">
+        <section
+          aria-label="Recruitment status"
+          className="mt-7 rounded-[16px] bg-muted/70 dark:bg-card border border-border/70 px-5 py-5 sm:px-6"
+        >
           <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Recruitment status</p>
           <h2 className="mt-1 text-[20px] font-bold tracking-tight text-foreground">Is {agency.acronym} recruiting now?</h2>
           <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">{statusAnswer}</p>
-          <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">{isPrivate ? <><span className="font-bold text-foreground">Application is free</span> on the official company careers page. This is a private company programme, not a government job. Never pay anyone for this application.</> : <><span className="font-bold text-foreground">Government recruitment is free.</span> Never pay for a form, a shortlist, or an application.</>}</p>
+          <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">
+            {isPrivate ? (
+              <>
+                <span className="font-bold text-foreground">Application is free</span> on the official company careers page. This is a private company programme, not a government job. Never pay anyone for this application.
+              </>
+            ) : (
+              <>
+                <span className="font-bold text-foreground">Official government recruitment is free.</span> Never pay for a form, a shortlist, or an application.
+              </>
+            )}
+          </p>
         </section>
 
         <Divider />
 
-        {/* ACTIVE RECRUITMENTS */}
+        {/* ACTIVE RECRUITMENTS — strictly openJobs only */}
         <section>
-          <h2 className="text-[22px] font-bold tracking-tight text-foreground">Active Recruitments</h2>
-          {activeJobs.length > 0 ? (
-            <div className="mt-2 flex flex-col divide-y divide-border border-t border-b border-border">
-              {activeJobs.map((job) => (
+          <h2 className="text-[22px] font-bold tracking-tight text-foreground">
+            Active Recruitments{openJobs.length > 0 ? ` (${openJobs.length})` : ""}
+          </h2>
+          {openJobs.length > 0 ? (
+            <div className="mt-3 flex flex-col divide-y divide-border border-t border-b border-border">
+              {openJobs.map((job) => (
                 <Link
                   key={job.id}
                   to="/jobs/$jobId"
                   params={{ jobId: jobSlug(job.title, job.id) }}
-                  className="group flex flex-col justify-between py-6 cursor-pointer md:flex-row md:items-center"
+                  className="group flex flex-col justify-between py-5 cursor-pointer md:flex-row md:items-center gap-3"
                 >
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between mb-4 md:mb-2 md:justify-start md:gap-4 min-w-0">
-                      <div className="font-sans text-[11px] text-muted-foreground uppercase truncate">REF: {job.id}</div>
-                      <StatusBadge status={isJobClosed(job.status === "new" ? "verified" : job.status, job.closingDate) ? "closed" : job.status} />
+                    <div className="flex flex-wrap items-center gap-3 mb-2 min-w-0">
+                      <div className="font-mono text-[11px] text-muted-foreground uppercase">REF: {job.id}</div>
+                      <StatusBadge status={job.status} />
                     </div>
-                    <h3 className="text-[17px] font-semibold text-foreground leading-snug">
+                    <h3 className="text-[17px] font-semibold text-foreground leading-snug group-hover:text-primary group-hover:underline underline-offset-4">
                       {job.title}
                     </h3>
                   </div>
-                  <div className="mt-3 shrink-0 md:mt-0 md:pl-6 md:text-right">
-                    <div className="font-sans text-[11px] uppercase tracking-wide text-muted-foreground">Deadline</div>
-                    <div className="mt-1 text-[15px] font-bold tracking-tight text-foreground">{closingLabel(job.closingDate, job.deadline)}{daysLeftLabel(job.closingDate) && !isJobClosed(job.status, job.closingDate) ? <span className="ml-2 text-[12px] font-bold text-[#0a5c38] dark:text-[#3fb68e]">· {daysLeftLabel(job.closingDate)}</span> : null}</div>
+                  <div className="shrink-0 md:pl-6 md:text-right">
+                    <div className="font-sans text-[11px] uppercase tracking-wide text-muted-foreground">Closing date</div>
+                    <div className="mt-1 text-[15px] font-bold tracking-tight text-foreground">
+                      {closingLabel(job.closingDate, job.deadline)}
+                      {daysLeftLabel(job.closingDate) ? (
+                        <span className="ml-2 text-[12px] font-bold text-primary">
+                          · {daysLeftLabel(job.closingDate)}
+                        </span>
+                      ) : null}
+                    </div>
                   </div>
                 </Link>
               ))}
             </div>
           ) : (
-            <div className="mt-6 flex flex-col items-center justify-center rounded-[18px] bg-muted/50 dark:bg-muted/20 p-12 text-center">
-              <svg className="size-[48px] text-muted-foreground mb-4" fill="none" stroke="currentColor" strokeWidth="1" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+            <div className="mt-5 flex flex-col items-center justify-center rounded-[16px] bg-muted/60 dark:bg-card border border-border/70 p-6 sm:p-10 text-center space-y-5">
+              <svg className="size-10 text-muted-foreground" fill="none" stroke="currentColor" strokeWidth="1.25" viewBox="0 0 24 24" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
               </svg>
-              <h3 className="text-[17px] font-semibold text-foreground">No open recruitment posted for this agency right now</h3>
-              <p className="mt-4 text-[14px] text-muted-foreground">No active recruitment is currently available from this source.</p>
+              <div className="space-y-1.5 max-w-md">
+                <h3 className="text-[17px] font-semibold text-foreground">
+                  No open recruitment posted for {agency.acronym} right now
+                </h3>
+                <p className="text-[14px] text-muted-foreground">
+                  Get an email as soon as a verified {agency.acronym} opening is published, or follow our Telegram channel.
+                </p>
+              </div>
+              <KeywordSubscriptionForm
+                queryText={agency.acronym}
+                headline={`Notify me when ${agency.acronym} opens recruitment`}
+              />
               <a
                 href="https://t.me/RecruitmentAlertch"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mt-6 inline-flex h-[44px] w-full sm:w-auto items-center justify-center rounded-full border border-[#0a5c38] dark:border-[#3fb68e] bg-transparent px-[20px] text-[14px] font-semibold text-[#0a5c38] dark:text-[#3fb68e] hover:bg-[#0a5c38]/5 dark:hover:bg-[#3fb68e]/10 cursor-pointer"
+                className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center rounded-full border border-primary bg-transparent px-5 text-[14px] font-semibold text-primary hover:bg-primary/10 cursor-pointer"
               >
-                Get alerts on Telegram
+                Get alerts on Telegram <span aria-hidden="true" className="ml-1">›</span>
               </a>
             </div>
           )}
         </section>
 
-        <Divider />
-
+        {/* PAST / CLOSED RECRUITMENTS — separated cleanly from active openings */}
+        {closedJobs.length > 0 && (
+          <>
+            <Divider />
+            <section>
+              <h2 className="text-[20px] font-bold tracking-tight text-foreground">
+                Past / Closed Recruitments ({closedJobs.length})
+              </h2>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Archived notices retained for reference only — applications are closed.
+              </p>
+              <div className="mt-4 flex flex-col divide-y divide-border border-t border-b border-border">
+                {closedJobs.map((job) => (
+                  <Link
+                    key={job.id}
+                    to="/jobs/$jobId"
+                    params={{ jobId: jobSlug(job.title, job.id) }}
+                    className="group flex flex-col justify-between py-5 px-4 -mx-4 rounded-[12px] bg-muted/40 dark:bg-muted/40 cursor-pointer md:flex-row md:items-center gap-3"
+                  >
+                    <div className="flex-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-3 mb-2 min-w-0">
+                        <div className="font-mono text-[11px] text-muted-foreground uppercase">REF: {job.id}</div>
+                        <StatusBadge status="closed" />
+                      </div>
+                      <h3 className="text-[17px] font-semibold text-foreground leading-snug group-hover:text-primary group-hover:underline underline-offset-4">
+                        {job.title}
+                      </h3>
+                    </div>
+                    <div className="shrink-0 md:pl-6 md:text-right">
+                      <div className="font-sans text-[11px] uppercase tracking-wide text-muted-foreground">Closed</div>
+                      <div className="mt-1 text-[15px] font-bold tracking-tight text-foreground">
+                        {closingLabel(job.closingDate, job.deadline)}
+                      </div>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          </>
+        )}
       </main>
       <Footer />
     </div>

@@ -42,6 +42,15 @@ export function searchMatches(query: string, fields: Array<string | null | undef
   return tokens.every((t) => haystack.includes(t));
 }
 
+export function normalizeLocationLabel(value: unknown): string {
+  const cleaned = String(value || "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .replace(/\s+state$/i, "")
+    .trim();
+  return cleaned;
+}
+
 export function facetCounts(values: Array<string | null | undefined>): Record<string, number> {
   const out: Record<string, number> = {};
   for (const v of values) {

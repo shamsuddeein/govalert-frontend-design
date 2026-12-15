@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { serializeJsonLd, toAbsoluteSiteUrl } from "../components/SeoHead";
+import { resolveSocialImage, serializeJsonLd, toAbsoluteSiteUrl } from "../components/SeoHead";
 import { safeExternalUrl } from "./api";
 
 describe("serializeJsonLd", () => {
@@ -32,5 +32,17 @@ describe("safeExternalUrl", () => {
     expect(safeExternalUrl("javascript:alert(1)")).toBeNull();
     expect(safeExternalUrl("data:text/html,<script>alert(1)</script>")).toBeNull();
     expect(safeExternalUrl("   ")).toBeNull();
+  });
+});
+
+describe("resolveSocialImage", () => {
+  it("falls back .svg paths to PNG share card and appends og=1 for /api/v1/media/", () => {
+    expect(resolveSocialImage("/blog/test-cover.svg")).toBe(
+      "https://www.recruitmentalert.com.ng/og-share.png",
+    );
+    expect(resolveSocialImage("/api/v1/media/job-cover/0038-GA?v=123")).toBe(
+      "https://www.recruitmentalert.com.ng/api/v1/media/job-cover/0038-GA?v=123&og=1",
+    );
+    expect(resolveSocialImage("")).toBe("https://www.recruitmentalert.com.ng/og-share.png");
   });
 });

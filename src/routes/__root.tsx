@@ -28,12 +28,30 @@ function NotFoundComponent() {
         <p className="mt-2 text-sm text-muted-foreground">
           The page you're looking for doesn't exist or has been moved.
         </p>
-        <div className="mt-6">
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
           <Link
             to="/"
-            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
           >
             Go home
+          </Link>
+          <Link
+            to="/jobs"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-full border border-border bg-card px-5 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-muted"
+          >
+            Browse Jobs
+          </Link>
+          <Link
+            to="/agencies"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-full border border-border bg-card px-5 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-muted"
+          >
+            Agencies
+          </Link>
+          <Link
+            to="/search"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-full border border-border bg-card px-5 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-muted"
+          >
+            Search
           </Link>
         </div>
       </div>
@@ -67,36 +85,41 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4 font-sans">
-      <div className="max-w-md text-center">
-        <h1 className="text-xl font-bold tracking-tight text-foreground font-sans">
-          {isChunkError ? "New Version Available" : "This page didn't load"}
-        </h1>
-        <p className="mt-2 text-sm text-muted-foreground font-sans">
-          {isChunkError
-            ? "RecruitmentAlert was updated with new features. Please reload the page to get the latest version."
-            : "Something went wrong on our end. You can try refreshing or head back home."}
-        </p>
-        {import.meta.env.DEV && errorMessage && (
-          <div className="mt-3 p-3 text-xs font-mono text-red-600 bg-red-50 dark:bg-red-950/40 dark:text-red-400 rounded-[6px] border border-red-200 dark:border-red-900 text-left overflow-auto max-h-32">
-            {errorMessage}
+    <div className="flex min-h-screen flex-col bg-background font-sans">
+      <Nav />
+      <main id="main-content" tabIndex={-1} className="flex flex-1 items-center justify-center px-4 py-12 outline-none">
+        <div className="max-w-md text-center">
+          <h1 className="text-xl font-bold tracking-tight text-foreground font-sans">
+            {isChunkError ? "New Version Available" : "This page didn't load"}
+          </h1>
+          <p className="mt-2 text-sm text-muted-foreground font-sans">
+            {isChunkError
+              ? "RecruitmentAlert was updated with new features. Please reload the page to get the latest version."
+              : "Something went wrong on our end. You can try refreshing or head back home."}
+          </p>
+          {import.meta.env.DEV && errorMessage && (
+            <div className="mt-3 p-3 text-xs font-mono text-destructive bg-destructive/10 rounded-[8px] border border-destructive/30 text-left overflow-auto max-h-32">
+              {errorMessage}
+            </div>
+          )}
+          <div className="mt-6 flex flex-wrap justify-center gap-3 font-sans">
+            <button
+              type="button"
+              onClick={handleTryAgain}
+              className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 cursor-pointer"
+            >
+              {isChunkError ? "Reload Page" : "Try again"}
+            </button>
+            <a
+              href="/"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-full border border-border bg-card px-5 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-muted"
+            >
+              Go home
+            </a>
           </div>
-        )}
-        <div className="mt-6 flex flex-wrap justify-center gap-2 font-sans">
-          <button
-            onClick={handleTryAgain}
-            className="inline-flex items-center justify-center rounded-[6px] bg-[#0a5c38] dark:bg-[#3fb68e] px-4 py-2 text-sm font-semibold text-white dark:text-[#0c1015] transition-colors hover:opacity-90 cursor-pointer"
-          >
-            {isChunkError ? "Reload Page" : "Try again"}
-          </button>
-          <a
-            href="/"
-            className="inline-flex items-center justify-center rounded-[6px] border border-border bg-background px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-muted"
-          >
-            Go home
-          </a>
         </div>
-      </div>
+      </main>
+      <Footer />
     </div>
   );
 }

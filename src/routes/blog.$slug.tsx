@@ -9,6 +9,7 @@ import { formatBlogDate } from "../lib/formatDate";
 import { formatReadTime } from "../lib/readTime";
 import { SeoHead, toAbsoluteSiteUrl } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
+import { Breadcrumb } from "../components/Breadcrumb";
 import { BlogCover } from "../components/BlogCover";
 import { blogCoverUrl } from "../lib/blogCovers";
 import { Copy, Check } from "lucide-react";
@@ -16,20 +17,11 @@ import { toast } from "sonner";
 import { ShareButtons } from "../components/ShareButtons";
 
 export const Route = createFileRoute("/blog/$slug")({
-  // Same SSR treatment as the job page: hand the article its data before
-  // first render so the served HTML carries the content and SeoHead tags.
-  // The API returns drizzle rows (camelCase keys). A miss with no static
-  // fallback is a real 404 — the page used to serve a 200 shell and show
-  // "Loading article..." forever.
   loader: async ({ params }) => {
-    // Duplicate slugs 301 to their canonical article (the server entry
-    // does the same at HTTP level; this covers client-side navigation).
     const duplicateTarget = BLOG_SLUG_REDIRECTS[params.slug];
     if (duplicateTarget) {
       throw redirect({ to: "/blog/$slug", params: { slug: duplicateTarget }, statusCode: 301 });
     }
-    // The notFound throw must sit outside the try/catch: a blanket catch
-    // would swallow it and the page would soft-404 again.
     let raw: any = null;
     try {
       raw = await fetchBlogPostForSsr({ data: { slug: params.slug } });
@@ -41,6 +33,7 @@ export const Route = createFileRoute("/blog/$slug")({
       if (!fb) throw notFound();
       return { initialPost: null };
     }
+    const contentText = raw.body || raw.content || fb?.content || "";
     const initialPost: BlogPost = {
       id: raw.id,
       slug: raw.slug || params.slug,
@@ -50,17 +43,23 @@ export const Route = createFileRoute("/blog/$slug")({
       date: formatBlogDate(raw.publishedDate || raw.published_date || raw.createdAt || raw.created_at, fb?.date ?? ""),
       published_date: raw.publishedDate || raw.published_date || raw.createdAt || raw.created_at || fb?.published_date,
       updated_at: raw.updatedAt || raw.updated_at || undefined,
-      readTime: formatReadTime(raw.body || raw.content || fb?.content || ""),
+      readTime: formatReadTime(contentText),
       author: raw.author || "Shamsuddeen Yusuf",
       category: raw.category || "recruitment",
       category_display: raw.category_display || (raw.category === "tech" ? "Tech Guides" : "Recruitment Guides"),
-      content: raw.body || raw.content || "",
+      content: contentText,
       cover_image: raw.coverImageUrl || raw.cover_image_url || raw.coverImage || raw.cover_image || undefined,
     };
     return { initialPost };
   },
   component: BlogPostDetailPage,
 });
+
+function authorInitials(name: string): string {
+  const parts = (name || "RA").trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
 
 function CodeBlock({ code, language }: { code: string; language: string }) {
   const [copied, setCopied] = useState(false);
@@ -77,22 +76,22 @@ function CodeBlock({ code, language }: { code: string; language: string }) {
   };
 
   return (
-    <div className="relative group my-6 w-full max-w-full min-w-0 rounded-[8px] border border-border bg-[#0d1117] text-gray-100 overflow-hidden font-mono">
+    <div className="relative group my-6 w-full max-w-full min-w-0 rounded-[10px] border border-border bg-[#0d1117] text-gray-100 overflow-hidden font-mono">
       <div className="flex items-center justify-between px-4 py-2 bg-[#161b22] border-b border-gray-800 text-[11px] font-semibold text-gray-400 select-none">
         <span className="uppercase tracking-wider font-mono">{language || "code"}</span>
         <button
           onClick={handleCopy}
           type="button"
-          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-gray-800 hover:bg-gray-700 text-gray-200 text-[11px] font-medium transition-colors cursor-pointer"
+          className="inline-flex min-h-[32px] items-center gap-1.5 px-3 py-1 rounded bg-gray-800 hover:bg-gray-700 text-gray-200 text-[11px] font-medium transition-colors cursor-pointer"
         >
           {copied ? (
             <>
-              <Check className="size-3.5 text-emerald-400" />
+              <Check className="size-3.5 text-emerald-400" aria-hidden="true" />
               <span className="text-emerald-400">Copied!</span>
             </>
           ) : (
             <>
-              <Copy className="size-3.5" />
+              <Copy className="size-3.5" aria-hidden="true" />
               <span>Copy</span>
             </>
           )}
@@ -105,31 +104,11 @@ function CodeBlock({ code, language }: { code: string; language: string }) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Blog body renderer.
-//
-// Stored post text is parsed into React elements only — never injected as
-// raw HTML — so post content cannot inject markup (see PR #18).
-//
-// Link rules (predictable, renderer-level; applies to every post):
-//  1. Bare http(s) URLs and markdown links [label](url) in paragraphs and
-//     list items become clickable links. External links open in a new tab
-//     with rel="noopener noreferrer". Only http(s), mailto:, / and # hrefs
-//     are honoured; anything else renders as plain text.
-//  2. Pill button: when a paragraph contains exactly ONE link and the
-//     paragraph mentions "official site", "register" or "apply", that link
-//     is lifted out of the sentence and rendered below it as a standalone
-//     emerald pill button labelled "Open official site ›" (or the markdown
-//     label + " ›"). The sentence text stays, minus the raw URL.
-// ---------------------------------------------------------------------------
-
 const SAFE_HREF = /^(https?:\/\/|mailto:|\/(?!\/)|#)/i;
 const EXTERNAL_HREF = /^https?:\/\//i;
-const BUTTON_CONTEXT = /\b(official site|register|apply)\b/i;
 
 type InlineLink = { href: string; label: string | null; start: number; end: number };
 
-// Find markdown links and bare URLs in a line of text, in order.
 function findInlineLinks(text: string): InlineLink[] {
   const links: InlineLink[] = [];
   const pattern = /\[([^\]]+)\]\(([^)\s]+)\)|(https?:\/\/[^\s<>"']+)/g;
@@ -140,11 +119,16 @@ function findInlineLinks(text: string): InlineLink[] {
       if (!SAFE_HREF.test(href)) continue;
       links.push({ href, label: match[1], start: match.index, end: match.index + match[0].length });
     } else {
-      // Trim sentence punctuation glued to the end of a bare URL.
       let url = match[3];
       let end = match.index + url.length;
-      while (/[.,;:!?]$/.test(url)) { url = url.slice(0, -1); end -= 1; }
-      while (url.endsWith(")") && !url.includes("(")) { url = url.slice(0, -1); end -= 1; }
+      while (/[.,;:!?]$/.test(url)) {
+        url = url.slice(0, -1);
+        end -= 1;
+      }
+      while (url.endsWith(")") && !url.includes("(")) {
+        url = url.slice(0, -1);
+        end -= 1;
+      }
       links.push({ href: url, label: null, start: match.index, end });
     }
   }
@@ -157,15 +141,13 @@ function InlineLinkEl({ href, children }: { href: string; children: React.ReactN
     <a
       href={href}
       {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-      className="text-[#0a5c38] dark:text-[#3fb68e] font-semibold underline underline-offset-2 hover:opacity-80 break-words"
+      className="text-primary font-semibold underline underline-offset-2 hover:opacity-80 break-words"
     >
       {children}
     </a>
   );
 }
 
-// Parse **bold**, *italic* and `code` in a plain-text segment (no links —
-// those are split out before this runs).
 function formatEmphasis(text: string, keyPrefix: string, depth = 0): React.ReactNode[] {
   if (depth >= 4) return [text];
   const nodes: React.ReactNode[] = [];
@@ -183,7 +165,7 @@ function formatEmphasis(text: string, keyPrefix: string, depth = 0): React.React
       nodes.push(
         <code key={`${keyPrefix}-c${i++}`} className="bg-muted px-1.5 py-0.5 rounded text-[13px] font-mono border border-border break-words">
           {match[3]}
-        </code>
+        </code>,
       );
     }
     last = match.index + match[0].length;
@@ -192,7 +174,6 @@ function formatEmphasis(text: string, keyPrefix: string, depth = 0): React.React
   return nodes;
 }
 
-// Full inline rendering: links first, emphasis in the text between them.
 function formatInline(text: string, keyPrefix: string): React.ReactNode[] {
   const links = findInlineLinks(text);
   if (links.length === 0) return formatEmphasis(text, keyPrefix);
@@ -200,11 +181,10 @@ function formatInline(text: string, keyPrefix: string): React.ReactNode[] {
   let last = 0;
   links.forEach((link, idx) => {
     if (link.start > last) nodes.push(...formatEmphasis(text.slice(last, link.start), `${keyPrefix}-t${idx}`));
-    // Bare long URLs display as their host; href stays complete.
     let display = link.label ?? link.href;
-    if (!link.label && link.href.length > 34) {
+    if (!link.label && link.href.length > 36) {
       try {
-        display = `${new URL(link.href).hostname.replace(/^www\./, "")} ›`;
+        display = new URL(link.href).hostname.replace(/^www\./, "");
       } catch {
         display = link.href;
       }
@@ -212,7 +192,7 @@ function formatInline(text: string, keyPrefix: string): React.ReactNode[] {
     nodes.push(
       <InlineLinkEl key={`${keyPrefix}-a${idx}`} href={link.href}>
         {display}
-      </InlineLinkEl>
+      </InlineLinkEl>,
     );
     last = link.end;
   });
@@ -220,44 +200,12 @@ function formatInline(text: string, keyPrefix: string): React.ReactNode[] {
   return nodes;
 }
 
-function OfficialSiteButton({ href, label }: { href: string; label: string }) {
-  const external = EXTERNAL_HREF.test(href);
-  return (
-    <a
-      href={href}
-      {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-      className="mt-3 flex w-full sm:inline-flex sm:w-auto min-h-[48px] items-center justify-center rounded-full bg-[#0a5c38] dark:bg-[#3fb68e] px-7 py-3 text-[16px] font-semibold text-white dark:text-[#0c1015] font-sans no-underline transition-opacity hover:opacity-90"
-    >
-      {label} <span aria-hidden="true" className="ml-1">›</span>
-    </a>
-  );
-}
-
-// Render one paragraph line, applying the pill-button rule when it applies.
+// Render every paragraph safely as editorial prose without heuristically
+// lifting links into official CTA buttons (prevents scam-example URLs
+// near "apply" / "register" from ever rendering as endorsed buttons).
 function renderParagraph(text: string, key: string): React.ReactNode {
-  const links = findInlineLinks(text);
-  const cls = "my-4 text-[17px] leading-[1.7] text-foreground font-sans";
-  if (links.length === 1 && BUTTON_CONTEXT.test(text)) {
-    const link = links[0];
-    // Sentence text with the link removed; tidy a dangling colon/space.
-    const sentence = (text.slice(0, link.start) + text.slice(link.end))
-      .replace(/\s+/g, " ")
-      // No dangling "guide: ." when the lifted link sat before the
-      // sentence-ending punctuation.
-      .replace(/\s*:\s*([.!?])\s*$/, "$1")
-      .replace(/\s+([.!?])\s*$/, "$1")
-      .replace(/\s*:\s*$/, "")
-      .trim();
-    const label = link.label && !/^https?:\/\//i.test(link.label) ? link.label : "Open official site";
-    return (
-      <div key={key} className={cls}>
-        {sentence && <p>{formatInline(sentence, key)}</p>}
-        <OfficialSiteButton href={link.href} label={label} />
-      </div>
-    );
-  }
   return (
-    <p key={key} className={cls}>
+    <p key={key} className="my-4 text-[17px] leading-[1.7] text-foreground font-sans">
       {formatInline(text, key)}
     </p>
   );
@@ -266,12 +214,13 @@ function renderParagraph(text: string, key: string): React.ReactNode {
 function renderMarkdownContent(content: string) {
   if (!content) return null;
   const elements: React.ReactNode[] = [];
+  // If an article uses ### without any ##, promote ### -> <h2> (and #### -> <h3>)
+  // so every blog page maintains a valid H1 -> H2 -> H3 accessibility outline.
+  const hasExplicitH2 = /^##\s+/m.test(content);
 
-  // Split into code block chunks and text chunks
   const codeBlockRegex = /```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
-
   let keyCounter = 0;
 
   const processTextChunk = (text: string) => {
@@ -280,6 +229,8 @@ function renderMarkdownContent(content: string) {
     let listOrdered = false;
     let listStart = 1;
     let listItems: string[] = [];
+    let quoteLines: string[] = [];
+    let tableRows: string[][] = [];
 
     const flushList = () => {
       if (inList && listItems.length > 0) {
@@ -296,7 +247,7 @@ function renderMarkdownContent(content: string) {
             <ul key={listKey} className="my-5 list-disc pl-6 space-y-2 text-foreground font-sans text-[17px] leading-[1.7]">
               {items}
             </ul>
-          )
+          ),
         );
         listItems = [];
         inList = false;
@@ -305,29 +256,127 @@ function renderMarkdownContent(content: string) {
       }
     };
 
+    const flushQuote = () => {
+      if (quoteLines.length > 0) {
+        const qKey = `bq-${keyCounter++}`;
+        elements.push(
+          <blockquote
+            key={qKey}
+            className="my-6 border-l-4 border-primary bg-muted/60 dark:bg-card rounded-r-[10px] px-5 py-4 text-[15px] leading-relaxed text-foreground space-y-1.5"
+          >
+            {quoteLines.map((ql, idx) => (
+              <p key={idx}>{formatInline(ql, `${qKey}-${idx}`)}</p>
+            ))}
+          </blockquote>,
+        );
+        quoteLines = [];
+      }
+    };
+
+    const flushTable = () => {
+      if (tableRows.length >= 2) {
+        const tKey = `tbl-${keyCounter++}`;
+        const header = tableRows[0];
+        const body = tableRows.slice(1).filter((r) => !r.every((c) => /^[-:\s]+$/.test(c)));
+        elements.push(
+          <div key={tKey} className="my-6 overflow-x-auto rounded-[10px] border border-border">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-muted/70 border-b border-border">
+                <tr>
+                  {header.map((cell, ci) => (
+                    <th key={ci} scope="col" className="px-4 py-2.5 font-semibold text-foreground">
+                      {formatInline(cell, `${tKey}-h-${ci}`)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {body.map((row, ri) => (
+                  <tr key={ri}>
+                    {row.map((cell, ci) => (
+                      <td key={ci} className="px-4 py-2.5 text-muted-foreground align-top">
+                        {formatInline(cell, `${tKey}-r${ri}-c${ci}`)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>,
+        );
+      }
+      tableRows = [];
+    };
+
+    const flushAll = () => {
+      flushList();
+      flushQuote();
+      flushTable();
+    };
+
     lines.forEach((line) => {
       const trimmed = line.trim();
 
-      if (trimmed.startsWith("### ")) {
+      if (trimmed.startsWith("|") && trimmed.endsWith("|")) {
         flushList();
+        flushQuote();
+        const cells = trimmed
+          .slice(1, -1)
+          .split("|")
+          .map((c) => c.trim());
+        tableRows.push(cells);
+        return;
+      } else {
+        flushTable();
+      }
+
+      if (trimmed.startsWith("> ")) {
+        flushList();
+        quoteLines.push(trimmed.slice(2).trim());
+        return;
+      } else {
+        flushQuote();
+      }
+
+      if (trimmed.startsWith("#### ")) {
+        flushList();
+        const headingText = trimmed.slice(5);
         elements.push(
-          <h3 key={`h3-${keyCounter++}`} className="text-[20px] font-bold text-foreground mt-9 mb-3 font-sans tracking-tight leading-snug">
-            {trimmed.replace("### ", "")}
-          </h3>
+          hasExplicitH2 ? (
+            <h4 key={`h4-${keyCounter++}`} className="text-[18px] font-bold text-foreground mt-7 mb-2.5 font-sans tracking-tight leading-snug">
+              {headingText}
+            </h4>
+          ) : (
+            <h3 key={`h3-${keyCounter++}`} className="text-[19px] font-bold text-foreground mt-8 mb-3 font-sans tracking-tight leading-snug">
+              {headingText}
+            </h3>
+          ),
+        );
+      } else if (trimmed.startsWith("### ")) {
+        flushList();
+        const headingText = trimmed.slice(4);
+        elements.push(
+          hasExplicitH2 ? (
+            <h3 key={`h3-${keyCounter++}`} className="text-[20px] font-bold text-foreground mt-9 mb-3 font-sans tracking-tight leading-snug">
+              {headingText}
+            </h3>
+          ) : (
+            <h2 key={`h2-${keyCounter++}`} className="text-[24px] font-bold text-foreground mt-11 mb-3.5 font-sans tracking-tight leading-snug">
+              {headingText}
+            </h2>
+          ),
         );
       } else if (trimmed.startsWith("## ")) {
         flushList();
         elements.push(
           <h2 key={`h2-${keyCounter++}`} className="text-[26px] font-bold text-foreground mt-12 mb-4 font-sans tracking-tight leading-tight">
-            {trimmed.replace("## ", "")}
-          </h2>
+            {trimmed.slice(3)}
+          </h2>,
         );
       } else if (trimmed === "---") {
         flushList();
         elements.push(<hr key={`hr-${keyCounter++}`} className="my-8 border-border" />);
       } else if (trimmed.startsWith("- ") || /^\d+\.\s+/.test(trimmed)) {
-        // Numbered items keep their numbering (including 10, 11, 12…,
-        // which used to fall out of the list as plain paragraphs).
         const orderedMatch = trimmed.match(/^(\d+)\.\s+/);
         const ordered = Boolean(orderedMatch);
         if (inList && ordered !== listOrdered) flushList();
@@ -343,26 +392,21 @@ function renderMarkdownContent(content: string) {
       }
     });
 
-    flushList();
+    flushAll();
   };
 
   while ((match = codeBlockRegex.exec(content)) !== null) {
     const textBefore = content.substring(lastIndex, match.index);
-    if (textBefore) {
-      processTextChunk(textBefore);
-    }
+    if (textBefore) processTextChunk(textBefore);
 
     const language = match[1] || "code";
     const code = match[2];
     elements.push(<CodeBlock key={`code-${keyCounter++}`} code={code} language={language} />);
-
     lastIndex = match.index + match[0].length;
   }
 
   const remainingText = content.substring(lastIndex);
-  if (remainingText) {
-    processTextChunk(remainingText);
-  }
+  if (remainingText) processTextChunk(remainingText);
 
   return elements;
 }
@@ -371,7 +415,8 @@ function BlogPostDetailPage() {
   const { slug } = Route.useParams();
   const fallback = fallbackPosts.find((p) => p.slug === slug);
   const { initialPost } = Route.useLoaderData();
-  const [post, setPost] = useState<BlogPost | null>(initialPost ?? fallback ?? null); const [loading, setLoading] = useState(!(initialPost ?? fallback));
+  const [post, setPost] = useState<BlogPost | null>(initialPost ?? fallback ?? null);
+  const [loading, setLoading] = useState(!(initialPost ?? fallback));
   const [allPosts, setAllPosts] = useState<BlogPost[]>(fallbackPosts);
 
   useEffect(() => {
@@ -389,20 +434,25 @@ function BlogPostDetailPage() {
         if (cancelled) return;
 
         if (detailRes && detailRes.title) {
+          const contentText = detailRes.body || detailRes.content || nextFallback?.content || "";
           setPost({
             id: detailRes.id,
             slug: detailRes.slug || slug,
             title: detailRes.title,
             excerpt: detailRes.excerpt || "",
             meta_description: detailRes.meta_description || detailRes.metaDescription || detailRes.excerpt || "",
-            date: formatBlogDate(detailRes.publishedDate || detailRes.published_date || detailRes.createdAt || detailRes.created_at, nextFallback?.date ?? ""),
-            published_date: detailRes.publishedDate || detailRes.published_date || detailRes.createdAt || detailRes.created_at || nextFallback?.published_date,
+            date: formatBlogDate(
+              detailRes.publishedDate || detailRes.published_date || detailRes.createdAt || detailRes.created_at,
+              nextFallback?.date ?? "",
+            ),
+            published_date:
+              detailRes.publishedDate || detailRes.published_date || detailRes.createdAt || detailRes.created_at || nextFallback?.published_date,
             updated_at: detailRes.updatedAt || detailRes.updated_at || undefined,
-            readTime: formatReadTime(detailRes.body || detailRes.content || nextFallback?.content || ""),
+            readTime: formatReadTime(contentText),
             author: detailRes.author || "Shamsuddeen Yusuf",
             category: detailRes.category || "recruitment",
             category_display: detailRes.category_display || (detailRes.category === "tech" ? "Tech Guides" : "Recruitment Guides"),
-            content: detailRes.body || detailRes.content || "",
+            content: contentText,
             cover_image: detailRes.coverImageUrl || detailRes.cover_image_url || detailRes.coverImage || detailRes.cover_image || undefined,
           });
         }
@@ -414,23 +464,25 @@ function BlogPostDetailPage() {
             const canonicalSlug = BLOG_SLUG_REDIRECTS[p.slug] ?? p.slug;
             if (!canonicalSlug || seenSlugs.has(canonicalSlug)) continue;
             seenSlugs.add(canonicalSlug);
+            const fbRow = fallbackPosts.find((s) => s.slug === canonicalSlug);
+            const contentText = p.body || p.content || fbRow?.content || "";
             mapped.push({
               id: p.id,
               slug: canonicalSlug,
               title: p.title,
               excerpt: p.excerpt || "",
               meta_description: p.meta_description || p.metaDescription,
-              date: formatBlogDate(p.publishedDate || p.published_date || p.createdAt || p.created_at, fallbackPosts.find((s) => s.slug === canonicalSlug)?.date ?? ""),
-              readTime: formatReadTime(p.body || p.content || fallbackPosts.find((s) => s.slug === canonicalSlug)?.content || ""),
+              date: formatBlogDate(p.publishedDate || p.published_date || p.createdAt || p.created_at, fbRow?.date ?? ""),
+              readTime: formatReadTime(contentText),
               author: p.author || "Shamsuddeen Yusuf",
               category: p.category || "recruitment",
               category_display: p.category_display || (p.category === "tech" ? "Tech Guides" : "Recruitment Guides"),
-              content: p.body || p.content || "",
+              content: contentText,
             });
           }
           setAllPosts(mapped);
         }
-      } catch (e) {
+      } catch {
         // Fallback to static post data
       }
     }
@@ -442,7 +494,6 @@ function BlogPostDetailPage() {
     };
   }, [slug, initialPost]);
 
-  // Find two related posts from the same category
   const relatedPosts = useMemo(() => {
     const categoryName = (post?.category || "").toLowerCase();
     const currentSlug = post?.slug;
@@ -451,112 +502,126 @@ function BlogPostDetailPage() {
       if (p.slug === currentSlug) return false;
       const cat = (p.category || "").toLowerCase();
       if (categoryName.includes("tech")) return cat.includes("tech");
-      return cat.includes("recruitment") || cat.includes("scam") || cat.includes("directory") || !cat.includes("tech");
+      return !cat.includes("tech");
     });
 
     if (sameCategory.length >= 2) return sameCategory.slice(0, 2);
-
-    // Fallback: fill with other posts if category has < 2 other items
     const rest = allPosts.filter((p) => p.slug !== currentSlug && !sameCategory.includes(p));
     return [...sameCategory, ...rest].slice(0, 2);
   }, [allPosts, post]);
 
-  const isTechCategory = (post?.category || "").toLowerCase().includes("tech");
+  const isTechCategory =
+    (post?.category || "").toLowerCase().includes("tech") ||
+    post?.slug === "free-ai-course-dubai-s-one-million-prompters-is-open-certificate-included";
   const categoryDisplay = isTechCategory ? "Tech Guides" : "Recruitment Guides";
+  const authorName = post?.author || "Shamsuddeen Yusuf";
+  const isFounder = /shamsuddeen/i.test(authorName);
 
   const blogArticleSchema = {
     "@context": "https://schema.org",
     "@type": "BlogPosting",
-    "headline": post?.title ?? "",
-    "description": post?.meta_description || post?.excerpt,
-    "datePublished": post?.published_date || undefined,
-    "dateModified": post?.updated_at || post?.published_date || undefined,
-    // The article cover when one exists (DB cover_image first, then the
-    // generated-cover registry — the same resolution the og:image tag
-    // uses), otherwise the site's og-share image.
-    "image": post?.cover_image
-      ? (post.cover_image.startsWith("http") ? post.cover_image : `https://www.recruitmentalert.com.ng${post.cover_image}`)
-      : (post?.slug && blogCoverUrl(post.slug)
-          ? `https://www.recruitmentalert.com.ng${blogCoverUrl(post.slug)}`
-          : "https://www.recruitmentalert.com.ng/og-share.png"),
-    "mainEntityOfPage": {
+    headline: post?.title ?? "",
+    description: post?.meta_description || post?.excerpt,
+    datePublished: post?.published_date || undefined,
+    dateModified: post?.updated_at || post?.published_date || undefined,
+    image: post?.cover_image
+      ? toAbsoluteSiteUrl(post.cover_image)
+      : post?.slug && blogCoverUrl(post.slug)
+        ? toAbsoluteSiteUrl(blogCoverUrl(post.slug))
+        : "https://www.recruitmentalert.com.ng/og-share.png",
+    mainEntityOfPage: {
       "@type": "WebPage",
-      "@id": `https://www.recruitmentalert.com.ng/blog/${post?.slug}`
+      "@id": `https://www.recruitmentalert.com.ng/blog/${post?.slug}`,
     },
-    "author": {
+    author: {
       "@type": "Person",
-      "name": post?.author || "Shamsuddeen Yusuf",
-      "url": "https://www.recruitmentalert.com.ng/shamsuddeen"
+      name: authorName,
+      ...(isFounder ? { url: "https://www.recruitmentalert.com.ng/shamsuddeen" } : {}),
     },
-    "publisher": {
+    publisher: {
       "@type": "Organization",
-      "name": "RecruitmentAlert",
-      "url": "https://www.recruitmentalert.com.ng"
-    }
+      name: "RecruitmentAlert",
+      url: "https://www.recruitmentalert.com.ng",
+    },
   };
 
   const breadcrumbSchema = {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
-    "itemListElement": [
-      {
-        "@type": "ListItem",
-        "position": 1,
-        "name": "Home",
-        "item": "https://www.recruitmentalert.com.ng"
-      },
-      {
-        "@type": "ListItem",
-        "position": 2,
-        "name": "Blog",
-        "item": "https://www.recruitmentalert.com.ng/blog"
-      },
-      {
-        "@type": "ListItem",
-        "position": 3,
-        "name": post?.title ?? "",
-        "item": `https://www.recruitmentalert.com.ng/blog/${post?.slug}`
-      }
-    ]
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: "https://www.recruitmentalert.com.ng" },
+      { "@type": "ListItem", position: 2, name: "Blog", item: "https://www.recruitmentalert.com.ng/blog" },
+      { "@type": "ListItem", position: 3, name: post?.title ?? "", item: `https://www.recruitmentalert.com.ng/blog/${post?.slug}` },
+    ],
   };
 
-if (loading) return (<div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans selection:bg-secondary/25"><Nav /><main className="mx-auto w-full max-w-[680px] px-4 py-10 sm:px-6"><p className="text-sm text-muted-foreground">Loading article...</p></main><Footer /></div>); if (!post) throw notFound(); return (
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans selection:bg-secondary/25">
+        <Nav />
+        <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[760px] px-4 py-10 sm:px-6 outline-none">
+          <p className="text-sm text-muted-foreground">Loading article...</p>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+  if (!post) throw notFound();
+
+  return (
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans selection:bg-secondary/25">
       <SeoHead
         title={`${post.title} — RecruitmentAlert`}
         description={post.meta_description || post.excerpt}
-        canonicalUrl={`/blog/${post?.slug}`}
+        canonicalUrl={`/blog/${post.slug}`}
         ogType="article"
-        ogImage={post.cover_image ? toAbsoluteSiteUrl(post.cover_image) : (blogCoverUrl(post.slug) ? toAbsoluteSiteUrl(blogCoverUrl(post.slug)) : undefined)}
+        ogImage={
+          post.cover_image
+            ? toAbsoluteSiteUrl(post.cover_image)
+            : blogCoverUrl(post.slug)
+              ? toAbsoluteSiteUrl(blogCoverUrl(post.slug))
+              : undefined
+        }
         jsonLd={[blogArticleSchema, breadcrumbSchema]}
       />
       <Nav />
-      <main id="main-content" tabIndex={-1} className="flex-1 mx-auto max-w-[960px] w-full px-4 sm:px-6 py-12 outline-none">
-        
-        <div className="max-w-[680px] mx-auto mb-6">
+      <main id="main-content" tabIndex={-1} className="flex-1 mx-auto max-w-[760px] w-full px-4 sm:px-6 py-8 sm:py-12 outline-none">
+        <div className="max-w-[680px] mx-auto mb-3">
           <BackButton to="/blog" label="Back to Blog" />
         </div>
 
-        {/* Breadcrumb */}
-        <div className="mb-6 font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground max-w-[680px] mx-auto">
-          <Link to="/" className="hover:text-primary">Home</Link> › <Link to="/blog" className="hover:text-primary">Blog</Link> › {categoryDisplay}
+        <div className="max-w-[680px] mx-auto">
+          <Breadcrumb
+            items={[
+              { label: "Home", to: "/" },
+              { label: "Blog", to: "/blog" },
+              { label: categoryDisplay },
+            ]}
+          />
         </div>
 
         {/* Header */}
         <div className="space-y-4 pb-2 text-left max-w-[680px] mx-auto">
-          <div className="flex flex-wrap items-center gap-3 text-xs font-sans text-muted-foreground">
-            <span
-              className="font-bold uppercase tracking-[0.08em] text-[11px] text-[#0a5c38] dark:text-[#3fb68e]"
-            >
+          <div className="flex flex-wrap items-center gap-2.5 text-xs font-sans text-muted-foreground">
+            <span className="font-bold uppercase tracking-[0.08em] text-[11px] text-primary">
               {categoryDisplay}
             </span>
-            <span>&middot;</span>
+            <span aria-hidden="true">·</span>
             <span>{post.date ? `${post.date} · ${post.readTime}` : post.readTime}</span>
-            <span>&middot;</span>
-            <span>By {post.author || "Shamsuddeen Yusuf"}</span>
+            <span aria-hidden="true">·</span>
+            <span>
+              By{" "}
+              {isFounder ? (
+                <Link to="/shamsuddeen" className="text-foreground font-medium hover:text-primary hover:underline underline-offset-2">
+                  {authorName}
+                </Link>
+              ) : (
+                authorName
+              )}
+            </span>
           </div>
 
-          <h1 className="text-[clamp(1.5rem,5.5vw,2.5rem)] font-bold tracking-tight text-foreground leading-[1.12] font-sans break-words">
+          <h1 className="text-[clamp(1.625rem,5.5vw,2.5rem)] font-bold tracking-tight text-foreground leading-[1.12] font-sans break-words">
             {post.title}
           </h1>
           {post.excerpt && (
@@ -566,31 +631,73 @@ if (loading) return (<div className="min-h-screen bg-background text-foreground 
           )}
         </div>
 
-        {/* Cover — real cover image when the post has one, else the
-            branded emerald band (see BlogCover). */}
-        <div className="max-w-[680px] mx-auto mt-8">
-          <BlogCover coverImage={post.cover_image || blogCoverUrl(post.slug)} categoryDisplay={categoryDisplay} variant="article" title={post.title} />
+        {/* Cover */}
+        <div className="max-w-[680px] mx-auto mt-7">
+          <BlogCover
+            coverImage={post.cover_image || blogCoverUrl(post.slug)}
+            slug={post.slug}
+            categoryDisplay={categoryDisplay}
+            variant="article"
+            title={post.title}
+          />
         </div>
 
-        {/* Article Body - max 680px, font 17px, line height 1.7 */}
+        {/* Article Body */}
         <article className="py-8 font-sans max-w-[680px] mx-auto text-[17px] leading-[1.7]">
           {renderMarkdownContent(post.content || post.body || "")}
         </article>
+
+        {/* Actionable Verification Strip for Recruitment Guides */}
+        {!isTechCategory && (
+          <div className="max-w-[680px] mx-auto mb-8 rounded-[14px] border border-border bg-muted/60 dark:bg-card p-5 space-y-2.5">
+            <p className="text-xs font-bold uppercase tracking-[0.1em] text-foreground">
+              Verify before you apply
+            </p>
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              Always check an organisation&apos;s genuine portal address in our directory and never pay anyone for a government job form or shortlist.
+            </p>
+            <div className="flex flex-wrap gap-4 pt-1 text-xs font-semibold">
+              <Link to="/agencies" className="inline-flex min-h-[32px] items-center text-primary hover:underline underline-offset-4">
+                Check Agency Directory <span aria-hidden="true" className="ml-1">›</span>
+              </Link>
+              <Link to="/verification" className="inline-flex min-h-[32px] items-center text-primary hover:underline underline-offset-4">
+                How alerts are checked <span aria-hidden="true" className="ml-1">›</span>
+              </Link>
+              <Link to="/contact" className="inline-flex min-h-[32px] items-center text-primary hover:underline underline-offset-4">
+                Report a fake portal <span aria-hidden="true" className="ml-1">›</span>
+              </Link>
+            </div>
+          </div>
+        )}
 
         <div className="max-w-[680px] mx-auto">
           <ShareButtons title={post.title} path={`/blog/${post.slug}`} />
         </div>
 
         {/* Author Bio Card */}
-        <div className="mt-12 max-w-[680px] mx-auto rounded-[18px] bg-muted/50 dark:bg-muted/20 p-6 space-y-3">
-          <div className="flex items-center gap-3">
-            <div className="size-10 rounded-full bg-[#0a5c38] dark:bg-[#3fb68e] text-white dark:text-[#0c1015] flex items-center justify-center font-bold text-sm font-sans shrink-0">
-              SY
+        <div className="mt-10 max-w-[680px] mx-auto rounded-[16px] bg-muted/70 dark:bg-card border border-border/70 p-5 sm:p-6">
+          <div className="flex items-start gap-3.5">
+            <div
+              aria-hidden="true"
+              className="size-10 rounded-full bg-primary text-primary-foreground flex items-center justify-center font-bold text-sm font-sans shrink-0"
+            >
+              {authorInitials(authorName)}
             </div>
             <div>
-              <h4 className="text-sm font-bold text-foreground">Written by {post.author || "Shamsuddeen Yusuf"}</h4>
-              <p className="text-xs text-muted-foreground font-sans mt-0.5">
-                Founder of RecruitmentAlert — Nigerian government recruitment alerts with the official link and the real closing date for every opening.
+              <p className="text-sm font-bold text-foreground">
+                Written by{" "}
+                {isFounder ? (
+                  <Link to="/shamsuddeen" className="text-primary hover:underline underline-offset-4">
+                    {authorName}
+                  </Link>
+                ) : (
+                  authorName
+                )}
+              </p>
+              <p className="text-xs text-muted-foreground font-sans mt-1 leading-relaxed">
+                {isFounder
+                  ? "Founder of RecruitmentAlert — independent Nigerian recruitment alerts with official source links and real closing dates."
+                  : "Editorial contributor at RecruitmentAlert."}
               </p>
             </div>
           </div>
@@ -598,53 +705,54 @@ if (loading) return (<div className="min-h-screen bg-background text-foreground 
 
         {/* Related Posts Section */}
         {relatedPosts.length > 0 && (
-          <section className="mt-16 max-w-[680px] mx-auto space-y-6">
-            <div className="flex items-center justify-between">
-              <h3 className="text-[22px] font-bold tracking-tight text-foreground font-sans">Related Articles</h3>
-              <Link to="/blog" className="text-xs font-semibold text-[#0a5c38] dark:text-[#3fb68e] hover:underline font-sans">
-                View all guides <span aria-hidden="true">›</span>
+          <section className="mt-14 max-w-[680px] mx-auto space-y-5">
+            <div className="flex items-center justify-between gap-4">
+              <h2 className="text-[22px] font-bold tracking-tight text-foreground font-sans">Related Articles</h2>
+              <Link
+                to="/blog"
+                className="inline-flex min-h-[36px] items-center text-xs font-semibold text-primary hover:underline font-sans"
+              >
+                View all guides <span aria-hidden="true" className="ml-1">›</span>
               </Link>
             </div>
 
             <div className="flex flex-col divide-y divide-border border-t border-b border-border">
               {relatedPosts.map((rel) => (
-                <article
+                <Link
                   key={rel.slug}
-                  className="group py-5"
+                  to="/blog/$slug"
+                  params={{ slug: rel.slug }}
+                  className="group py-5 block"
                 >
-                  <div className="space-y-2">
-                    <span className="text-[10px] font-bold uppercase tracking-[0.08em] font-sans text-muted-foreground">
-                      {(rel.category || "").toLowerCase().includes("tech") ? "Tech Guides" : "Recruitment Guides"}
+                  <span className="text-[11px] font-bold uppercase tracking-[0.08em] font-sans text-muted-foreground">
+                    {(rel.category || "").toLowerCase().includes("tech") ? "Tech Guides" : "Recruitment Guides"}
+                  </span>
+                  <h3 className="mt-1 text-[17px] font-bold text-foreground leading-snug line-clamp-2 group-hover:text-primary group-hover:underline underline-offset-4">
+                    {rel.title}
+                  </h3>
+                  <div className="mt-2.5 flex items-center justify-between text-xs text-muted-foreground">
+                    <span>
+                      {rel.date ? `${rel.date} · ` : ""}
+                      {rel.readTime}
                     </span>
-                    <h4 className="text-[17px] font-bold text-foreground leading-snug line-clamp-2">
-                      <Link to="/blog/$slug" params={{ slug: rel.slug }}>
-                        {rel.title}
-                      </Link>
-                    </h4>
-                  </div>
-                  <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground">
-                    <span>{rel.date ? `${rel.date} · ` : ""}{rel.readTime}</span>
-                    <Link
-                      to="/blog/$slug"
-                      params={{ slug: rel.slug }}
-                      className="text-[#0a5c38] dark:text-[#3fb68e] font-semibold hover:underline"
-                    >
+                    <span className="text-primary font-semibold">
                       Read <span aria-hidden="true">›</span>
-                    </Link>
+                    </span>
                   </div>
-                </article>
+                </Link>
               ))}
             </div>
           </section>
         )}
 
-        {/* Footer Navigation */}
-        <div className="mt-12 pt-6 border-t border-border flex flex-wrap items-center justify-between gap-4 text-xs font-semibold max-w-[680px] mx-auto">
-          <Link to="/blog" className="text-[#0a5c38] dark:text-[#3fb68e] hover:underline font-sans">
-            <span aria-hidden="true">‹</span> Back to Blog
+        <div className="mt-10 pt-6 border-t border-border max-w-[680px] mx-auto">
+          <Link
+            to="/blog"
+            className="inline-flex min-h-[36px] items-center text-xs font-semibold text-primary hover:underline font-sans"
+          >
+            <span aria-hidden="true" className="mr-1">‹</span> Back to Blog
           </Link>
         </div>
-
       </main>
       <Footer />
     </div>

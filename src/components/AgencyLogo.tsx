@@ -5,16 +5,28 @@ import {
   localAgencyLogoUrl,
 } from "../lib/agencyLogos";
 
-interface Props {
+export interface AgencyLogoProps {
   short: string;
-  url?: string;
+  name?: string;
+  url?: string | null;
   size?: number;
+  maxWidth?: number;
+  compact?: boolean;
   className?: string;
   rounded?: string;
+  uniform?: boolean;
   priority?: boolean;
 }
 
-function isMigratedLibraryLogo(url: string, short: string): boolean {
+export function isClearbitLogoUrl(url: string): boolean {
+  try {
+    return new URL(url).hostname.toLowerCase() === "logo.clearbit.com";
+  } catch {
+    return url.toLowerCase().includes("logo.clearbit.com");
+  }
+}
+
+export function isMigratedLibraryLogo(url: string, short: string): boolean {
   const slug = agencyLogoSlug(short);
   if (!slug) return false;
   return (
@@ -24,23 +36,28 @@ function isMigratedLibraryLogo(url: string, short: string): boolean {
 }
 
 /**
- * The agency's genuine official logo, self-hosted in public/agencies/
- * (see src/lib/agencyLogos.ts). Falls back to a calm emerald monogram
- * tile when no local logo exists or the image fails to load. Never a
- * third-party favicon service, never a hotlinked guess.
- *
- * The box is fixed-height and widens for banner-shaped logos (up to
- * 2.6x the height) so wide wordmarks stay legible instead of being
- * crushed into a square.
+ * Genuine official organisation logo (self-hosted or admin-uploaded).
+ * Shown for identification only — does not imply endorsement.
+ * Falls back to an aria-hidden monogram tile if unavailable or broken.
  */
-export function AgencyLogo({ short, url, size = 40, className = "", rounded = "rounded-[6px]", uniform = false, priority = false }: Props & { uniform?: boolean }) {
+export function AgencyLogo({
+  short,
+  name,
+  url,
+  size = 40,
+  maxWidth,
+  compact = false,
+  className = "",
+  rounded = "rounded-[8px]",
+  uniform = false,
+  priority = false,
+}: AgencyLogoProps) {
   const [failed, setFailed] = useState(false);
-  // Database logo (uploaded/migrated in admin) wins; the self-hosted
-  // registry file is only a fallback.
   const dbUrl = (url || "").trim();
-  const adminUrl = dbUrl && !dbUrl.includes("logo.clearbit.com") ? dbUrl : "";
+  const adminUrl = dbUrl && !isClearbitLogoUrl(dbUrl) ? dbUrl : "";
   const src = adminUrl || localAgencyLogoUrl(short);
-  const altText = `${short} official logo`;
+  const labelTarget = (name || short || "Organisation").trim();
+  const altText = `${labelTarget} logo`;
   const darkChip =
     agencyLogoNeedsDarkChip(short) &&
     (!adminUrl || isMigratedLibraryLogo(adminUrl, short));
@@ -52,42 +69,51 @@ export function AgencyLogo({ short, url, size = 40, className = "", rounded = "r
   if (!src || failed) {
     return (
       <span
-        role="img"
-        aria-label={altText}
-        className={`inline-flex shrink-0 items-center justify-center text-center overflow-hidden bg-[#0a5c38] text-white dark:bg-[#3fb68e] dark:text-[#0c1015] font-sans font-bold ${rounded} ${className}`}
+        aria-hidden="true"
+        className={`inline-flex shrink-0 items-center justify-center text-center overflow-hidden bg-primary text-primary-foreground font-sans font-bold ${rounded} ${className}`}
         style={{ width: size, height: size, fontSize: Math.max(10, Math.round(size * 0.3)) }}
       >
-        {short.slice(0, 4).toUpperCase()}
+        {(short || name || "?").trim().slice(0, 4).toUpperCase()}
       </span>
     );
   }
 
   if (uniform) {
-    // Homepage crest panel: every tile the same size on the same
-    // white background. White wordmarks (dark-chip logos) render as
-    // a dark silhouette so they stay visible on the uniform tile.
     return (
-      <span className={`flex h-16 w-full items-center justify-center overflow-hidden rounded-[12px] border border-border bg-white p-2 ${className}`}>
+      <span
+        className={`flex h-16 w-full items-center justify-center overflow-hidden rounded-[12px] border border-border bg-white dark:bg-white/92 dark:border-white/15 p-1.5 ${className}`}
+      >
         <img
           src={src}
           alt={altText}
+          width={96}
+          height={48}
           loading={priority ? "eager" : "lazy"}
           decoding="async"
           onError={() => setFailed(true)}
-          className={`max-h-full max-w-full object-contain ${darkChip ? "brightness-0 opacity-80" : ""}`}
+          className={`max-h-full max-w-full object-contain ${darkChip ? "brightness-0 opacity-85" : ""}`}
         />
       </span>
     );
   }
 
+  // Cap horizontal banner logos in compact/feed rows so wide wordmarks
+  // never crush long agency names on 320px screens or stagger desktop feeds.
+  const resolvedMaxWidth =
+    maxWidth ?? (compact ? Math.round(size * 1.45) : Math.round(size * 2.1));
+
   return (
     <span
-      className={`inline-flex shrink-0 items-center justify-center overflow-hidden border border-border p-1 ${darkChip ? "bg-[#0a5c38]" : "bg-[#f5f5f7] dark:bg-white/[0.06]"} ${rounded} ${className}`}
-      style={{ height: size, minWidth: size, maxWidth: Math.round(size * 2.6) }}
+      className={`inline-flex shrink-0 items-center justify-center overflow-hidden border border-border p-1 ${
+        darkChip ? "bg-[#0a5c38]" : "bg-white dark:bg-white/92"
+      } ${rounded} ${className}`}
+      style={{ height: size, width: compact ? size : undefined, minWidth: size, maxWidth: compact ? size : resolvedMaxWidth }}
     >
       <img
         src={src}
         alt={altText}
+        width={compact ? size : resolvedMaxWidth}
+        height={size}
         loading={priority ? "eager" : "lazy"}
         decoding="async"
         onError={() => setFailed(true)}

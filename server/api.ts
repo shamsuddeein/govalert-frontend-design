@@ -6,12 +6,13 @@ import { bot, broadcastAlert , broadcastMessage} from "./telegram";
 import { jobSlug } from "../src/lib/jobSlug";
 import { hasVerificationEvidence } from "../src/lib/verification";
 import { isValidEmail } from "../src/lib/validation";
-import { facetCounts, locationMatches, searchMatches } from "../src/lib/jobFilters";
+import { facetCounts, locationMatches, normalizeLocationLabel, searchMatches } from "../src/lib/jobFilters";
 import { keywordMatches, escapeHtml } from "../src/lib/notificationLogic";
 import { agencyLogoIsInitialsFallback } from "../src/lib/agencyLogos";
-import { sendJobEmail } from "./email";
+import { sendJobEmail, sendContactEmail, sendPasswordResetEmail } from "./email";
 import {
   ensureContentMigrated,
+  extractRasterFromSvgWrapper,
   getMedia,
   storeMedia,
   parseUploadedImage,
@@ -749,6 +750,59 @@ function verifyToken(token: string, expectedType?: "access" | "refresh"): TokenP
   }
 }
 
+interface PasswordResetPayload {
+  uid: number;
+  ver: number;
+  exp: number;
+  purpose: "pwreset";
+}
+
+function createPasswordResetToken(userId: number, tokenVersion: number): string {
+  const payload: PasswordResetPayload = {
+    uid: userId,
+    ver: tokenVersion,
+    exp: Math.floor(Date.now() / 1000) + 30 * 60, // 30 minutes
+    purpose: "pwreset",
+  };
+  const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  const sig = crypto
+    .createHmac("sha256", `${requireJwtSecret()}:pwreset`)
+    .update(body)
+    .digest("base64url");
+  return `${body}.${sig}`;
+}
+
+function verifyPasswordResetToken(token: string): PasswordResetPayload | null {
+  try {
+    if (!token || token.length > 512) return null;
+    const parts = token.split(".");
+    if (parts.length !== 2) return null;
+    const [body, sig] = parts;
+    const expectedSig = crypto
+      .createHmac("sha256", `${requireJwtSecret()}:pwreset`)
+      .update(body)
+      .digest("base64url");
+    const sigBuf = Buffer.from(sig);
+    const expectedBuf = Buffer.from(expectedSig);
+    if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
+      return null;
+    }
+    const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf-8")) as PasswordResetPayload;
+    if (
+      payload.purpose !== "pwreset" ||
+      typeof payload.uid !== "number" ||
+      typeof payload.ver !== "number" ||
+      typeof payload.exp !== "number" ||
+      payload.exp < Math.floor(Date.now() / 1000)
+    ) {
+      return null;
+    }
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
 async function getAuthUser(request: Request): Promise<{ id: number; email: string; username: string; isStaff: boolean; isSuperuser: boolean } | null> {
   const authHeader = request.headers.get("authorization") || request.headers.get("Authorization") || "";
   if (!authHeader.startsWith("Bearer ")) return null;
@@ -966,7 +1020,23 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
     }
     const media = await getMedia(kind, key);
     if (!media) return jsonResponse({ error: "Media not found." }, 404);
-    const etag = `"${crypto.createHash("sha1").update(media.updatedAt || media.dataBase64.slice(0, 64)).digest("hex").slice(0, 16)}"`;
+    const wantsOg = url.searchParams.get("og") === "1";
+    let serveMime = media.mimeType;
+    let serveBase64 = media.dataBase64;
+    if (serveMime === "image/svg+xml") {
+      const unwrapped = extractRasterFromSvgWrapper(
+        Buffer.from(serveBase64, "base64").toString("utf8"),
+      );
+      if (unwrapped) {
+        serveMime = unwrapped.mimeType;
+        serveBase64 = unwrapped.dataBase64;
+      } else if (wantsOg) {
+        // Social crawlers (WhatsApp, Telegram, Facebook, X) do not render SVG
+        // og:image previews — redirect pure vector SVGs to the PNG share card.
+        return Response.redirect(`${SITE_ORIGIN}/og-share.png`, 302);
+      }
+    }
+    const etag = `"${crypto.createHash("sha1").update(`${serveMime}:${media.updatedAt || media.dataBase64.slice(0, 64)}`).digest("hex").slice(0, 16)}"`;
     const cacheControl = url.searchParams.has("v")
       ? "public, max-age=31536000, immutable"
       : "public, max-age=86400";
@@ -981,11 +1051,11 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         },
       });
     }
-    const bytes = Buffer.from(media.dataBase64, "base64");
+    const bytes = Buffer.from(serveBase64, "base64");
     return new Response(bytes, {
       status: 200,
       headers: {
-        "Content-Type": media.mimeType,
+        "Content-Type": serveMime,
         ETag: etag,
         // Versioned URLs (?v=) make long caching safe; unversioned
         // requests revalidate within a day.
@@ -1268,7 +1338,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       };
       const facets = {
         categories: facetCounts(rows.map((r) => r.agencyCategory)),
-        locations: facetCounts(rows.map((r) => r.locationState || r.portalLocationState)),
+        locations: facetCounts(rows.map((r) => normalizeLocationLabel(r.locationState || r.portalLocationState))),
         agencies: facetCounts(rows.map((r) => r.agencyAcronym)),
       };
       const pageRows = filtered.slice((page - 1) * pageSize, page * pageSize);
@@ -2156,6 +2226,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           last_name: String(user.last_name || ""),
           phone: String(webUser?.phone || ""),
           categories_of_interest: categories,
+          auth_provider: String(webUser?.auth_provider || "email"),
           is_staff: Boolean(user.is_staff),
           is_superuser: Boolean(user.is_superuser),
         });
@@ -2226,6 +2297,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           last_name: String(user.last_name || ""),
           phone: newPhone,
           categories_of_interest: parsedCats,
+          auth_provider: String(webUser?.auth_provider || "email"),
           is_staff: Boolean(user.is_staff),
           is_superuser: Boolean(user.is_superuser),
         });
@@ -2233,6 +2305,285 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         console.error("Error in PATCH /api/auth/me:", err);
         return serverError(err);
       }
+    }
+
+    // NDPA 2023 s.25 self-service account deletion (non-staff accounts only).
+    if (method === "DELETE" && pathname !== "/api/v1/admin/auth/me") {
+      try {
+        const authUser = await getAuthUser(request);
+        if (!authUser) {
+          return jsonResponse({ detail: "Authentication credentials were not provided." }, 401);
+        }
+        const userRes = await client.execute({
+          sql: "SELECT id, email, is_staff, is_superuser FROM auth_user WHERE id = ? LIMIT 1",
+          args: [authUser.id],
+        });
+        const target = userRes.rows[0] as any;
+        if (!target) {
+          return jsonResponse({ detail: "User not found." }, 404);
+        }
+        if (target.is_staff === 1 || target.is_staff === true || target.is_superuser === 1 || target.is_superuser === true) {
+          return jsonResponse({ detail: "Staff and administrator accounts cannot be self-deleted from the applicant dashboard." }, 403);
+        }
+        const existingTables = new Set(
+          ((await client.execute("SELECT name FROM sqlite_master WHERE type = 'table'").catch(() => ({ rows: [] }))).rows as any[]).map((r) => String(r.name)),
+        );
+        const deletes: { sql: string; args: any[] }[] = [
+          { sql: "DELETE FROM keyword_subscriptions WHERE LOWER(email) = LOWER(?)", args: [target.email] },
+        ];
+        if (existingTables.has("email_deliveries")) {
+          deletes.push({ sql: "DELETE FROM email_deliveries WHERE LOWER(email) = LOWER(?)", args: [target.email] });
+        }
+        if (existingTables.has("web_users_saved_jobs")) {
+          deletes.push({ sql: "DELETE FROM web_users_saved_jobs WHERE webuser_id IN (SELECT id FROM web_users WHERE user_id = ?)", args: [authUser.id] });
+        }
+        if (existingTables.has("web_notifications")) {
+          deletes.push({ sql: "DELETE FROM web_notifications WHERE user_id = ?", args: [authUser.id] });
+        }
+        if (existingTables.has("push_subscriptions")) {
+          deletes.push({ sql: "DELETE FROM push_subscriptions WHERE user_id IN (SELECT id FROM web_users WHERE user_id = ?)", args: [authUser.id] });
+        }
+        if (existingTables.has("web_users")) {
+          deletes.push({ sql: "DELETE FROM web_users WHERE user_id = ?", args: [authUser.id] });
+        }
+        deletes.push({ sql: "DELETE FROM auth_user WHERE id = ?", args: [authUser.id] });
+        await client.batch(deletes);
+        await recordAdminAudit("USER_SELF_DELETED", `web_user:${authUser.id}`, authUser.username, clientIp(request));
+        return jsonResponse({ ok: true, detail: "Your account and associated data have been permanently deleted." });
+      } catch (err: any) {
+        console.error("Error in DELETE /api/auth/me:", err);
+        return serverError(err);
+      }
+    }
+  }
+
+  // 8.6b NDPA 2023 s.25 Data Portability Export (GET /api/auth/me/export)
+  if (
+    (pathname === "/api/auth/me/export" || pathname === "/api/v1/auth/me/export") &&
+    method === "GET"
+  ) {
+    try {
+      const authUser = await getAuthUser(request);
+      if (!authUser) {
+        return jsonResponse({ detail: "Authentication credentials were not provided." }, 401);
+      }
+      const userRes = await client.execute({
+        sql: "SELECT id, username, email, first_name, last_name, date_joined, last_login FROM auth_user WHERE id = ? LIMIT 1",
+        args: [authUser.id],
+      });
+      const user: any = userRes.rows[0];
+      if (!user) return jsonResponse({ detail: "User not found." }, 404);
+      const webUser: any = await getOrCreateWebUser(Number(user.id), String(user.email));
+
+      const [savedRes, watchersRes, notifRes] = await Promise.all([
+        client.execute({
+          sql: `SELECT a.id, a.title, a.deadline, a.closing_date, a.source_url, ag.name as agency_name, ag.acronym as agency_acronym
+                FROM web_users_saved_jobs s
+                JOIN alerts a ON s.alert_id = a.id
+                LEFT JOIN agencies ag ON a.agency_id = ag.id
+                WHERE s.webuser_id = ?
+                ORDER BY s.id DESC`,
+          args: [webUser.id],
+        }).catch(() => ({ rows: [] as any[] })),
+        client.execute({
+          sql: "SELECT id, query_text as keyword, is_active, created_at FROM keyword_subscriptions WHERE LOWER(email) = LOWER(?) ORDER BY id DESC",
+          args: [user.email],
+        }).catch(() => ({ rows: [] as any[] })),
+        client.execute({
+          sql: "SELECT id, title, body, notification_type, target_url, is_read, created_at FROM web_notifications WHERE user_id = ? ORDER BY id DESC LIMIT 200",
+          args: [authUser.id],
+        }).catch(() => ({ rows: [] as any[] })),
+      ]);
+
+      return jsonResponse({
+        exported_at: new Date().toISOString(),
+        service: "RecruitmentAlert (https://www.recruitmentalert.com.ng)",
+        profile: {
+          email: String(user.email),
+          first_name: String(user.first_name || ""),
+          last_name: String(user.last_name || ""),
+          phone: String(webUser?.phone || ""),
+          auth_provider: String(webUser?.auth_provider || "email"),
+          date_joined: user.date_joined || null,
+          last_login: user.last_login || null,
+        },
+        saved_jobs: (savedRes.rows as any[]).map((r) => ({
+          ref: formatRef(Number(r.id)),
+          title: String(r.title || ""),
+          agency: String(r.agency_name || ""),
+          acronym: String(r.agency_acronym || ""),
+          deadline: r.deadline || r.closing_date || null,
+          source_url: r.source_url || null,
+        })),
+        keyword_alerts: (watchersRes.rows as any[]).map((r) => ({
+          keyword: String(r.keyword || ""),
+          is_active: Boolean(r.is_active),
+          created_at: r.created_at || null,
+        })),
+        notifications: (notifRes.rows as any[]).map((r) => ({
+          title: String(r.title || ""),
+          body: String(r.body || ""),
+          type: String(r.notification_type || ""),
+          target_url: r.target_url || null,
+          is_read: Boolean(r.is_read),
+          created_at: r.created_at || null,
+        })),
+      });
+    } catch (err: any) {
+      console.error("Error in GET /api/auth/me/export:", err);
+      return serverError(err);
+    }
+  }
+
+  // 8.6c Password Reset Request & Confirm (stateless 30-min HMAC tokens bound to token_version)
+  if (
+    (pathname === "/api/auth/password-reset/request" || pathname === "/api/v1/auth/password-reset/request") &&
+    method === "POST"
+  ) {
+    try {
+      const ip = clientIp(request);
+      if (rateLimited(`pwreset_ip|${ip}`, 5, 15 * 60 * 1000)) {
+        return jsonResponse({ ok: false, detail: "Too many password reset requests. Please try again in 15 minutes." }, 429);
+      }
+      const body = await request.json().catch(() => ({}));
+      const email = String(body.email || "").trim().toLowerCase();
+      if (!isValidEmail(email)) {
+        return jsonResponse({ ok: false, detail: "Please enter a valid email address." }, 400);
+      }
+      if (!process.env.RESEND_API_KEY) {
+        return jsonResponse(
+          {
+            ok: false,
+            detail: "Automated password reset email is temporarily unavailable. Contact contact@recruitmentalert.com.ng and we will help recover your account.",
+          },
+          503,
+        );
+      }
+      const genericOk = {
+        ok: true,
+        detail: "If an account matches that email, a password reset link has been sent. Check your inbox and spam folder (valid for 30 minutes).",
+      };
+      if (rateLimited(`pwreset_email|${email}`, 3, 15 * 60 * 1000)) {
+        return jsonResponse(genericOk);
+      }
+
+      const hasVer = await ensureAuthTokenVersionColumn();
+      const userRes = await client.execute({
+        sql: "SELECT id, email, is_active, is_staff, is_superuser, token_version FROM auth_user WHERE LOWER(email) = ? LIMIT 1",
+        args: [email],
+      });
+      const user = userRes.rows[0] as any;
+      if (user && user.is_active !== 0 && !user.is_staff && !user.is_superuser) {
+        const ver = hasVer ? Number(user.token_version || 0) : 0;
+        const resetToken = createPasswordResetToken(Number(user.id), ver);
+        const resetUrl = `${SITE_ORIGIN}/forgot-password?token=${encodeURIComponent(resetToken)}`;
+        await sendPasswordResetEmail(String(user.email), resetUrl).catch((err) => {
+          console.warn("Password reset email failed:", err);
+        });
+      }
+      return jsonResponse(genericOk);
+    } catch (err: any) {
+      console.error("Error in POST /api/auth/password-reset/request:", err);
+      return serverError(err);
+    }
+  }
+
+  if (
+    (pathname === "/api/auth/password-reset/confirm" || pathname === "/api/v1/auth/password-reset/confirm") &&
+    method === "POST"
+  ) {
+    try {
+      const ip = clientIp(request);
+      if (rateLimited(`pwreset_confirm|${ip}`, 10, 15 * 60 * 1000)) {
+        return jsonResponse({ ok: false, detail: "Too many reset attempts. Please wait a few minutes." }, 429);
+      }
+      const body = await request.json().catch(() => ({}));
+      const token = String(body.token || "").trim();
+      const newPassword = String(body.new_password || "");
+      if (!token) {
+        return jsonResponse({ ok: false, detail: "Missing reset token. Please request a new reset link." }, 400);
+      }
+      if (newPassword.length < 8 || !/\d/.test(newPassword)) {
+        return jsonResponse({ ok: false, detail: "New password must be at least 8 characters and include at least 1 number." }, 400);
+      }
+      if (newPassword.length > 128) {
+        return jsonResponse({ ok: false, detail: "Password must be at most 128 characters long." }, 400);
+      }
+      const payload = verifyPasswordResetToken(token);
+      if (!payload) {
+        return jsonResponse({ ok: false, detail: "This reset link is invalid or has expired. Please request a new link." }, 400);
+      }
+      const hasVer = await ensureAuthTokenVersionColumn();
+      const userRes = await client.execute({
+        sql: "SELECT id, username, is_active, is_staff, is_superuser, token_version FROM auth_user WHERE id = ? LIMIT 1",
+        args: [payload.uid],
+      });
+      const user = userRes.rows[0] as any;
+      if (!user || user.is_active === 0 || user.is_staff || user.is_superuser) {
+        return jsonResponse({ ok: false, detail: "This reset link is invalid or has expired." }, 400);
+      }
+      if (hasVer && Number(user.token_version || 0) !== payload.ver) {
+        return jsonResponse({ ok: false, detail: "This reset link has already been used or superseded. Please request a new link." }, 400);
+      }
+      const newHash = await hashPassword(newPassword);
+      const nextVersion = Number(user.token_version || 0) + 1;
+      if (hasVer) {
+        await client.execute({
+          sql: "UPDATE auth_user SET password = ?, token_version = ? WHERE id = ?",
+          args: [newHash, nextVersion, user.id],
+        });
+      } else {
+        await client.execute({
+          sql: "UPDATE auth_user SET password = ? WHERE id = ?",
+          args: [newHash, user.id],
+        });
+      }
+      await recordAdminAudit("PASSWORD_RESET", `user:${user.id}`, String(user.username || user.id), ip);
+      return jsonResponse({ ok: true, detail: "Your password has been updated. You can now sign in." });
+    } catch (err: any) {
+      console.error("Error in POST /api/auth/password-reset/confirm:", err);
+      return serverError(err);
+    }
+  }
+
+  // 8.6d Public Contact & Scam Report Form Submission
+  if (pathname === "/api/v1/contact" && method === "POST") {
+    try {
+      const ip = clientIp(request);
+      if (rateLimited(`contact|${ip}`, 5, 15 * 60 * 1000)) {
+        return jsonResponse({ ok: false, detail: "Too many messages submitted recently. Please wait 15 minutes or email contact@recruitmentalert.com.ng directly." }, 429);
+      }
+      const body = await request.json().catch(() => ({}));
+      const name = String(body.name || "").trim().slice(0, 120);
+      const email = String(body.email || "").trim().toLowerCase().slice(0, 160);
+      const department = String(body.department || "Enquiry").trim().slice(0, 80);
+      const subject = String(body.subject || "").trim().slice(0, 180);
+      const message = String(body.message || "").trim().slice(0, 4000);
+
+      if (!name || !subject || !message) {
+        return jsonResponse({ ok: false, detail: "Name, subject, and message are required." }, 400);
+      }
+      if (!isValidEmail(email)) {
+        return jsonResponse({ ok: false, detail: "Please enter a valid reply email address." }, 400);
+      }
+
+      const emailRes = await sendContactEmail({ name, email, department, subject, message });
+      await recordAdminAudit(
+        "CONTACT_SUBMITTED",
+        `[${department}] ${subject} (from ${email})`.slice(0, 240),
+        name.slice(0, 60),
+        ip,
+      );
+      return jsonResponse({
+        ok: true,
+        emailed: emailRes.sent,
+        detail: emailRes.sent
+          ? "Message delivered to the RecruitmentAlert review desk."
+          : "Message logged by RecruitmentAlert.",
+      });
+    } catch (err: any) {
+      console.error("Error in POST /api/v1/contact:", err);
+      return serverError(err);
     }
   }
 
@@ -2259,8 +2610,8 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       if (oldPassword.length > 128 || newPassword.length > 128) {
         return jsonResponse({ detail: "Password must be at most 128 characters long." }, 400);
       }
-      if (newPassword.length < 8) {
-        return jsonResponse({ detail: "New password must be at least 8 characters long." }, 400);
+      if (newPassword.length < 8 || !/\d/.test(newPassword)) {
+        return jsonResponse({ detail: "New password must be at least 8 characters and include at least 1 number." }, 400);
       }
 
       const hasVer = await ensureAuthTokenVersionColumn();
@@ -3702,7 +4053,7 @@ if (
       // Validate uploaded logo BEFORE inserting the agency row.
       let parsedLogo: { mimeType: string; dataBase64: string } | null = null;
       if (body.logo_data_url) {
-        const parsed = parseUploadedImage(body.logo_data_url);
+        const parsed = parseUploadedImage(body.logo_data_url, "logo");
         if (!parsed.ok) return jsonResponse({ error: parsed.error }, 400);
         parsedLogo = parsed;
       }
@@ -3787,7 +4138,7 @@ if (
       }
       if (body.logo_data_url) {
         const [existingAgency] = await db.select().from(agencies).where(eq(agencies.id, id)).limit(1);
-        const parsed = parseUploadedImage(body.logo_data_url);
+        const parsed = parseUploadedImage(body.logo_data_url, "logo");
         if (!parsed.ok) return jsonResponse({ error: parsed.error }, 400);
         const key = String(updateData.slug || existingAgency?.slug || existingAgency?.acronym || id).toLowerCase();
         updateData.logoUrl = await storeMedia("logo", key, parsed.mimeType, parsed.dataBase64);
