@@ -188,6 +188,46 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
       { question: "Should I pay for NIMC recruitment?", answer: "No. Beware fake recruitment news and do not pay anybody." },
     ],
   },
+  nda: {
+    checkedLabel: "Checked 15 Dec 2026",
+    headline: "NDA 79 Regular Course applications are open. Apply by 29 Apr 2027.",
+    summary:
+      "The Nigerian Defence Academy 79 Regular Course application opened on 23 Nov 2026. Media reports of the advert give a closing date of 30 Apr 2027, but the official application portal listing shows 29 Apr 2027 — apply by 29 Apr 2027 to be safe. Application fee is ₦7,100. Screening is reported for 8 June 2027.",
+    lastExercise: "79 Regular Course: opened 23 Nov 2026. Portal shows closing 29 Apr 2027; advert reports say 30 Apr 2027.",
+    officialPortalLabel: "rc.nda.edu.ng",
+    officialPortalUrl: "https://rc.nda.edu.ng",
+    howToCheck:
+      "Apply only on rc.nda.edu.ng: download the advert, create an account, pay the ₦7,100 fee through Remita (RRR), verify your NIN, fill the form, submit, then download your acknowledgement and LGA forms. Eligibility reported from the advert: age 17–21 by Aug 2027, single, five O'Level credits including English and Mathematics in not more than two sittings, UTME score 210 for Engineering and 180 for other courses. Confirm every requirement in the official advert before you pay.",
+    warning:
+      "The ₦7,100 fee is paid only through the official portal Remita process. Do not pay any person, agent or WhatsApp number for admission, screening or a slot.",
+    nextStep:
+      "Next step: complete your application on rc.nda.edu.ng by 29 Apr 2027 and keep your acknowledgement form. Screening is reported for 8 June 2027 — confirm on the portal.",
+    faqs: [
+      { question: "Is NDA recruiting now?", answer: "Yes. The 79 Regular Course application opened 23 Nov 2026 on rc.nda.edu.ng. The portal shows closing 29 Apr 2027 while advert reports say 30 Apr 2027, so apply by 29 Apr 2027. Checked 15 Dec 2026." },
+      { question: "How much is the NDA application fee?", answer: "₦7,100, paid through Remita (RRR) on the official portal rc.nda.edu.ng only." },
+      { question: "How do I apply for NDA 79 Regular Course?", answer: "On rc.nda.edu.ng: download the advert, create an account, pay via Remita, verify NIN, fill and submit the form, then download acknowledgement and LGA forms." },
+    ],
+  },
+  fcsc: {
+    checkedLabel: "Checked 15 Dec 2026",
+    headline: "FCSC is not recruiting now. CBT date still not announced.",
+    summary:
+      "The Federal Civil Service Commission is not taking new applications. Its last exercise — 70 positions across 19 MDAs advertised in January 2025 — closed on 17 Mar 2025 after extension. The shortlist came out in July 2025, but the computer-based test had still not held and no CBT date had been announced in updates checked up to late 2026. The old vacancy listing still showing on the portal is that closed 2025 exercise, not a new opening.",
+    lastExercise: "Last exercise: 70 positions in 19 MDAs, closed 17 Mar 2025. Shortlist out July 2025; CBT pending, no date.",
+    officialPortalLabel: "recruitment.fedcivilservice.gov.ng",
+    officialPortalUrl: "https://recruitment.fedcivilservice.gov.ng",
+    howToCheck:
+      "If you applied in 2025, sign in on recruitment.fedcivilservice.gov.ng and watch your registered email for the CBT announcement. Do not start a new application from the old listing.",
+    warning:
+      "FCSC recruitment is free. Beware fake FCSC portals and anyone asking for money for shortlisting or CBT slots.",
+    nextStep:
+      "Next step: shortlisted candidates should await the official CBT date on the FCSC portal. Everyone else should wait for a new official advert.",
+    faqs: [
+      { question: "Is FCSC recruiting now?", answer: "No. The last FCSC exercise closed on 17 Mar 2025. The shortlist came out in July 2025 and the CBT date is still not announced. Checked 15 Dec 2026." },
+      { question: "Has the FCSC shortlist come out?", answer: "Yes, in July 2025. The computer-based test for shortlisted candidates had not held and no date was announced in updates checked." },
+      { question: "How do I check my FCSC status?", answer: "Sign in on recruitment.fedcivilservice.gov.ng and watch your registered email for the CBT announcement." },
+    ],
+  },
 
 };
 

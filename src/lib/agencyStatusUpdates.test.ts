@@ -18,6 +18,8 @@ describe("getAgencyStatusUpdate", () => {
     ["psc", "npfapplication.psc.gov.ng"],
     ["npf", "npfapplication.psc.gov.ng"],
     ["nimc", "nimc.gov.ng"],
+    ["nda", "rc.nda.edu.ng"],
+    ["fcsc", "recruitment.fedcivilservice.gov.ng"],
   ])("returns checked status for %s", (slug, portal) => {
     const update = getAgencyStatusUpdate(slug);
     expect(update?.checkedLabel).toBe("Checked 15 Dec 2026");
