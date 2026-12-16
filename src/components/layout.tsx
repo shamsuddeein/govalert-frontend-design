@@ -380,7 +380,6 @@ export function Footer() {
       heading: "About",
       links: [
         { label: "About RecruitmentAlert", to: "/about" },
-        { label: "Built by Shamsuddeen Yusuf", to: "/shamsuddeen" },
         { label: "Privacy Policy", to: "/privacy" },
         { label: "Terms of Service", to: "/terms" },
       ],
