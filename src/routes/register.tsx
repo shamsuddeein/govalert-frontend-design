@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { Nav, Footer } from "../components/layout";
-import { User, Mail, Lock, ArrowRight, Eye, EyeOff, CheckCircle2 } from "lucide-react";
+import { User, Mail, Lock, ArrowRight, Eye, EyeOff, CheckCircle2, Bell } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../lib/api";
 import { cn } from "../lib/utils";
@@ -51,6 +51,7 @@ function RegisterPage() {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [agreeError, setAgreeError] = useState(false);
 
   const goToNextPath = () => {
     const [pathname, query = ""] = nextPath.split("?");
@@ -129,6 +130,7 @@ function RegisterPage() {
       return;
     }
     if (!agree) {
+      setAgreeError(true);
       const msg = "You must agree to the Terms of Service and Privacy Policy.";
       setFormError(msg);
       toast.error(msg);
@@ -164,13 +166,13 @@ function RegisterPage() {
         noindex
       />
       <Nav />
-      <main id="main-content" tabIndex={-1} className="flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-8 sm:py-12 md:py-16 outline-none">
-        <div className="w-full max-w-md rounded-[18px] bg-card border border-border p-5 sm:p-8 relative shadow-sm">
-          <div className="mb-4">
+      <main id="main-content" tabIndex={-1} className="flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-6 sm:py-8 md:py-10 outline-none">
+        <div className="w-full max-w-md rounded-[18px] bg-card border border-border p-5 sm:p-6 relative shadow-sm">
+          <div className="mb-3">
             <BackButton to="/" label="Back to Home" />
           </div>
-          <div className="text-center mb-6">
-            <div className="flex items-center justify-center gap-2 mb-3 select-none">
+          <div className="text-center mb-4">
+            <div className="flex items-center justify-center gap-2 mb-2 select-none">
               <span className="text-xl font-extrabold tracking-tight text-primary">
                 RecruitmentAlert
               </span>
@@ -189,13 +191,13 @@ function RegisterPage() {
             <GoogleAuthButton onCredential={handleGoogleCredential} text="signup_with" disabled={googleLoading || loading} />
           </div>
 
-          <div className="my-5 flex w-full items-center gap-3" aria-hidden="true">
+          <div className="my-4 flex w-full items-center gap-3" aria-hidden="true">
             <span className="h-px flex-1 bg-border" />
             <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">or with email</span>
             <span className="h-px flex-1 bg-border" />
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-3.5">
             <div className="flex flex-col gap-1.5">
               <label htmlFor="register-name" className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                 Full Name
@@ -236,6 +238,39 @@ function RegisterPage() {
               </div>
             </div>
 
+            {keywordParam ? (
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="register-keyword" className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  Keyword or agency
+                </label>
+                <div className="relative">
+                  <Bell className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" aria-hidden="true" />
+                  <input
+                    id="register-keyword"
+                    name="keyword"
+                    type="text"
+                    required
+                    maxLength={100}
+                    placeholder="e.g. Customs, nursing, Kaduna"
+                    value={keyword}
+                    onChange={(e) => setKeyword(e.target.value)}
+                    className="w-full min-h-[44px] rounded-[10px] border border-border bg-background py-2.5 pl-10 pr-4 text-base sm:text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus-visible:ring-2 focus-visible:ring-primary/30"
+                  />
+                </div>
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Use “all openings” to follow every new alert.{" "}
+                  <a
+                    href="https://t.me/RecruitmentAlertch"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 whitespace-nowrap font-semibold text-primary hover:underline underline-offset-4"
+                  >
+                    Or follow on Telegram <span aria-hidden="true">›</span>
+                  </a>
+                </p>
+              </div>
+            ) : null}
+
             <div className="flex flex-col gap-1.5">
               <label htmlFor="register-password" className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                 Password
@@ -272,7 +307,7 @@ function RegisterPage() {
               <div
                 id="password-requirements"
                 aria-live="polite"
-                className="mt-1 rounded-[10px] bg-muted/70 border border-border/60 p-2.5 space-y-1.5 font-sans"
+                className="mt-1 rounded-[10px] bg-muted/70 border border-border/60 p-2 space-y-1 font-sans"
               >
                 <div className="flex items-center gap-2">
                   <CheckCircle2
@@ -350,36 +385,6 @@ function RegisterPage() {
               </div>
             </div>
 
-            {keywordParam ? (
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="register-keyword" className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                  Keyword or agency
-                </label>
-                <input
-                  id="register-keyword"
-                  name="keyword"
-                  type="text"
-                  required
-                  maxLength={100}
-                  placeholder="e.g. Customs, nursing, Kaduna"
-                  value={keyword}
-                  onChange={(e) => setKeyword(e.target.value)}
-                  className="w-full min-h-[44px] rounded-full border border-border bg-background px-5 py-2.5 text-base sm:text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus-visible:ring-2 focus-visible:ring-primary/30"
-                />
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  Use “all openings” to follow every new alert.{" "}
-                  <a
-                    href="https://t.me/RecruitmentAlertch"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="font-semibold text-primary hover:underline underline-offset-4"
-                  >
-                    Or follow on Telegram ›
-                  </a>
-                </p>
-              </div>
-            ) : null}
-
             <label
               htmlFor="agree"
               className="flex min-h-[44px] items-start gap-2.5 py-1.5 text-xs text-muted-foreground leading-relaxed select-none cursor-pointer"
@@ -388,9 +393,13 @@ function RegisterPage() {
                 id="agree"
                 name="agree"
                 type="checkbox"
-                required
+                aria-invalid={agreeError && !agree ? true : undefined}
+                aria-describedby={agreeError && !agree ? "agree-error" : undefined}
                 checked={agree}
-                onChange={(e) => setAgree(e.target.checked)}
+                onChange={(e) => {
+                  setAgree(e.target.checked);
+                  if (e.target.checked) setAgreeError(false);
+                }}
                 className="mt-0.5 size-4 shrink-0 rounded border-border accent-primary"
               />
               <span>
@@ -405,6 +414,12 @@ function RegisterPage() {
                 .
               </span>
             </label>
+
+            {agreeError && !agree ? (
+              <p id="agree-error" role="alert" className="text-xs font-medium text-destructive">
+                Please agree to the Terms of Service and Privacy Policy to continue.
+              </p>
+            ) : null}
 
             {formError && (
               <div
@@ -425,7 +440,7 @@ function RegisterPage() {
             </button>
           </form>
 
-          <div className="mt-7 border-t border-border pt-5 text-center text-[13px] text-muted-foreground">
+          <div className="mt-5 border-t border-border pt-4 text-center text-[13px] text-muted-foreground">
             Already have an account?{" "}
             <Link
               to="/sign-in"
