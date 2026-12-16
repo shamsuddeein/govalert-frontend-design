@@ -13,6 +13,14 @@ export interface AgencyStatusUpdate {
   howToCheck: string;
   warning: string;
   nextStep: string;
+  // True only when applications are open right now on the official
+  // portal (checked). The agency template must not then tell readers
+  // to wait for an alert or that no application is open.
+  applicationsOpen?: boolean;
+  // Set when the official process charges a fee, so the template's
+  // generic "government recruitment is free" line is replaced with
+  // the checked truth instead of contradicting the status box.
+  feeAnswer?: string;
   faqs: { question: string; answer: string }[];
 }
 
@@ -212,6 +220,9 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
       "The ₦7,100 fee is paid only through the official portal Remita process. Do not pay any person, agent or WhatsApp number for admission, screening or a slot.",
     nextStep:
       "Next step: complete your application on rc.nda.edu.ng by 29 Apr 2027 and keep your acknowledgement form. Screening is reported for 8 June 2027 — confirm on the portal.",
+    applicationsOpen: true,
+    feeAnswer:
+      "No. NDA Regular Course admission charges a ₦7,100 application fee, paid only through Remita (RRR) on the official portal rc.nda.edu.ng. Do not pay any person, agent or WhatsApp number for admission, screening or a slot.",
     faqs: [
       { question: "Is NDA recruiting now?", answer: "Yes. The 79 Regular Course application opened 23 Nov 2026 on rc.nda.edu.ng. The portal shows closing 29 Apr 2027 while advert reports say 30 Apr 2027, so apply by 29 Apr 2027. Checked 15 Dec 2026." },
       { question: "How much is the NDA application fee?", answer: "₦7,100, paid through Remita (RRR) on the official portal rc.nda.edu.ng only." },
@@ -450,4 +461,71 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
 export function getAgencyStatusUpdate(slug: string | null | undefined): AgencyStatusUpdate | null {
   if (!slug) return null;
   return AGENCY_STATUS_UPDATES[slug.toLowerCase()] ?? null;
+}
+
+// Related checked status pages, for internal linking between agency
+// hubs that readers compare (the CDCFIB services share one exercise;
+// the armed forces intakes are searched together). Only slugs with a
+// checked status update above belong here.
+const RELATED_STATUS_SLUGS: Record<string, string[]> = {
+  cdcfib: ["nis", "nscdc", "ffs", "ncos"],
+  nis: ["cdcfib", "nscdc", "ffs", "ncos"],
+  nscdc: ["cdcfib", "nis", "ffs", "ncos"],
+  ffs: ["cdcfib", "nis", "nscdc", "ncos"],
+  ncos: ["cdcfib", "nis", "nscdc", "ffs"],
+  psc: ["npf", "cdcfib", "frsc"],
+  npf: ["psc", "cdcfib", "frsc"],
+  army: ["navy", "naf", "nda"],
+  navy: ["army", "naf", "nda"],
+  naf: ["army", "navy", "nda"],
+  nda: ["army", "navy", "naf"],
+  efcc: ["icpc", "ndlea", "ncs"],
+  icpc: ["efcc", "ndlea", "fcsc"],
+  ndlea: ["efcc", "icpc", "cdcfib"],
+  ncs: ["nis", "efcc", "frsc"],
+  frsc: ["npf", "cdcfib", "ncs"],
+  fcsc: ["inec", "nimc", "nafdac"],
+  inec: ["fcsc", "nimc", "npf"],
+  nimc: ["fcsc", "inec", "nafdac"],
+  nafdac: ["nimc", "fcsc", "ndlea"],
+  nnpc: ["cbn", "ncs", "fcsc"],
+  cbn: ["nnpc", "fcsc", "nimc"],
+};
+
+const STATUS_LINK_LABELS: Record<string, string> = {
+  efcc: "EFCC",
+  ncs: "Customs (NCS)",
+  navy: "Nigerian Navy",
+  army: "Nigerian Army",
+  naf: "Air Force (NAF)",
+  psc: "Police Service Commission",
+  npf: "Nigeria Police (NPF)",
+  nimc: "NIMC",
+  nda: "NDA",
+  fcsc: "FCSC",
+  cdcfib: "CDCFIB",
+  nis: "Immigration (NIS)",
+  nscdc: "Civil Defence (NSCDC)",
+  ffs: "Fire Service (FFS)",
+  ncos: "Correctional Service (NCoS)",
+  frsc: "FRSC",
+  ndlea: "NDLEA",
+  inec: "INEC",
+  nnpc: "NNPC",
+  cbn: "CBN",
+  icpc: "ICPC",
+  nafdac: "NAFDAC",
+};
+
+export function getRelatedAgencyStatusLinks(
+  slug: string | null | undefined,
+): { slug: string; label: string }[] {
+  if (!slug) return [];
+  const key = slug.toLowerCase();
+  return (RELATED_STATUS_SLUGS[key] ?? [])
+    .filter((related) => related !== key && getAgencyStatusUpdate(related))
+    .map((related) => ({
+      slug: related,
+      label: `${STATUS_LINK_LABELS[related] ?? related.toUpperCase()} recruitment status`,
+    }));
 }

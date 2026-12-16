@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getAgencyStatusUpdate } from "./agencyStatusUpdates";
+import { getAgencyStatusUpdate, getRelatedAgencyStatusLinks } from "./agencyStatusUpdates";
 
 describe("getAgencyStatusUpdate", () => {
   it("returns the checked EFCC status update", () => {
@@ -40,6 +40,25 @@ describe("getAgencyStatusUpdate", () => {
     expect(update?.checkedDate).toBe("2026-12-15");
     expect(update?.officialPortalUrl).toContain(portal);
     expect(update?.faqs.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("marks NDA applications open with the checked fee, not free", () => {
+    const update = getAgencyStatusUpdate("nda");
+    expect(update?.applicationsOpen).toBe(true);
+    expect(update?.feeAnswer).toContain("₦7,100");
+    expect(update?.feeAnswer).not.toContain("Government recruitment is free");
+  });
+
+  it("links related checked status pages without self-links", () => {
+    const links = getRelatedAgencyStatusLinks("cdcfib");
+    expect(links.map((l) => l.slug)).toEqual(["nis", "nscdc", "ffs", "ncos"]);
+    for (const link of links) {
+      expect(link.slug).not.toBe("cdcfib");
+      expect(getAgencyStatusUpdate(link.slug)).not.toBeNull();
+      expect(link.label).toContain("recruitment status");
+    }
+    expect(getRelatedAgencyStatusLinks("unknown-agency")).toEqual([]);
+    expect(getRelatedAgencyStatusLinks(null)).toEqual([]);
   });
 
   it("returns null for agencies without a checked update", () => {

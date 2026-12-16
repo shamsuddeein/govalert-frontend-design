@@ -58,6 +58,7 @@ export const Route = createFileRoute("/")({
 const POPULAR_AGENCY_PORTALS: Array<{ label: string; slug: string }> = [
   { label: "NNPC", slug: "nnpc" },
   { label: "Customs", slug: "ncs" },
+  { label: "NDA", slug: "nda" },
   { label: "EFCC", slug: "efcc" },
   { label: "Police", slug: "npf" },
   { label: "CBN", slug: "cbn" },

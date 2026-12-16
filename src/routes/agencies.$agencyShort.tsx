@@ -5,7 +5,7 @@ import { StatusBadge, KeywordSubscriptionForm, type Status } from "../components
 import { api, ApiAgency, safeExternalUrl, validateAndSanitizeAgency } from "../lib/api";
 import { advertStatesApplicationFree, classifyInstitution } from "../lib/jobTruth";
 import { getAgencyProfileDescription } from "../lib/agencyProfiles";
-import { getAgencyStatusUpdate } from "../lib/agencyStatusUpdates";
+import { getAgencyStatusUpdate, getRelatedAgencyStatusLinks } from "../lib/agencyStatusUpdates";
 import { fetchAgencyDetailForSsr, fetchAgencyJobsForSsr } from "../lib/ssr-data";
 import { safeFormatDate, closingLabel, daysLeftLabel, isJobClosed , urgencyClass } from "../lib/formatDate";
 import { OfficialSourceLink } from "../components/OfficialSourceLink";
@@ -200,6 +200,15 @@ function AgencyProfilePage() {
 
   const statusUpdate = !isRecruiting ? getAgencyStatusUpdate(agency.slug) : null;
 
+  // A checked status update carries the portal we verified; it wins
+  // over the database portal_url in every generic template line, so
+  // the page never names two different official portals (Customs:
+  // checked customs.gov.ng vs stored updates.customs.gov.ng).
+  const effectivePortalUrl = statusUpdate?.officialPortalUrl ?? safePortalUrl;
+  const effectivePortalHostname = statusUpdate?.officialPortalLabel ?? portalHostname;
+  const applicationsOpen = Boolean(statusUpdate?.applicationsOpen);
+  const relatedStatusLinks = statusUpdate ? getRelatedAgencyStatusLinks(agency.slug) : [];
+
   const statusAnswer = statusUpdate
     ? statusUpdate.summary
     : isRecruiting
@@ -215,14 +224,15 @@ function AgencyProfilePage() {
         : `Not on RecruitmentAlert. We have no opening to show you today. That is not the same as saying they will never recruit — nothing official has reached us yet.`;
 
   const whatToDoNow =
-    !isRecruiting && safePortalUrl
-      ? `Sign up below to save this agency keyword. Email sending has not started yet; Telegram alerts continue. Check ${portalHostname} yourself from time to time.`
-      : !isRecruiting
-        ? `Sign up below to save this agency keyword. Email sending has not started yet; Telegram alerts continue.`
-        : "";
+    applicationsOpen || isRecruiting
+      ? ""
+      : effectivePortalUrl
+        ? `Sign up below to save this agency keyword. Email sending has not started yet; Telegram alerts continue. Check ${effectivePortalHostname} yourself from time to time.`
+        : `Sign up below to save this agency keyword. Email sending has not started yet; Telegram alerts continue.`;
 
-  const freeAnswer =
-    institution.kind === "private-university"
+  const freeAnswer = statusUpdate?.feeAnswer
+    ? statusUpdate.feeAnswer
+    : institution.kind === "private-university"
       ? `${agency.name} is a private university, not a government job. Check the employer's advert before you apply, and never pay any third party or agent for a form, a slot or a shortlist.`
       : institution.kind === "private-company"
         ? isNbPrivateFree
@@ -250,8 +260,8 @@ function AgencyProfilePage() {
             { "@type": "Question", name: `Is ${agency.acronym} recruiting now?`, acceptedAnswer: { "@type": "Answer", text: statusAnswer } },
           ]),
       { "@type": "Question", name: `Is ${agency.acronym} recruitment free?`, acceptedAnswer: { "@type": "Answer", text: freeAnswer } },
-      ...(portalHostname
-        ? [{ "@type": "Question", name: `What is the official ${agency.acronym} portal?`, acceptedAnswer: { "@type": "Answer", text: isRecruiting ? `Open the ${agency.acronym} job on this page first and read the full advert. The employer link is at the end of the job page — apply only there, never through a WhatsApp number or anybody asking for money.` : `The official portal linked from this page is ${portalHostname}. Apply only there or through the employer link on a job page — never through a WhatsApp number or anybody asking for money.` } }]
+      ...(effectivePortalHostname
+        ? [{ "@type": "Question", name: `What is the official ${agency.acronym} portal?`, acceptedAnswer: { "@type": "Answer", text: isRecruiting ? `Open the ${agency.acronym} job on this page first and read the full advert. The employer link is at the end of the job page — apply only there, never through a WhatsApp number or anybody asking for money.` : `The official portal linked from this page is ${effectivePortalHostname}. Apply only there or through the employer link on a job page — never through a WhatsApp number or anybody asking for money.` } }]
         : []),
     ],
   };
@@ -261,9 +271,9 @@ function AgencyProfilePage() {
     "@type": institution.isPrivate ? "Organization" : "GovernmentOrganization",
     name: agency.name,
     alternateName: agency.acronym,
-    url: safePortalUrl || `https://www.recruitmentalert.com.ng/agencies/${canonicalAgencySlug}`,
+    url: effectivePortalUrl || `https://www.recruitmentalert.com.ng/agencies/${canonicalAgencySlug}`,
     description: agencyDescription,
-    sameAs: safePortalUrl || undefined,
+    sameAs: effectivePortalUrl || undefined,
   };
 
   const breadcrumbSchema = {
@@ -312,12 +322,12 @@ function AgencyProfilePage() {
 
         {/* Official Portal Link — only when a verified portal URL exists AND
             no job is open; with an open job, the job page comes first */}
-        {safePortalUrl && !isRecruiting && (
+        {effectivePortalUrl && !isRecruiting && !applicationsOpen && (
           <div className="mt-5">
             <OfficialSourceLink
-              url={safePortalUrl}
+              url={effectivePortalUrl}
               agencyShort={agency.acronym}
-              label={portalHostname || "Official Portal"}
+              label={effectivePortalHostname || "Official Portal"}
               className="text-[14px]"
             />
           </div>
@@ -363,7 +373,9 @@ function AgencyProfilePage() {
             <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">{whatToDoNow}</p>
           )}
           <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">
-            {institution.kind === "private-university" ? (
+            {statusUpdate?.feeAnswer ? (
+              <>{statusUpdate.feeAnswer}</>
+            ) : institution.kind === "private-university" ? (
               <>
                 <span className="font-bold text-foreground">Private university, not a government job.</span> Check the advert before you apply, and do not pay any third party for a form or shortlist.
               </>
@@ -428,10 +440,14 @@ function AgencyProfilePage() {
             <div className="mt-5 flex flex-col items-center justify-center rounded-[16px] bg-muted/60 dark:bg-card border border-border/70 p-6 sm:p-10 text-center space-y-5">
               <div className="space-y-1.5 max-w-md">
                 <h3 className="text-[17px] font-semibold text-foreground">
-                  Sign up for {agency.acronym} alerts
+                  {applicationsOpen
+                    ? `${agency.acronym} applications are open`
+                    : `Sign up for ${agency.acronym} alerts`}
                 </h3>
                 <p className="text-[14px] text-muted-foreground">
-                  Create a free account to save this agency. Email sending has not started yet; Telegram alerts continue.
+                  {applicationsOpen
+                    ? `${statusUpdate?.headline} Apply only on the official portal in the status above. You can also save this agency for future alerts.`
+                    : "Create a free account to save this agency. Email sending has not started yet; Telegram alerts continue."}
                 </p>
               </div>
               <KeywordSubscriptionForm queryText={agency.acronym} headline="" description="" />
@@ -450,10 +466,10 @@ function AgencyProfilePage() {
           </h2>
           <ol className="mt-4 list-decimal space-y-3 pl-5 text-[14px] leading-relaxed text-muted-foreground">
             <li>
-              {portalHostname && !isRecruiting ? (
+              {effectivePortalHostname && !isRecruiting ? (
                 <>
                   Start from the official portal:{" "}
-                  <span className="font-semibold text-foreground">{portalHostname}</span>. A real{" "}
+                  <span className="font-semibold text-foreground">{effectivePortalHostname}</span>. A real{" "}
                   {agency.acronym} advert is announced there or on the employer link shown on the job
                   page above.
                 </>
@@ -473,7 +489,9 @@ function AgencyProfilePage() {
               Check the closing date before you start.{" "}
               {isRecruiting
                 ? `The open ${agency.acronym} job above closes ${soonestClosing}.`
-                : `No ${agency.acronym} job is open on RecruitmentAlert right now, so any advert claiming applications are open today needs checking on the official source first.`}
+                : applicationsOpen
+                  ? `${agency.acronym} applications are open now. ${statusUpdate?.headline} Apply only on ${effectivePortalHostname}.`
+                  : `No ${agency.acronym} job is open on RecruitmentAlert right now, so any advert claiming applications are open today needs checking on the official source first.`}
             </li>
             <li>{freeAnswer}</li>
           </ol>
@@ -487,7 +505,52 @@ function AgencyProfilePage() {
             <Link to="/agencies" className="text-primary hover:underline underline-offset-4">
               Other agencies and portals <span aria-hidden="true">›</span>
             </Link>
+            <Link
+              to="/blog/$slug"
+              params={{ slug: "documents-to-prepare-before-government-recruitment" }}
+              className="text-primary hover:underline underline-offset-4"
+            >
+              Documents to prepare <span aria-hidden="true">›</span>
+            </Link>
           </div>
+          {relatedStatusLinks.length > 0 && (
+            <div className="mt-6">
+              <h3 className="text-[15px] font-bold tracking-tight text-foreground">
+                Related recruitment status
+              </h3>
+              <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-[14px] font-semibold">
+                {relatedStatusLinks.map((related) => (
+                  <Link
+                    key={related.slug}
+                    to="/agencies/$agencyShort"
+                    params={{ agencyShort: related.slug }}
+                    className="text-primary hover:underline underline-offset-4"
+                  >
+                    {related.label} <span aria-hidden="true">›</span>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* Visible FAQ — the same questions carried in FAQ schema above;
+            schema without visible content earns no rich result. */}
+        <Divider />
+        <section aria-label={`${agency.acronym} recruitment questions`}>
+          <h2 className="text-[22px] font-bold tracking-tight text-foreground">
+            {agency.acronym} recruitment questions
+          </h2>
+          <dl className="mt-4 space-y-5">
+            {faqSchema.mainEntity.map((item) => (
+              <div key={item.name}>
+                <dt className="text-[15px] font-semibold text-foreground">{item.name}</dt>
+                <dd className="mt-1 text-[14px] leading-relaxed text-muted-foreground">
+                  {item.acceptedAnswer.text}
+                </dd>
+              </div>
+            ))}
+          </dl>
         </section>
 
         {/* PAST / CLOSED RECRUITMENTS — separated cleanly from active openings */}

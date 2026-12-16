@@ -809,6 +809,10 @@ Real federal and state agencies announce recruitment through:
 
 They do not send private WhatsApp messages, Gmail offers, or Telegram DMs asking for money for a job slot. If someone asks you to pay for a government job, [report the link on our contact page](/contact).
 
+### 5. One real exception: academy admission, not a job
+
+Admission into the Nigerian Defence Academy Regular Course is education, not employment, and it charges an official application fee — ₦7,100 for the 79 Regular Course, paid only through Remita on the official portal. See the checked details on our [NDA recruitment status page](/agencies/nda). That fee never goes to a person, agent or WhatsApp number, and it does not make any other agency's fee request real.
+
 ### Sources
 
 - Federal Civil Service Commission (FCSC) official website & notices: https://www.fedcivilservice.gov.ng

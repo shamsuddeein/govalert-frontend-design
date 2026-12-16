@@ -6,6 +6,11 @@ import { getAgencyStatusUpdate } from "../src/lib/agencyStatusUpdates";
 
 const SITE_ORIGIN = "https://www.recruitmentalert.com.ng";
 
+// Last copy change to the static pages below (channel-only Telegram
+// copy, 2026-12-16). Listing pages above keep a daily lastmod because
+// their job/agency content really does change.
+const STATIC_LASTMOD = "2026-12-16";
+
 // Same ref format as server/api.ts (alert id 32 -> "0032-GA").
 function formatRef(id: number): string {
   return `${id.toString().padStart(4, "0")}-GA`;
@@ -66,15 +71,18 @@ export async function handleSitemapRequest(): Promise<Response> {
     { loc: "/jobs", lastmod: today, changefreq: "hourly", priority: "0.95" },
     { loc: "/agencies", lastmod: today, changefreq: "daily", priority: "0.9" },
     { loc: "/blog", lastmod: today, changefreq: "daily", priority: "0.9" },
-    { loc: "/telegram", lastmod: today, changefreq: "weekly", priority: "0.85" },
+    // Static pages carry the date their copy last changed, not today:
+    // a lastmod that moves every day teaches crawlers to ignore it.
+    // Bump STATIC_LASTMOD when any of these pages' copy changes.
+    { loc: "/telegram", lastmod: STATIC_LASTMOD, changefreq: "weekly", priority: "0.85" },
     // /search canonicalizes to /jobs, so it is not listed.
-    { loc: "/verification", lastmod: today, changefreq: "monthly", priority: "0.75" },
-    { loc: "/about", lastmod: today, changefreq: "monthly", priority: "0.7" },
-    { loc: "/shamsuddeen", lastmod: today, changefreq: "monthly", priority: "0.7" },
-    { loc: "/faq", lastmod: today, changefreq: "monthly", priority: "0.6" },
-    { loc: "/contact", lastmod: today, changefreq: "monthly", priority: "0.6" },
-    { loc: "/privacy", lastmod: today, changefreq: "yearly", priority: "0.3" },
-    { loc: "/terms", lastmod: today, changefreq: "yearly", priority: "0.3" },
+    { loc: "/verification", lastmod: STATIC_LASTMOD, changefreq: "monthly", priority: "0.75" },
+    { loc: "/about", lastmod: STATIC_LASTMOD, changefreq: "monthly", priority: "0.7" },
+    { loc: "/shamsuddeen", lastmod: STATIC_LASTMOD, changefreq: "monthly", priority: "0.7" },
+    { loc: "/faq", lastmod: STATIC_LASTMOD, changefreq: "monthly", priority: "0.6" },
+    { loc: "/contact", lastmod: STATIC_LASTMOD, changefreq: "monthly", priority: "0.6" },
+    { loc: "/privacy", lastmod: STATIC_LASTMOD, changefreq: "yearly", priority: "0.3" },
+    { loc: "/terms", lastmod: STATIC_LASTMOD, changefreq: "yearly", priority: "0.3" },
   ];
 
   const [jobRows, agencyRows, postRows] = await Promise.all([

@@ -657,6 +657,9 @@ function BlogPostDetailPage() {
               Always check an agency&apos;s real portal address in our directory and do not pay anybody for a government job form or shortlist.
             </p>
             <div className="flex flex-wrap gap-4 pt-1 text-xs font-semibold">
+              <Link to="/jobs" className="inline-flex min-h-[32px] items-center text-primary hover:underline underline-offset-4">
+                See open jobs <span aria-hidden="true" className="ml-1">›</span>
+              </Link>
               <Link to="/agencies" className="inline-flex min-h-[32px] items-center text-primary hover:underline underline-offset-4">
                 Check Agency Directory <span aria-hidden="true" className="ml-1">›</span>
               </Link>

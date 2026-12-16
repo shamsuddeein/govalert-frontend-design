@@ -964,6 +964,36 @@ async function ensurePrivateSectorCategory() {
       args: [],
     }).catch(() => undefined);
 
+    // Channel-only Telegram: remove retired bot handle from DB blog rows.
+    await client.execute({
+      sql: `UPDATE blog_posts
+            SET content = REPLACE(REPLACE(COALESCE(content, ''), ', and one bot: \`@govalerts_bot\`', ''), 'govalerts_bot', 'your_alerts_bot'),
+                body = REPLACE(REPLACE(COALESCE(body, ''), ', and one bot: \`@govalerts_bot\`', ''), 'govalerts_bot', 'your_alerts_bot'),
+                excerpt = REPLACE(COALESCE(excerpt, ''), '@govalerts_bot', '@RecruitmentAlertch'),
+                updated_at = CURRENT_TIMESTAMP
+            WHERE content LIKE '%govalerts_bot%' OR body LIKE '%govalerts_bot%' OR excerpt LIKE '%govalerts_bot%'`,
+      args: [],
+    }).catch(() => undefined);
+    // Payment article: sync NDA academy-fee exception into DB row if missing.
+    const ndaException = "\n\n### 5. One real exception: academy admission, not a job\n\nAdmission into the Nigerian Defence Academy Regular Course is education, not employment, and it charges an official application fee — ₦7,100 for the 79 Regular Course, paid only through Remita on the official portal. See the checked details on our [NDA recruitment status page](/agencies/nda). That fee never goes to a person, agent or WhatsApp number, and it does not make any other agency's fee request real.\n";
+    await client.execute({
+      sql: `UPDATE blog_posts
+            SET content = REPLACE(COALESCE(content, ''), '\n### Sources', ? || '\n### Sources'),
+                body = REPLACE(COALESCE(body, ''), '\n### Sources', ? || '\n### Sources'),
+                updated_at = CURRENT_TIMESTAMP
+            WHERE slug = 'why-legitimate-nigerian-government-jobs-never-ask-for-payment'
+              AND COALESCE(content, '') NOT LIKE '%Nigerian Defence Academy%'
+              AND COALESCE(content, '') LIKE '%### Sources%'`,
+      args: [ndaException, ndaException],
+    }).catch(() => undefined);
+    // Customs portal: checked main domain beats stale updates subdomain.
+    await client.execute({
+      sql: `UPDATE portals SET url = 'https://www.customs.gov.ng', updated_at = CURRENT_TIMESTAMP
+            WHERE url LIKE '%updates.customs.gov.ng%'
+              AND agency_id IN (SELECT id FROM agencies WHERE slug = 'ncs')`,
+      args: [],
+    }).catch(() => undefined);
+
     // Fix misclassified agency categories identified in Content Voice Audit.
     await client.execute({
       sql: "UPDATE agencies SET category = 'Technology & Telecoms', updated_at = CURRENT_TIMESTAMP WHERE slug IN ('ncc', 'nitda', 'nimc') AND category IN ('Civil Service', 'Energy and Resources', 'OTHER')",
