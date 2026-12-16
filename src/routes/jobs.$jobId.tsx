@@ -8,7 +8,6 @@ import { safeFormatDate, closingLabel, daysLeftLabel, isJobClosed, unconfirmedAp
 import { api, ApiJobDetail, isAuthenticated, safeExternalUrl, validateAndSanitizeJob } from "../lib/api";
 import { fetchJobDetailForSsr, fetchJobsListForSsr } from "../lib/ssr-data";
 import { toast } from "sonner";
-import { OfficialSourceLink } from "../components/OfficialSourceLink";
 import { AgencyCrest } from "../components/AgencyCrest";
 import { SeoHead, toAbsoluteSiteUrl } from "../components/SeoHead";
 import { jobCover } from "../lib/jobCovers";
@@ -536,7 +535,6 @@ function JobDetailPage() {
   const applyLabel = appMethod.ctaLabel;
   const sourceHost = appMethod.sourceHost;
   const isFccSource = sourceHost === "fcc.gov.ng" || sourceHost?.endsWith(".fcc.gov.ng");
-  const sourceLabel = appMethod.sourceLabel;
 
   const displayStatus = (isClosed ? "closed" : job.status === "new_opening" ? "new" : job.status) as Status;
   const breadcrumbText = job.agency_acronym || job.agency_name || "Agency";
@@ -921,14 +919,6 @@ function JobDetailPage() {
                 {daysLeft && !isClosed ? (
                   <span className={`ml-2 font-bold ${urgencyClass(job.closing_date)}`}>· {daysLeft}</span>
                 ) : null}
-              </div>
-            </div>
-            <div>
-              <div className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-                Official source
-              </div>
-              <div className="mt-0.5">
-                <OfficialSourceLink url={job.official_url} agencyShort={job.agency_acronym} label={sourceLabel} />
               </div>
             </div>
             <div>
