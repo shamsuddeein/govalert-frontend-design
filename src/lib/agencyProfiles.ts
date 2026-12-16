@@ -29,7 +29,7 @@ const AGENCY_PROFILES: Record<string, string> = {
   ncs: "Customs officers check goods coming into and leaving Nigeria, collect duty at borders and ports, and stop smuggling. Follow if you want officer or support work (ICT, accounts, driving).",
 
   // Federal Ministries & Civil Service
-  fcsc: "FCSC recruits staff into federal ministries. Big federal recruitment usually starts here. Many fake 'FCSC portal' links circulate on WhatsApp — only trust a link checked on an official site.",
+  fcsc: "FCSC recruits staff into federal ministries. Big federal recruitment usually starts here. Many fake 'FCSC portal' links circulate on WhatsApp, only trust a link checked on an official site.",
   fmard: "Runs federal agriculture, livestock and food programmes. Recruits agricultural officers, veterinary staff and admin officers mainly through FCSC.",
   fmd: "Handles federal defence policy and civilian staff supporting the armed forces. Civilian roles are advertised through FCSC and official ministry notices.",
   fmenv: "Handles environmental protection, forestry and climate policy in Nigeria. Recruits environmental health, forestry and scientific officers through FCSC and agency boards.",
@@ -37,7 +37,7 @@ const AGENCY_PROFILES: Record<string, string> = {
   fmi: "Supervises internal affairs, citizenship and paramilitary boards (CDCFIB). Recruits civilian ministry staff through FCSC and uniformed services via CDCFIB.",
   fmj: "Federal ministry headed by the Attorney-General of the Federation. Recruits State Counsel and legal officers for federal prosecution and legal work.",
   fmoe: "Sets national education policy and runs Federal Unity Colleges across Nigeria. Recruits education officers and teachers for federal schools through FCSC.",
-  fmoh: "Makes national health policy. Most health workers are hired by federal hospitals and agencies under it — follow those pages too.",
+  fmoh: "Makes national health policy. Most health workers are hired by federal hospitals and agencies under it, follow those pages too.",
   fmw: "Plans, builds and maintains federal roads and bridges across Nigeria. Recruits civil engineers, surveyors and technical officers through FCSC.",
 
   // Finance, Revenue, Energy & Infrastructure
@@ -45,7 +45,7 @@ const AGENCY_PROFILES: Record<string, string> = {
   nrs: "Nigeria's federal tax agency (transitioned from the former Federal Inland Revenue Service, FIRS). Recruits tax officers, auditors, accountants, lawyers and IT staff.",
   firs: "Former name of Nigeria's federal tax agency, now transitioned to Nigeria Revenue Service (NRS). Check NRS notices for current federal tax recruitment.",
   credicorp: "Federal consumer credit body expanding access to credit for working Nigerians. Hires finance, credit risk, product and operations staff.",
-  nnpc: "Nigeria's national oil and gas company. Recruits Graduate Trainees and Experienced Hires on its own careers page — fake NNPC adverts are very common.",
+  nnpc: "Nigeria's national oil and gas company. Recruits Graduate Trainees and Experienced Hires on its own careers page, fake NNPC adverts are very common.",
   nuprc: "Regulates upstream oil and gas exploration and production in Nigeria. Hires petroleum engineers, geoscientists, commercial analysts and regulatory officers.",
   nmdpra: "Regulates midstream and downstream petroleum and gas operations in Nigeria. Recruits engineering, safety, compliance and finance staff.",
   npa: "Runs Nigeria's seaports including Apapa, Tin Can Island, Onne, Port Harcourt and Calabar. Recruits marine officers, engineers and port admin staff.",
@@ -68,14 +68,14 @@ const AGENCY_PROFILES: Record<string, string> = {
   "bauchi-jsc": "Handles appointment, promotion and discipline of judicial staff in Bauchi State. Recruits magistrates, Sharia court judges, court registrars and support staff.",
 
   // Education Boards & Institutions
-  jamb: "JAMB conducts UTME and admissions. This page is about working at JAMB — not registration or results.",
+  jamb: "JAMB conducts UTME and admissions. This page is about working at JAMB, not registration or results.",
   nuc: "Regulates and accredits universities across Nigeria. Recruits academic planners, accreditation officers and admin staff.",
   nbte: "Regulates polytechnics, monotechnics and technical colleges across Nigeria. Recruits technical education officers and admin staff.",
   trcn: "Registers and licences professional teachers across Nigeria. Recruits education officers, monitoring staff and admin personnel.",
   ubec: "Coordinates funding and standards for primary and junior secondary schools in Nigeria. Hires education planners, engineers and monitoring officers.",
-  unizik: "Federal university in Awka, Anambra State. Staff jobs only — not student admission.",
-  mouau: "Federal university of agriculture in Umudike, Abia State. Staff jobs only — not student admission.",
-  fuhso: "Federal university of health sciences in Otukpo, Benue State. Staff jobs only — not student admission.",
+  unizik: "Federal university in Awka, Anambra State. Staff jobs only, not student admission.",
+  mouau: "Federal university of agriculture in Umudike, Abia State. Staff jobs only, not student admission.",
+  fuhso: "Federal university of health sciences in Otukpo, Benue State. Staff jobs only, not student admission.",
   fuek: "Federal teacher-training university in Kontagora, Niger State. Recruits academic lecturers and non-teaching staff.",
   fpe: "Federal polytechnic in Ede, Osun State. Recruits lecturers, technologists, instructors and non-teaching staff.",
   asceta: "Abia State government college of education (technical) in Arochukwu. Recruits lecturers, instructors, librarians and non-teaching staff.",
@@ -90,8 +90,8 @@ const AGENCY_PROFILES: Record<string, string> = {
   "fortune-university": "Private university at Magama, Toro LGA, Bauchi State. Not a federal appointment.",
   "claretian-university": "Private Catholic university in Nekede, Imo State. Not a government job.",
   "claretian-university-of-nigeria": "Private Catholic university in Nekede, Imo State. Not a government job.",
-  "nigerian-breweries": "Private company (HEINEKEN), graduate trainee programme and experienced hires — not a government job. Application is free on the official careers page.",
-  nb: "Private company (HEINEKEN), graduate trainee programme and experienced hires — not a government job. Application is free on the official careers page.",
+  "nigerian-breweries": "Private company (HEINEKEN), graduate trainee programme and experienced hires, not a government job. Application is free on the official careers page.",
+  nb: "Private company (HEINEKEN), graduate trainee programme and experienced hires, not a government job. Application is free on the official careers page.",
 };
 
 const TEMPLATED_DESC_PATTERNS = [

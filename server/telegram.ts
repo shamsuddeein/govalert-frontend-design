@@ -64,7 +64,7 @@ if (bot) {
       `🛡️ *How RecruitmentAlert Verifies Announcements*\n\n` +
       `1. Every notice is traced by hand to the agency's official website or gazette.\n` +
       `2. We confirm the portal domain against our agency registry and check positions, requirements, and the real closing date.\n` +
-      `3. Official Nigerian government recruitment is free — never pay anyone for a form, shortlist, or slot.\n\n` +
+      `3. Official Nigerian government recruitment is free, never pay anyone for a form, shortlist, or slot.\n\n` +
       `*Commands:*\n` +
       `• /latest - Recent checked recruitments\n` +
       `• /agencies - Agencies we track\n` +
@@ -185,7 +185,7 @@ if (bot) {
     if (matched) {
       await ctx.reply(`✅ *REGISTERED OFFICIAL DOMAIN*\n\n\`${esc(host)}\` is in our registry as an official domain for *${esc(matched.acronym)}*. Still confirm the announcement on that site and never pay to apply.`, { parse_mode: "Markdown" });
     } else if (host.endsWith(".gov.ng")) {
-      await ctx.reply(`🟡 *GOVERNMENT DOMAIN — CONFIRM THE ANNOUNCEMENT*\n\n\`${esc(host)}\` is a .gov.ng domain, which is a strong official signal, but it is not in our agency registry. Confirm the recruitment on the agency's own site before applying, and never pay to apply.`, { parse_mode: "Markdown" });
+      await ctx.reply(`🟡 *GOVERNMENT DOMAIN, CONFIRM THE ANNOUNCEMENT*\n\n\`${esc(host)}\` is a .gov.ng domain, which is a strong official signal, but it is not in our agency registry. Confirm the recruitment on the agency's own site before applying, and never pay to apply.`, { parse_mode: "Markdown" });
     } else {
       await ctx.reply(`⚠️ *NOT IN OUR OFFICIAL REGISTRY*\n\n\`${esc(host)}\` does not match any agency domain we have registered. Some official portals use agency domains outside .gov.ng, so check the agency's official website for this link before trusting it. Never pay money to apply.`, { parse_mode: "Markdown" });
     }
@@ -211,12 +211,12 @@ export async function broadcastAlert(
     `🏛️ *Agency:* ${esc(agencyName)}\n` +
     `📌 *Announcement:* ${esc(alertTitle)}\n` +
     (options.deadline ? `⏳ *Deadline:* ${esc(options.deadline)}\n` : "") +
-    `🛡️ *Trust score:* ${trustScore}% — checked against the official source on our page\n\n` +
+    `🛡️ *Trust score:* ${trustScore}%, checked against the official source on our page\n\n` +
     `👉 [See details and how to apply](${jobPageUrl})\n\n` +
     `_RecruitmentAlert • Evidence-first verification_`;
 
   if (options.dryRun) {
-    return { sent: false, dryRun: true, messageId: null, detail: `Dry run — message built, not sent:\n${msg}` };
+    return { sent: false, dryRun: true, messageId: null, detail: `Dry run, message built, not sent:\n${msg}` };
   }
   if (!bot || !channelId) {
     return {

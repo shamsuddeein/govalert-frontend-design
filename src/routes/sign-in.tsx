@@ -67,7 +67,7 @@ function SignInPage() {
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between selection:bg-secondary/25 font-sans">
       <SeoHead
-        title="Sign In — RecruitmentAlert"
+        title="Sign In | RecruitmentAlert"
         description="Sign in to your RecruitmentAlert account to manage your saved jobs and keyword alerts."
         canonicalUrl="/sign-in"
         noindex

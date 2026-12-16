@@ -12,7 +12,7 @@ export function PrivacyPolicyPage() {
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25 font-sans">
       <SeoHead
-        title="Privacy Policy — RecruitmentAlert"
+        title="Privacy Policy | RecruitmentAlert"
         description={SITE_SELF_DESCRIPTION}
         canonicalUrl="/privacy"
       />

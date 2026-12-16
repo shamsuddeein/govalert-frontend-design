@@ -41,7 +41,7 @@ function AdminLoginComponent() {
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col antialiased font-sans">
       <SeoHead
-        title="Admin Sign In — RecruitmentAlert"
+        title="Admin Sign In | RecruitmentAlert"
         description="Staff sign-in for RecruitmentAlert editorial console."
         canonicalUrl="/admin/login"
         noindex

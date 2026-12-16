@@ -80,7 +80,7 @@ function VerificationReportPage() {
       await navigator.clipboard.writeText(window.location.href);
       toast.success("Report link copied to clipboard");
     } catch {
-      toast.error("Could not copy the link — copy it from the address bar.");
+      toast.error("Could not copy the link, copy it from the address bar.");
     }
   };
 
@@ -179,7 +179,7 @@ function VerificationReportPage() {
           Where we found this job
         </h1>
         <p className="mt-1.5 text-sm text-muted-foreground">
-          {report.agency_acronym} — {report.title}
+          {report.agency_acronym}, {report.title}
         </p>
 
         {/* Verification Overview — clean 2-column grid */}
@@ -228,7 +228,7 @@ function VerificationReportPage() {
                   {isClosed
                     ? "Closed (deadline passed)"
                     : report.verification_status === "likely"
-                      ? "Likely official — not fully verified"
+                      ? "Likely official, not fully verified"
                       : report.verification_status}
                 </dd>
               </div>

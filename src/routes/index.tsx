@@ -104,7 +104,7 @@ function Hero({
           </h1>
 
           <p className="text-base sm:text-lg leading-relaxed text-muted-foreground max-w-2xl font-sans">
-            Federal, state and university jobs that are really open — plus a few private employers we have checked.
+            Federal, state and university jobs that are really open, plus a few private employers we have checked.
           </p>
 
           {/* One pill primary button; chevron text links for the rest (Apple-style) */}
@@ -621,7 +621,7 @@ export function Index() {
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25">
       <SeoHead
-        title="RecruitmentAlert — Your Gateway to Nigerian Government Job Opportunities"
+        title="RecruitmentAlert | Your Gateway to Nigerian Government Job Opportunities"
         description={SITE_SELF_DESCRIPTION}
         canonicalUrl="/"
         jsonLd={[organizationSchema, websiteSchema]}

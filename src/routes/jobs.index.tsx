@@ -408,7 +408,7 @@ function JobsPage() {
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25 font-sans">
       <SeoHead
-        title="Latest Nigerian Government & University Jobs — RecruitmentAlert"
+        title="Latest Nigerian Government & University Jobs | RecruitmentAlert"
         description={SITE_SELF_DESCRIPTION}
         canonicalUrl="/jobs"
         jsonLd={[breadcrumbSchema, itemListSchema]}

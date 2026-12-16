@@ -141,8 +141,8 @@ function AgenciesIndexPage() {
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25 font-sans">
       <SeoHead
-        title="Nigerian Government Agency Portal Directory — RecruitmentAlert"
-        description="Official portal addresses for Nigerian federal and state agencies. Always apply on the agency's official site — government recruitment is free."
+        title="Nigerian Government Agency Portal Directory | RecruitmentAlert"
+        description="Official portal addresses for Nigerian federal and state agencies. Always apply on the agency's official site, government recruitment is free."
         canonicalUrl="/agencies"
         jsonLd={[breadcrumbSchema, itemListSchema]}
       />
@@ -313,7 +313,7 @@ function AgenciesIndexPage() {
                       key={agency.id || slug}
                       to="/agencies/$agencyShort"
                       params={{ agencyShort: slug }}
-                      aria-label={`${agency.name}${agency.acronym && !agency.name.toUpperCase().includes(`(${agency.acronym.toUpperCase()})`) ? ` (${agency.acronym})` : ""} — view recruitment status and open jobs`}
+                      aria-label={`${agency.name}${agency.acronym && !agency.name.toUpperCase().includes(`(${agency.acronym.toUpperCase()})`) ? ` (${agency.acronym})` : ""}, view recruitment status and open jobs`}
                       className="group flex min-w-0 flex-col rounded-[16px] border border-border bg-card p-5 transition-colors hover:border-primary/40 hover:bg-muted/30"
                     >
                       <div className="space-y-3">

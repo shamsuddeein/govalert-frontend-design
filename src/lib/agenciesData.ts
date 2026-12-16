@@ -290,7 +290,7 @@ export const agenciesData: Agency[] = [
     portalStatus: "online",
     lastChecked: "45 mins ago",
     description:
-      "Makes national health policy. Most health workers are hired by federal hospitals and agencies under it — follow those pages too.",
+      "Makes national health policy. Most health workers are hired by federal hospitals and agencies under it, follow those pages too.",
     activeCount: 1,
     historyCount: 8,
     officialWebsite: "https://health.gov.ng",

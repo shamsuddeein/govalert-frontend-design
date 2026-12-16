@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { closingLabel, safeFormatDate, unconfirmedApplyBefore } from "./formatDate";
 
 const FPE_DEADLINE =
-  "Six (6) weeks from the date of the advertisement (November 2026 advert — NOT from December republication). Earliest reported closing 29 December 2026; some listings state 3 January 2027. Apply well before 29 December 2026 and confirm on the official portal.";
+  "Six (6) weeks from the date of the advertisement (November 2026 advert, NOT from December republication). Earliest reported closing 29 December 2026; some listings state 3 January 2027. Apply well before 29 December 2026 and confirm on the official portal.";
 
 describe("safeFormatDate", () => {
   it("formats UTC timestamps on the Lagos calendar day (ASCETA verified_at)", () => {
@@ -26,7 +26,7 @@ describe("unconfirmed closing dates (FPE)", () => {
 
   it("never presents the earliest-reported date as a confirmed closing date", () => {
     expect(closingLabel(null, FPE_DEADLINE)).toBe(
-      "Exact closing unconfirmed — apply well before 29 Dec 2026",
+      "Exact closing unconfirmed, apply well before 29 Dec 2026",
     );
   });
 

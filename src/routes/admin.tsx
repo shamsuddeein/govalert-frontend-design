@@ -102,7 +102,7 @@ function AdminLayout() {
     return (
       <div className="min-h-screen bg-background text-foreground flex items-center justify-center font-sans">
         <SeoHead
-          title="Admin Console — RecruitmentAlert"
+          title="Admin Console | RecruitmentAlert"
           description="RecruitmentAlert editorial console."
           noindex
         />
@@ -154,7 +154,7 @@ function AdminLayout() {
   return (
     <div className="min-h-screen bg-background dark:bg-[#0a2416] text-foreground font-sans antialiased flex flex-col">
       <SeoHead
-        title="Admin Console — RecruitmentAlert"
+        title="Admin Console | RecruitmentAlert"
         description="RecruitmentAlert editorial console."
         noindex
       />

@@ -5,6 +5,8 @@
 // the display copy is sanitised here. Structured data/metadata keep
 // the official URL for SEO; only visible early copy changes.
 
+import { cleanVisibleCopy } from "./cleanCopy";
+
 const END_LINK = "the official portal linked at the end of this page";
 const END_EMAIL = "the email address at the end of this page";
 
@@ -68,5 +70,5 @@ export function sanitizeEarlyOfficialLinks(
   // Any remaining bare official/external domain mention.
   out = out.replace(DOMAIN_RE, (token) => (isOwnSite(token) ? token : END_LINK));
 
-  return out;
+  return cleanVisibleCopy(out);
 }

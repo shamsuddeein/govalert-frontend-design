@@ -4,7 +4,7 @@ import { toast } from "sonner";
 export function ShareButtons({ title, path }: { title: string; path: string }) {
   const [copied, setCopied] = useState(false);
   const url = `https://www.recruitmentalert.com.ng${path.startsWith("/") ? path : `/${path}`}`;
-  const text = `${title} — RecruitmentAlert`;
+  const text = `${title} | RecruitmentAlert`;
   const links = [
     { label: "WhatsApp", href: `https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}` },
     { label: "Telegram", href: `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}` },
@@ -20,7 +20,7 @@ export function ShareButtons({ title, path }: { title: string; path: string }) {
       toast.success("Link copied");
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      toast.error("Could not copy the link — copy it from the address bar.");
+      toast.error("Could not copy the link, copy it from the address bar.");
     }
   };
   return (

@@ -123,13 +123,13 @@ function AdminIndexComponent() {
               <span className="font-bold text-foreground">
                 {userStats
                   ? userStats.total_telegram_subscribers.toLocaleString()
-                  : "\u2014"}
+                  : "-"}
               </span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">Registered Web Users:</span>
               <span className="font-bold text-foreground">
-                {userStats ? userStats.total_web_users.toLocaleString() : "\u2014"}
+                {userStats ? userStats.total_web_users.toLocaleString() : "-"}
               </span>
             </div>
             <div className="flex items-center justify-between">
@@ -137,7 +137,7 @@ function AdminIndexComponent() {
               <span className="font-bold text-foreground">
                 {userStats
                   ? userStats.total_keyword_subscribers.toLocaleString()
-                  : "\u2014"}
+                  : "-"}
               </span>
             </div>
           </div>
@@ -159,13 +159,13 @@ function AdminIndexComponent() {
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">Agencies:</span>
               <span className="font-bold text-foreground">
-                {agencyCount !== null ? agencyCount.toLocaleString() : "\u2014"}
+                {agencyCount !== null ? agencyCount.toLocaleString() : "-"}
               </span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">Active Web Users:</span>
               <span className="font-bold text-foreground">
-                {userStats ? userStats.active_web_users.toLocaleString() : "\u2014"}
+                {userStats ? userStats.active_web_users.toLocaleString() : "-"}
               </span>
             </div>
             <div className="flex items-center justify-between">
@@ -173,7 +173,7 @@ function AdminIndexComponent() {
               <span className="font-bold text-foreground">
                 {userStats
                   ? userStats.active_telegram_subscribers.toLocaleString()
-                  : "\u2014"}
+                  : "-"}
               </span>
             </div>
           </div>
@@ -195,19 +195,19 @@ function AdminIndexComponent() {
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">Pending Review:</span>
               <span className="font-bold text-foreground">
-                {alertStats ? alertStats.pending_count.toLocaleString() : "\u2014"}
+                {alertStats ? alertStats.pending_count.toLocaleString() : "-"}
               </span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">Approved Total:</span>
               <span className="font-bold text-foreground">
-                {alertStats ? (alertStats.approved_total ?? alertStats.approved_today).toLocaleString() : "\u2014"}
+                {alertStats ? (alertStats.approved_total ?? alertStats.approved_today).toLocaleString() : "-"}
               </span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">Rejected Total:</span>
               <span className="font-bold text-foreground">
-                {alertStats ? (alertStats.rejected_total ?? alertStats.rejected_today).toLocaleString() : "\u2014"}
+                {alertStats ? (alertStats.rejected_total ?? alertStats.rejected_today).toLocaleString() : "-"}
               </span>
             </div>
           </div>
@@ -390,7 +390,7 @@ function AdminIndexComponent() {
               )}
             >
               {contentAudit.issues.length === 0
-                ? `${contentAudit.published} published — 0 issues`
+                ? `${contentAudit.published} published, 0 issues`
                 : `${contentAudit.issues.length} ${contentAudit.issues.length === 1 ? "issue" : "issues"} across ${contentAudit.published} published`}
             </span>
           </div>

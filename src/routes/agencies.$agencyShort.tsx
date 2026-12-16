@@ -216,12 +216,12 @@ function AgencyProfilePage() {
       ? `${agency.name} is a private university, not a government job.${soonestClosing ? ` Closes ${soonestClosing}.` : ""} Follow the application steps on the job page below.`
       : institution.kind === "private-company"
         ? `${agency.name} is a private company, not a government job.${soonestClosing ? ` Closes ${soonestClosing}.` : ""} Apply on their official careers page.`
-        : `Yes, ${agency.acronym} is recruiting.${soonestClosing ? ` Closes ${soonestClosing}.` : ""} Apply only through the official link on the job page — not through anybody's WhatsApp number.`
+        : `Yes, ${agency.acronym} is recruiting.${soonestClosing ? ` Closes ${soonestClosing}.` : ""} Apply only through the official link on the job page, not through anybody's WhatsApp number.`
     : institution.kind === "private-university"
       ? `Not on RecruitmentAlert. ${agency.name} is a private university, not a government job. No open job is listed here right now.`
       : institution.kind === "private-company"
         ? `Not on RecruitmentAlert. ${agency.name} is a private company, not a government job. No open job is listed here right now.`
-        : `Not on RecruitmentAlert. We have no opening to show you today. That is not the same as saying they will never recruit — nothing official has reached us yet.`;
+        : `Not on RecruitmentAlert. We have no opening to show you today. That is not the same as saying they will never recruit, nothing official has reached us yet.`;
 
   const whatToDoNow =
     applicationsOpen || isRecruiting
@@ -261,7 +261,7 @@ function AgencyProfilePage() {
           ]),
       { "@type": "Question", name: `Is ${agency.acronym} recruitment free?`, acceptedAnswer: { "@type": "Answer", text: freeAnswer } },
       ...(effectivePortalHostname
-        ? [{ "@type": "Question", name: `What is the official ${agency.acronym} portal?`, acceptedAnswer: { "@type": "Answer", text: isRecruiting ? `Open the ${agency.acronym} job on this page first and read the full advert. The employer link is at the end of the job page — apply only there, never through a WhatsApp number or anybody asking for money.` : `The official portal linked from this page is ${effectivePortalHostname}. Apply only there or through the employer link on a job page — never through a WhatsApp number or anybody asking for money.` } }]
+        ? [{ "@type": "Question", name: `What is the official ${agency.acronym} portal?`, acceptedAnswer: { "@type": "Answer", text: isRecruiting ? `Open the ${agency.acronym} job on this page first and read the full advert. The employer link is at the end of the job page, apply only there, never through a WhatsApp number or anybody asking for money.` : `The official portal linked from this page is ${effectivePortalHostname}. Apply only there or through the employer link on a job page, never through a WhatsApp number or anybody asking for money.` } }]
         : []),
     ],
   };
@@ -476,7 +476,7 @@ function AgencyProfilePage() {
               ) : isRecruiting ? (
                 <>
                   Open the job above first and read the full advert. The employer link is at the end
-                  of the job page — apply only there, never through a WhatsApp number.
+                  of the job page, apply only there, never through a WhatsApp number.
                 </>
               ) : (
                 <>

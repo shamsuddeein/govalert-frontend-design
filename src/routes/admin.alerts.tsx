@@ -133,7 +133,7 @@ function AdminAlertsComponent() {
             <Clock className="h-4 w-4 text-[color:var(--warning)]" />
           </div>
           <div className="text-2xl font-bold font-sans text-foreground">
-            {stats ? stats.pending_count : "\u2014"}
+            {stats ? stats.pending_count : "-"}
           </div>
           <div className="text-[11px] text-muted-foreground font-sans">Awaiting human decision</div>
         </div>
@@ -144,7 +144,7 @@ function AdminAlertsComponent() {
             <CheckCircle2 className="h-4 w-4 text-[#0e311d] dark:text-[#d3ab56]" />
           </div>
           <div className="text-2xl font-bold font-sans text-[#0e311d] dark:text-[#d3ab56]">
-            {stats ? (stats.approved_total ?? stats.approved_today) : "\u2014"}
+            {stats ? (stats.approved_total ?? stats.approved_today) : "-"}
           </div>
           <div className="text-[11px] text-muted-foreground font-sans">Verified & dispatched</div>
         </div>
@@ -155,7 +155,7 @@ function AdminAlertsComponent() {
             <XCircle className="h-4 w-4 text-destructive" />
           </div>
           <div className="text-2xl font-bold font-sans text-destructive">
-            {stats ? (stats.rejected_total ?? stats.rejected_today) : "\u2014"}
+            {stats ? (stats.rejected_total ?? stats.rejected_today) : "-"}
           </div>
           <div className="text-[11px] text-muted-foreground font-sans">Flagged false / fake</div>
         </div>
@@ -165,7 +165,7 @@ function AdminAlertsComponent() {
             <span>Held Total</span>
             <AlertTriangle className="h-4 w-4 text-[color:var(--warning)]" />
           </div>
-          <div className="text-2xl font-bold font-sans text-foreground">{stats ? (stats.held_count ?? 0) : "\u2014"}</div>
+          <div className="text-2xl font-bold font-sans text-foreground">{stats ? (stats.held_count ?? 0) : "-"}</div>
           <div className="text-[11px] text-muted-foreground font-sans">Waiting for official evidence</div>
         </div>
 
@@ -576,7 +576,7 @@ function CompactAlertsTable({
                   <td className="p-3.5 font-mono text-muted-foreground">#{alert.id}</td>
                   <td className="p-3.5 font-medium text-foreground max-w-xs truncate font-sans">{alert.title}</td>
                   <td className="p-3.5 font-mono font-bold text-[#0e311d] dark:text-[#d3ab56]">
-                    {alert.agency_acronym || (alert.agency ? alert.agency.acronym : "\u2014")}
+                    {alert.agency_acronym || (alert.agency ? alert.agency.acronym : "-")}
                   </td>
                   <td className="p-3.5 font-sans font-medium text-[12px] text-[#4B5563] dark:text-muted-foreground">
                     {alert.ai_confidence != null
@@ -586,7 +586,7 @@ function CompactAlertsTable({
                   <td className="p-3.5 font-mono font-bold">{alert.trust_score}/100</td>
                   <td className="p-3.5 font-sans text-muted-foreground">{alert.verified_by || "N/A"}</td>
                   <td className="p-3.5 font-mono text-muted-foreground">
-                    {alert.verified_at ? timeAgo(alert.verified_at) : "\u2014"}
+                    {alert.verified_at ? timeAgo(alert.verified_at) : "-"}
                   </td>
                   <td className="p-3.5 text-right">
                     <div className="flex items-center justify-end gap-1.5">
@@ -771,7 +771,7 @@ function EditAlertModal({
                 onChange={(e) => setFormData({ ...formData, location_state: e.target.value })}
                 className="w-full bg-background border border-border rounded-[6px] p-2.5 text-foreground font-sans text-xs focus:outline-none focus:border-[#0e311d] cursor-pointer"
               >
-                <option value="">— Not set —</option>
+                <option value="">Not set</option>
                 <option value="Federal">Federal</option>
                 <option value="Abia">Abia</option>
                 <option value="Adamawa">Adamawa</option>
@@ -882,7 +882,7 @@ function EditAlertModal({
             </select>
             <p className="text-[11px] text-muted-foreground">
               Choose "Recruitment Closed" to show the CLOSED badge on the public job page and listings.
-              The alert stays published — its workflow Status above does not change.
+              The alert stays published, its workflow Status above does not change.
             </p>
           </div>
 

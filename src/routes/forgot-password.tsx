@@ -104,7 +104,7 @@ function ForgotPasswordPage() {
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between selection:bg-secondary/25">
       <SeoHead
-        title="Reset Password — RecruitmentAlert"
+        title="Reset Password | RecruitmentAlert"
         description="Reset your RecruitmentAlert account password or recover access to your saved jobs and alert watchers."
         canonicalUrl="/forgot-password"
         noindex
@@ -243,7 +243,7 @@ function ForgotPasswordPage() {
           <div className="mt-6 rounded-[12px] border border-border bg-background p-4 space-y-2 text-xs text-muted-foreground">
             <p className="font-semibold text-foreground">Signed up with Google?</p>
             <p className="leading-relaxed">
-              You don&apos;t need a password reset — go back to{" "}
+              You don&apos;t need a password reset, go back to{" "}
               <Link to="/sign-in" className="text-primary font-semibold hover:underline underline-offset-2">
                 Sign In
               </Link>{" "}

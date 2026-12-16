@@ -1,6 +1,7 @@
 // RecruitmentAlert API Client Module
 
 import { sanitizeJobTitle } from "./utils";
+import { cleanVisibleCopy, cleanVisibleValue } from "./cleanCopy";
 
 const DEFAULT_BACKEND_URL = "";
 const BASE_HOST = (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_BASE_URL) || DEFAULT_BACKEND_URL;
@@ -262,20 +263,20 @@ export function validateAndSanitizeJob(data: any): ApiJob | null {
 
   return {
     ref: String(data.ref || data.id || ""),
-    title: sanitizeJobTitle(String(data.title || data.name || "Recruitment Notice")),
-    agency_name: String(data.agency_name || data.agency || "Agency unavailable"),
-    agency_acronym: String(data.agency_acronym || data.agency_short || data.agencyShort || "Unknown"),
+    title: cleanVisibleCopy(sanitizeJobTitle(String(data.title || data.name || "Recruitment Notice"))),
+    agency_name: cleanVisibleCopy(String(data.agency_name || data.agency || "Agency unavailable")),
+    agency_acronym: cleanVisibleCopy(String(data.agency_acronym || data.agency_short || data.agencyShort || "Unknown")),
     agency_slug: String(data.agency_slug || (data.agency_acronym || "").toLowerCase()),
     agency_logo_url: typeof data.agency_logo_url === "string" ? data.agency_logo_url.trim() : "",
-    deadline: String(data.deadline || "Not available"),
+    deadline: cleanVisibleCopy(String(data.deadline || "Not available")),
     status: (["verified", "likely", "updating", "closed", "new_opening"].includes(data.status)
       ? data.status
       : "unknown") as ApiJob["status"],
-    positions: String(data.positions || "Not available"),
+    positions: cleanVisibleCopy(String(data.positions || "Not available")),
     published_at: String(data.published_at || data.createdAt || ""),
-    category: String(data.category || "Not available"),
-    location_state: String(data.location_state || data.state || "Not available"),
-    location: typeof data.location === "string" ? data.location.trim() : "",
+    category: cleanVisibleCopy(String(data.category || "Not available")),
+    location_state: cleanVisibleCopy(String(data.location_state || data.state || "Not available")),
+    location: typeof data.location === "string" ? cleanVisibleCopy(data.location.trim()) : "",
     closing_date:
       typeof data.closing_date === "string" && data.closing_date.trim() ? data.closing_date.trim() : null,
     is_verified: typeof data.is_verified === "boolean" ? data.is_verified : undefined,
@@ -283,15 +284,15 @@ export function validateAndSanitizeJob(data: any): ApiJob | null {
     updated_at: typeof data.updated_at === "string" && data.updated_at.trim() ? data.updated_at.trim() : null,
     official_url: typeof data.official_url === "string" ? data.official_url.trim() : typeof data.officialUrl === "string" ? data.officialUrl.trim() : "",
     source_url: String(data.source_url || data.official_url || ""),
-    description: data.description ? String(data.description) : undefined,
-    intro: typeof data.intro === "string" && data.intro.trim() ? data.intro.trim() : null,
+    description: data.description ? cleanVisibleCopy(String(data.description)) : undefined,
+    intro: typeof data.intro === "string" && data.intro.trim() ? cleanVisibleCopy(data.intro.trim()) : null,
     cover_image: typeof data.cover_image === "string" && data.cover_image.trim() ? data.cover_image.trim() : null,
     apply_url: typeof data.apply_url === "string" && data.apply_url.trim() ? data.apply_url.trim() : null,
     original_published_date: typeof data.original_published_date === "string" && data.original_published_date.trim() ? data.original_published_date.trim() : null,
     last_checked_at: typeof data.last_checked_at === "string" && data.last_checked_at.trim() ? data.last_checked_at.trim() : null,
-    positions_summary: typeof data.positions_summary === "string" && data.positions_summary.trim() ? data.positions_summary.trim() : null,
-    requirements: Array.isArray(data.requirements) ? data.requirements : [],
-    related_jobs: Array.isArray(data.related_jobs) ? data.related_jobs : [],
+    positions_summary: typeof data.positions_summary === "string" && data.positions_summary.trim() ? cleanVisibleCopy(data.positions_summary.trim()) : null,
+    requirements: Array.isArray(data.requirements) ? cleanVisibleValue(data.requirements) : [],
+    related_jobs: Array.isArray(data.related_jobs) ? cleanVisibleValue(data.related_jobs) : [],
   };
 }
 
@@ -302,14 +303,14 @@ export function validateAndSanitizeAgency(data: any): ApiAgency | null {
 
   return {
     id: typeof data.id === "number" ? data.id : Number(data.id) || 0,
-    name: String(data.name || "Agency details unavailable"),
+    name: cleanVisibleCopy(String(data.name || "Agency details unavailable")),
     acronym: String(data.acronym || data.short || "Unknown"),
     slug: String(data.slug || (data.acronym || "").toLowerCase()),
-    description: String(data.description || "No agency description is available from the source."),
-    category: String(data.category || "Not available"),
+    description: cleanVisibleCopy(String(data.description || "No agency description is available from the source.")),
+    category: cleanVisibleCopy(String(data.category || "Not available")),
     portal_url: typeof data.portal_url === "string" ? data.portal_url.trim() : typeof data.portalUrl === "string" ? data.portalUrl.trim() : "",
     jobs_available: typeof data.jobs_available === "number" ? data.jobs_available : 0,
-    recruitment_history: Array.isArray(data.recruitment_history) ? data.recruitment_history : [],
+    recruitment_history: Array.isArray(data.recruitment_history) ? cleanVisibleValue(data.recruitment_history) : [],
     official_domains: Array.isArray(data.official_domains)
       ? data.official_domains.map((d: unknown) => String(d).trim()).filter(Boolean)
       : typeof data.official_domains === "string" && data.official_domains.trim()
@@ -333,8 +334,8 @@ export function validateAndSanitizeVerification(data: any, fallbackRef = ""): Ap
 
   return {
     ref: String(data.ref || fallbackRef || ""),
-    title: String(data.title || "Recruitment details unavailable"),
-    agency_name: String(data.agency_name || "Agency unavailable"),
+    title: cleanVisibleCopy(String(data.title || "Recruitment details unavailable")),
+    agency_name: cleanVisibleCopy(String(data.agency_name || "Agency unavailable")),
     agency_acronym: String(data.agency_acronym || "Unknown"),
     source_url: String(data.source_url || ""),
     is_verified: typeof data.is_verified === "boolean" ? data.is_verified : null,
@@ -518,11 +519,12 @@ export const api = {
   getBlogPosts: async (): Promise<{ results: any[]; count: number } | null> => {
     const res = await request<any>("/blog/");
     if (!res || !Array.isArray(res.results)) return null;
-    return { results: res.results, count: res.count || res.results.length };
+    return { results: cleanVisibleValue(res.results), count: res.count || res.results.length };
   },
 
   getBlogPostDetail: async (slug: string): Promise<any | null> => {
-    return request<any>(`/blog/${slug}/`);
+    const post = await request<any>(`/blog/${slug}/`);
+    return post ? cleanVisibleValue(post) : post;
   },
 
   // Auth

@@ -12,7 +12,7 @@ export function TermsOfServicePage() {
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25 font-sans">
       <SeoHead
-        title="Terms of Service — RecruitmentAlert"
+        title="Terms of Service | RecruitmentAlert"
         description={SITE_SELF_DESCRIPTION}
         canonicalUrl="/terms"
       />
@@ -58,7 +58,7 @@ export function TermsOfServicePage() {
           <ul className="mt-4 list-disc space-y-2.5 pl-5 text-base leading-relaxed text-muted-foreground">
             <li>We do not run or control any employer&apos;s recruitment.</li>
             <li>
-              Always check the employer&apos;s own website before you enter your details — check the web address carefully in your browser.
+              Always check the employer&apos;s own website before you enter your details, check the web address carefully in your browser.
             </li>
             <li>Closing dates, positions, and requirements are set by the hiring organisation and can change at any time.</li>
           </ul>

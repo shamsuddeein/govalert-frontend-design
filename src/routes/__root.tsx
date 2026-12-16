@@ -23,7 +23,7 @@ function NotFoundComponent() {
   return (
     <div className="flex min-h-screen flex-col bg-background">
       {/* React 19 hoists these into <head>, so the 404 page — which has
-          no SeoHead of its own — finally carries a title. The status is
+          no SeoHead of its own, finally carries a title. The status is
           already a real 404 from the router. */}
       <title>Page Not Found | RecruitmentAlert</title>
       <meta name="robots" content="noindex" />

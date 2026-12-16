@@ -40,7 +40,7 @@ function VerificationPage() {
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25 font-sans">
       <SeoHead
-        title="How to Know a Job Here Is Real — RecruitmentAlert"
+        title="How to Know a Job Here Is Real | RecruitmentAlert"
         description="Each job shows where we found it and the real closing date. Four simple checks before you apply."
         canonicalUrl="/verification"
         jsonLd={breadcrumbSchema}

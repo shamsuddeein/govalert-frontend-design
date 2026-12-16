@@ -196,7 +196,7 @@ function AdminAgenciesComponent() {
                     </td>
                     <td className="p-3.5 font-mono">
                       <span className="px-2 py-0.5 rounded-[6px] bg-muted text-foreground border border-border font-bold">
-                        {agency.vetted_score != null ? `${agency.vetted_score}/100` : "\u2014"}
+                        {agency.vetted_score != null ? `${agency.vetted_score}/100` : "-"}
                       </span>
                     </td>
                     <td className="p-3.5 font-mono text-foreground font-semibold">
@@ -206,7 +206,7 @@ function AdminAgenciesComponent() {
                       {agency.subscriber_count ?? 0}
                     </td>
                     <td className="p-3.5 font-mono text-muted-foreground">
-                      {safeFormatDate(agency.updated_at || agency.created_at, "\u2014")}
+                      {safeFormatDate(agency.updated_at || agency.created_at, "-")}
                     </td>
                   </tr>
                 ))}
@@ -452,7 +452,7 @@ function AgencyFormModal({
       label="Agency logo / crest"
       currentUrl={agency?.logo_url}
       onChange={setLogoDataUrl}
-      hint="Genuine official logo from the organisation's official website only — never a random image. Automatically optimised to max 320px and stored in the database."
+      hint="Genuine official logo from the organisation's official website only, never a random image. Automatically optimised to max 320px and stored in the database."
     />
 
     {!logoDataUrl && agencyLogoIsInitialsFallback(acronym, logoUrl) && (
@@ -462,7 +462,7 @@ function AgencyFormModal({
       >
         Logo warning: this agency has no official logo yet, so the site
         shows a generic initials tile. Initials are a temporary fallback
-        only — get the genuine logo from the organisation's official
+        only, get the genuine logo from the organisation's official
         website and upload it here before publishing its listings.
       </p>
     )}
@@ -478,7 +478,7 @@ function AgencyFormModal({
       />
       <p className="text-[10px] text-muted-foreground font-sans">
         The agency's official portal address. Saved in the portals table, where the public
-        directory reads it from — including for agencies that have no portal yet.
+        directory reads it from, including for agencies that have no portal yet.
       </p>
     </div>
 

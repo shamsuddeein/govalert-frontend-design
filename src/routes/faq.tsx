@@ -105,8 +105,8 @@ function FaqPage() {
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans selection:bg-secondary/25">
       <SeoHead
-        title="Frequently Asked Questions — RecruitmentAlert"
-        description="Answers about RecruitmentAlert — official sources, closing dates, and how to spot recruitment scams."
+        title="Frequently Asked Questions | RecruitmentAlert"
+        description="Answers about RecruitmentAlert | official sources, closing dates, and how to spot recruitment scams."
         canonicalUrl="/faq"
         jsonLd={[faqSchema]}
       />

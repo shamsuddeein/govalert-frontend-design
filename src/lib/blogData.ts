@@ -63,7 +63,7 @@ For graduate roles, adverts commonly ask for one of these:
 - Certificate of Exemption, or
 - Letter of Exclusion
 
-NYSC states that a person who is over 30 at graduation is exempted from service and issued a Certificate of Exemption. Keep whichever document applies to you ready — do not wait until a portal asks for it.
+NYSC states that a person who is over 30 at graduation is exempted from service and issued a Certificate of Exemption. Keep whichever document applies to you ready, do not wait until a portal asks for it.
 
 ### 4. Birth certificate or declaration of age
 
@@ -77,7 +77,7 @@ NYSC states that a person who is over 30 at graduation is exempted from service 
 
 ### 6. Passport photograph
 
-- Recent, clear, plain background — white background is the common requirement.
+- Recent, clear, plain background, white background is the common requirement.
 - Keep a soft copy on your phone in the size and format portals usually accept, and printed copies for screening.
 
 ### 7. Your CV and referees
@@ -90,14 +90,14 @@ NYSC states that a person who is over 30 at graduation is exempted from service 
 1. Scan every document clearly. Blurry uploads can delay or spoil an application.
 2. Name each file clearly, for example: surname-nin, surname-degree, surname-nysc.
 3. Keep originals in one folder for physical screening, and photocopies separate.
-4. Check every name spelling across all documents. If they differ, fix it through the issuing body before you apply — do not edit a certificate yourself.
+4. Check every name spelling across all documents. If they differ, fix it through the issuing body before you apply, do not edit a certificate yourself.
 
 ### Mistakes to avoid
 
 - Applying with a different name order from the NIN record.
 - Uploading a result printout where the advert asked for a certificate.
 - Waiting until the closing week to look for the origin certificate.
-- Paying an agent to "arrange" documents. Government recruitment is free — read [why government jobs never ask for payment](/blog/why-legitimate-nigerian-government-jobs-never-ask-for-payment).
+- Paying an agent to "arrange" documents. Government recruitment is free, read [why government jobs never ask for payment](/blog/why-legitimate-nigerian-government-jobs-never-ask-for-payment).
 
 ### Questions people ask
 
@@ -121,16 +121,16 @@ Last checked: 15 December 2026.`
   {
     slug: "how-to-write-your-cv-for-nigerian-government-jobs",
     title: "How to write your CV for Nigerian government jobs",
-    excerpt: "A government CV is not a private-company CV. Follow the exact format given — fine design will not help if a required section is missing.",
+    excerpt: "A government CV is not a private-company CV. Follow the exact format given, fine design will not help if a required section is missing.",
     date: "10 December 2026",
     published_date: "2026-12-10T20:20:00Z",
     author: "Shamsuddeen Yusuf",
     category: "recruitment",
     category_display: "Recruitment Guides",
-    meta_description: "A government CV is not a private-company CV. Follow the exact official format Nigerian institutions ask for — personal details, education, experience and referees.",
+    meta_description: "A government CV is not a private-company CV. Follow the exact official format Nigerian institutions ask for, personal details, education, experience and referees.",
     content: `A government CV is not a private-company CV.
 
-Many Nigerian government institutions — universities, teaching hospitals and agencies — ask for your CV in a fixed format. Follow the exact format given. Fine design will not help if a required section is missing.
+Many Nigerian government institutions, universities, teaching hospitals and agencies, ask for your CV in a fixed format. Follow the exact format given. Fine design will not help if a required section is missing.
 
 This guide uses the Federal University of Health Sciences, Otukpo (FUHSO) advert as an example, because it lists every section clearly. Other institutions ask for almost the same sections with small differences.
 
@@ -182,7 +182,7 @@ Brief and relevant. This section is small; do not pad it.
 Write the exact post title from the advert. If the advert has post codes, include the code.
 
 **13. Referees**
-Names and addresses of three referees (as in the FUHSO example). Tell your referees before you submit — some institutions ask them to send confidential reports directly to the Registrar.
+Names and addresses of three referees (as in the FUHSO example). Tell your referees before you submit, some institutions ask them to send confidential reports directly to the Registrar.
 
 **14. NYSC certificate**
 State your NYSC discharge, exemption or exclusion status clearly.
@@ -194,7 +194,7 @@ Only information that helps this application. Keep it short.
 
 1. **Truth only.** Screening compares your CV against original certificates. One invented date can end the process.
 2. **Match your documents.** Names, dates and qualification titles must agree across CV, certificates and NIN.
-3. **Follow the advert's copy count.** For example, FUHSO asked for five hard copies of the application, certificates and CV in a sealed envelope — that is one example only. Another institution may ask for a different number, so follow the advert you are applying to.
+3. **Follow the advert's copy count.** For example, FUHSO asked for five hard copies of the application, certificates and CV in a sealed envelope, that is one example only. Another institution may ask for a different number, so follow the advert you are applying to.
 4. **Print cleanly.** Check every page before sealing or uploading.
 5. **Keep a copy.** Save the final CV file and one printed copy for screening day.
 
@@ -211,11 +211,11 @@ Only if the advert asks for one. Many ask for a separate passport photograph ins
 Only if it contains every section the advert requires, in a clear order. When in doubt, rebuild it in the official format.
 
 **How long should it be?**
-As long as the required sections need — complete and clear beats short and missing information.
+As long as the required sections need, complete and clear beats short and missing information.
 
 ### Sources
 
-- Federal University of Health Sciences, Otukpo (FUHSO) recruitment advert (example official CV format) — see our [FUHSO job page](/jobs/0037-GA) for the official link.
+- Federal University of Health Sciences, Otukpo (FUHSO) recruitment advert (example official CV format), see our [FUHSO job page](/jobs/0037-GA) for the official link.
 - Official adverts linked from each job on RecruitmentAlert.
 
 Last checked: 15 December 2026.`
@@ -223,7 +223,7 @@ Last checked: 15 December 2026.`
   {
     slug: "what-happens-after-you-apply-government-recruitment",
     title: "What happens after you apply: shortlist, CBT and screening",
-    excerpt: "You have submitted your form. Then you hear nothing. Silence is normal — here is what happens next, from shortlisting to screening and appointment.",
+    excerpt: "You have submitted your form. Then you hear nothing. Silence is normal, here is what happens next, from shortlisting to screening and appointment.",
     date: "10 December 2026",
     published_date: "2026-12-10T20:10:00Z",
     author: "Shamsuddeen Yusuf",
@@ -232,7 +232,7 @@ Last checked: 15 December 2026.`
     meta_description: "Shortlisting, CBT, physical screening, interview and appointment explained simply so Nigerian applicants know what to expect after applying.",
     content: `You have submitted your form. Then you hear nothing.
 
-Do not panic — silence is normal. Each stage removes some candidates, and weeks can pass between stages. Knowing what comes next helps you prepare and helps you spot scammers who promise to jump the line.
+Do not panic, silence is normal. Each stage removes some candidates, and weeks can pass between stages. Knowing what comes next helps you prepare and helps you spot scammers who promise to jump the line.
 
 Every agency runs its own process, so the order can differ. Always follow the official advert and the agency portal first.
 
@@ -319,7 +319,7 @@ It varies by agency and exercise. Weeks to months is common. Anybody promising a
 Only through a channel the agency itself publishes. Do not pay anybody who claims they can add your name.
 
 **Where do I check open jobs while I wait?**
-See our [latest jobs](/jobs) — each one links to the employer's own page with the real closing date.
+See our [latest jobs](/jobs), each one links to the employer's own page with the real closing date.
 
 ### Sources
 
@@ -331,13 +331,13 @@ Last checked: 15 December 2026.`
   {
     slug: "how-to-build-a-telegram-bot-with-python-and-django-that-sends-automatic-notifications",
     title: "How to build a Telegram bot with Python and Django that sends automatic notifications",
-    excerpt: "I will show you how to build a simple Telegram bot with Python, Django and PostgreSQL — BotFather setup, webhook handling, saving chat IDs, and posting alerts to a channel.",
+    excerpt: "I will show you how to build a simple Telegram bot with Python, Django and PostgreSQL, BotFather setup, webhook handling, saving chat IDs, and posting alerts to a channel.",
     date: "29 July 2026",
     published_date: "2026-07-29T12:00:00Z",
     author: "Shamsuddeen Yusuf",
     category: "tech",
     category_display: "Tech Guides",
-    meta_description: "Step-by-step guide to building a simple Telegram bot with Python, Django REST Framework and PostgreSQL — BotFather setup, webhook handler, and channel posting.",
+    meta_description: "Step-by-step guide to building a simple Telegram bot with Python, Django REST Framework and PostgreSQL, BotFather setup, webhook handler, and channel posting.",
     content: `I will show you how to build a simple Telegram bot with Python, Django REST Framework, and PostgreSQL.
 
 This is the basic pattern we started with when setting up automated posts to our Telegram channel, @RecruitmentAlertch. It handles incoming \`/start\` and \`/help\` messages via a webhook, saves chat IDs in PostgreSQL, and posts new alerts to a channel.
@@ -577,7 +577,7 @@ def post_alert_to_channel(job_title: str, agency_name: str, job_url: str) -> boo
 
 ### Next steps before heavy use
 
-This code is synchronous — each Telegram call runs inside the request cycle. For a busy site, queue \`post_alert_to_channel\` in Celery or a background job, handle Telegram's rate limits, and keep \`TELEGRAM_WEBHOOK_SECRET\` enabled so only Telegram can trigger your webhook.
+This code is synchronous, each Telegram call runs inside the request cycle. For a busy site, queue \`post_alert_to_channel\` in Celery or a background job, handle Telegram's rate limits, and keep \`TELEGRAM_WEBHOOK_SECRET\` enabled so only Telegram can trigger your webhook.
 
 *(RecruitmentAlert started on Python and Django and now runs on TypeScript, TanStack Start, and Turso/libSQL, using the same simple channel-posting approach.)*
 
@@ -599,7 +599,7 @@ Here are seven plain checks before you click a link or enter your details.
 
 ---
 
-### 1. Check the web address — it must be on nnpcgroup.com
+### 1. Check the web address: it must be on nnpcgroup.com
 
 NNPC Limited posts real recruitment notices on its own website, [https://www.nnpcgroup.com](https://www.nnpcgroup.com) (and its careers subdomain, \`careers.nnpcgroup.com\`).
 
@@ -680,11 +680,11 @@ Last checked: 15 December 2026.`
     category: "recruitment",
     category_display: "Recruitment Guides",
     meta_description: "Scammers copy government websites and change the address small-small. Twelve official Nigerian agency portals checked for 2026.",
-    content: `Scammers copy government websites and change the address small-small — adding extra hyphens or swapping \`.gov.ng\` for \`.online\`, \`.site\`, or \`.com.ng\`.
+    content: `Scammers copy government websites and change the address small-small, adding extra hyphens or swapping \`.gov.ng\` for \`.online\`, \`.site\`, or \`.com.ng\`.
 
 This page lists 12 official portals checked for 2026. Most Nigerian federal agencies use \`.gov.ng\`, while a few use their own official domains (like \`cdcfib.career\` and \`nnpcgroup.com\`). Both are marked clearly below.
 
-**Important:** HTTPS (the padlock icon in your browser) alone proves nothing — fake sites use HTTPS too. Always read the actual domain name in the address bar.
+**Important:** HTTPS (the padlock icon in your browser) alone proves nothing. Fake sites use HTTPS too. Always read the actual domain name in the address bar.
 
 ---
 
@@ -704,7 +704,7 @@ This page lists 12 official portals checked for 2026. Most Nigerian federal agen
 
 4. **CDCFIB (NIS, NSCDC, NCoS & Federal Fire Service)**
    - Official portal: [https://cdcfib.career](https://cdcfib.career)
-   - Note: Non-\`.gov.ng\` exception — this is the joint board portal for Immigration, Civil Defence, Correctional Service, and Federal Fire Service.
+   - Note: Non-\`.gov.ng\` exception: this is the joint board portal for Immigration, Civil Defence, Correctional Service, and Federal Fire Service.
 
 5. **National Drug Law Enforcement Agency (NDLEA)**
    - Official website: [https://www.ndlea.gov.ng](https://www.ndlea.gov.ng)
@@ -716,7 +716,7 @@ This page lists 12 official portals checked for 2026. Most Nigerian federal agen
 6. **Federal Civil Service Commission (FCSC)**
    - Official website: [https://www.fedcivilservice.gov.ng](https://www.fedcivilservice.gov.ng)
    - Recruitment portal (when open): [https://recruitment.fedcivilservice.gov.ng](https://recruitment.fedcivilservice.gov.ng)
-   - Note: FCSC handles recruitment into core federal ministries. Check press notices on \`fedcivilservice.gov.ng\` first — fake FCSC links are very common on WhatsApp.
+   - Note: FCSC handles recruitment into core federal ministries. Check press notices on \`fedcivilservice.gov.ng\` first, fake FCSC links are very common on WhatsApp.
 
 7. **Teachers' Registration Council of Nigeria (TRCN)**
    - Official website: [https://trcn.gov.ng](https://trcn.gov.ng)
@@ -730,7 +730,7 @@ This page lists 12 official portals checked for 2026. Most Nigerian federal agen
 
 9. **NNPC Limited**
    - Official website: [https://www.nnpcgroup.com](https://www.nnpcgroup.com)
-   - Note: Non-\`.gov.ng\` exception — real NNPC jobs appear on \`nnpcgroup.com\` and \`careers.nnpcgroup.com\`.
+   - Note: Non-\`.gov.ng\` exception: real NNPC jobs appear on \`nnpcgroup.com\` and \`careers.nnpcgroup.com\`.
 
 10. **Nigeria Revenue Service (NRS, formerly FIRS)**
     - Official status: Nigeria's federal tax authority transitioned from FIRS to the Nigeria Revenue Service (NRS). Check our [NRS agency page](/agencies/nrs) and confirm current notices on \`nrs.gov.ng\` (and official transition notices from \`firs.gov.ng\`) directly before applying. Checked 15 December 2026.
@@ -757,13 +757,13 @@ Last checked: 15 December 2026.`
   {
     slug: "why-legitimate-nigerian-government-jobs-never-ask-for-payment",
     title: "Why Nigerian government jobs never ask for payment",
-    excerpt: "No federal agency should collect money for recruitment — not for forms, screening, medicals, training or appointment letters. If somebody asks you to pay, it is a scam.",
+    excerpt: "No federal agency should collect money for recruitment, not for forms, screening, medicals, training or appointment letters. If somebody asks you to pay, it is a scam.",
     date: "27 July 2026",
     published_date: "2026-07-27T10:00:00Z",
     author: "Shamsuddeen Yusuf",
     category: "recruitment",
     category_display: "Recruitment Guides",
-    meta_description: "No federal agency should collect money for recruitment — not for forms, screening, medicals, training or appointment letters. If somebody asks you to pay, it is a scam.",
+    meta_description: "No federal agency should collect money for recruitment, not for forms, screening, medicals, training or appointment letters. If somebody asks you to pay, it is a scam.",
     content: `No federal agency should collect money for recruitment. Not for a form, not for screening, not for medicals, not for training, and not for an appointment letter.
 
 If somebody asks you to pay, it is a scam. Walk away.
@@ -811,7 +811,7 @@ They do not send private WhatsApp messages, Gmail offers, or Telegram DMs asking
 
 ### 5. One real exception: academy admission, not a job
 
-Admission into the Nigerian Defence Academy Regular Course is education, not employment, and it charges an official application fee — ₦7,100 for the 79 Regular Course, paid only through Remita on the official portal. See the checked details on our [NDA recruitment status page](/agencies/nda). That fee never goes to a person, agent or WhatsApp number, and it does not make any other agency's fee request real.
+Admission into the Nigerian Defence Academy Regular Course is education, not employment, and it charges an official application fee: ₦7,100 for the 79 Regular Course, paid only through Remita on the official portal. See the checked details on our [NDA recruitment status page](/agencies/nda). That fee never goes to a person, agent or WhatsApp number, and it does not make any other agency's fee request real.
 
 ### Sources
 

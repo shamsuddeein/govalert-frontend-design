@@ -77,7 +77,7 @@ function ContactPage() {
 
   const handleOpenMailto = () => {
     const dept = DEPARTMENT_LABELS[inquiryType] || "Enquiry";
-    const subjectLine = subject.trim() ? `${dept}: ${subject.trim()}` : `RecruitmentAlert — ${dept}`;
+    const subjectLine = subject.trim() ? `${dept}: ${subject.trim()}` : `RecruitmentAlert | ${dept}`;
     const body = buildPlainReport();
     window.location.href = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subjectLine)}&body=${encodeURIComponent(body)}`;
   };
@@ -129,7 +129,7 @@ function ContactPage() {
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans selection:bg-secondary/25">
       <SeoHead
-        title="Contact RecruitmentAlert — Report Fake Portals & Support"
+        title="Contact RecruitmentAlert | Report Fake Portals & Support"
         description="Contact RecruitmentAlert to report a fake job portal, flag a broken official link, or ask about a recruitment notice."
         canonicalUrl="/contact"
       />

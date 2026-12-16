@@ -194,7 +194,7 @@ function splitSentences(text: string): string[] {
     let j = i + 1;
     while (j < text.length && /\s/.test(text[j])) j++;
     if (j >= text.length) break;
-    if (j === i + 1) continue; // no whitespace — part of the same token
+    if (j === i + 1) continue; // no whitespace, part of the same token
     if (!/[A-Z0-9"\u201C(]/.test(text[j])) continue;
     sentences.push(text.slice(start, i + 1).trim());
     start = j;
@@ -543,7 +543,7 @@ function JobDetailPage() {
   const daysLeft = daysLeftLabel(job.closing_date);
   const pageTitle = isClosed
     ? `${job.title} (Closed) | RecruitmentAlert`
-    : `${job.title} — Closing Date & How to Apply | RecruitmentAlert`;
+    : `${job.title} | Closing Date & How to Apply | RecruitmentAlert`;
   const applyBefore = unconfirmedApplyBefore(job.closing_date, job.deadline);
   const statesFree = advertStatesApplicationFree(structuredDescription);
   const freeMetaSuffix =
@@ -559,7 +559,7 @@ function JobDetailPage() {
   const pageDescription = isClosed
     ? `${job.title} by ${job.agency_name} (${job.agency_acronym}) closed on ${closingLabel(job.closing_date, job.deadline)}. We leave it up so you can still see it.`
     : applyBefore
-      ? `${job.title} by ${job.agency_name} (${job.agency_acronym}): exact closing date unconfirmed — apply well before ${applyBefore}. Who can apply, positions and how to apply. ${freeMetaSuffix}`
+      ? `${job.title} by ${job.agency_name} (${job.agency_acronym}): exact closing date unconfirmed, apply well before ${applyBefore}. Who can apply, positions and how to apply. ${freeMetaSuffix}`
       : `${job.title} by ${job.agency_name} (${job.agency_acronym}): closing date ${closingLabel(job.closing_date, job.deadline)}${daysLeft && !isClosed ? ` (${daysLeft})` : ""}, who can apply, positions and how to apply. ${freeMetaSuffix}`;
 
   // Cover from the database (uploaded/migrated in admin) wins; the
@@ -675,7 +675,7 @@ function JobDetailPage() {
     : appMethod.method === "online-and-paper"
       ? `Two steps, both required: complete the online application form linked at the end of this page, then submit your hard copies as described above. Check the employer's advert, also linked at the end of this page.`
       : appMethod.method === "paper"
-      ? `This is a paper application — there is no online portal. Follow the physical submission steps above and check the employer's advert, linked at the end of this page.`
+      ? `This is a paper application. There is no online portal. Follow the physical submission steps above and check the employer's advert, linked at the end of this page.`
       : appMethod.method === "email"
         ? `${appMethod.singlePdfRequired ? "Send one PDF by email" : "Apply by email"} to the email address at the end of this page. Follow the steps above and check the employer's advert, linked at the end of this page.`
         : appMethod.method === "google-form"
@@ -870,7 +870,7 @@ function JobDetailPage() {
             {isClosed
               ? "Applications have closed. We leave this page up so you can still see it."
               : appMethod.method === "email"
-                ? "You have read the full advert. Apply by email — the address is below. The official link is the advert source, not an application portal."
+                ? "You have read the full advert. Apply by email. The address is below. The official link is the advert source, not an application portal."
                 : appMethod.method === "online-and-paper"
                   ? "You have read the full advert. Complete the online form below, then submit your hard copies as described above. Both steps are required."
                   : appMethod.method === "paper"

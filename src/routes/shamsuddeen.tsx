@@ -32,7 +32,7 @@ function ShamsuddeenProfilePage() {
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25 font-sans">
       <SeoHead
-        title="Shamsuddeen Yusuf — Founder, RecruitmentAlert"
+        title="Shamsuddeen Yusuf | Founder, RecruitmentAlert"
         description="Full stack developer based in Kaduna, Nigeria, and founder of RecruitmentAlert."
         canonicalUrl="/shamsuddeen"
         jsonLd={[profileSchema]}

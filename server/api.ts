@@ -897,9 +897,9 @@ let hasEnsuredPrivateSector = false;
 //   near-identical paragraphs; merged into one paragraph keeping
 //   every fact (HEINEKEN company, private programme, free to apply).
 const NB_DUPLICATED_INTRO =
-  "Private graduate programme — Nigerian Breweries Plc is recruiting Supply Chain Management Trainees for 2026. This is a private company programme, not a government job. Application is free on the official careers page.\n\nPrivate graduate programme — Nigerian Breweries Plc (a HEINEKEN company) has opened its Supply Chain Management Trainee Programme for 2026. This is a private company programme, not a government job.";
+  "Private graduate programme: Nigerian Breweries Plc is recruiting Supply Chain Management Trainees for 2026. This is a private company programme, not a government job. Application is free on the official careers page.\n\nPrivate graduate programme: Nigerian Breweries Plc (a HEINEKEN company) has opened its Supply Chain Management Trainee Programme for 2026. This is a private company programme, not a government job.";
 const NB_MERGED_INTRO =
-  "Private graduate programme — Nigerian Breweries Plc (a HEINEKEN company) has opened its Supply Chain Management Trainee Programme for 2026. This is a private company programme, not a government job. Application is free on the official careers page.";
+  "Private graduate programme: Nigerian Breweries Plc (a HEINEKEN company) has opened its Supply Chain Management Trainee Programme for 2026. This is a private company programme, not a government job. Application is free on the official careers page.";
 async function ensurePrivateSectorCategory() {
   if (hasEnsuredPrivateSector) return;
   try {
@@ -975,7 +975,7 @@ async function ensurePrivateSectorCategory() {
       args: [],
     }).catch(() => undefined);
     // Payment article: sync NDA academy-fee exception into DB row if missing.
-    const ndaException = "\n\n### 5. One real exception: academy admission, not a job\n\nAdmission into the Nigerian Defence Academy Regular Course is education, not employment, and it charges an official application fee — ₦7,100 for the 79 Regular Course, paid only through Remita on the official portal. See the checked details on our [NDA recruitment status page](/agencies/nda). That fee never goes to a person, agent or WhatsApp number, and it does not make any other agency's fee request real.\n";
+    const ndaException = "\n\n### 5. One real exception: academy admission, not a job\n\nAdmission into the Nigerian Defence Academy Regular Course is education, not employment, and it charges an official application fee: ₦7,100 for the 79 Regular Course, paid only through Remita on the official portal. See the checked details on our [NDA recruitment status page](/agencies/nda). That fee never goes to a person, agent or WhatsApp number, and it does not make any other agency's fee request real.\n";
     await client.execute({
       sql: `UPDATE blog_posts
             SET content = REPLACE(COALESCE(content, ''), '\n### Sources', ? || '\n### Sources'),
@@ -1677,7 +1677,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         try { const u = new URL(a.sourceUrl); if (u.pathname === "/" || u.pathname === "") issues.push({ ref, risk: "high", issue: "Source URL is an agency homepage, not the exact announcement" }); } catch { issues.push({ ref, risk: "high", issue: "Source URL is not a valid URL" }); }
         const isoClose = isoClosingDate(a.closingDate);
         if (isoClose && isoClose < today && a.eventType !== "RECRUITMENT_CLOSED") issues.push({ ref, risk: "medium", issue: "Closing date passed (shown closed automatically; confirm event type)" });
-        if ((a.trustScore ?? 0) >= 90 && !isPubliclyVerified(a) && !isClosedAlert(a.eventType, a.closingDate, today)) issues.push({ ref, risk: "high", issue: "Trust score 90+ but verification evidence incomplete — public label downgraded to likely" });
+        if ((a.trustScore ?? 0) >= 90 && !isPubliclyVerified(a) && !isClosedAlert(a.eventType, a.closingDate, today)) issues.push({ ref, risk: "high", issue: "Trust score 90+ but verification evidence incomplete, public label downgraded to likely" });
         const src = String(a.sourceUrl || "").trim();
         if (src && seenSource.has(src)) issues.push({ ref, risk: "medium", issue: `Duplicate source URL with ${formatRef(seenSource.get(src)!)}` });
         if (src) seenSource.set(src, a.id);
@@ -3395,7 +3395,7 @@ if (
       const [toApprove] = await db.select().from(alerts).where(eq(alerts.id, id)).limit(1);
       if (!toApprove) return jsonResponse({ detail: "Alert not found." }, 404);
       const missingApprove = missingEssentials(toApprove);
-      if (missingApprove.length) return jsonResponse({ error: `Cannot publish — missing essential information: ${missingApprove.join(", ")}.` }, 400);
+      if (missingApprove.length) return jsonResponse({ error: `Cannot publish: missing essential information: ${missingApprove.join(", ")}.` }, 400);
       let approveDomains: string[] = [];
       let agencyName = "Federal Agency";
       if (toApprove.agencyId) {
@@ -3459,7 +3459,7 @@ if (
       const check = validateOfficialSourceUrl(existing.sourceUrl, domains);
       if (!check.ok) return jsonResponse({ error: check.error }, 400);
       const missingPublish = missingEssentials(existing);
-      if (missingPublish.length) return jsonResponse({ error: `Cannot publish — missing essential information: ${missingPublish.join(", ")}.` }, 400);
+      if (missingPublish.length) return jsonResponse({ error: `Cannot publish: missing essential information: ${missingPublish.join(", ")}.` }, 400);
       const trustOk = (existing.trustScore ?? 0) >= 90;
       const now = new Date().toISOString();
       await db.update(alerts).set({
@@ -3694,7 +3694,7 @@ if (
         const merged = { ...existing, ...updateData };
         const missingPatch = missingEssentials(merged);
         if (missingPatch.length) {
-          return jsonResponse({ error: `Cannot publish — missing essential information: ${missingPatch.join(", ")}.` }, 400);
+          return jsonResponse({ error: `Cannot publish: missing essential information: ${missingPatch.join(", ")}.` }, 400);
         }
       }
       // Source URL / verification integrity on edit: an APPROVED alert must
@@ -3964,7 +3964,7 @@ if (
       const sourceUrl = sourceCheck.ok ? sourceCheck.url : rawSource;
       if (status === "APPROVED") {
         const missingCreate = missingEssentials({ title, sourceUrl, closingDate: closingDateRaw, deadline: body.deadline, originalPublishedDate: origPubRaw, description: body.description, intro: body.intro });
-        if (missingCreate.length) return jsonResponse({ error: `Cannot publish — missing essential information: ${missingCreate.join(", ")}. Save as PENDING/HELD draft instead.` }, 400);
+        if (missingCreate.length) return jsonResponse({ error: `Cannot publish: missing essential information: ${missingCreate.join(", ")}. Save as PENDING/HELD draft instead.` }, 400);
       }
       // Duplicate prevention: same official source, or same agency +
       // same normalised title, already in the system.

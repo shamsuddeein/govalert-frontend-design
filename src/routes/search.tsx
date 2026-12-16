@@ -370,7 +370,7 @@ function SearchPage() {
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between selection:bg-secondary/25">
       <SeoHead
-        title="Search Jobs — RecruitmentAlert"
+        title="Search Jobs | RecruitmentAlert"
         description={SITE_SELF_DESCRIPTION}
         canonicalUrl="/jobs"
         // /search duplicates /jobs: canonical there, never indexed itself,

@@ -129,7 +129,7 @@ function AdminJobsCreate() {
   const [requirements, setRequirements] = useState<string>("");
   const [sourceUrl, setSourceUrl] = useState<string>("");
   const [contentExcerpt, setContentExcerpt] = useState<string>("");
-  const [trustScore, setTrustScore] = useState<number>(0); // never default to 100 — score is earned by evidence
+  const [trustScore, setTrustScore] = useState<number>(0); // never default to 100, score is earned by evidence
   const [status, setStatus] = useState<"APPROVED" | "PENDING" | "HELD">("PENDING");
   const [notifySubscribers, setNotifySubscribers] = useState<boolean>(false);
   // Structured content fields (Admin System): one field per section,
@@ -219,7 +219,7 @@ function AdminJobsCreate() {
     }
 
     if (!sourceUrl.trim()) {
-      toast.error("Official source URL is required — link the exact announcement page.");
+      toast.error("Official source URL is required, link the exact announcement page.");
       return;
     }
     try {
@@ -237,7 +237,7 @@ function AdminJobsCreate() {
       if (!whoCanApply.trim()) missing.push("who can apply");
       if (!howToApply.trim()) missing.push("how to apply");
       if (missing.length) {
-        toast.error(`Cannot publish — missing: ${missing.join(", ")}. Save as PENDING draft instead.`);
+        toast.error(`Cannot publish, missing: ${missing.join(", ")}. Save as PENDING draft instead.`);
         return;
       }
     }
@@ -421,7 +421,7 @@ function AdminJobsCreate() {
                       </option>
                       {agencies.map((agency) => (
                         <option key={agency.id} value={agency.id}>
-                          {agency.acronym} — {agency.name}
+                          {agency.acronym}, {agency.name}
                         </option>
                       ))}
                     </select>
@@ -468,7 +468,7 @@ function AdminJobsCreate() {
                 Logo warning: this agency has no official logo in the
                 library, so its listing will show a generic initials tile.
                 Get the genuine logo from the organisation's official
-                website and add it in Admin → Agencies before publishing —
+                website and add it in Admin → Agencies before publishing , 
                 initials are a temporary fallback only.
               </span>
             </p>
@@ -587,7 +587,7 @@ function AdminJobsCreate() {
                 <label className="text-xs font-semibold text-foreground">Real closing date</label>
                 <input type="date" value={closingDate} onChange={(e) => setClosingDate(e.target.value)}
                   className="w-full h-10 px-3 rounded-[6px] bg-background border border-border text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-[#0a5c38] font-sans" />
-                <span className="text-[11px] text-muted-foreground block">From the advert itself — never calculated from our post date.</span>
+                <span className="text-[11px] text-muted-foreground block">From the advert itself, never calculated from our post date.</span>
               </div>
               <div className="space-y-1.5">
                 <label htmlFor="create-job-state" className="text-xs font-semibold text-foreground">State</label>
@@ -597,7 +597,7 @@ function AdminJobsCreate() {
                   onChange={(e) => setLocationState(e.target.value)}
                   className="w-full h-10 px-3 rounded-[6px] bg-background border border-border text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-[#0a5c38] font-sans cursor-pointer"
                 >
-                  <option value="">— Not set —</option>
+                  <option value="">Not set</option>
                   {NIGERIAN_STATES.map((st) => (
                     <option key={st} value={st}>{st}</option>
                   ))}
@@ -713,7 +713,7 @@ function AdminJobsCreate() {
                 />
                 <span className="text-[11px] text-muted-foreground block">
                   {trustScore >= 90
-                    ? "90+ — verified only with evidence: approved + official source + verified date"
+                    ? "90+, verified only with evidence: approved + official source + verified date"
                     : trustScore >= 70
                     ? "Likely Official"
                     : "Unconfirmed / Custom Notice"}
@@ -764,11 +764,11 @@ function AdminJobsCreate() {
               ].map(([label, ok]) => (
                 <li key={String(label)} className="flex items-center gap-2">
                   <span aria-hidden>{ok ? "✓" : "○"}</span>
-                  <span className={ok ? "text-foreground" : "text-muted-foreground"}>{label}{ok ? "" : " — missing"}</span>
+                  <span className={ok ? "text-foreground" : "text-muted-foreground"}>{label}{ok ? "" : ", missing"}</span>
                 </li>
               ))}
             </ul>
-            <p className="text-[11px] text-muted-foreground">APPROVED is blocked until essentials are complete. A trust score alone never labels a listing verified — evidence does.</p>
+            <p className="text-[11px] text-muted-foreground">APPROVED is blocked until essentials are complete. A trust score alone never labels a listing verified, evidence does.</p>
           </div>
         </form>
 
@@ -870,7 +870,7 @@ function AdminJobsCreate() {
             <div className="pt-3 border-t border-border flex items-center justify-between text-xs">
               <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-semibold text-[11px]">
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                <span>{trustScore}% {trustScore >= 90 ? "Verified only if evidence complete" : trustScore >= 70 ? "Likely Official — not fully verified" : "Unconfirmed"}</span>
+                <span>{trustScore}% {trustScore >= 90 ? "Verified only if evidence complete" : trustScore >= 70 ? "Likely Official, not fully verified" : "Unconfirmed"}</span>
               </div>
               <span className="text-[11px] text-muted-foreground font-mono">Ref: assigned on publish</span>
             </div>

@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { cleanVisibleValue } from "./cleanCopy";
 
 // Server-side data loading for public pages.
 //
@@ -19,7 +20,7 @@ async function callApi(path: string): Promise<Record<string, any> | null> {
     );
     if (!response || response.status !== 200) return null;
     const data = (await response.json()) as Record<string, any>;
-    return data && typeof data === "object" ? data : null;
+    return data && typeof data === "object" ? cleanVisibleValue(data) : null;
   } catch (error) {
     console.warn(`SSR data load failed for ${path}:`, error);
     return null;

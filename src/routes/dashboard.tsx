@@ -303,7 +303,7 @@ function DashboardPage() {
     return (
       <div className="min-h-screen bg-background text-foreground flex flex-col font-sans">
         <SeoHead
-          title="Applicant Dashboard — RecruitmentAlert"
+          title="Applicant Dashboard | RecruitmentAlert"
           description="Manage your saved jobs, keyword alerts, notifications, and account details."
           canonicalUrl="/dashboard"
           noindex
@@ -334,7 +334,7 @@ function DashboardPage() {
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25 font-sans flex flex-col">
       <SeoHead
-        title="Applicant Dashboard — RecruitmentAlert"
+        title="Applicant Dashboard | RecruitmentAlert"
         description="Manage your saved jobs, keyword alerts, notifications, and account details."
         canonicalUrl="/dashboard"
         noindex

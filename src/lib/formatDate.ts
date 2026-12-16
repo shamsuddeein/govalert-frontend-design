@@ -119,7 +119,7 @@ export function closingLabel(closingDate: string | null | undefined, deadline: s
   // rolled to 5 Jan in Lagos. Use the date part, never convert.
   if (closingDate) return safeFormatDate(closingDate.slice(0, 10));
   const applyBefore = unconfirmedApplyBefore(closingDate, deadline);
-  if (applyBefore) return `Exact closing unconfirmed — apply well before ${applyBefore}`;
+  if (applyBefore) return `Exact closing unconfirmed, apply well before ${applyBefore}`;
   return shortDeadline(deadline);
 }
 

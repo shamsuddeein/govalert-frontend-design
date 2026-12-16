@@ -21,7 +21,7 @@ function TelegramVerificationPage() {
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans selection:bg-secondary/25">
       <SeoHead
         title="RecruitmentAlert on Telegram"
-        description="Join @RecruitmentAlertch for job alerts. Check the username well — fake channels copy our name and ask for money."
+        description="Join @RecruitmentAlertch for job alerts. Check the username well, fake channels copy our name and ask for money."
         canonicalUrl="/telegram"
         jsonLd={[breadcrumbSchema]}
       />

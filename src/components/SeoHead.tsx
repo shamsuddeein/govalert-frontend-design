@@ -1,4 +1,5 @@
 import { useRouterState } from "@tanstack/react-router";
+import { cleanVisibleCopy, cleanVisibleTitle, cleanVisibleValue } from "../lib/cleanCopy";
 
 export interface SeoHeadProps {
   title: string;
@@ -87,15 +88,19 @@ export function SeoHead({
     : noindex
       ? "noindex, nofollow"
       : "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1";
-  const schemas = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
+  const cleanTitle = cleanVisibleTitle(title);
+  const cleanDescription = cleanVisibleCopy(description);
+  const schemas = (jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : []).map((s) =>
+    cleanVisibleValue(s),
+  );
 
   return (
     <>
-      <title>{title}</title>
-      <meta name="description" content={description} />
+      <title>{cleanTitle}</title>
+      <meta name="description" content={cleanDescription} />
       <meta name="robots" content={robots} />
-      <meta property="og:title" content={title} />
-      <meta property="og:description" content={description} />
+      <meta property="og:title" content={cleanTitle} />
+      <meta property="og:description" content={cleanDescription} />
       <meta property="og:url" content={fullCanonical} />
       <meta property="og:type" content={ogType} />
       <meta property="og:image" content={resolvedOgImage} />
@@ -106,8 +111,8 @@ export function SeoHead({
           <meta property="og:image:height" content="630" />
         </>
       )}
-      <meta name="twitter:title" content={title} />
-      <meta name="twitter:description" content={description} />
+      <meta name="twitter:title" content={cleanTitle} />
+      <meta name="twitter:description" content={cleanDescription} />
       <meta name="twitter:image" content={resolvedOgImage} />
       <link rel="canonical" href={fullCanonical} />
       {schemas.map((schema, i) => (

@@ -183,8 +183,8 @@ function BlogIndexPage() {
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans selection:bg-secondary/25">
       <SeoHead
-        title="Guides: How to Apply and How to Avoid Scams — RecruitmentAlert"
-        description="Guides that help you apply safely — prepare documents, check official portals, avoid scams, understand what happens after you apply."
+        title="Guides: How to Apply and How to Avoid Scams | RecruitmentAlert"
+        description="Guides that help you apply safely, prepare documents, check official portals, avoid scams, understand what happens after you apply."
         canonicalUrl="/blog"
         jsonLd={[breadcrumbSchema]}
       />
@@ -204,7 +204,7 @@ function BlogIndexPage() {
             </h1>
           </div>
           <p className="text-sm sm:text-base text-muted-foreground max-w-2xl leading-relaxed">
-            Guides that help you apply safely — prepare documents, check official portals, avoid scams, understand what happens after you apply.
+            Guides that help you apply safely, prepare documents, check official portals, avoid scams, understand what happens after you apply.
           </p>
 
           {/* Category Filter Tabs + Search */}

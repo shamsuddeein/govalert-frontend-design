@@ -160,7 +160,7 @@ function RegisterPage() {
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between selection:bg-secondary/25">
       <SeoHead
-        title="Create an Account — RecruitmentAlert"
+        title="Create an Account | RecruitmentAlert"
         description="Create a free RecruitmentAlert account to bookmark openings, track deadlines, and manage Nigerian public-sector recruitment alerts."
         canonicalUrl="/register"
         noindex

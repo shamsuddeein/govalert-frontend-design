@@ -35,9 +35,9 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
     officialPortalLabel: "recruitment.efcc.gov.ng",
     officialPortalUrl: "https://recruitment.efcc.gov.ng",
     howToCheck:
-      "If you applied, sign in to recruitment.efcc.gov.ng and check your dashboard. Also watch the email address you registered with — shortlisted candidates are notified by email and through the portal.",
+      "If you applied, sign in to recruitment.efcc.gov.ng and check your dashboard. Also watch the email address you registered with, shortlisted candidates are notified by email and through the portal.",
     warning:
-      "The EFCC has disowned a fake notice claiming an aptitude test on 3 Dec 2026. Ignore test dates shared on WhatsApp or social media. EFCC recruitment is free — do not pay anybody.",
+      "The EFCC has disowned a fake notice claiming an aptitude test on 3 Dec 2026. Ignore test dates shared on WhatsApp or social media. EFCC recruitment is free, do not pay anybody.",
     nextStep:
       "Next step: shortlist notification by email and through the portal. The screening date is yet to be announced.",
     faqs: [
@@ -210,7 +210,7 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
     checkedLabel: "Checked 15 Dec 2026",
     headline: "NDA 79 Regular Course applications are open. Apply by 29 Apr 2027.",
     summary:
-      "The Nigerian Defence Academy 79 Regular Course application opened on 23 Nov 2026. Media reports of the advert give a closing date of 30 Apr 2027, but the official application portal listing shows 29 Apr 2027 — apply by 29 Apr 2027 to be safe. Application fee is ₦7,100. Screening is reported for 8 June 2027.",
+      "The Nigerian Defence Academy 79 Regular Course application opened on 23 Nov 2026. Media reports of the advert give a closing date of 30 Apr 2027, but the official application portal listing shows 29 Apr 2027, apply by 29 Apr 2027 to be safe. Application fee is ₦7,100. Screening is reported for 8 June 2027.",
     lastExercise: "79 Regular Course: opened 23 Nov 2026. Portal shows closing 29 Apr 2027; advert reports say 30 Apr 2027.",
     officialPortalLabel: "rc.nda.edu.ng",
     officialPortalUrl: "https://rc.nda.edu.ng",
@@ -219,7 +219,7 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
     warning:
       "The ₦7,100 fee is paid only through the official portal Remita process. Do not pay any person, agent or WhatsApp number for admission, screening or a slot.",
     nextStep:
-      "Next step: complete your application on rc.nda.edu.ng by 29 Apr 2027 and keep your acknowledgement form. Screening is reported for 8 June 2027 — confirm on the portal.",
+      "Next step: complete your application on rc.nda.edu.ng by 29 Apr 2027 and keep your acknowledgement form. Screening is reported for 8 June 2027, confirm on the portal.",
     applicationsOpen: true,
     feeAnswer:
       "No. NDA Regular Course admission charges a ₦7,100 application fee, paid only through Remita (RRR) on the official portal rc.nda.edu.ng. Do not pay any person, agent or WhatsApp number for admission, screening or a slot.",
@@ -234,7 +234,7 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
     checkedLabel: "Checked 15 Dec 2026",
     headline: "FCSC is not recruiting now. CBT date still not announced.",
     summary:
-      "The Federal Civil Service Commission is not taking new applications. Its last exercise — 70 positions across 19 MDAs advertised in January 2025 — closed on 17 Mar 2025 after extension. The shortlist came out in July 2025, but the computer-based test had still not held and no CBT date had been announced in updates checked up to late 2026. The old vacancy listing still showing on the portal is that closed 2025 exercise, not a new opening.",
+      "The Federal Civil Service Commission is not taking new applications. Its last exercise, 70 positions across 19 MDAs advertised in January 2025, closed on 17 Mar 2025 after extension. The shortlist came out in July 2025, but the computer-based test had still not held and no CBT date had been announced in updates checked up to late 2026. The old vacancy listing still showing on the portal is that closed 2025 exercise, not a new opening.",
     lastExercise: "Last exercise: 70 positions in 19 MDAs, closed 17 Mar 2025. Shortlist out July 2025; CBT pending, no date.",
     officialPortalLabel: "recruitment.fedcivilservice.gov.ng",
     officialPortalUrl: "https://recruitment.fedcivilservice.gov.ng",
@@ -357,7 +357,7 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
     checkedDate: "2026-12-15",
     checkedLabel: "Checked 15 Dec 2026",
     headline: "NDLEA is not recruiting now.",
-    summary: "No new NDLEA recruitment exercise or application form was announced on the official careers page checked. The NDLEA drug test in late 2026 was for CDCFIB candidates from NSCDC, NIS, NCoS and FFS — it was not recruitment into NDLEA itself, and no payment was required for that test.",
+    summary: "No new NDLEA recruitment exercise or application form was announced on the official careers page checked. The NDLEA drug test in late 2026 was for CDCFIB candidates from NSCDC, NIS, NCoS and FFS, it was not recruitment into NDLEA itself, and no payment was required for that test.",
     lastExercise: "No new general NDLEA exercise announced on official careers page checked.",
     officialPortalLabel: "ndlea.gov.ng/careers",
     officialPortalUrl: "https://www.ndlea.gov.ng/careers",

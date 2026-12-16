@@ -104,9 +104,9 @@ export async function sendPasswordResetEmail(to: string, resetUrl: string): Prom
     "",
     `Reset your password (valid for 30 minutes): ${resetUrl}`,
     "",
-    "If you did not request this, you can safely ignore this email — your password will remain unchanged.",
+    "If you did not request this, you can safely ignore this email. Your password will remain unchanged.",
     "",
-    "— RecruitmentAlert",
+    "RecruitmentAlert",
   ].join("\n");
   const html = `
     <div style="font-family:system-ui,-apple-system,sans-serif;max-width:560px;color:#1d1d1f;line-height:1.6">
