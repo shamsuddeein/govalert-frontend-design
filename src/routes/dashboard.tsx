@@ -605,8 +605,19 @@ function DashboardPage() {
                   </h2>
                 </div>
                 <p className="text-sm text-muted-foreground">
-                  When a new opening matches your keyword, we email you and add it to your Notifications tab. Use &ldquo;all openings&rdquo; to follow every new alert.
+                  When a new opening matches your keyword, it is added to your Notifications tab. Email sending has not started yet; your saved keyword is ready for when it does. Use &ldquo;all openings&rdquo; to follow every new alert.
                 </p>
+                <div className="flex flex-col gap-2 rounded-[16px] bg-muted/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-sm text-foreground">Get new jobs on Telegram now. No account needed there.</p>
+                  <a
+                    href="https://t.me/RecruitmentAlertch"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-full bg-primary px-5 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
+                  >
+                    Join Telegram
+                  </a>
+                </div>
                 <form
                   className="flex flex-col gap-2 sm:flex-row"
                   onSubmit={async (e) => {
@@ -677,7 +688,7 @@ function DashboardPage() {
                   <div className="text-center py-14 px-5 border border-dashed border-border rounded-[16px] bg-card">
                     <h3 className="text-base font-semibold text-foreground">No keyword alerts yet</h3>
                     <p className="mt-2 text-sm text-muted-foreground max-w-xs mx-auto">
-                      Add a keyword above or use Notify Me on a search to get an email when a matching job opens.
+                      Add a keyword above to save it to your account. Email sending has not started yet; join Telegram for alerts now.
                     </p>
                     <Link
                       to="/search"

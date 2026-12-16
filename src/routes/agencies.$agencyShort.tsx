@@ -213,9 +213,9 @@ function AgencyProfilePage() {
 
   const whatToDoNow =
     !isRecruiting && safePortalUrl
-      ? `Leave your email below and we will write when a real opening comes, with the closing date and official source. Check ${portalHostname} yourself from time to time.`
+      ? `Sign up below to save this agency keyword. Email sending has not started yet; Telegram alerts continue. Check ${portalHostname} yourself from time to time.`
       : !isRecruiting
-        ? `Leave your email below and we will write when a real opening comes, with the closing date and official source.`
+        ? `Sign up below to save this agency keyword. Email sending has not started yet; Telegram alerts continue.`
         : "";
 
   const freeAnswer =
@@ -424,16 +424,16 @@ function AgencyProfilePage() {
             <div className="mt-5 flex flex-col items-center justify-center rounded-[16px] bg-muted/60 dark:bg-card border border-border/70 p-6 sm:p-10 text-center space-y-5">
               <div className="space-y-1.5 max-w-md">
                 <h3 className="text-[17px] font-semibold text-foreground">
-                  Get an email when {agency.acronym} opens
+                  Sign up for {agency.acronym} alerts
                 </h3>
                 <p className="text-[14px] text-muted-foreground">
-                  We will send you the closing date and the employer&apos;s own link as soon as a real job is posted.
+                  Save this agency to your account. Email sending has not started yet; join Telegram for alerts now.
                 </p>
               </div>
               <KeywordSubscriptionForm
                 queryText={agency.acronym}
-                headline={`Notify me when ${agency.acronym} opens`}
-                description="We email you when a real job opens. You can stop the emails anytime."
+                headline={`Create an account for ${agency.acronym} alerts`}
+                description="One free account for saved jobs and keyword alerts. Email sending has not started yet; use Telegram for alerts now."
               />
               <a
                 href="https://t.me/RecruitmentAlertch"

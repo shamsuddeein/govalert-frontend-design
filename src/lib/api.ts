@@ -771,7 +771,7 @@ export const api = {
   subscribeKeyword: async (email: string, queryText: string): Promise<{ detail: string; email: string; query_text: string }> => {
     const response = await fetch(`${API_BASE}/keyword-subscriptions/`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: getAuthHeaders(),
       body: JSON.stringify({ email, query_text: queryText }),
     });
     const data = await response.json();

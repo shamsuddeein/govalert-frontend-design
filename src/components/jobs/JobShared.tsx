@@ -1,7 +1,7 @@
-import React, { useId, useState } from "react";
+import React, { useEffect, useId, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { api, type ApiJob } from "../../lib/api";
+import { api, isAuthenticated, type ApiJob } from "../../lib/api";
 import { safeFormatDate, closingLabel, isJobClosed, daysLeftLabel , urgencyClass } from "../../lib/formatDate";
 import { jobSlug } from "../../lib/jobSlug";
 import { AgencyLogo } from "../AgencyLogo";
@@ -83,39 +83,115 @@ export function KeywordSubscriptionForm({
   description?: string;
   className?: string;
 }) {
-  const inputId = useId();
+  const nameId = useId();
+  const emailId = useId();
+  const passwordId = useId();
+  const agreeId = useId();
+  const keywordId = useId();
   const errorId = useId();
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [agree, setAgree] = useState(false);
+  const [keyword, setKeyword] = useState(queryText.trim() || "all openings");
+  const [signedInEmail, setSignedInEmail] = useState<string | null>(null);
+  const [checkingAccount, setCheckingAccount] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [confirmedMessage, setConfirmedMessage] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const isSpecificQuery = Boolean(queryText.trim() && queryText.trim().toLowerCase() !== "all openings");
+  const alertKeyword = keyword.trim().replace(/\s+/g, " ") || "all openings";
+  const isSpecificQuery = alertKeyword.toLowerCase() !== "all openings";
   const resolvedHeadline =
     headline ??
     (isSpecificQuery
-      ? `Get an email when a "${queryText.trim()}" job opens.`
-      : "Get new jobs by email.");
+      ? `Sign up for "${alertKeyword}" job alerts.`
+      : "Sign up for new job alerts.");
   const resolvedDescription =
     description ??
-    "We email you when a real job opens. You can stop the emails anytime.";
+    "Create a free account and save your keyword. Email sending has not started yet; dashboard and Telegram alerts continue.";
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!isAuthenticated()) return;
+    setCheckingAccount(true);
+    api
+      .getMe()
+      .then((profile) => {
+        if (!cancelled && profile?.email) setSignedInEmail(profile.email);
+      })
+      .finally(() => {
+        if (!cancelled) setCheckingAccount(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const saveAlert = async (alertEmail: string) => {
+    await api.subscribeKeyword(alertEmail, alertKeyword);
+    setConfirmedMessage(
+      isSpecificQuery
+        ? `Your account is ready and "${alertKeyword}" is saved. Email sending has not started yet, so use your dashboard and Telegram for alerts now.`
+        : "Your account is ready and all-openings alerts are saved. Email sending has not started yet, so use your dashboard and Telegram for alerts now.",
+    );
+    toast.success("Account and keyword alert saved.");
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
-    if (!email.trim()) {
+    if (alertKeyword.length > 100) {
+      setErrorMsg("Keyword must be 100 characters or less.");
+      return;
+    }
+
+    if (signedInEmail) {
+      setSubmitting(true);
+      try {
+        await saveAlert(signedInEmail);
+      } catch (err: any) {
+        setErrorMsg(err.message || "Could not turn on alerts. Please try again.");
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
+    if (!name.trim()) {
+      setErrorMsg("Please enter your name.");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       setErrorMsg("Please enter a valid email address.");
       return;
     }
+    if (password.length < 8 || !/\d/.test(password)) {
+      setErrorMsg("Password must be at least 8 characters and include at least 1 number.");
+      return;
+    }
+    if (!agree) {
+      setErrorMsg("Please agree to the Terms of Service and Privacy Policy.");
+      return;
+    }
+
     setSubmitting(true);
-    try {
-      await api.subscribeKeyword(email.trim(), queryText.trim() || "all openings");
-      setConfirmedMessage(
-        "You are subscribed. When a matching opening is published, we will email you the closing date and official source.",
+    const registration = await api.register(name.trim(), email.trim(), password);
+    if (!registration.tokens) {
+      setSubmitting(false);
+      setErrorMsg(
+        registration.error ||
+          "Could not create your account. If you already have one, sign in and turn on alerts from your dashboard.",
       );
-      toast.success("Subscribed to email alerts.");
-    } catch (err: any) {
-      setErrorMsg(err.message || "Failed to create subscription. Please try again.");
+      return;
+    }
+
+    try {
+      await saveAlert(email.trim());
+    } catch {
+      setErrorMsg(
+        "Your account was created, but we could not turn on this alert. Open your dashboard and add it under Alerts.",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -126,62 +202,164 @@ export function KeywordSubscriptionForm({
       <div
         role="status"
         aria-live="polite"
-        className={`w-full max-w-md p-4 bg-primary/10 border border-primary/30 rounded-[12px] text-center space-y-1 font-sans ${className}`}
+        className={`w-full max-w-md p-4 bg-primary/10 border border-primary/30 rounded-[12px] text-center space-y-2 font-sans ${className}`}
       >
         <div className="flex items-center justify-center gap-2 text-primary font-bold text-xs sm:text-sm">
           <svg className="size-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5} aria-hidden="true">
             <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12c0 4.97-4.03 9-9 9s-9-4.03-9-9 4.03-9 9-9 9 4.03 9 9z" />
           </svg>
-          <span>Email saved</span>
+          <span>Account and keyword saved</span>
         </div>
         <p className="text-xs text-foreground font-medium leading-relaxed">{confirmedMessage}</p>
+        <Link
+          to="/dashboard"
+          search={{ tab: "alerts" } as any}
+          className="inline-flex min-h-[36px] items-center text-xs font-semibold text-primary hover:underline underline-offset-4"
+        >
+          Manage alerts in your dashboard ›
+        </Link>
+        <a
+          href="https://t.me/RecruitmentAlertch"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex min-h-[36px] items-center text-xs font-semibold text-primary hover:underline underline-offset-4"
+        >
+          Join Telegram for alerts now ›
+        </a>
       </div>
     );
   }
 
-  return (
-    <div className={`w-full max-w-md space-y-2.5 font-sans text-left bg-card border border-border p-4 rounded-[12px] ${className}`}>
-      <p className="text-xs font-semibold text-foreground text-center sm:text-left">
-        {resolvedHeadline}
-      </p>
-      <p className="text-xs text-muted-foreground text-center sm:text-left leading-relaxed">
-        {resolvedDescription}
-      </p>
+  const inputClassName =
+    "w-full min-h-[44px] px-3.5 py-2.5 bg-background border border-border rounded-[8px] text-base sm:text-sm text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-primary focus:border-primary font-sans min-w-0";
 
-      <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row items-stretch gap-2" noValidate>
-        <label htmlFor={inputId} className="sr-only">
-          Email address for recruitment alerts
-        </label>
-        <input
-          id={inputId}
-          name="email"
-          type="email"
-          autoComplete="email"
-          value={email}
-          onChange={(e) => {
-            setEmail(e.target.value);
-            if (errorMsg) setErrorMsg(null);
-          }}
-          placeholder="enter.your.email@example.com"
-          required
-          aria-invalid={Boolean(errorMsg)}
-          aria-describedby={errorMsg ? errorId : undefined}
-          className="flex-1 min-h-[44px] px-3.5 py-2.5 bg-background border border-border rounded-[8px] text-base sm:text-sm text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-primary focus:border-primary font-sans min-w-0"
-        />
+  return (
+    <div className={`w-full max-w-md space-y-3 font-sans text-left bg-card border border-border p-4 rounded-[12px] ${className}`}>
+      <div className="space-y-1">
+        <p className="text-sm font-bold text-foreground text-center sm:text-left">{resolvedHeadline}</p>
+        <p className="text-xs text-muted-foreground text-center sm:text-left leading-relaxed">
+          {signedInEmail
+            ? `You are signed in as ${signedInEmail}. Turn on this alert for your account.`
+            : resolvedDescription}
+        </p>
+      </div>
+
+      <form onSubmit={handleSubmit} className="space-y-2.5" noValidate>
+        {!signedInEmail && (
+          <>
+            <div>
+              <label htmlFor={nameId} className="sr-only">Full name</label>
+              <input
+                id={nameId}
+                name="name"
+                type="text"
+                autoComplete="name"
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (errorMsg) setErrorMsg(null);
+                }}
+                placeholder="Your name"
+                required
+                aria-invalid={Boolean(errorMsg)}
+                aria-describedby={errorMsg ? errorId : undefined}
+                className={inputClassName}
+              />
+            </div>
+            <div>
+              <label htmlFor={emailId} className="sr-only">Email address for your account and recruitment alerts</label>
+              <input
+                id={emailId}
+                name="email"
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (errorMsg) setErrorMsg(null);
+                }}
+                placeholder="enter.your.email@example.com"
+                required
+                aria-invalid={Boolean(errorMsg)}
+                aria-describedby={errorMsg ? errorId : undefined}
+                className={inputClassName}
+              />
+            </div>
+            <div>
+              <label htmlFor={passwordId} className="sr-only">Create a password</label>
+              <input
+                id={passwordId}
+                name="password"
+                type="password"
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  if (errorMsg) setErrorMsg(null);
+                }}
+                placeholder="Create password (8+ characters, 1 number)"
+                required
+                aria-invalid={Boolean(errorMsg)}
+                aria-describedby={errorMsg ? errorId : undefined}
+                className={inputClassName}
+              />
+            </div>
+            <label htmlFor={agreeId} className="flex min-h-[36px] items-start gap-2 text-[11px] leading-relaxed text-muted-foreground cursor-pointer">
+              <input
+                id={agreeId}
+                name="agree"
+                type="checkbox"
+                checked={agree}
+                onChange={(e) => setAgree(e.target.checked)}
+                className="mt-0.5 size-4 shrink-0 accent-primary"
+              />
+              <span>
+                I agree to the <Link to="/terms" className="font-medium text-primary hover:underline">Terms</Link> and{" "}
+                <Link to="/privacy" className="font-medium text-primary hover:underline">Privacy Policy</Link>.
+              </span>
+            </label>
+          </>
+        )}
+
+        <div>
+          <label htmlFor={keywordId} className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+            Keyword or agency
+          </label>
+          <input
+            id={keywordId}
+            name="keyword"
+            type="text"
+            value={keyword}
+            maxLength={100}
+            onChange={(e) => {
+              setKeyword(e.target.value);
+              if (errorMsg) setErrorMsg(null);
+            }}
+            placeholder="e.g. Customs, nursing, Kaduna, all openings"
+            aria-invalid={Boolean(errorMsg)}
+            aria-describedby={errorMsg ? errorId : undefined}
+            className={inputClassName}
+          />
+        </div>
+
         <button
           type="submit"
-          disabled={submitting}
-          className="min-h-[44px] px-5 py-2.5 bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold rounded-[8px] transition-colors cursor-pointer disabled:opacity-50 shrink-0 font-sans flex items-center justify-center gap-1.5"
+          disabled={submitting || checkingAccount}
+          className="w-full min-h-[44px] px-5 py-2.5 bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold rounded-[8px] transition-colors cursor-pointer disabled:opacity-50 font-sans flex items-center justify-center gap-1.5"
         >
-          {submitting ? (
-            <span>Subscribing...</span>
-          ) : (
-            <>
-              <span>Notify Me</span>
-              <svg className="size-3.5 fill-none stroke-current shrink-0" strokeWidth="2.5" viewBox="0 0 24 24" aria-hidden="true">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M14.25 5.25l7.5 7.5-7.5 7.5M21 12H3" />
-              </svg>
-            </>
+          {checkingAccount
+            ? "Checking your account..."
+            : submitting
+              ? signedInEmail
+                ? "Turning on alerts..."
+                : "Creating your account..."
+              : signedInEmail
+                ? "Turn on alerts"
+                : "Sign up and get alerts"}
+          {!submitting && !checkingAccount && (
+            <svg className="size-3.5 fill-none stroke-current shrink-0" strokeWidth="2.5" viewBox="0 0 24 24" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M14.25 5.25l7.5 7.5-7.5 7.5M21 12H3" />
+            </svg>
           )}
         </button>
       </form>
@@ -189,6 +367,19 @@ export function KeywordSubscriptionForm({
       {errorMsg && (
         <p id={errorId} role="alert" className="text-xs font-semibold text-destructive font-sans text-center sm:text-left">
           {errorMsg}
+        </p>
+      )}
+
+      {!signedInEmail && (
+        <p className="text-center text-[11px] text-muted-foreground sm:text-left">
+          Already have an account?{" "}
+          <Link
+            to="/sign-in"
+            search={{ redirect: "/dashboard?tab=alerts" } as any}
+            className="font-semibold text-primary hover:underline underline-offset-2"
+          >
+            Sign in
+          </Link>
         </p>
       )}
     </div>
@@ -219,7 +410,7 @@ export function JobsEmptyState({
           {queryText ? `No open jobs for "${queryText}" right now.` : "No open jobs right now."}
         </h3>
         <p className="text-xs sm:text-sm text-muted-foreground font-sans leading-relaxed">
-          We only post jobs checked on the employer&apos;s own site. Leave your email below and we will write when one opens, or check the{" "}
+          We only post jobs checked on the employer&apos;s own site. Sign up below to save this keyword; email sending has not started yet, and Telegram alerts continue, or check the{" "}
           <Link to="/agencies" className="text-primary font-medium hover:underline underline-offset-2">
             agency directory
           </Link>{" "}

@@ -1896,8 +1896,10 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
   if (pathname === "/api/v1/keyword-subscriptions" && method === "POST") {
     try {
       if (rateLimited(`kwsub|${clientIp(request)}`, 10, 60 * 60 * 1000)) return jsonResponse({ detail: "Too many requests. Please try again later." }, 429);
+      const authUser = await getAuthUser(request);
+      if (!authUser) return jsonResponse({ detail: "Create a free account or sign in to save keyword alerts." }, 401);
       const body = await request.json().catch(() => ({}));
-      const email = String(body.email || "").trim().toLowerCase();
+      const email = String(authUser.email || "").trim().toLowerCase();
       const queryText = String(body.query_text || "").trim().replace(/\s+/g, " ");
       if (!isValidEmail(email)) return jsonResponse({ detail: "Please enter a valid email address." }, 400);
       if (!queryText || queryText.length > 100) return jsonResponse({ detail: "Search keyword is required (max 100 characters)." }, 400);
@@ -1913,7 +1915,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         await db.insert(keywordSubscriptions).values({ email, queryText, isActive: true });
       }
       // Uniform status & message prevents unauthenticated subscription enumeration.
-      return jsonResponse({ detail: "Alert preference saved! You will be notified when matching openings are published." }, 200);
+      return jsonResponse({ detail: "Keyword alert saved to your account. Email sending has not started yet; dashboard and Telegram alerts continue.", email, query_text: queryText }, 200);
     } catch (err: any) {
       return serverError(err);
     }

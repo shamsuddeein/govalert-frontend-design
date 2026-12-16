@@ -486,10 +486,10 @@ function EmailCapture() {
             <div className="max-w-2xl">
               <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Alerts</p>
               <h2 className="mt-1 text-[24px] sm:text-[28px] font-bold tracking-tight text-foreground">
-                Get an email when an agency opens
+                Sign up for job alerts
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                We email you when a real job opens. You can stop the emails anytime.
+                Create a free account and save your keyword. Email sending has not started yet; Telegram alerts continue now.
               </p>
               <a
                 href="https://t.me/RecruitmentAlertch"
@@ -503,8 +503,8 @@ function EmailCapture() {
             <div>
               <KeywordSubscriptionForm
                 queryText="all openings"
-                headline="New jobs by email"
-                description="We email you when a real job opens. You can stop the emails anytime."
+                headline="Create your free account"
+                description="One free account for saved jobs and keyword alerts. Email sending has not started yet; use Telegram for alerts now."
               />
             </div>
           </div>
