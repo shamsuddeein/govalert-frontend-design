@@ -137,7 +137,7 @@ export function PrivacyPolicyPage() {
               <strong className="font-semibold text-foreground">Google Identity Services:</strong> Optional &ldquo;Sign in with Google&rdquo; authentication when you choose that sign-in method.
             </li>
             <li>
-              <strong className="font-semibold text-foreground">Telegram:</strong> Public broadcast channel (<code className="font-mono text-xs">@RecruitmentAlertch</code>) and stateless command lookup bot (<code className="font-mono text-xs">@govalerts_bot</code>); we do not store subscriber chat IDs for private DM blasts.
+              <strong className="font-semibold text-foreground">Telegram:</strong> Public broadcast channel (<code className="font-mono text-xs">@RecruitmentAlertch</code>) for job alerts.
             </li>
           </ul>
         </section>

@@ -56,13 +56,13 @@ function ShamsuddeenProfilePage() {
         <section className="border-t border-border pt-8">
           <article className="space-y-5 text-[15px] sm:text-[16px] leading-[1.75] text-foreground font-sans">
             <p>
-              Shamsuddeen Yusuf is a full stack developer based in Kaduna, Nigeria. He is completing an HND in Software &amp; Web Development at Kaduna Polytechnic and builds web applications, backend services, and Telegram bots.
+              Shamsuddeen Yusuf is a full stack developer based in Kaduna, Nigeria. He is completing an HND in Software &amp; Web Development at Kaduna Polytechnic and builds web applications, and backend services.
             </p>
             <p>
-              He built RecruitmentAlert, an independent service that posts Nigerian federal and state recruitment alerts, each linked to its official source. He also built the Telegram channel (<code className="font-mono text-sm">@RecruitmentAlertch</code>) and GovAlerts, the Telegram bot behind it (<code className="font-mono text-sm">@govalerts_bot</code>).
+              He built RecruitmentAlert, an independent service that posts Nigerian federal and state recruitment alerts, each linked to its official source. He also built the Telegram channel (<code className="font-mono text-sm">@RecruitmentAlertch</code>).
             </p>
             <p>
-              He works with Python, Django, TypeScript, React, TanStack Router, SQLite/PostgreSQL, and Telegram bot development.
+              He works with Python, Django, TypeScript, React, TanStack Router, SQLite/PostgreSQL.
             </p>
           </article>
         </section>

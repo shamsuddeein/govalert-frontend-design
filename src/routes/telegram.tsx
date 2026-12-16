@@ -7,20 +7,13 @@ export const Route = createFileRoute("/telegram")({
   component: TelegramVerificationPage,
 });
 
-const BOT_COMMANDS = [
-  { cmd: "/latest", desc: "List currently open recruitment alerts with closing dates." },
-  { cmd: "/agencies", desc: "Browse verified official agency portal addresses." },
-  { cmd: "/verify <url>", desc: "Check whether a URL matches an official domain in our directory." },
-  { cmd: "/help", desc: "Show available commands and safety reminders." },
-];
-
 function TelegramVerificationPage() {
   const breadcrumbSchema = {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
     itemListElement: [
       { "@type": "ListItem", position: 1, name: "Home", item: "https://www.recruitmentalert.com.ng" },
-      { "@type": "ListItem", position: 2, name: "Telegram Alerts & Bot", item: "https://www.recruitmentalert.com.ng/telegram" },
+      { "@type": "ListItem", position: 2, name: "Telegram Alerts", item: "https://www.recruitmentalert.com.ng/telegram" },
     ],
   };
 
@@ -28,7 +21,7 @@ function TelegramVerificationPage() {
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans selection:bg-secondary/25">
       <SeoHead
         title="RecruitmentAlert on Telegram"
-        description="Join @RecruitmentAlertch and check @govalerts_bot. Fake bots copy our name and ask for money."
+        description="Join @RecruitmentAlertch for job alerts. Check the username well — fake channels copy our name and ask for money."
         canonicalUrl="/telegram"
         jsonLd={[breadcrumbSchema]}
       />
@@ -46,11 +39,10 @@ function TelegramVerificationPage() {
             RecruitmentAlert on Telegram
           </h1>
           <p className="text-sm sm:text-base text-muted-foreground leading-relaxed max-w-2xl">
-            Check the username well. Fake bots copy our name and ask for money.
+            Check the username well. Fake channels copy our name and ask for money.
           </p>
           <p className="rounded-[10px] border border-border bg-muted/60 dark:bg-card px-4 py-3 text-xs text-muted-foreground leading-relaxed">
-            <strong className="text-foreground">Not a government site:</strong> RecruitmentAlert and{" "}
-            <code className="font-mono text-foreground">@govalerts_bot</code> are independent. We are not part of the Federal Government, FCSC, or any agency hiring here.
+            <strong className="text-foreground">Not a government site:</strong> RecruitmentAlert is independent. We are not part of the Federal Government, FCSC, or any agency hiring here.
           </p>
         </div>
 
@@ -63,15 +55,15 @@ function TelegramVerificationPage() {
             </div>
             <div>
               <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground font-sans">
-                Verified Handles
+                Verified Channel
               </span>
               <h2 className="text-xl sm:text-2xl font-bold text-foreground">
-                @RecruitmentAlertch &amp; @govalerts_bot
+                @RecruitmentAlertch
               </h2>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 max-w-xl">
             <div className="rounded-[14px] border border-border bg-card p-5 space-y-3">
               <h3 className="text-base font-bold text-foreground">Alert Broadcast Channel</h3>
               <p className="text-xs text-muted-foreground leading-relaxed">
@@ -87,34 +79,8 @@ function TelegramVerificationPage() {
               </a>
             </div>
 
-            <div className="rounded-[14px] border border-border bg-card p-5 space-y-3">
-              <h3 className="text-base font-bold text-foreground">Official Lookup Bot</h3>
-              <p className="text-xs text-muted-foreground leading-relaxed">
-                Our real bot username is <strong className="text-foreground">@govalerts_bot</strong>. Check the spelling closely and watch out for extra letters or underscores used by fake bots.
-              </p>
-              <a
-                href="https://t.me/govalerts_bot"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-[44px] items-center justify-center px-5 rounded-full border border-border bg-background hover:bg-muted text-foreground text-[13px] font-semibold transition-colors"
-              >
-                Open @govalerts_bot <span aria-hidden="true" className="ml-1">›</span>
-              </a>
-            </div>
           </div>
 
-          {/* Bot commands */}
-          <div className="rounded-[14px] border border-border bg-muted/50 dark:bg-card p-5 space-y-3">
-            <h3 className="text-sm font-bold text-foreground">Available Bot Commands</h3>
-            <dl className="divide-y divide-border text-sm">
-              {BOT_COMMANDS.map((item) => (
-                <div key={item.cmd} className="py-2.5 flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4">
-                  <dt className="font-mono text-xs font-bold text-primary sm:w-36 shrink-0">{item.cmd}</dt>
-                  <dd className="text-xs text-muted-foreground">{item.desc}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
         </section>
 
         <section className="border-t border-border pt-8">
@@ -126,7 +92,7 @@ function TelegramVerificationPage() {
               <h2 className="text-sm font-bold text-foreground">Do not pay anybody</h2>
             </div>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              We will never message you first to ask for money. If you open our bot yourself, that is fine. To ask a question or report a fake Telegram bot or channel, use the{" "}
+              We will never message you first to ask for money. To ask a question or report a fake Telegram channel, use the{" "}
               <Link to="/contact" className="text-primary font-semibold hover:underline underline-offset-2">
                 Contact page
               </Link>

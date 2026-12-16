@@ -364,7 +364,7 @@ Open Telegram, search for \`@BotFather\`, and send \`/newbot\`:
 RecruitmentAlert Bot
 
 # BotFather asks for a username ending in "bot":
-govalerts_bot
+your_alert_bot
 
 # BotFather replies with your HTTP API token:
 # YOUR_BOT_TOKEN
@@ -641,7 +641,7 @@ Real NNPC adverts give clear closing dates published on \`nnpcgroup.com\` and in
 
 Fake groups claim to be run by "NNPC HR" or "board members" offering direct placement in exchange for money. Nobody can sell you an NNPC slot.
 
-RecruitmentAlert has one Telegram channel: \`@RecruitmentAlertch\`, and one bot: \`@govalerts_bot\`. We will never message you first to ask for money.
+RecruitmentAlert has one Telegram channel: \`@RecruitmentAlertch\`. We will never message you first to ask for money.
 
 ---
 
