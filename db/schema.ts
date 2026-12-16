@@ -210,3 +210,28 @@ export const auditLogs = sqliteTable("audit_logs", {
   ipAddress: text("ip_address"),
   createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
 });
+
+export const institutions = sqliteTable("institutions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  abbreviation: text("abbreviation"),
+  slug: text("slug").notNull().unique(),
+  category: text("category").notNull(),
+  categoryOrder: integer("category_order").notNull(),
+  ownership: text("ownership"),
+  state: text("state"),
+  lga: text("lga"),
+  city: text("city"),
+  officialWebsite: text("official_website"),
+  recruitmentUrl: text("recruitment_url"),
+  recruitmentStatus: text("recruitment_status").notNull().default("unknown"),
+  sourceUrl: text("source_url").notNull(),
+  sourceName: text("source_name"),
+  lastCheckedAt: text("last_checked_at"),
+  agencySlug: text("agency_slug"),
+  logoUrl: text("logo_url"),
+  reviewStatus: text("review_status").notNull().default("pending"),
+  qualityScore: integer("quality_score").notNull().default(0),
+  createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
+  updatedAt: text("updated_at").default(sql`(CURRENT_TIMESTAMP)`),
+}, (t) => [index("idx_institutions_category").on(t.categoryOrder), index("idx_institutions_state").on(t.state), index("idx_institutions_review").on(t.reviewStatus)]);

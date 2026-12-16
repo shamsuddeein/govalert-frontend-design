@@ -113,6 +113,7 @@ const PRIMARY_LINKS = [
   { label: "Home", to: "/" },
   { label: "Jobs", to: "/jobs" },
   { label: "Agencies", to: "/agencies" },
+        { label: "Institutions", to: "/institutions" },
   { label: "Verification", to: "/verification" },
   { label: "About", to: "/about" },
   { label: "Blog", to: "/blog" },

@@ -73,6 +73,7 @@ export async function handleSitemapRequest(): Promise<Response> {
     { loc: "/blog", lastmod: today, changefreq: "daily", priority: "0.9" },
     { loc: "/university-jobs", lastmod: today, changefreq: "daily", priority: "0.9" },
     { loc: "/healthcare-jobs", lastmod: today, changefreq: "daily", priority: "0.9" },
+    { loc: "/institutions", lastmod: today, changefreq: "daily", priority: "0.9" },
     // Static pages carry the date their copy last changed, not today:
     // a lastmod that moves every day teaches crawlers to ignore it.
     // Bump STATIC_LASTMOD when any of these pages' copy changes.
