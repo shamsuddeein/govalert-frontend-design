@@ -35,7 +35,7 @@
       ]
     },
     {
-      "source": "/(icon-192.png|icon-512.png|icon-maskable.png|apple-touch-icon.png|favicon.ico|favicon-16.png|favicon-32.png)",
+      "source": "/(icon-192.png|icon-512.png|icon-maskable.png|apple-touch-icon.png|favicon.ico|favicon-16.png|favicon-32.png|brand-mark-64.png)",
       "headers": [
         {
           "key": "Cache-Control",

@@ -227,7 +227,7 @@ function Hero({
                 className="flex flex-col items-center gap-1.5 text-center group"
                 aria-label={`${label} agency status and official portal`}
               >
-                <AgencyLogo short={short} name={label} size={52} uniform priority />
+                <AgencyLogo short={short} name={label} size={52} uniform />
                 <span className="text-[11px] font-medium text-muted-foreground group-hover:text-foreground transition-colors">
                   {label}
                 </span>
