@@ -81,7 +81,20 @@ describe("detectApplicationMethod", () => {
     expect(res.method).toBe("email");
     expect(res.emailAddress).toBe("registrar@claretianuniversity.edu.ng");
     expect(res.singlePdfRequired).toBe(true);
-    expect(res.ctaLabel).toBe("Open official announcement");
+    expect(res.ctaLabel).toBe("View official advert");
+  });
+
+  it("detects online form plus hard copies (FUHSO) without denying either step", () => {
+    const res = detectApplicationMethod({
+      title: "FUHSO Otukpo Recruitment 2026",
+      description:
+        "## How to apply\n\n**Step 1 — Complete the online form:**\n\n- Teaching Staff: https://docs.google.com/forms/d/abc/edit\n- Non-Teaching Staff: https://forms.gle/xyz\n\n**Step 2 — Submit your hard copies:**\n\nMake five (5) hard copies and send them to the Office of the Registrar.",
+      sourceUrl: "https://www.fuhso.edu.ng/?cbid=1518218",
+      agencyAcronym: "FUHSO",
+    });
+    expect(res.method).toBe("online-and-paper");
+    expect(res.ctaLabel).toBe("View official advert");
+    expect(res.usesExternalForm).toBe(true);
   });
 
   it("only marks private adverts as free when the advert text explicitly says so", () => {

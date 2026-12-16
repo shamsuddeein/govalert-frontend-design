@@ -40,8 +40,20 @@ export function sanitizeEarlyOfficialLinks(
     /@recruitmentalert\.com\.ng$/i.test(email) ? email : END_EMAIL,
   );
 
-  // Bare URLs.
-  out = out.replace(URL_RE, (url) => (isOwnSite(url) ? url : END_LINK));
+  // Bare URLs. Form routes are named as forms, not portals.
+  out = out.replace(URL_RE, (url) =>
+    isOwnSite(url)
+      ? url
+      : /forms\.gle|docs\.google\.com\/forms|forms\.office\.com|tally\.so|jotform\.com/i.test(url)
+        ? "the application form linked at the end of this page"
+        : END_LINK,
+  );
+
+  // Routes moved to the end, so body pointers to them move too.
+  out = out.replace(/\b(?:official\s+)?email address above\b/gi, END_EMAIL);
+  out = out.replace(/\bemail above\b/gi, END_EMAIL);
+  out = out.replace(/\blinks below\b/gi, "links at the end of this page");
+  out = out.replace(/\blink below\b/gi, "link at the end of this page");
 
   // "linked from mouau.edu.ng" reads badly after a blind swap.
   out = out.replace(

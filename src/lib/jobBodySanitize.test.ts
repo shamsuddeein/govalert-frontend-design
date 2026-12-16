@@ -28,6 +28,16 @@ describe("sanitizeEarlyOfficialLinks", () => {
     expect(out).toContain("email address at the end of this page");
   });
 
+  it("names form routes as forms and moves above/below pointers to the end", () => {
+    const out = sanitizeEarlyOfficialLinks(
+      "Teaching Staff: https://docs.google.com/forms/d/abc/edit\nApply only through the official email address above. Open your track (links below).",
+    );
+    expect(out).toContain("Teaching Staff: the application form linked at the end of this page");
+    expect(out).toContain("the email address at the end of this page");
+    expect(out).toContain("(links at the end of this page)");
+    expect(out).not.toContain("above");
+  });
+
   it("keeps markdown labels but drops external targets", () => {
     expect(
       sanitizeEarlyOfficialLinks("See the [official advert](https://asceta.edu.ng/recruitment/apply)."),

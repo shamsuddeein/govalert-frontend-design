@@ -155,7 +155,7 @@ function extractHowToApplySection(description: string): string {
   return match ? match[1] : "";
 }
 
-export type ApplicationMethod = "paper" | "email" | "google-form" | "portal";
+export type ApplicationMethod = "paper" | "email" | "google-form" | "online-and-paper" | "portal";
 
 export interface ApplicationMethodInfo {
   method: ApplicationMethod;
@@ -229,6 +229,29 @@ export function detectApplicationMethod(input: {
   const mentionsExplicitNoOnline = /paper\s+application\s+only|no\s+online\s+portal|hard\s*cop(?:y|ies)\s+only/i.test(fullText);
   const mentionsPaper = PAPER_RE.test(searchScope) || PAPER_RE.test(fullText);
   const mentionsOnlinePortal = ONLINE_PORTAL_OVERRIDE_RE.test(howToApply || description);
+  // Distinct form routes can live in the advert body itself (FUHSO
+  // teaching/non-teaching Google forms) while apply_url stays the
+  // employer's advert page.
+  const bodyHasForm = [...fullText.matchAll(/https?:\/\/[^\s)\]]+/gi)].some((m) =>
+    isThirdPartyFormUrl(m[0].replace(/[.,;]+$/, "")),
+  );
+
+  // 0. Online form AND hard copies (e.g. FUHSO: complete the Google
+  // form, then submit five hard copies to the Registrar). Neither
+  // half may be denied in the copy.
+  if ((applyIsForm || bodyHasForm) && mentionsPaper && !mentionsExplicitNoOnline) {
+    return {
+      method: "online-and-paper",
+      emailAddress: null,
+      singlePdfRequired: false,
+      applyHost,
+      sourceHost,
+      ctaLabel: "View official advert",
+      sourceLabel: sourceHost ? `Announcement on ${sourceHost}` : `${acronym} Notice`,
+      usesExternalForm: true,
+      hasDistinctOfficialSource: Boolean(sourceHost && !sourceIsForm),
+    };
+  }
 
   // 1. Paper / physical submission (e.g. Bauchi JSC, FUE Kontagora)
   if (mentionsExplicitNoOnline || (mentionsPaper && !applyIsForm && !mentionsOnlinePortal)) {
@@ -262,7 +285,9 @@ export function detectApplicationMethod(input: {
       singlePdfRequired,
       applyHost,
       sourceHost,
-      ctaLabel: "Open official announcement",
+      // The link is the advert source, not an application portal —
+      // the application itself is the email shown in the final card.
+      ctaLabel: "View official advert",
       sourceLabel: sourceHost ? `Announcement on ${sourceHost}` : `${acronym} Notice`,
       usesExternalForm: false,
       hasDistinctOfficialSource: false,
@@ -270,14 +295,18 @@ export function detectApplicationMethod(input: {
   }
 
   // 3. Google Forms / third-party form (e.g. FUHSO)
-  if (applyIsForm) {
+  if (applyIsForm || bodyHasForm) {
     return {
       method: "google-form",
       emailAddress: null,
       singlePdfRequired: false,
       applyHost,
       sourceHost,
-      ctaLabel: hasDistinctOfficialSource ? "Open application form" : "Confirm on official site",
+      ctaLabel: !applyIsForm
+        ? "View official advert"
+        : hasDistinctOfficialSource
+          ? "Open application form"
+          : "Confirm on official site",
       sourceLabel: hasDistinctOfficialSource ? `Notice on ${sourceHost}` : `${acronym} Form`,
       usesExternalForm: true,
       hasDistinctOfficialSource,

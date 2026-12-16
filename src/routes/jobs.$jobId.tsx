@@ -528,7 +528,7 @@ function JobDetailPage() {
 
   const isUnbackedExternalForm = appMethod.usesExternalForm && !appMethod.hasDistinctOfficialSource;
   const primaryActionHref =
-    appMethod.method === "paper" || appMethod.method === "email"
+    appMethod.method === "paper" || appMethod.method === "email" || appMethod.method === "online-and-paper"
       ? safeSourceHref || safeApplyHref
       : isUnbackedExternalForm
         ? null
@@ -683,7 +683,9 @@ function JobDetailPage() {
 
   const howToApplyQuickAnswer = isClosed
     ? "No. Applications have closed. We leave this page up so you can still see it."
-    : appMethod.method === "paper"
+    : appMethod.method === "online-and-paper"
+      ? `Two steps, both required: complete the online application form linked at the end of this page, then submit your hard copies as described above. Check the employer's advert, also linked at the end of this page.`
+      : appMethod.method === "paper"
       ? `This is a paper application — there is no online portal. Follow the physical submission steps above and check the employer's advert, linked at the end of this page.`
       : appMethod.method === "email"
         ? `${appMethod.singlePdfRequired ? "Send one PDF by email" : "Apply by email"} to the email address at the end of this page. Follow the steps above and check the employer's advert, linked at the end of this page.`
@@ -744,10 +746,15 @@ function JobDetailPage() {
       .join("\n");
     for (const m of routeText.matchAll(/(?:https?:\/\/)?(?:[a-z0-9-]+\.)+(?:gov\.ng|edu\.ng|org\.ng|com\.ng|mil\.ng|ng|com|org|net|edu|gle|io|co)(?:\/[^\s)\]]*)?/gi)) {
       const raw = m[0].replace(/[.,;]+$/, "");
-      const href = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+      // A Google Form /edit URL is the editor for that same form id;
+      // applicants need its respondent view.
+      const href = (/^https?:\/\//i.test(raw) ? raw : `https://${raw}`).replace(
+        /^(https:\/\/docs\.google\.com\/forms\/d\/[^/]+)\/edit(?:[?#].*)?$/i,
+        "$1/viewform",
+      );
       if (/recruitmentalert\.com\.ng/i.test(href)) continue;
       if ((m.index ?? 0) > 0 && routeText[(m.index ?? 0) - 1] === "@") continue;
-      if (known.has(href) || seen.has(href)) continue;
+      if (seen.has(href)) continue;
       seen.add(href);
       const before = routeText.slice(Math.max(0, (m.index ?? 0) - 90), m.index ?? 0);
       const tail = before.split("\n").pop() || "";
@@ -761,7 +768,11 @@ function JobDetailPage() {
             : `Application link ${links.length + 1}`;
       links.push({ label, href });
     }
-    return links;
+    // One route repeated from the body is already the main button.
+    // With several labelled routes (e.g. four trainee tracks) every
+    // one stays listed and labelled, including the track the main
+    // Apply button points to.
+    return links.length > 1 ? links : links.filter((link) => !known.has(link.href));
   })();
   const finalBodyEmails = [
     ...new Set(
@@ -900,7 +911,13 @@ function JobDetailPage() {
           <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">
             {isClosed
               ? "Applications have closed. We leave this page up so you can still see it."
-              : "You have read the full advert. Apply only on the employer’s official site below."}
+              : appMethod.method === "email"
+                ? "You have read the full advert. Apply by email — the address is below. The official link is the advert source, not an application portal."
+                : appMethod.method === "online-and-paper"
+                  ? "You have read the full advert. Complete the online form below, then submit your hard copies as described above. Both steps are required."
+                  : appMethod.method === "paper"
+                    ? "You have read the full advert. Follow the physical submission steps above; the official link below is the employer's announcement."
+                    : "You have read the full advert. Apply only on the employer’s official site below."}
           </p>
         {/* Final summary & actions — after the visitor has read the full advert (his order 2026-12-16, all job pages) */}
         <div className="mt-6 rounded-[16px] border border-border bg-card p-5 sm:p-6">
@@ -1013,12 +1030,30 @@ function JobDetailPage() {
                 <strong className="font-semibold text-foreground">Paper application:</strong> No online application portal. Follow the physical submission steps in Recruitment Details above.
               </p>
             )}
-            {!isClosed && appMethod.method === "email" && (
+            {!isClosed && appMethod.method === "online-and-paper" && (
               <p className="text-xs leading-relaxed text-muted-foreground">
-                <strong className="font-semibold text-foreground">Email application:</strong>{" "}
-                {appMethod.singlePdfRequired ? "Send one PDF by email" : "Apply by email"}
-                {appMethod.emailAddress ? ` to ${appMethod.emailAddress}` : ""}. Follow the steps above.
+                <strong className="font-semibold text-foreground">Online form + hard copies:</strong>{" "}
+                Complete the correct form in the application links below, then submit your hard copies to the address in Recruitment Details above. Both steps are required.
               </p>
+            )}
+            {!isClosed && appMethod.method === "email" && (
+              <div className="rounded-[12px] border border-border bg-muted/60 px-4 py-3">
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  <strong className="font-semibold text-foreground">Email application:</strong>{" "}
+                  {appMethod.singlePdfRequired ? "Send one PDF" : "Send your application"} to
+                </p>
+                {appMethod.emailAddress && (
+                  <a
+                    href={`mailto:${appMethod.emailAddress}`}
+                    className="mt-1 block break-all text-[16px] font-bold text-primary hover:underline underline-offset-2"
+                  >
+                    {appMethod.emailAddress}
+                  </a>
+                )}
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                  Follow the steps above. The official link is the advert source, not an application portal.
+                </p>
+              </div>
             )}
             {!isClosed && appMethod.method === "google-form" && (
               <div className="rounded-[12px] border border-border bg-muted/60 px-4 py-3 text-xs leading-relaxed text-muted-foreground">
