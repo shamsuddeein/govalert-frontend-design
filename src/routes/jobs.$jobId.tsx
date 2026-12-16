@@ -15,6 +15,7 @@ import { ShareButtons } from "../components/ShareButtons";
 import { linkifyText } from "../components/linkifyText";
 import { structuredJobDescriptions, jobPositionSummaries } from "../lib/jobStructuredContent";
 import { sanitizeEarlyOfficialLinks } from "../lib/jobBodySanitize";
+import { extractFinalApplicationLinks } from "../lib/finalApplicationLinks";
 import { jobSlug, extractJobRef } from "../lib/jobSlug";
 import { advertStatesApplicationFree, classifyInstitution, detectApplicationMethod } from "../lib/jobTruth";
 import { isNationwideScope, jobPostalAddress, normalizeDatePosted, normalizeValidThrough } from "../lib/jobPostingSchema";
@@ -725,43 +726,12 @@ function JobDetailPage() {
   // non-teaching forms, per-track careers links, employer email) are
   // listed only in the final section, since early body copy no longer
   // names external domains/links.
-  const finalBodyLinks = (() => {
-    const known = new Set([safeApplyHref, safeSourceHref, primaryActionHref].filter(Boolean));
-    const seen = new Set<string>();
-    const links: { label: string; href: string }[] = [];
-    const routeText = [structuredDescription, structuredJobDescriptions[job.ref], job.requirements]
+  const finalBodyLinks = extractFinalApplicationLinks(
+    [structuredDescription, structuredJobDescriptions[job.ref], job.requirements]
       .filter(Boolean)
-      .join("\n");
-    for (const m of routeText.matchAll(/(?:https?:\/\/)?(?:[a-z0-9-]+\.)+(?:gov\.ng|edu\.ng|org\.ng|com\.ng|mil\.ng|ng|com|org|net|edu|gle|io|co)(?:\/[^\s)\]]*)?/gi)) {
-      const raw = m[0].replace(/[.,;]+$/, "");
-      // A Google Form /edit URL is the editor for that same form id;
-      // applicants need its respondent view.
-      const href = (/^https?:\/\//i.test(raw) ? raw : `https://${raw}`).replace(
-        /^(https:\/\/docs\.google\.com\/forms\/d\/[^/]+)\/edit(?:[?#].*)?$/i,
-        "$1/viewform",
-      );
-      if (/recruitmentalert\.com\.ng/i.test(href)) continue;
-      if ((m.index ?? 0) > 0 && routeText[(m.index ?? 0) - 1] === "@") continue;
-      if (seen.has(href)) continue;
-      seen.add(href);
-      const before = routeText.slice(Math.max(0, (m.index ?? 0) - 90), m.index ?? 0);
-      const tail = before.split("\n").pop() || "";
-      const colonLabel = tail.replace(/^[-*\d.\s]+/, "").split(":")[0].trim();
-      const label = /non[- ]teaching/i.test(before)
-        ? "Non-teaching staff form"
-        : /teaching staff/i.test(before)
-          ? "Teaching staff form"
-          : colonLabel && colonLabel.length <= 40 && !/https?/i.test(colonLabel)
-            ? `${colonLabel} application`
-            : `Application link ${links.length + 1}`;
-      links.push({ label, href });
-    }
-    // One route repeated from the body is already the main button.
-    // With several labelled routes (e.g. four trainee tracks) every
-    // one stays listed and labelled, including the track the main
-    // Apply button points to.
-    return links.length > 1 ? links : links.filter((link) => !known.has(link.href));
-  })();
+      .join("\n"),
+    [safeApplyHref, safeSourceHref, primaryActionHref],
+  );
   const finalBodyEmails = [
     ...new Set(
       [...[structuredDescription, structuredJobDescriptions[job.ref], job.requirements].filter(Boolean).join("\n").matchAll(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g)]
