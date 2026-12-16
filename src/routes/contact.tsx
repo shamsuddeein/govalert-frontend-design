@@ -340,7 +340,7 @@ function ContactPage() {
                 </div>
                 <p className="flex items-center gap-2 text-xs">
                   <MapPin className="size-4 text-muted-foreground shrink-0" aria-hidden="true" />
-                  <span>Kaduna, Nigeria (Shamsuddeen Yusuf)</span>
+                  <span>Kaduna, Nigeria</span>
                 </p>
               </div>
             </section>
