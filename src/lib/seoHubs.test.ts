@@ -38,5 +38,13 @@ describe("SEO hub matching", () => {
         category: "Education",
       }),
     ).toBe(true);
+    expect(
+      matchesSeoHub("healthcare", {
+        title: "MOUAU Umudike Recruitment 2026",
+        agency_name: "Michael Okpara University of Agriculture, Umudike",
+        category: "Education",
+        positions: "Nursing Officer, Medical Officer",
+      }),
+    ).toBe(false);
   });
 });

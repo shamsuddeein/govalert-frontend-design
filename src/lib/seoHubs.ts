@@ -23,7 +23,6 @@ function recordText(record: HubRecord): string {
     record.agency_acronym,
     record.acronym,
     record.category,
-    record.positions,
   ]
     .filter(Boolean)
     .join(" ");

@@ -10,7 +10,6 @@ const SITE_ORIGIN = "https://www.recruitmentalert.com.ng";
 // copy, 2026-12-16). Listing pages above keep a daily lastmod because
 // their job/agency content really does change.
 const STATIC_LASTMOD = "2026-12-16";
-const HUB_LASTMOD = "2026-12-16";
 
 // Same ref format as server/api.ts (alert id 32 -> "0032-GA").
 function formatRef(id: number): string {
