@@ -15,6 +15,7 @@ import { jobCover } from "../lib/jobCovers";
 import { ShareButtons } from "../components/ShareButtons";
 import { linkifyText } from "../components/linkifyText";
 import { structuredJobDescriptions, jobPositionSummaries } from "../lib/jobStructuredContent";
+import { sanitizeEarlyOfficialLinks } from "../lib/jobBodySanitize";
 import { jobSlug, extractJobRef } from "../lib/jobSlug";
 import { advertStatesApplicationFree, classifyInstitution, detectApplicationMethod } from "../lib/jobTruth";
 import { isNationwideScope, jobPostalAddress, normalizeDatePosted, normalizeValidThrough } from "../lib/jobPostingSchema";
@@ -495,8 +496,14 @@ function JobDetailPage() {
   const usingStructuredContent = structuredDescription !== dbDescription;
   const descriptionHasSections = /##\s+(positions|requirements|who can apply|how to apply|what to submit)/i.test(structuredDescription || "");
   const showSeparatePositionsRequirements = !usingStructuredContent && !descriptionHasSections;
-  const positionItems = splitPositions(job.positions);
-  const requirementLines = splitRequirementLines(job.requirements);
+  // Visible early copy never names the official domain/link — that
+  // lives only in the final Ready to apply section (2026-12-16).
+  const displayDescription = sanitizeEarlyOfficialLinks(structuredDescription);
+  const displayDeadline = sanitizeEarlyOfficialLinks(job.deadline);
+  const positionItems = splitPositions(sanitizeEarlyOfficialLinks(job.positions));
+  const requirementLines = splitRequirementLines(job.requirements).map((line) =>
+    sanitizeEarlyOfficialLinks(line),
+  );
 
   // Truth-first classifiers: derive institution type and application channel
   // directly from the verified listing content so Quick Answers, meta tags,
@@ -651,7 +658,7 @@ function JobDetailPage() {
   };
 
   const positionsCountMatch = (structuredDescription || "").match(/there are\s+(\d[\d,]*)\s+open\s+roles/i);
-  const positionsDisplay =
+  const positionsDisplay = sanitizeEarlyOfficialLinks(
     job.positions_summary ||
     jobPositionSummaries[job.ref] ||
     (positionsCountMatch
@@ -660,7 +667,8 @@ function JobDetailPage() {
         ? `${positionItems.length} position groups listed below`
         : job.positions && job.positions.length <= 60
           ? job.positions
-          : "See positions below");
+          : "See positions below"),
+  );
 
   const freeQuickAnswer =
     institution.kind === "private-university"
@@ -678,7 +686,7 @@ function JobDetailPage() {
     : appMethod.method === "paper"
       ? `This is a paper application — there is no online portal. Follow the physical submission steps above and check the employer's advert, linked at the end of this page.`
       : appMethod.method === "email"
-        ? `${appMethod.singlePdfRequired ? "Send one PDF by email" : "Apply by email"}${appMethod.emailAddress ? ` to ${appMethod.emailAddress}` : ""}. Follow the steps above and check the employer's advert, linked at the end of this page.`
+        ? `${appMethod.singlePdfRequired ? "Send one PDF by email" : "Apply by email"} to the email address at the end of this page. Follow the steps above and check the employer's advert, linked at the end of this page.`
         : appMethod.method === "google-form"
           ? appMethod.hasDistinctOfficialSource
             ? `${job.agency_name} uses an external form, linked from its own advert at the end of this page. Check that link before you enter your details.`
@@ -693,8 +701,8 @@ function JobDetailPage() {
       a: isClosed
         ? `Applications are closed. The closing date was ${closingLabel(job.closing_date, job.deadline)}.`
         : applyBefore
-          ? `The exact closing date is unconfirmed. Apply well before ${applyBefore} and check the employer's advert. The advert says: ${job.deadline}`
-          : `It closes ${closingLabel(job.closing_date, job.deadline)}${daysLeft ? ` (${daysLeft.toLowerCase()})` : ""}. ${job.deadline && job.closing_date ? `The advert says: ${job.deadline}` : "Check the date on the employer's advert before you apply."}`,
+          ? `The exact closing date is unconfirmed. Apply well before ${applyBefore} and check the employer's advert. The advert says: ${displayDeadline}`
+          : `It closes ${closingLabel(job.closing_date, job.deadline)}${daysLeft ? ` (${daysLeft.toLowerCase()})` : ""}. ${job.deadline && job.closing_date ? `The advert says: ${displayDeadline}` : "Check the date on the employer's advert before you apply."}`,
     },
     {
       q: `Is ${job.agency_acronym} recruitment free?`,
@@ -722,6 +730,28 @@ function JobDetailPage() {
       "acceptedAnswer": { "@type": "Answer", "text": item.a },
     })),
   };
+
+  // Distinct application-form routes named in the body (e.g. teaching
+  // vs non-teaching) are listed only in the final section, since early
+  // body copy no longer names external domains/links.
+  const finalFormLinks = (() => {
+    const seen = new Set<string>();
+    const links: { label: string; href: string }[] = [];
+    for (const m of (structuredDescription || "").matchAll(/https?:\/\/[^\s)\]]+/gi)) {
+      const href = m[0].replace(/[.,;]+$/, "");
+      if (!/(docs\.google\.com\/forms|forms\.gle|forms\.office\.com|tally\.so|jotform\.com)/i.test(href)) continue;
+      if (seen.has(href)) continue;
+      seen.add(href);
+      const before = (structuredDescription || "").slice(Math.max(0, (m.index ?? 0) - 80), m.index ?? 0);
+      const label = /non[- ]teaching/i.test(before)
+        ? "Non-teaching staff form"
+        : /teaching/i.test(before)
+          ? "Teaching staff form"
+          : `Application form ${links.length + 1}`;
+      links.push({ label, href });
+    }
+    return links;
+  })();
 
   const visibleRelatedJobs = relatedJobs.slice(0, 4);
 
@@ -791,7 +821,7 @@ function JobDetailPage() {
         {/* RECRUITMENT DETAILS SECTION */}
         <section>
           <h2 className="text-[22px] font-bold tracking-tight text-foreground">Recruitment Details</h2>
-          {renderFormattedDescription(structuredDescription)}
+          {renderFormattedDescription(displayDescription)}
 
           {showSeparatePositionsRequirements && positionItems.length >= 2 ? (
             <>
@@ -805,7 +835,7 @@ function JobDetailPage() {
           ) : showSeparatePositionsRequirements && positionItems.length === 1 ? (
             <>
               <h3 className="mt-6 text-[14px] font-semibold text-foreground">Positions</h3>
-              <p className="mt-3 text-[14px] leading-relaxed text-muted-foreground">{linkifyText(job.positions, "positions")}</p>
+              <p className="mt-3 text-[14px] leading-relaxed text-muted-foreground">{linkifyText(sanitizeEarlyOfficialLinks(job.positions), "positions")}</p>
             </>
           ) : null}
 
@@ -829,78 +859,6 @@ function JobDetailPage() {
         <div className="mt-7 pt-6 border-t border-border">
           <ShareButtons title={job.title} path={`/jobs/${canonicalSlug}`} />
         </div>
-
-        <Divider />
-
-        {/* SOURCE & DATES RECORD — truth-first evidence without process selling */}
-        <section>
-          <h2 className="text-[22px] font-bold tracking-tight text-foreground">Source &amp; dates</h2>
-          <div className="mt-5 rounded-[16px] bg-muted/70 dark:bg-card border border-border/70 px-5 py-5 sm:px-6">
-            <dl className="grid grid-cols-1 gap-x-8 gap-y-4 text-[13px] sm:grid-cols-2">
-              <div className="min-w-0">
-                <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Employer</dt>
-                <dd className="mt-1 font-medium break-words">
-                  {job.agency_name}
-                  {institution.isPrivate ? ` (${institution.label})` : ""}
-                </dd>
-              </div>
-              <div className="min-w-0">
-                <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Listing status</dt>
-                <dd className="mt-1 font-medium">{sourceStatusText}</dd>
-              </div>
-              {job.closing_date && (
-                <div className="min-w-0">
-                  <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Confirmed closing date</dt>
-                  <dd className="mt-1 font-medium">{closingLabel(job.closing_date, job.deadline)}</dd>
-                </div>
-              )}
-              {job.deadline && (
-                <div className="min-w-0">
-                  <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">The advert says</dt>
-                  <dd className="mt-1 font-medium break-words">{job.deadline}</dd>
-                </div>
-              )}
-              {(() => {
-                const m = (job.deadline || "").match(/(?:advert published|advert posted|posted)\s+(\d{1,2}\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4})/i);
-                return m ? (
-                  <div className="min-w-0">
-                    <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Original advert published</dt>
-                    <dd className="mt-1 font-medium">{m[1]}</dd>
-                  </div>
-                ) : null;
-              })()}
-              <div className="min-w-0">
-                <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Published on RecruitmentAlert</dt>
-                <dd className="mt-1 font-medium">{safeFormatDate(job.published_at)}</dd>
-              </div>
-              {job.verified_at && (
-                <div className="min-w-0">
-                  <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Last checked</dt>
-                  <dd className="mt-1 font-medium">{safeFormatDate(job.verified_at)}</dd>
-                </div>
-              )}
-            </dl>
-            <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-              <Link
-                to="/verification/$jobId"
-                params={{ jobId: job.ref }}
-                className="inline-flex min-h-[36px] items-center gap-1 font-semibold text-primary hover:underline underline-offset-4"
-              >
-                <span>Source record</span>
-                <span aria-hidden="true">›</span>
-              </Link>
-              <Link
-                to="/contact"
-                className="inline-flex min-h-[36px] items-center text-xs font-semibold text-muted-foreground hover:text-foreground hover:underline underline-offset-2"
-              >
-                Report a broken or suspicious link
-              </Link>
-            </div>
-            <p className="mt-4 text-[12px] leading-relaxed text-muted-foreground">
-              This is our summary. The employer&apos;s advert is the real one — check it before you apply.
-            </p>
-          </div>
-        </section>
 
         <Divider />
 
@@ -1059,6 +1017,21 @@ function JobDetailPage() {
                       {sourceHost}
                     </a>
                     . Check the link on {sourceHost} before you enter your details.
+                    {finalFormLinks.length > 0 && (
+                      <span className="mt-2 flex flex-wrap gap-x-5 gap-y-1">
+                        {finalFormLinks.map((link) => (
+                          <a
+                            key={link.href}
+                            href={link.href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-semibold text-primary hover:underline underline-offset-2"
+                          >
+                            {link.label} ›
+                          </a>
+                        ))}
+                      </span>
+                    )}
                   </>
                 ) : (
                   <>
@@ -1082,6 +1055,78 @@ function JobDetailPage() {
               <span aria-hidden="true">›</span>
             </a>
           </div>
+
+        <Divider />
+
+        {/* SOURCE & DATES RECORD — truth-first evidence without process selling */}
+        <section>
+          <h2 className="text-[22px] font-bold tracking-tight text-foreground">Source &amp; dates</h2>
+          <div className="mt-5 rounded-[16px] bg-muted/70 dark:bg-card border border-border/70 px-5 py-5 sm:px-6">
+            <dl className="grid grid-cols-1 gap-x-8 gap-y-4 text-[13px] sm:grid-cols-2">
+              <div className="min-w-0">
+                <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Employer</dt>
+                <dd className="mt-1 font-medium break-words">
+                  {job.agency_name}
+                  {institution.isPrivate ? ` (${institution.label})` : ""}
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Listing status</dt>
+                <dd className="mt-1 font-medium">{sourceStatusText}</dd>
+              </div>
+              {job.closing_date && (
+                <div className="min-w-0">
+                  <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Confirmed closing date</dt>
+                  <dd className="mt-1 font-medium">{closingLabel(job.closing_date, job.deadline)}</dd>
+                </div>
+              )}
+              {job.deadline && (
+                <div className="min-w-0">
+                  <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">The advert says</dt>
+                  <dd className="mt-1 font-medium break-words">{displayDeadline}</dd>
+                </div>
+              )}
+              {(() => {
+                const m = (job.deadline || "").match(/(?:advert published|advert posted|posted)\s+(\d{1,2}\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4})/i);
+                return m ? (
+                  <div className="min-w-0">
+                    <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Original advert published</dt>
+                    <dd className="mt-1 font-medium">{m[1]}</dd>
+                  </div>
+                ) : null;
+              })()}
+              <div className="min-w-0">
+                <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Published on RecruitmentAlert</dt>
+                <dd className="mt-1 font-medium">{safeFormatDate(job.published_at)}</dd>
+              </div>
+              {job.verified_at && (
+                <div className="min-w-0">
+                  <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Last checked</dt>
+                  <dd className="mt-1 font-medium">{safeFormatDate(job.verified_at)}</dd>
+                </div>
+              )}
+            </dl>
+            <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+              <Link
+                to="/verification/$jobId"
+                params={{ jobId: job.ref }}
+                className="inline-flex min-h-[36px] items-center gap-1 font-semibold text-primary hover:underline underline-offset-4"
+              >
+                <span>Source record</span>
+                <span aria-hidden="true">›</span>
+              </Link>
+              <Link
+                to="/contact"
+                className="inline-flex min-h-[36px] items-center text-xs font-semibold text-muted-foreground hover:text-foreground hover:underline underline-offset-2"
+              >
+                Report a broken or suspicious link
+              </Link>
+            </div>
+            <p className="mt-4 text-[12px] leading-relaxed text-muted-foreground">
+              This is our summary. The employer&apos;s advert is the real one — check it before you apply.
+            </p>
+          </div>
+        </section>
         </section>
 
         {visibleRelatedJobs.length > 0 && (
