@@ -270,7 +270,12 @@ const portalsMiss = await api("/api/v1/admin/portals/?agency=9999", { headers: {
 check("admin portals filters by agency", Array.isArray(portalsMatch.json) && portalsMatch.json.length === 1 && Array.isArray(portalsMiss.json) && portalsMiss.json.length === 0,
   `match=${portalsMatch.json?.length}, miss=${portalsMiss.json?.length}`);
 
-await api("/api/v1/keyword-subscriptions/", jsonInit("POST", { email: "watcher@local.test", query_text: "customs" }));
+// Keyword alerts require a free account since the sign-up alerts change:
+// unauthenticated posts are refused, signed-in posts save to the account.
+const kwUnauth = await api("/api/v1/keyword-subscriptions/", jsonInit("POST", { email: "watcher@local.test", query_text: "customs" }));
+check("keyword subscription requires sign-in", kwUnauth.status === 401, `status ${kwUnauth.status}`);
+const kwSaved = await api("/api/v1/keyword-subscriptions/", jsonInit("POST", { query_text: "customs" }, token));
+check("signed-in keyword subscription saved", kwSaved.status === 200, `status ${kwSaved.status}`);
 const kwUsers = await api("/api/v1/admin/users/?user_type=keyword", { headers: { authorization: `Bearer ${token}` } });
 check("admin users maps keyword filter", kwUsers.status === 200 && (kwUsers.json?.results || []).some((u: any) => u.user_type === "KEYWORD_SUBSCRIBER"),
   `count=${kwUsers.json?.count}`);
