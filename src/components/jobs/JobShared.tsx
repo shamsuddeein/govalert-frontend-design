@@ -5,8 +5,6 @@ import { api, isAuthenticated, type ApiJob } from "../../lib/api";
 import { safeFormatDate, closingLabel, isJobClosed, daysLeftLabel , urgencyClass } from "../../lib/formatDate";
 import { jobSlug } from "../../lib/jobSlug";
 import { AgencyLogo } from "../AgencyLogo";
-import { OfficialSourceLink } from "../OfficialSourceLink";
-import { extractHost } from "../../lib/jobTruth";
 
 export type Status = "verified" | "likely" | "urgent" | "new" | "closed" | "warning" | "unknown";
 
@@ -24,7 +22,6 @@ export interface Job {
   createdAt: string;
   positions?: string;
   closingDate?: string | null;
-  officialUrl?: string;
   locationState?: string;
 }
 
@@ -43,7 +40,6 @@ export function mapApiJobToJob(j: ApiJob): Job {
     createdAt: j.published_at || "",
     positions: j.positions || "Multiple",
     closingDate: j.closing_date || null,
-    officialUrl: j.official_url || j.source_url,
     locationState: j.location_state || "",
   };
 }
@@ -504,13 +500,6 @@ export function JobListRow({
               <span className={`ml-2 text-[13px] font-bold ${urgencyClass(job.closingDate)}`}>· {daysLeft}</span>
             ) : null}
           </p>
-          <div className="mt-1 sm:flex sm:justify-end">
-            <OfficialSourceLink
-              url={job.officialUrl}
-              agencyShort={job.agencyShort || job.agency}
-              label={extractHost(job.officialUrl) || "Official source"}
-            />
-          </div>
         </div>
       </div>
 

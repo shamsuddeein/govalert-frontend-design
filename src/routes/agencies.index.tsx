@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, useMemo, useEffect } from "react";
 import { Nav, Footer } from "../components/layout";
 import { AgencyLogo } from "../components/AgencyLogo";
-import { api, ApiAgency, safeExternalUrl, validateAndSanitizeAgency } from "../lib/api";
+import { api, ApiAgency, validateAndSanitizeAgency } from "../lib/api";
 import { getAgencyProfileDescription } from "../lib/agencyProfiles";
 import { fetchAgenciesListForSsr } from "../lib/ssr-data";
 import { JobsErrorState } from "../components/jobs/JobShared";
@@ -69,16 +69,6 @@ function AgenciesIndexPage() {
     [agencies],
   );
 
-  const getPortalHost = (url?: string | null): string => {
-    const safe = safeExternalUrl(url);
-    if (!safe) return "";
-    try {
-      return new URL(safe).hostname.replace(/^www\./, "");
-    } catch {
-      return "";
-    }
-  };
-
   const filteredAgencies = useMemo(() => {
     let result = [...agencies];
     if (hiringOnly) {
@@ -93,7 +83,6 @@ function AgenciesIndexPage() {
           name: a.name,
           category: a.category,
           description: a.description,
-          portalHost: getPortalHost(a.portal_url),
         });
         return (
           (a.name ? a.name.toLowerCase().includes(q) : false) ||
@@ -178,7 +167,7 @@ function AgenciesIndexPage() {
             {loading
               ? "Ministries, agencies, universities and employers."
               : `${agencies.length} ministries, agencies, universities and employers.`}{" "}
-            For each one we show the official portal and any opening we have checked. Logos only help you recognise the organisation. Always finish your application on the official site.
+            For each one we show any opening we have checked. Open a job page to see requirements and how to apply. Logos only help you recognise the organisation.
           </p>
         </div>
 
@@ -318,14 +307,13 @@ function AgenciesIndexPage() {
                     name: agency.name,
                     category: agency.category,
                     description: agency.description,
-                    portalHost: getPortalHost(agency.portal_url),
                   });
                   return (
                     <Link
                       key={agency.id || slug}
                       to="/agencies/$agencyShort"
                       params={{ agencyShort: slug }}
-                      aria-label={`${agency.name}${agency.acronym && !agency.name.toUpperCase().includes(`(${agency.acronym.toUpperCase()})`) ? ` (${agency.acronym})` : ""} — view official portal and recruitment status`}
+                      aria-label={`${agency.name}${agency.acronym && !agency.name.toUpperCase().includes(`(${agency.acronym.toUpperCase()})`) ? ` (${agency.acronym})` : ""} — view recruitment status and open jobs`}
                       className="group flex min-w-0 flex-col rounded-[16px] border border-border bg-card p-5 transition-colors hover:border-primary/40 hover:bg-muted/30"
                     >
                       <div className="space-y-3">
