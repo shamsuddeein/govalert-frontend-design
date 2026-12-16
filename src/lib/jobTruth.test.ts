@@ -74,7 +74,7 @@ describe("detectApplicationMethod", () => {
   it("detects email application and single-PDF requirement on Claretian University", () => {
     const res = detectApplicationMethod({
       title: "Claretian University Academic Staff Recruitment 2026",
-      description: "## How to apply\n\n1. Send your CV and certificates as one PDF to registrar@claretianuniversity.edu.ng before the closing date.",
+      description: "## How to apply\n\n1. Prepare your application as one single PDF document.\n2. Send the PDF by email to registrar@claretianuniversity.edu.ng before the deadline.",
       sourceUrl: "https://claretianuniversity.edu.ng/careers",
       agencyAcronym: "CUN",
     });

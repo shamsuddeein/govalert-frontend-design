@@ -186,7 +186,7 @@ const PAPER_RE =
   /(?:paper\s+application|hard\s*cop(?:y|ies)|written\s+application\s+(?:should\s+be\s+|must\s+be\s+)?(?:addressed|submitted|delivered|sent)|hand[- ]deliver|deliver(?:ed)?\s+(?:in\s+person|by\s+hand)|submit(?:ted)?\s+(?:in\s+person|physically|by\s+hand|hard\s*cop|to\s+the\s+(?:office|registry|registrar|secretariat|commission|secretary))|obtain\s+(?:the\s+)?(?:application\s+)?forms?\s+(?:from|at)\s+the|no\s+online\s+portal)/i;
 
 const EMAIL_ACTION_RE =
-  /(?:apply\s+(?:by|via)\s+e-?mail|(?:send|submit|forward|e-?mail)\s+(?:your\s+|an?\s+|all\s+)?(?:application|cv|curriculum\s+vitae|resume|credentials|documents?|cover\s+letter)[^.\n]{0,90}\b(?:to|at|via)\s+(?:e-?mail\b|[\w.+-]+@))/i;
+  /(?:apply\s+(?:by|via)\s+e-?mail|send[^.\n]{0,60}\bby\s+e-?mail\b|(?:send|submit|forward|e-?mail)\s+(?:your\s+|an?\s+|all\s+|the\s+)?(?:application|cv|curriculum\s+vitae|resume|credentials|documents?|cover\s+letter|pdf)[^.\n]{0,90}\b(?:to|at|via)\s+(?:e-?mail\b|[\w.+-]+@))/i;
 
 const ONLINE_PORTAL_OVERRIDE_RE =
   /(?:apply\s+online\s+(?:at|via|through)|online\s+application\s+portal|submit\s+(?:your\s+application\s+)?online\s+(?:at|via|through))/i;
