@@ -731,27 +731,40 @@ function JobDetailPage() {
     })),
   };
 
-  // Distinct application-form routes named in the body (e.g. teaching
-  // vs non-teaching) are listed only in the final section, since early
-  // body copy no longer names external domains/links.
-  const finalFormLinks = (() => {
+  // Distinct application routes named in the body (teaching vs
+  // non-teaching forms, per-track careers links, employer email) are
+  // listed only in the final section, since early body copy no longer
+  // names external domains/links.
+  const finalBodyLinks = (() => {
+    const known = new Set([safeApplyHref, safeSourceHref, primaryActionHref].filter(Boolean));
     const seen = new Set<string>();
     const links: { label: string; href: string }[] = [];
     for (const m of (structuredDescription || "").matchAll(/https?:\/\/[^\s)\]]+/gi)) {
       const href = m[0].replace(/[.,;]+$/, "");
-      if (!/(docs\.google\.com\/forms|forms\.gle|forms\.office\.com|tally\.so|jotform\.com)/i.test(href)) continue;
-      if (seen.has(href)) continue;
+      if (/recruitmentalert\.com\.ng/i.test(href)) continue;
+      if (known.has(href) || seen.has(href)) continue;
       seen.add(href);
-      const before = (structuredDescription || "").slice(Math.max(0, (m.index ?? 0) - 80), m.index ?? 0);
+      const before = (structuredDescription || "").slice(Math.max(0, (m.index ?? 0) - 90), m.index ?? 0);
+      const tail = before.split("\n").pop() || "";
+      const colonLabel = tail.replace(/^[-*\d.\s]+/, "").split(":")[0].trim();
       const label = /non[- ]teaching/i.test(before)
         ? "Non-teaching staff form"
-        : /teaching/i.test(before)
+        : /teaching staff/i.test(before)
           ? "Teaching staff form"
-          : `Application form ${links.length + 1}`;
+          : colonLabel && colonLabel.length <= 40 && !/https?/i.test(colonLabel)
+            ? `${colonLabel} application`
+            : `Application link ${links.length + 1}`;
       links.push({ label, href });
     }
     return links;
   })();
+  const finalBodyEmails = [
+    ...new Set(
+      [...(structuredDescription || "").matchAll(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g)]
+        .map((m) => m[0])
+        .filter((e) => !/recruitmentalert\.com\.ng$/i.test(e)),
+    ),
+  ];
 
   const visibleRelatedJobs = relatedJobs.slice(0, 4);
 
@@ -1017,21 +1030,6 @@ function JobDetailPage() {
                       {sourceHost}
                     </a>
                     . Check the link on {sourceHost} before you enter your details.
-                    {finalFormLinks.length > 0 && (
-                      <span className="mt-2 flex flex-wrap gap-x-5 gap-y-1">
-                        {finalFormLinks.map((link) => (
-                          <a
-                            key={link.href}
-                            href={link.href}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="font-semibold text-primary hover:underline underline-offset-2"
-                          >
-                            {link.label} ›
-                          </a>
-                        ))}
-                      </span>
-                    )}
                   </>
                 ) : (
                   <>
@@ -1039,6 +1037,37 @@ function JobDetailPage() {
                     We do not link straight to a standalone {appMethod.applyHost} form without a link on the employer&apos;s own site. Check {job.agency_name}&apos;s website directly before you enter your details.
                   </>
                 )}
+              </div>
+            )}
+            {!isClosed && finalBodyEmails.length > 0 && appMethod.method !== "email" && (
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                <strong className="font-semibold text-foreground">Email application:</strong>{" "}
+                Send your application to{" "}
+                {finalBodyEmails.map((email, i) => (
+                  <span key={email}>
+                    {i > 0 ? ", " : ""}
+                    <a href={`mailto:${email}`} className="font-semibold text-primary hover:underline underline-offset-2">{email}</a>
+                  </span>
+                ))}
+                . Follow the steps above.
+              </p>
+            )}
+            {!isClosed && finalBodyLinks.length > 0 && !(appMethod.method === "google-form" && !appMethod.hasDistinctOfficialSource) && (
+              <div className="text-xs leading-relaxed text-muted-foreground">
+                <strong className="font-semibold text-foreground">Application links from the advert:</strong>
+                <span className="mt-1.5 flex flex-wrap gap-x-5 gap-y-1">
+                  {finalBodyLinks.map((link) => (
+                    <a
+                      key={link.href}
+                      href={link.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-semibold text-primary hover:underline underline-offset-2"
+                    >
+                      {link.label} ›
+                    </a>
+                  ))}
+                </span>
               </div>
             )}
           </div>
