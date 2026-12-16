@@ -17,17 +17,28 @@ function safeRedirectTarget(raw: unknown): string {
   return "/dashboard";
 }
 
+function safeKeyword(raw: unknown): string {
+  return String(raw || "")
+    .replace(/[\u0000-\u001F\u007F]/g, " ")
+    .trim()
+    .replace(/\s+/g, " ")
+    .slice(0, 100);
+}
+
 export const Route = createFileRoute("/register")({
-  validateSearch: (search: Record<string, unknown>): { redirect?: string } => ({
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { redirect?: string; keyword?: string } => ({
     redirect: typeof search.redirect === "string" && search.redirect ? search.redirect : undefined,
+    keyword: safeKeyword(search.keyword) || undefined,
   }),
   component: RegisterPage,
 });
 
 function RegisterPage() {
   const navigate = useNavigate();
-  const { redirect } = Route.useSearch();
-  const nextPath = safeRedirectTarget(redirect);
+  const { redirect, keyword: keywordParam } = Route.useSearch();
+  const nextPath = safeRedirectTarget(redirect || (keywordParam ? "/dashboard?tab=alerts" : undefined));
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -35,20 +46,45 @@ function RegisterPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [keyword, setKeyword] = useState(keywordParam || "");
   const [agree, setAgree] = useState(false);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
+  const goToNextPath = () => {
+    const [pathname, query = ""] = nextPath.split("?");
+    const search = Object.fromEntries(new URLSearchParams(query));
+    navigate({ to: pathname as any, search: search as any });
+  };
+
+  const saveKeywordIfNeeded = async (accountEmail: string): Promise<boolean> => {
+    const alertKeyword = safeKeyword(keyword);
+    if (!alertKeyword) return true;
+    try {
+      await api.subscribeKeyword(accountEmail, alertKeyword);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   const handleGoogleCredential = async (idToken: string) => {
     setGoogleLoading(true);
     setFormError(null);
     const res = await api.googleAuth(idToken);
-    setGoogleLoading(false);
     if (res.tokens) {
-      toast.success("Successfully registered with Google!");
-      navigate({ to: nextPath as any });
+      const profile = await api.getMe().catch(() => null);
+      const keywordSaved = profile?.email ? await saveKeywordIfNeeded(profile.email) : !safeKeyword(keyword);
+      setGoogleLoading(false);
+      if (keywordSaved) {
+        toast.success(safeKeyword(keyword) ? "Account created and alert saved." : "Successfully registered with Google!");
+      } else {
+        toast.error("Account created, but we could not save this alert. Add it from your dashboard.");
+      }
+      goToNextPath();
     } else {
+      setGoogleLoading(false);
       const msg = res.error || "Google sign-up failed. Please try again.";
       setFormError(msg);
       toast.error(msg);
@@ -74,6 +110,24 @@ function RegisterPage() {
       toast.error(msg);
       return;
     }
+    if (!name.trim()) {
+      const msg = "Please enter your name.";
+      setFormError(msg);
+      toast.error(msg);
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      const msg = "Please enter a valid email address.";
+      setFormError(msg);
+      toast.error(msg);
+      return;
+    }
+    if (keywordParam && !safeKeyword(keyword)) {
+      const msg = "Please enter a keyword or agency for your alert.";
+      setFormError(msg);
+      toast.error(msg);
+      return;
+    }
     if (!agree) {
       const msg = "You must agree to the Terms of Service and Privacy Policy.";
       setFormError(msg);
@@ -83,12 +137,18 @@ function RegisterPage() {
     setLoading(true);
 
     const res = await api.register(name.trim(), email.trim(), password);
-    setLoading(false);
 
     if (res.tokens) {
-      toast.success("Account created successfully!");
-      navigate({ to: nextPath as any });
+      const keywordSaved = await saveKeywordIfNeeded(email.trim());
+      setLoading(false);
+      if (keywordSaved) {
+        toast.success(safeKeyword(keyword) ? "Account created and alert saved." : "Account created successfully!");
+      } else {
+        toast.error("Account created, but we could not save this alert. Add it from your dashboard.");
+      }
+      goToNextPath();
     } else {
+      setLoading(false);
       const msg = res.error || "Failed to create account.";
       setFormError(msg);
       toast.error(msg);
@@ -115,9 +175,13 @@ function RegisterPage() {
                 RecruitmentAlert
               </span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Create an account</h1>
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+              {keywordParam ? "Sign up for job alerts" : "Create an account"}
+            </h1>
             <p className="mt-1.5 text-sm text-muted-foreground">
-              Save jobs, keep their closing dates in one place, and get alerts for agencies you follow.
+              {keywordParam
+                ? "Create your free account and save your keyword. Email sending has not started yet; Telegram alerts continue."
+                : "Save jobs, keep their closing dates in one place, and get alerts for agencies you follow."}
             </p>
           </div>
 
@@ -265,7 +329,7 @@ function RegisterPage() {
                   type={showConfirmPassword ? "text" : "password"}
                   autoComplete="new-password"
                   required
-                  placeholder="Confirm your password"
+                  placeholder="Confirm password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   className="w-full min-h-[44px] rounded-[10px] border border-border bg-background py-2.5 pl-10 pr-12 text-base sm:text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus-visible:ring-2 focus-visible:ring-primary/30"
@@ -285,6 +349,36 @@ function RegisterPage() {
                 </button>
               </div>
             </div>
+
+            {keywordParam ? (
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="register-keyword" className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  Keyword or agency
+                </label>
+                <input
+                  id="register-keyword"
+                  name="keyword"
+                  type="text"
+                  required
+                  maxLength={100}
+                  placeholder="e.g. Customs, nursing, Kaduna"
+                  value={keyword}
+                  onChange={(e) => setKeyword(e.target.value)}
+                  className="w-full min-h-[44px] rounded-full border border-border bg-background px-5 py-2.5 text-base sm:text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus-visible:ring-2 focus-visible:ring-primary/30"
+                />
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Use “all openings” to follow every new alert.{" "}
+                  <a
+                    href="https://t.me/RecruitmentAlertch"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-semibold text-primary hover:underline underline-offset-4"
+                  >
+                    Or follow on Telegram ›
+                  </a>
+                </p>
+              </div>
+            ) : null}
 
             <label
               htmlFor="agree"
@@ -326,7 +420,7 @@ function RegisterPage() {
               disabled={loading || googleLoading}
               className="mt-2 w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50 transition-colors cursor-pointer"
             >
-              {loading ? "Creating account..." : "Create Account"}
+              {loading ? "Creating account..." : keywordParam ? "Sign up and save alert" : "Create Account"}
               {!loading && <ArrowRight className="size-4" aria-hidden="true" />}
             </button>
           </form>

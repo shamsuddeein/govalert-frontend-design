@@ -427,22 +427,10 @@ function AgencyProfilePage() {
                   Sign up for {agency.acronym} alerts
                 </h3>
                 <p className="text-[14px] text-muted-foreground">
-                  Save this agency to your account. Email sending has not started yet; join Telegram for alerts now.
+                  Create a free account to save this agency. Email sending has not started yet; Telegram alerts continue.
                 </p>
               </div>
-              <KeywordSubscriptionForm
-                queryText={agency.acronym}
-                headline={`Create an account for ${agency.acronym} alerts`}
-                description="One free account for saved jobs and keyword alerts. Email sending has not started yet; use Telegram for alerts now."
-              />
-              <a
-                href="https://t.me/RecruitmentAlertch"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center rounded-full border border-primary bg-transparent px-5 text-[14px] font-semibold text-primary hover:bg-primary/10 cursor-pointer"
-              >
-                Get alerts on Telegram <span aria-hidden="true" className="ml-1">›</span>
-              </a>
+              <KeywordSubscriptionForm queryText={agency.acronym} headline="" description="" />
             </div>
           )}
         </section>

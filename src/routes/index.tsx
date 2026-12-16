@@ -489,23 +489,11 @@ function EmailCapture() {
                 Sign up for job alerts
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                Create a free account and save your keyword. Email sending has not started yet; Telegram alerts continue now.
+                Create a free account to save your alerts. Email sending has not started yet; Telegram alerts continue.
               </p>
-              <a
-                href="https://t.me/RecruitmentAlertch"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-3 inline-flex min-h-[36px] items-center text-sm font-semibold text-primary hover:underline underline-offset-4"
-              >
-                Or follow on Telegram <span aria-hidden="true" className="ml-1">›</span>
-              </a>
             </div>
             <div>
-              <KeywordSubscriptionForm
-                queryText="all openings"
-                headline="Create your free account"
-                description="One free account for saved jobs and keyword alerts. Email sending has not started yet; use Telegram for alerts now."
-              />
+              <KeywordSubscriptionForm queryText="all openings" headline="" description="" />
             </div>
           </div>
         </div>

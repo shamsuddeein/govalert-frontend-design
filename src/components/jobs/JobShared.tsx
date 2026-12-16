@@ -83,19 +83,12 @@ export function KeywordSubscriptionForm({
   description?: string;
   className?: string;
 }) {
-  const nameId = useId();
-  const emailId = useId();
-  const passwordId = useId();
-  const agreeId = useId();
   const keywordId = useId();
   const errorId = useId();
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [agree, setAgree] = useState(false);
-  const [keyword, setKeyword] = useState(queryText.trim() || "all openings");
+  const initialKeyword = queryText.trim().replace(/\s+/g, " ").slice(0, 100) || "all openings";
+  const [keyword, setKeyword] = useState(initialKeyword);
   const [signedInEmail, setSignedInEmail] = useState<string | null>(null);
-  const [checkingAccount, setCheckingAccount] = useState(false);
+  const [checkingAccount, setCheckingAccount] = useState(() => isAuthenticated());
   const [submitting, setSubmitting] = useState(false);
   const [confirmedMessage, setConfirmedMessage] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -104,21 +97,25 @@ export function KeywordSubscriptionForm({
   const isSpecificQuery = alertKeyword.toLowerCase() !== "all openings";
   const resolvedHeadline =
     headline ??
-    (isSpecificQuery
-      ? `Sign up for "${alertKeyword}" job alerts.`
-      : "Sign up for new job alerts.");
+    (isSpecificQuery ? `Get "${alertKeyword}" job alerts.` : "Get new job alerts.");
   const resolvedDescription =
     description ??
-    "Create a free account and save your keyword. Email sending has not started yet; dashboard and Telegram alerts continue.";
+    "Create a free account to save this alert. Email sending has not started yet; Telegram alerts continue.";
 
   useEffect(() => {
     let cancelled = false;
-    if (!isAuthenticated()) return;
+    if (!isAuthenticated()) {
+      setCheckingAccount(false);
+      return;
+    }
     setCheckingAccount(true);
     api
       .getMe()
       .then((profile) => {
         if (!cancelled && profile?.email) setSignedInEmail(profile.email);
+      })
+      .catch(() => {
+        if (!cancelled) setSignedInEmail(null);
       })
       .finally(() => {
         if (!cancelled) setCheckingAccount(false);
@@ -128,70 +125,25 @@ export function KeywordSubscriptionForm({
     };
   }, []);
 
-  const saveAlert = async (alertEmail: string) => {
-    await api.subscribeKeyword(alertEmail, alertKeyword);
-    setConfirmedMessage(
-      isSpecificQuery
-        ? `Your account is ready and "${alertKeyword}" is saved. Email sending has not started yet, so use your dashboard and Telegram for alerts now.`
-        : "Your account is ready and all-openings alerts are saved. Email sending has not started yet, so use your dashboard and Telegram for alerts now.",
-    );
-    toast.success("Account and keyword alert saved.");
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleTurnOnAlerts = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!signedInEmail) return;
     setErrorMsg(null);
     if (alertKeyword.length > 100) {
       setErrorMsg("Keyword must be 100 characters or less.");
       return;
     }
-
-    if (signedInEmail) {
-      setSubmitting(true);
-      try {
-        await saveAlert(signedInEmail);
-      } catch (err: any) {
-        setErrorMsg(err.message || "Could not turn on alerts. Please try again.");
-      } finally {
-        setSubmitting(false);
-      }
-      return;
-    }
-
-    if (!name.trim()) {
-      setErrorMsg("Please enter your name.");
-      return;
-    }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setErrorMsg("Please enter a valid email address.");
-      return;
-    }
-    if (password.length < 8 || !/\d/.test(password)) {
-      setErrorMsg("Password must be at least 8 characters and include at least 1 number.");
-      return;
-    }
-    if (!agree) {
-      setErrorMsg("Please agree to the Terms of Service and Privacy Policy.");
-      return;
-    }
-
     setSubmitting(true);
-    const registration = await api.register(name.trim(), email.trim(), password);
-    if (!registration.tokens) {
-      setSubmitting(false);
-      setErrorMsg(
-        registration.error ||
-          "Could not create your account. If you already have one, sign in and turn on alerts from your dashboard.",
-      );
-      return;
-    }
-
     try {
-      await saveAlert(email.trim());
-    } catch {
-      setErrorMsg(
-        "Your account was created, but we could not turn on this alert. Open your dashboard and add it under Alerts.",
+      await api.subscribeKeyword(signedInEmail, alertKeyword);
+      setConfirmedMessage(
+        isSpecificQuery
+          ? `"${alertKeyword}" is saved to your account. Email sending has not started yet, so use Telegram for alerts now.`
+          : "All-openings alerts are saved to your account. Email sending has not started yet, so use Telegram for alerts now.",
       );
+      toast.success("Keyword alert saved.");
+    } catch (err: any) {
+      setErrorMsg(err.message || "Could not turn on alerts. Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -202,127 +154,51 @@ export function KeywordSubscriptionForm({
       <div
         role="status"
         aria-live="polite"
-        className={`w-full max-w-md p-4 bg-primary/10 border border-primary/30 rounded-[12px] text-center space-y-2 font-sans ${className}`}
+        className={`w-full max-w-md rounded-[16px] bg-primary/10 px-5 py-4 text-center font-sans ${className}`}
       >
-        <div className="flex items-center justify-center gap-2 text-primary font-bold text-xs sm:text-sm">
-          <svg className="size-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5} aria-hidden="true">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12c0 4.97-4.03 9-9 9s-9-4.03-9-9 4.03-9 9-9 9 4.03 9 9z" />
-          </svg>
-          <span>Account and keyword saved</span>
+        <p className="text-sm font-bold text-primary">Alert saved</p>
+        <p className="mt-1 text-sm leading-relaxed text-foreground">{confirmedMessage}</p>
+        <div className="mt-2 flex flex-wrap items-center justify-center gap-x-5">
+          <Link
+            to="/dashboard"
+            search={{ tab: "alerts" } as any}
+            className="inline-flex min-h-[44px] items-center text-sm font-semibold text-primary hover:underline underline-offset-4"
+          >
+            Manage alerts <span aria-hidden="true" className="ml-1">›</span>
+          </Link>
+          <a
+            href="https://t.me/RecruitmentAlertch"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-[44px] items-center text-sm font-semibold text-primary hover:underline underline-offset-4"
+          >
+            Join Telegram <span aria-hidden="true" className="ml-1">›</span>
+          </a>
         </div>
-        <p className="text-xs text-foreground font-medium leading-relaxed">{confirmedMessage}</p>
-        <Link
-          to="/dashboard"
-          search={{ tab: "alerts" } as any}
-          className="inline-flex min-h-[36px] items-center text-xs font-semibold text-primary hover:underline underline-offset-4"
-        >
-          Manage alerts in your dashboard ›
-        </Link>
-        <a
-          href="https://t.me/RecruitmentAlertch"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex min-h-[36px] items-center text-xs font-semibold text-primary hover:underline underline-offset-4"
-        >
-          Join Telegram for alerts now ›
-        </a>
       </div>
     );
   }
 
-  const inputClassName =
-    "w-full min-h-[44px] px-3.5 py-2.5 bg-background border border-border rounded-[8px] text-base sm:text-sm text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-primary focus:border-primary font-sans min-w-0";
-
-  return (
-    <div className={`w-full max-w-md space-y-3 font-sans text-left bg-card border border-border p-4 rounded-[12px] ${className}`}>
-      <div className="space-y-1">
-        <p className="text-sm font-bold text-foreground text-center sm:text-left">{resolvedHeadline}</p>
-        <p className="text-xs text-muted-foreground text-center sm:text-left leading-relaxed">
-          {signedInEmail
-            ? `You are signed in as ${signedInEmail}. Turn on this alert for your account.`
-            : resolvedDescription}
-        </p>
-      </div>
-
-      <form onSubmit={handleSubmit} className="space-y-2.5" noValidate>
-        {!signedInEmail && (
-          <>
-            <div>
-              <label htmlFor={nameId} className="sr-only">Full name</label>
-              <input
-                id={nameId}
-                name="name"
-                type="text"
-                autoComplete="name"
-                value={name}
-                onChange={(e) => {
-                  setName(e.target.value);
-                  if (errorMsg) setErrorMsg(null);
-                }}
-                placeholder="Your name"
-                required
-                aria-invalid={Boolean(errorMsg)}
-                aria-describedby={errorMsg ? errorId : undefined}
-                className={inputClassName}
-              />
-            </div>
-            <div>
-              <label htmlFor={emailId} className="sr-only">Email address for your account and recruitment alerts</label>
-              <input
-                id={emailId}
-                name="email"
-                type="email"
-                autoComplete="email"
-                value={email}
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                  if (errorMsg) setErrorMsg(null);
-                }}
-                placeholder="enter.your.email@example.com"
-                required
-                aria-invalid={Boolean(errorMsg)}
-                aria-describedby={errorMsg ? errorId : undefined}
-                className={inputClassName}
-              />
-            </div>
-            <div>
-              <label htmlFor={passwordId} className="sr-only">Create a password</label>
-              <input
-                id={passwordId}
-                name="password"
-                type="password"
-                autoComplete="new-password"
-                value={password}
-                onChange={(e) => {
-                  setPassword(e.target.value);
-                  if (errorMsg) setErrorMsg(null);
-                }}
-                placeholder="Create password (8+ characters, 1 number)"
-                required
-                aria-invalid={Boolean(errorMsg)}
-                aria-describedby={errorMsg ? errorId : undefined}
-                className={inputClassName}
-              />
-            </div>
-            <label htmlFor={agreeId} className="flex min-h-[36px] items-start gap-2 text-[11px] leading-relaxed text-muted-foreground cursor-pointer">
-              <input
-                id={agreeId}
-                name="agree"
-                type="checkbox"
-                checked={agree}
-                onChange={(e) => setAgree(e.target.checked)}
-                className="mt-0.5 size-4 shrink-0 accent-primary"
-              />
-              <span>
-                I agree to the <Link to="/terms" className="font-medium text-primary hover:underline">Terms</Link> and{" "}
-                <Link to="/privacy" className="font-medium text-primary hover:underline">Privacy Policy</Link>.
-              </span>
-            </label>
-          </>
-        )}
-
+  if (signedInEmail) {
+    return (
+      <form
+        onSubmit={handleTurnOnAlerts}
+        noValidate
+        className={`w-full max-w-md space-y-3 font-sans ${className}`}
+      >
+        {resolvedHeadline ? (
+          <div className="space-y-1 text-center sm:text-left">
+            <p className="text-base font-bold text-foreground">{resolvedHeadline}</p>
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              Signed in as {signedInEmail}. Email sending has not started yet; Telegram alerts continue.
+            </p>
+          </div>
+        ) : null}
         <div>
-          <label htmlFor={keywordId} className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+          <label
+            htmlFor={keywordId}
+            className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
+          >
             Keyword or agency
           </label>
           <input
@@ -335,53 +211,74 @@ export function KeywordSubscriptionForm({
               setKeyword(e.target.value);
               if (errorMsg) setErrorMsg(null);
             }}
-            placeholder="e.g. Customs, nursing, Kaduna, all openings"
+            placeholder="e.g. Customs, nursing, Kaduna"
             aria-invalid={Boolean(errorMsg)}
             aria-describedby={errorMsg ? errorId : undefined}
-            className={inputClassName}
+            className="min-h-[48px] w-full min-w-0 rounded-full border border-border bg-background px-5 py-3 text-base text-foreground placeholder:text-muted-foreground focus:border-primary focus-visible:ring-2 focus-visible:ring-primary sm:text-sm"
           />
         </div>
-
         <button
           type="submit"
-          disabled={submitting || checkingAccount}
-          className="w-full min-h-[44px] px-5 py-2.5 bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold rounded-[8px] transition-colors cursor-pointer disabled:opacity-50 font-sans flex items-center justify-center gap-1.5"
+          disabled={submitting}
+          className="inline-flex min-h-[48px] w-full items-center justify-center rounded-full bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50 sm:w-auto"
         >
-          {checkingAccount
-            ? "Checking your account..."
-            : submitting
-              ? signedInEmail
-                ? "Turning on alerts..."
-                : "Creating your account..."
-              : signedInEmail
-                ? "Turn on alerts"
-                : "Sign up and get alerts"}
-          {!submitting && !checkingAccount && (
-            <svg className="size-3.5 fill-none stroke-current shrink-0" strokeWidth="2.5" viewBox="0 0 24 24" aria-hidden="true">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M14.25 5.25l7.5 7.5-7.5 7.5M21 12H3" />
-            </svg>
-          )}
+          {submitting ? "Turning on alerts..." : "Turn on alerts"}
         </button>
+        {errorMsg && (
+          <p id={errorId} role="alert" className="text-sm font-semibold text-destructive">
+            {errorMsg}
+          </p>
+        )}
       </form>
+    );
+  }
 
-      {errorMsg && (
-        <p id={errorId} role="alert" className="text-xs font-semibold text-destructive font-sans text-center sm:text-left">
-          {errorMsg}
-        </p>
+  return (
+    <div className={`w-full max-w-md font-sans ${className}`}>
+      {resolvedHeadline ? (
+        <div className="space-y-1 text-center sm:text-left">
+          <p className="text-base font-bold text-foreground">{resolvedHeadline}</p>
+          {resolvedDescription ? (
+            <p className="text-sm leading-relaxed text-muted-foreground">{resolvedDescription}</p>
+          ) : null}
+        </div>
+      ) : null}
+
+      {checkingAccount ? (
+        <button
+          type="button"
+          disabled
+          className="mt-4 inline-flex min-h-[48px] w-full items-center justify-center rounded-full bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground opacity-50 sm:w-auto"
+        >
+          Checking your account...
+        </button>
+      ) : (
+        <Link
+          to="/register"
+          search={{ keyword: alertKeyword, redirect: "/dashboard?tab=alerts" } as any}
+          className="mt-4 inline-flex min-h-[48px] w-full items-center justify-center rounded-full bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 sm:w-auto"
+        >
+          Sign up for alerts
+        </Link>
       )}
 
-      {!signedInEmail && (
-        <p className="text-center text-[11px] text-muted-foreground sm:text-left">
-          Already have an account?{" "}
-          <Link
-            to="/sign-in"
-            search={{ redirect: "/dashboard?tab=alerts" } as any}
-            className="font-semibold text-primary hover:underline underline-offset-2"
-          >
-            Sign in
-          </Link>
-        </p>
-      )}
+      <div className="mt-1 flex flex-wrap items-center justify-center gap-x-5 sm:justify-start">
+        <a
+          href="https://t.me/RecruitmentAlertch"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex min-h-[44px] items-center text-sm font-semibold text-primary hover:underline underline-offset-4"
+        >
+          Or follow on Telegram <span aria-hidden="true" className="ml-1">›</span>
+        </a>
+        <Link
+          to="/sign-in"
+          search={{ redirect: "/dashboard?tab=alerts" } as any}
+          className="inline-flex min-h-[44px] items-center text-sm font-semibold text-muted-foreground hover:text-foreground hover:underline underline-offset-4"
+        >
+          Already have an account? Sign in <span aria-hidden="true" className="ml-1">›</span>
+        </Link>
+      </div>
     </div>
   );
 }
@@ -410,7 +307,7 @@ export function JobsEmptyState({
           {queryText ? `No open jobs for "${queryText}" right now.` : "No open jobs right now."}
         </h3>
         <p className="text-xs sm:text-sm text-muted-foreground font-sans leading-relaxed">
-          We only post jobs checked on the employer&apos;s own site. Sign up below to save this keyword; email sending has not started yet, and Telegram alerts continue, or check the{" "}
+          We only post jobs checked on the employer&apos;s own site. Sign up to save this keyword, or check the{" "}
           <Link to="/agencies" className="text-primary font-medium hover:underline underline-offset-2">
             agency directory
           </Link>{" "}
