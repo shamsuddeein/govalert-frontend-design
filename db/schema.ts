@@ -219,6 +219,7 @@ export const institutions = sqliteTable("institutions", {
   category: text("category").notNull(),
   categoryOrder: integer("category_order").notNull(),
   ownership: text("ownership"),
+  institutionType: text("institution_type"),
   state: text("state"),
   lga: text("lga"),
   city: text("city"),
