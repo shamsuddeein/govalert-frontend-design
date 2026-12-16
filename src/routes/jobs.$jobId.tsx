@@ -676,16 +676,16 @@ function JobDetailPage() {
   const howToApplyQuickAnswer = isClosed
     ? "No. Applications have closed. We leave this page up so you can still see it."
     : appMethod.method === "paper"
-      ? `This is a paper application — there is no online portal. Follow the physical submission steps above and check the employer's advert${sourceHost ? ` (${sourceHost})` : ""}.`
+      ? `This is a paper application — there is no online portal. Follow the physical submission steps above and check the employer's advert, linked at the end of this page.`
       : appMethod.method === "email"
-        ? `${appMethod.singlePdfRequired ? "Send one PDF by email" : "Apply by email"}${appMethod.emailAddress ? ` to ${appMethod.emailAddress}` : ""}. Follow the steps above and check the employer's advert${sourceHost ? ` on ${sourceHost}` : ""}.`
+        ? `${appMethod.singlePdfRequired ? "Send one PDF by email" : "Apply by email"}${appMethod.emailAddress ? ` to ${appMethod.emailAddress}` : ""}. Follow the steps above and check the employer's advert, linked at the end of this page.`
         : appMethod.method === "google-form"
           ? appMethod.hasDistinctOfficialSource
-            ? `${job.agency_name} uses a form on ${appMethod.applyHost}, linked from its own advert on ${sourceHost}. Check the link on ${sourceHost} before you enter your details.`
-            : `This job points to an external form (${appMethod.applyHost}) without a separate link on the employer's own site. Check ${job.agency_name}'s website directly before you enter your details.`
+            ? `${job.agency_name} uses an external form, linked from its own advert at the end of this page. Check that link before you enter your details.`
+            : `This job points to an external form without a separate link on the employer's own site. Check ${job.agency_name}'s website directly before you enter your details.`
           : isFccSource
-            ? `This advert was published through the Federal Character Commission board (${sourceHost}), which carries federal vacancy notices. Apply only through the official link at the end of this page and never pay anybody.`
-            : `Apply on the employer's own page linked at the end of this page${sourceHost ? ` (${sourceHost})` : ""}. Do not apply through look-alike sites or anybody asking for money.`;
+            ? `This advert was published through the Federal Character Commission board, which carries federal vacancy notices. Apply only through the official link at the end of this page and never pay anybody.`
+            : `Apply on the employer's own page linked at the end of this page. Do not apply through look-alike sites or anybody asking for money.`;
 
   const quickAnswers = [
     {
