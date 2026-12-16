@@ -1082,7 +1082,7 @@ async function ensureBugHuntCleanup() {
     hasEnsuredBugHuntCleanup = true;
   } catch (err) { console.warn("Bug-hunt cleanup failed:", err); }
 }
-const STARTUP_PATCH_MARKER = "startup-patches-v3";
+const STARTUP_PATCH_MARKER = "startup-patches-v4";
 let startupPatchesPromise: Promise<void> | null = null;
 function ensureStartupDataPatches(): Promise<void> {
   if (!startupPatchesPromise) {
