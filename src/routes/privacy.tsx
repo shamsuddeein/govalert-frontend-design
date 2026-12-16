@@ -30,7 +30,7 @@ export function PrivacyPolicyPage() {
             Privacy Policy
           </h1>
           <p className="mt-4 text-base sm:text-lg leading-relaxed text-muted-foreground">
-            Last Updated: December 15, 2026 · Compliant with the Nigeria Data Protection Act (NDPA 2023) &amp; NDPR 2019.
+            Last Updated: December 16, 2026 · Compliant with the Nigeria Data Protection Act (NDPA 2023) &amp; NDPR 2019.
           </p>
         </div>
 
@@ -84,6 +84,12 @@ export function PrivacyPolicyPage() {
                   <td className="py-3 px-4 align-top text-muted-foreground">Until you disable push notifications in browser or Dashboard Settings</td>
                 </tr>
                 <tr>
+                  <td className="py-3 px-4 align-top font-medium">Website Analytics (pages viewed, traffic source, device type, and actions such as Apply, Telegram, sign-up, alert and institution filter clicks)</td>
+                  <td className="py-3 px-4 align-top text-muted-foreground">Counting visitors and improving the site. Analytics events do not include your name, email, phone, password, or alert keyword.</td>
+                  <td className="py-3 px-4 align-top font-medium">Legitimate Interest (s.25(1)(b)(v))</td>
+                  <td className="py-3 px-4 align-top text-muted-foreground">Kept in aggregate analytics reports under the provider retention settings</td>
+                </tr>
+                <tr>
                   <td className="py-3 px-4 align-top font-medium">IP Address &amp; Security Logs</td>
                   <td className="py-3 px-4 align-top text-muted-foreground">Abuse prevention, rate-limiting, and keeping the site running safely</td>
                   <td className="py-3 px-4 align-top font-medium">Legitimate Interest (s.25(1)(b)(v))</td>
@@ -129,6 +135,12 @@ export function PrivacyPolicyPage() {
             </li>
             <li>
               <strong className="font-semibold text-foreground">Vercel &amp; Turso (libSQL):</strong> Web hosting, serverless API execution, and encrypted database storage.
+            </li>
+            <li>
+              <strong className="font-semibold text-foreground">Vercel Web Analytics and Speed Insights:</strong> Privacy-focused visitor counts, traffic sources, page performance, and the action events listed above.
+            </li>
+            <li>
+              <strong className="font-semibold text-foreground">Google Analytics 4:</strong> Visitor and traffic-source measurement when a Measurement ID is configured by the site owner. IP anonymisation is enabled in our setup and personal details are not sent in events.
             </li>
             <li>
               <strong className="font-semibold text-foreground">Resend:</strong> Transactional email delivery for keyword alerts, password resets, and contact reports.

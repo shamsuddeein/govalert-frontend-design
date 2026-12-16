@@ -14,3 +14,14 @@ export interface InstitutionInput { name:string; abbreviation?:string|null; cate
 export function institutionSlug(name:string,state?:string|null){const base=name.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/&/g," and ").replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");return base;}
 export function validateInstitution(x:InstitutionInput){const errors:string[]=[];if(!x.name?.trim())errors.push("name required");if(!INSTITUTION_CATEGORIES.some(c=>c.key===x.category))errors.push("unknown category");if(!/^https?:\/\//.test(x.source_url||""))errors.push("source_url required");for(const k of ["official_website","recruitment_url"] as const){const v=x[k];if(v&&!/^https?:\/\//.test(v))errors.push(`${k} must be http(s)`);}if(x.name?.includes("—"))errors.push("em dash not allowed");if(x.category==="state-mda"&&!x.state?.trim())errors.push("state required for state-mda");return errors;}
 export function dedupeKey(x:InstitutionInput){return `${x.category}|${x.name.toLowerCase().replace(/[^a-z0-9]+/g," ").trim()}|${(x.state||"").toLowerCase()}`;}
+
+export type PublishingTier="A"|"B"|"C";
+export function publishingTier(x:InstitutionInput & {agency_slug?:string|null}):PublishingTier{
+ const own=(x.ownership||"").toLowerCase(); const name=x.name.toLowerCase();
+ const majorCategory=["university","hospital","federal-mda","research-specialist"].includes(x.category);
+ const teaching=/teaching hospital|federal medical cent|specialist hospital/.test(name);
+ if(x.agency_slug || (majorCategory && x.official_website && (x.state || x.category==="federal-mda" || x.category==="research-specialist")) || (teaching && x.official_website)) return "A";
+ if(x.source_url && (x.state || x.category==="federal-mda" || x.category==="research-specialist") && (x.official_website || ["state-mda","federal-mda","university","polytechnic-monotechnic","college-of-education","nursing-health-technology","hospital"].includes(x.category))) return "B";
+ return "C";
+}
+export const TIER_LABELS={A:"Tier A: publish substantial page first",B:"Tier B: verified, publish later",C:"Tier C: needs more research"} as const;

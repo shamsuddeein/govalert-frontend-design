@@ -195,6 +195,7 @@ function RootShell({ children }: { children: ReactNode }) {
 }
 
 import { PwaInstallPrompt } from "../components/PwaInstallPrompt";
+import { SiteAnalytics } from "../components/Analytics";
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
@@ -217,7 +218,7 @@ function RootComponent() {
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
       <Toaster />
-      <PwaInstallPrompt />
+      <PwaInstallPrompt /><SiteAnalytics />
     </QueryClientProvider>
   );
 }

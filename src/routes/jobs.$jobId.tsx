@@ -20,6 +20,7 @@ import { jobSlug, extractJobRef } from "../lib/jobSlug";
 import { advertStatesApplicationFree, classifyInstitution, detectApplicationMethod } from "../lib/jobTruth";
 import { isNationwideScope, jobPostalAddress, normalizeDatePosted, normalizeValidThrough } from "../lib/jobPostingSchema";
 import { matchesSeoHub } from "../lib/seoHubs";
+import { trackEvent } from "../lib/analytics";
 
 // Inline **bold** plus linkify (labelled form links stay labelled).
 function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
@@ -497,6 +498,7 @@ function JobDetailPage() {
     );
   }
 
+  useEffect(()=>{trackEvent("job_view",{job_slug:jobSlug(job.title,job.ref),category:job.category||"",status:job.status||""});},[job.ref]);
   const isClosed = isJobClosed(job.status, job.closing_date);
   const safeApplyHref = safeExternalUrl(job.apply_url || job.official_url);
   const safeSourceHref = safeExternalUrl(job.source_url || job.official_url);
@@ -954,6 +956,7 @@ function JobDetailPage() {
                 </button>
               ) : (
                 <a
+                  data-analytics-event="apply_click" data-job-slug={canonicalSlug} data-job-category={job.category || ""}
                   href={primaryActionHref}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -1064,6 +1067,7 @@ function JobDetailPage() {
                   {finalBodyLinks.map((link) => (
                     <a
                       key={link.href}
+                      data-analytics-event="apply_click" data-job-slug={canonicalSlug} data-job-category={job.category || ""}
                       href={link.href}
                       target="_blank"
                       rel="noopener noreferrer"

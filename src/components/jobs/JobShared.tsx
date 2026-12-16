@@ -5,6 +5,7 @@ import { api, isAuthenticated, type ApiJob } from "../../lib/api";
 import { safeFormatDate, closingLabel, isJobClosed, daysLeftLabel , urgencyClass } from "../../lib/formatDate";
 import { jobSlug } from "../../lib/jobSlug";
 import { AgencyLogo } from "../AgencyLogo";
+import { trackEvent } from "../../lib/analytics";
 
 export type Status = "verified" | "likely" | "urgent" | "new" | "closed" | "warning" | "unknown";
 
@@ -132,6 +133,7 @@ export function KeywordSubscriptionForm({
     setSubmitting(true);
     try {
       await api.subscribeKeyword(signedInEmail, alertKeyword);
+      trackEvent("alert_created",{source:"alert_form"});
       setConfirmedMessage(
         isSpecificQuery
           ? `"${alertKeyword}" is saved to your account. Email sending has not started yet, so use Telegram for alerts now.`

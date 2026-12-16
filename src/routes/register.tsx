@@ -8,6 +8,7 @@ import { cn } from "../lib/utils";
 import { GoogleAuthButton } from "../lib/googleAuth";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
+import { trackEvent } from "../lib/analytics";
 
 function safeRedirectTarget(raw: unknown): string {
   const s = String(raw || "").trim();
@@ -64,6 +65,7 @@ function RegisterPage() {
     if (!alertKeyword) return true;
     try {
       await api.subscribeKeyword(accountEmail, alertKeyword);
+      trackEvent("alert_created",{source:"register"});
       return true;
     } catch {
       return false;
@@ -75,6 +77,7 @@ function RegisterPage() {
     setFormError(null);
     const res = await api.googleAuth(idToken);
     if (res.tokens) {
+      trackEvent("signup_complete",{method:"google"});
       const profile = await api.getMe().catch(() => null);
       const keywordSaved = profile?.email ? await saveKeywordIfNeeded(profile.email) : !safeKeyword(keyword);
       setGoogleLoading(false);
@@ -141,6 +144,7 @@ function RegisterPage() {
     const res = await api.register(name.trim(), email.trim(), password);
 
     if (res.tokens) {
+      trackEvent("signup_complete",{method:"email"});
       const keywordSaved = await saveKeywordIfNeeded(email.trim());
       setLoading(false);
       if (keywordSaved) {

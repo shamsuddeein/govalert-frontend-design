@@ -12,6 +12,7 @@ import { jobSlug } from "../lib/jobSlug";
 import { isAuthenticated, api, type ApiWebNotification, type ApiKeywordWatcher } from "../lib/api";
 import { getAdminUser } from "../lib/adminApi";
 import { requestAndSubscribeWebPush } from "../lib/pushManager";
+import { trackEvent } from "../lib/analytics";
 
 type DashboardTab = "saved" | "notifications" | "alerts" | "profile" | "settings";
 
@@ -627,6 +628,7 @@ function DashboardPage() {
                     setAddingKeyword(true);
                     try {
                       await api.subscribeKeyword(profileForm.email, keyword);
+                      trackEvent("alert_created",{source:"dashboard"});
                       setKeywordWatchers(await api.getMyKeywordWatchers());
                       setNewKeyword("");
                       toast.success("Keyword alert added.");
