@@ -251,7 +251,7 @@ function AgencyProfilePage() {
           ]),
       { "@type": "Question", name: `Is ${agency.acronym} recruitment free?`, acceptedAnswer: { "@type": "Answer", text: freeAnswer } },
       ...(portalHostname
-        ? [{ "@type": "Question", name: `What is the official ${agency.acronym} portal?`, acceptedAnswer: { "@type": "Answer", text: `The official portal linked from this page is ${portalHostname}. Apply only there or through the employer link on a job page — never through a WhatsApp number or anybody asking for money.` } }]
+        ? [{ "@type": "Question", name: `What is the official ${agency.acronym} portal?`, acceptedAnswer: { "@type": "Answer", text: isRecruiting ? `Open the ${agency.acronym} job on this page first and read the full advert. The employer link is at the end of the job page — apply only there, never through a WhatsApp number or anybody asking for money.` : `The official portal linked from this page is ${portalHostname}. Apply only there or through the employer link on a job page — never through a WhatsApp number or anybody asking for money.` } }]
         : []),
     ],
   };
