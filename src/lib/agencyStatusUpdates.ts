@@ -3,6 +3,7 @@
 // official source. Dates are the day RecruitmentAlert checked.
 
 export interface AgencyStatusUpdate {
+  checkedDate: string; // ISO yyyy-mm-dd, drives sitemap lastmod
   checkedLabel: string;
   headline: string;
   summary: string;
@@ -17,6 +18,7 @@ export interface AgencyStatusUpdate {
 
 const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
   efcc: {
+    checkedDate: "2026-12-15",
     checkedLabel: "Checked 15 Dec 2026",
     headline: "EFCC applications are closed. Review is ongoing.",
     summary:
@@ -49,6 +51,7 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
     ],
   },
   ncs: {
+    checkedDate: "2026-12-15",
     checkedLabel: "Checked 15 Dec 2026",
     headline: "Customs recruitment is at final-list and screening stage.",
     summary:
@@ -69,6 +72,7 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
     ],
   },
   navy: {
+    checkedDate: "2026-12-15",
     checkedLabel: "Checked 15 Dec 2026",
     headline: "Navy Batch 39 applications are closed. Test stage has passed.",
     summary:
@@ -89,6 +93,7 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
     ],
   },
   army: {
+    checkedDate: "2026-12-15",
     checkedLabel: "Checked 15 Dec 2026",
     headline: "Army Short Service Course 50/2027 reached selection board stage.",
     summary:
@@ -109,6 +114,7 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
     ],
   },
   naf: {
+    checkedDate: "2026-12-15",
     checkedLabel: "Checked 15 Dec 2026",
     headline: "Air Force BMTC 47/2026 reached screening interview stage.",
     summary:
@@ -129,6 +135,7 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
     ],
   },
   psc: {
+    checkedDate: "2026-12-15",
     checkedLabel: "Checked 15 Dec 2026",
     headline: "Police constable applications closed 8 Feb 2026.",
     summary:
@@ -149,6 +156,7 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
     ],
   },
   npf: {
+    checkedDate: "2026-12-15",
     checkedLabel: "Checked 15 Dec 2026",
     headline: "Police constable applications closed 8 Feb 2026.",
     summary:
@@ -169,6 +177,7 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
     ],
   },
   nimc: {
+    checkedDate: "2026-12-15",
     checkedLabel: "Checked 15 Dec 2026",
     headline: "NIMC says it is not recruiting.",
     summary:
@@ -189,6 +198,7 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
     ],
   },
   nda: {
+    checkedDate: "2026-12-15",
     checkedLabel: "Checked 15 Dec 2026",
     headline: "NDA 79 Regular Course applications are open. Apply by 29 Apr 2027.",
     summary:
@@ -209,6 +219,7 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
     ],
   },
   fcsc: {
+    checkedDate: "2026-12-15",
     checkedLabel: "Checked 15 Dec 2026",
     headline: "FCSC is not recruiting now. CBT date still not announced.",
     summary:
@@ -230,6 +241,7 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
   },
 
   cdcfib: {
+    checkedDate: "2026-12-15",
     checkedLabel: "Checked 15 Dec 2026",
     headline: "CDCFIB final stage closed 28 Nov 2026. Final list awaited.",
     summary: "CDCFIB recruitment for NSCDC, NIS, NCoS and FFS is closed to new applicants. The final-stage window for shortlisted candidates to confirm documents and book the free NDLEA Drug Integrity Test closed at 11:59pm on 28 Nov 2026. No final list or final-list date was shown on the official portal checked.",
@@ -246,6 +258,7 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
     ],
   },
   nis: {
+    checkedDate: "2026-12-15",
     checkedLabel: "Checked 15 Dec 2026",
     headline: "Immigration recruitment final stage closed. Final list awaited.",
     summary: "Nigeria Immigration Service recruitment runs through CDCFIB, not a separate NIS portal. The joint NSCDC, NIS, NCoS and FFS exercise is closed to new applicants; the final-stage documents and free NDLEA drug-test window closed on 28 Nov 2026, and no final list date was shown on the official portal checked.",
@@ -262,6 +275,7 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
     ],
   },
   nscdc: {
+    checkedDate: "2026-12-15",
     checkedLabel: "Checked 15 Dec 2026",
     headline: "Civil Defence recruitment final stage closed. Final list awaited.",
     summary: "NSCDC recruitment runs through CDCFIB with NIS, NCoS and FFS. The exercise is closed to new applicants; shortlisted final-stage candidates had until 28 Nov 2026 to confirm documents and book the free NDLEA Drug Integrity Test. No final list date was shown on the official portal checked.",
@@ -278,6 +292,7 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
     ],
   },
   ffs: {
+    checkedDate: "2026-12-15",
     checkedLabel: "Checked 15 Dec 2026",
     headline: "Fire Service recruitment final stage closed. Final list awaited.",
     summary: "Federal Fire Service recruitment runs through CDCFIB with NSCDC, NIS and NCoS. New applications are closed; the final-stage documents and free NDLEA drug-test window closed on 28 Nov 2026, and no final list date was shown on the official portal checked.",
@@ -294,6 +309,7 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
     ],
   },
   ncos: {
+    checkedDate: "2026-12-15",
     checkedLabel: "Checked 15 Dec 2026",
     headline: "Correctional Service recruitment final stage closed. Final list awaited.",
     summary: "Nigerian Correctional Service recruitment runs through CDCFIB with NSCDC, NIS and FFS. New applications are closed; final-stage candidates had until 28 Nov 2026 for documents and the free NDLEA Drug Integrity Test. No final list date was shown on the official portal checked.",
@@ -310,6 +326,7 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
     ],
   },
   frsc: {
+    checkedDate: "2026-12-15",
     checkedLabel: "Checked 15 Dec 2026",
     headline: "FRSC applications closed. Candidates invited in batches.",
     summary: "FRSC 2026 applications opened on 3 July 2026 for four weeks and are now closed. The official portal says existing applicants will be contacted for further steps. Reports of the Corps' September 2026 clarification say candidates who passed screening and interviews were invited in batches to training schools and the FRSC Academy, with no appointment letter issued at that stage.",
@@ -326,6 +343,7 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
     ],
   },
   ndlea: {
+    checkedDate: "2026-12-15",
     checkedLabel: "Checked 15 Dec 2026",
     headline: "NDLEA is not recruiting now.",
     summary: "No new NDLEA recruitment exercise or application form was announced on the official careers page checked. The NDLEA drug test in late 2026 was for CDCFIB candidates from NSCDC, NIS, NCoS and FFS — it was not recruitment into NDLEA itself, and no payment was required for that test.",
@@ -342,6 +360,7 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
     ],
   },
   inec: {
+    checkedDate: "2026-12-15",
     checkedLabel: "Checked 15 Dec 2026",
     headline: "INEC ad hoc registration closed 3 Dec 2026.",
     summary: "INEC ad hoc staff registration for the 2027 general elections opened on 18 Sep 2026 on INECPRES and, after extension, closed at 11:59pm on 3 Dec 2026. This was temporary election staff registration, not permanent INEC employment. No confirmed shortlist or training schedule was in the extension announcement checked.",
@@ -358,6 +377,7 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
     ],
   },
   nnpc: {
+    checkedDate: "2026-12-15",
     checkedLabel: "Checked 15 Dec 2026",
     headline: "NNPC recruitment is closed. No new intake announced.",
     summary: "The official NNPC careers portal says application submission is closed. The last Graduate Trainee and Experienced Hire exercise opened in July 2024, closed in August 2024 and was concluded in February 2025. NNPC has warned in 2026 that it is not recruiting and that real recruitment is announced only on its website and verified channels.",
@@ -374,6 +394,7 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
     ],
   },
   cbn: {
+    checkedDate: "2026-12-15",
     checkedLabel: "Checked 15 Dec 2026",
     headline: "No CBN general recruitment is open.",
     summary: "No CBN general recruitment exercise or open application portal was announced on cbn.gov.ng in checks up to December 2026. A December 2026 FCC meeting discussed equal opportunity in future CBN jobs; it did not announce vacancies, dates or a portal. Genuine CBN notices appear on cbn.gov.ng and verified channels.",
@@ -390,6 +411,7 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
     ],
   },
   icpc: {
+    checkedDate: "2026-12-15",
     checkedLabel: "Checked 15 Dec 2026",
     headline: "ICPC is not recruiting now.",
     summary: "No ICPC vacancy notice was found on icpc.gov.ng in checks up to December 2026. ICPC has previously disowned mass-recruitment adverts and said genuine recruitment is announced on its official website, verified handles and national newspapers. The last recruitment notice on its website was from January 2020.",
@@ -406,6 +428,7 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
     ],
   },
   nafdac: {
+    checkedDate: "2026-12-15",
     checkedLabel: "Checked 15 Dec 2026",
     headline: "NAFDAC says it is not recruiting currently.",
     summary: "NAFDAC's official Working at NAFDAC page states the agency is not recruiting currently, and the agency disowned a viral recruitment notice in February 2026. Future recruitment information will be posted on nafdac.gov.ng, official social media and national newspapers. NAFDAC does not use third parties to advertise posts or collect applications.",

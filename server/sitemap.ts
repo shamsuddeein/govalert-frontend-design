@@ -2,6 +2,7 @@ import { eq, desc } from "drizzle-orm";
 import { db, agencies, alerts, blogPosts } from "../db/index";
 import { BLOG_SLUG_REDIRECTS } from "../src/lib/permanent-redirects";
 import { jobSlug } from "../src/lib/jobSlug";
+import { getAgencyStatusUpdate } from "../src/lib/agencyStatusUpdates";
 
 const SITE_ORIGIN = "https://www.recruitmentalert.com.ng";
 
@@ -125,9 +126,15 @@ export async function handleSitemapRequest(): Promise<Response> {
     if (!agency.slug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(agency.slug)) continue;
     if (seenLocs.has(`/agencies/${agency.slug}`)) continue;
     seenLocs.add(`/agencies/${agency.slug}`);
+    // Checked status content lives in code, not the DB, so the DB
+    // updatedAt can be months older than the real page change
+    // (22 status pages checked 2026-12-15 still showed July 2026).
+    // Floor lastmod at the checked date; a later DB update wins.
+    const checkedDate = getAgencyStatusUpdate(agency.slug)?.checkedDate;
+    const dbLastmod = flooredLastmod(agency.slug, agency.updatedAt, today);
     urls.push({
       loc: `/agencies/${agency.slug}`,
-      lastmod: flooredLastmod(agency.slug, agency.updatedAt, today),
+      lastmod: checkedDate && checkedDate > dbLastmod ? checkedDate : dbLastmod,
       changefreq: "weekly",
       priority: "0.8",
     });
