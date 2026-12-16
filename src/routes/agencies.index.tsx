@@ -141,7 +141,7 @@ function AgenciesIndexPage() {
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25 font-sans">
       <SeoHead
-        title="Nigerian Government Agency Portal Directory | RecruitmentAlert"
+        title="Nigerian Government Recruitment Portals | RecruitmentAlert"
         description="Official portal addresses for Nigerian federal and state agencies. Always apply on the agency's official site, government recruitment is free."
         canonicalUrl="/agencies"
         jsonLd={[breadcrumbSchema, itemListSchema]}

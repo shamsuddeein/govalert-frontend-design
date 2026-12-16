@@ -142,6 +142,7 @@ function VerificationReportPage() {
         title={`Where We Found It: ${report.title} (${report.ref}) | RecruitmentAlert`}
         description={`Official source link and dates for ${report.title} by ${agencyDisplay}.`}
         canonicalUrl={`/verification/${report.ref}`}
+        noindexFollow
       />
       <Nav />
       <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[760px] px-4 sm:px-6 py-8 sm:py-12 font-sans outline-none">

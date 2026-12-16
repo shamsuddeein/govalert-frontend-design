@@ -122,6 +122,18 @@ function Hero({
               Agency portals <span aria-hidden="true">›</span>
             </Link>
             <Link
+              to="/university-jobs"
+              className="inline-flex min-h-[44px] items-center gap-1 py-2 text-[15px] font-semibold text-primary hover:underline underline-offset-4"
+            >
+              University jobs <span aria-hidden="true">›</span>
+            </Link>
+            <Link
+              to="/healthcare-jobs"
+              className="inline-flex min-h-[44px] items-center gap-1 py-2 text-[15px] font-semibold text-primary hover:underline underline-offset-4"
+            >
+              Healthcare jobs <span aria-hidden="true">›</span>
+            </Link>
+            <Link
               to="/telegram"
               className="inline-flex min-h-[44px] items-center gap-1 py-2 text-[15px] font-semibold text-primary hover:underline underline-offset-4"
             >
@@ -621,8 +633,8 @@ export function Index() {
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25">
       <SeoHead
-        title="RecruitmentAlert | Your Gateway to Nigerian Government Job Opportunities"
-        description={SITE_SELF_DESCRIPTION}
+        title="Government Jobs in Nigeria 2026 | RecruitmentAlert"
+        description="Latest Nigerian government, university and healthcare recruitment with real closing dates. Read each advert, then apply only on the employer official page."
         canonicalUrl="/"
         jsonLd={[organizationSchema, websiteSchema]}
       />

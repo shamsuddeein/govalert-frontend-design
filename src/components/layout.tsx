@@ -362,6 +362,8 @@ export function Footer() {
       heading: "Directory",
       links: [
         { label: "Latest jobs", to: "/jobs" },
+        { label: "University jobs", to: "/university-jobs" },
+        { label: "Healthcare jobs", to: "/healthcare-jobs" },
         { label: "Search jobs", to: "/search" },
         { label: "Agencies", to: "/agencies" },
         { label: "Telegram alerts", to: "/telegram" },

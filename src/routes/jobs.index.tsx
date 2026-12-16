@@ -408,8 +408,8 @@ function JobsPage() {
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25 font-sans">
       <SeoHead
-        title="Latest Nigerian Government & University Jobs | RecruitmentAlert"
-        description={SITE_SELF_DESCRIPTION}
+        title="Latest Government Jobs in Nigeria 2026 | RecruitmentAlert"
+        description="Open Nigerian government, university and healthcare vacancies with closing dates, requirements and how to apply. New verified listings are added as adverts open."
         canonicalUrl="/jobs"
         jsonLd={[breadcrumbSchema, itemListSchema]}
       />
@@ -433,6 +433,14 @@ function JobsPage() {
           </h1>
           <p className="text-[15px] text-muted-foreground max-w-2xl font-sans leading-relaxed">
             {SITE_SELF_DESCRIPTION}
+          </p>
+          <p className="flex flex-wrap gap-x-5 gap-y-1 pt-1 text-sm font-semibold">
+            <Link to="/university-jobs" className="inline-flex min-h-[36px] items-center text-primary hover:underline underline-offset-4">
+              University jobs <span aria-hidden="true" className="ml-1">›</span>
+            </Link>
+            <Link to="/healthcare-jobs" className="inline-flex min-h-[36px] items-center text-primary hover:underline underline-offset-4">
+              Healthcare jobs <span aria-hidden="true" className="ml-1">›</span>
+            </Link>
           </p>
           <p className="text-xs text-muted-foreground pt-1">
             Government recruitment is free.{" "}

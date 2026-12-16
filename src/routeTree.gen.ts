@@ -17,6 +17,7 @@ import { Route as ContactRouteImport } from './routes/contact'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as FaqRouteImport } from './routes/faq'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
+import { Route as HealthcareJobsRouteImport } from './routes/healthcare-jobs'
 import { Route as JobsRouteImport } from './routes/jobs'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PrivacyRouteImport } from './routes/privacy'
@@ -26,6 +27,7 @@ import { Route as ShamsuddeenRouteImport } from './routes/shamsuddeen'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as TelegramRouteImport } from './routes/telegram'
 import { Route as TermsRouteImport } from './routes/terms'
+import { Route as UniversityJobsRouteImport } from './routes/university-jobs'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminAgenciesRouteImport } from './routes/admin.agencies'
 import { Route as AdminAlertsRouteImport } from './routes/admin.alerts'
@@ -83,6 +85,11 @@ const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
   path: '/forgot-password',
   getParentRoute: () => rootRouteImport,
 } as any)
+const HealthcareJobsRoute = HealthcareJobsRouteImport.update({
+  id: '/healthcare-jobs',
+  path: '/healthcare-jobs',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const JobsRoute = JobsRouteImport.update({
   id: '/jobs',
   path: '/jobs',
@@ -126,6 +133,11 @@ const TelegramRoute = TelegramRouteImport.update({
 const TermsRoute = TermsRouteImport.update({
   id: '/terms',
   path: '/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const UniversityJobsRoute = UniversityJobsRouteImport.update({
+  id: '/university-jobs',
+  path: '/university-jobs',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminIndexRoute = AdminIndexRouteImport.update({
@@ -218,6 +230,7 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof DashboardRoute
   '/faq': typeof FaqRoute
   '/forgot-password': typeof ForgotPasswordRoute
+  '/healthcare-jobs': typeof HealthcareJobsRoute
   '/jobs': typeof JobsRouteWithChildren
   '/login': typeof LoginRoute
   '/privacy': typeof PrivacyRoute
@@ -227,6 +240,7 @@ export interface FileRoutesByFullPath {
   '/sign-in': typeof SignInRoute
   '/telegram': typeof TelegramRoute
   '/terms': typeof TermsRoute
+  '/university-jobs': typeof UniversityJobsRoute
   '/admin/agencies': typeof AdminAgenciesRoute
   '/admin/alerts': typeof AdminAlertsRoute
   '/admin/blog': typeof AdminBlogRoute
@@ -251,6 +265,7 @@ export interface FileRoutesByTo {
   '/dashboard': typeof DashboardRoute
   '/faq': typeof FaqRoute
   '/forgot-password': typeof ForgotPasswordRoute
+  '/healthcare-jobs': typeof HealthcareJobsRoute
   '/login': typeof LoginRoute
   '/privacy': typeof PrivacyRoute
   '/register': typeof RegisterRoute
@@ -259,6 +274,7 @@ export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
   '/telegram': typeof TelegramRoute
   '/terms': typeof TermsRoute
+  '/university-jobs': typeof UniversityJobsRoute
   '/admin/agencies': typeof AdminAgenciesRoute
   '/admin/alerts': typeof AdminAlertsRoute
   '/admin/blog': typeof AdminBlogRoute
@@ -286,6 +302,7 @@ export interface FileRoutesById {
   '/dashboard': typeof DashboardRoute
   '/faq': typeof FaqRoute
   '/forgot-password': typeof ForgotPasswordRoute
+  '/healthcare-jobs': typeof HealthcareJobsRoute
   '/jobs': typeof JobsRouteWithChildren
   '/login': typeof LoginRoute
   '/privacy': typeof PrivacyRoute
@@ -295,6 +312,7 @@ export interface FileRoutesById {
   '/sign-in': typeof SignInRoute
   '/telegram': typeof TelegramRoute
   '/terms': typeof TermsRoute
+  '/university-jobs': typeof UniversityJobsRoute
   '/admin/agencies': typeof AdminAgenciesRoute
   '/admin/alerts': typeof AdminAlertsRoute
   '/admin/blog': typeof AdminBlogRoute
@@ -323,6 +341,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/faq'
     | '/forgot-password'
+    | '/healthcare-jobs'
     | '/jobs'
     | '/login'
     | '/privacy'
@@ -332,6 +351,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/telegram'
     | '/terms'
+    | '/university-jobs'
     | '/admin/agencies'
     | '/admin/alerts'
     | '/admin/blog'
@@ -356,6 +376,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/faq'
     | '/forgot-password'
+    | '/healthcare-jobs'
     | '/login'
     | '/privacy'
     | '/register'
@@ -364,6 +385,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/telegram'
     | '/terms'
+    | '/university-jobs'
     | '/admin/agencies'
     | '/admin/alerts'
     | '/admin/blog'
@@ -390,6 +412,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/faq'
     | '/forgot-password'
+    | '/healthcare-jobs'
     | '/jobs'
     | '/login'
     | '/privacy'
@@ -399,6 +422,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/telegram'
     | '/terms'
+    | '/university-jobs'
     | '/admin/agencies'
     | '/admin/alerts'
     | '/admin/blog'
@@ -426,6 +450,7 @@ export interface RootRouteChildren {
   DashboardRoute: typeof DashboardRoute
   FaqRoute: typeof FaqRoute
   ForgotPasswordRoute: typeof ForgotPasswordRoute
+  HealthcareJobsRoute: typeof HealthcareJobsRoute
   JobsRoute: typeof JobsRouteWithChildren
   LoginRoute: typeof LoginRoute
   PrivacyRoute: typeof PrivacyRoute
@@ -435,6 +460,7 @@ export interface RootRouteChildren {
   SignInRoute: typeof SignInRoute
   TelegramRoute: typeof TelegramRoute
   TermsRoute: typeof TermsRoute
+  UniversityJobsRoute: typeof UniversityJobsRoute
   BlogSlugRoute: typeof BlogSlugRoute
   VerificationJobIdRoute: typeof VerificationJobIdRoute
   BlogIndexRoute: typeof BlogIndexRoute
@@ -499,6 +525,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ForgotPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/healthcare-jobs': {
+      id: '/healthcare-jobs'
+      path: '/healthcare-jobs'
+      fullPath: '/healthcare-jobs'
+      preLoaderRoute: typeof HealthcareJobsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/jobs': {
       id: '/jobs'
       path: '/jobs'
@@ -560,6 +593,13 @@ declare module '@tanstack/react-router' {
       path: '/terms'
       fullPath: '/terms'
       preLoaderRoute: typeof TermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/university-jobs': {
+      id: '/university-jobs'
+      path: '/university-jobs'
+      fullPath: '/university-jobs'
+      preLoaderRoute: typeof UniversityJobsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin/': {
@@ -736,6 +776,7 @@ const rootRouteChildren: RootRouteChildren = {
   DashboardRoute: DashboardRoute,
   FaqRoute: FaqRoute,
   ForgotPasswordRoute: ForgotPasswordRoute,
+  HealthcareJobsRoute: HealthcareJobsRoute,
   JobsRoute: JobsRouteWithChildren,
   LoginRoute: LoginRoute,
   PrivacyRoute: PrivacyRoute,
@@ -745,6 +786,7 @@ const rootRouteChildren: RootRouteChildren = {
   SignInRoute: SignInRoute,
   TelegramRoute: TelegramRoute,
   TermsRoute: TermsRoute,
+  UniversityJobsRoute: UniversityJobsRoute,
   BlogSlugRoute: BlogSlugRoute,
   VerificationJobIdRoute: VerificationJobIdRoute,
   BlogIndexRoute: BlogIndexRoute,

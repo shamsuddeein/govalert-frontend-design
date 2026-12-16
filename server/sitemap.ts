@@ -10,6 +10,7 @@ const SITE_ORIGIN = "https://www.recruitmentalert.com.ng";
 // copy, 2026-12-16). Listing pages above keep a daily lastmod because
 // their job/agency content really does change.
 const STATIC_LASTMOD = "2026-12-16";
+const HUB_LASTMOD = "2026-12-16";
 
 // Same ref format as server/api.ts (alert id 32 -> "0032-GA").
 function formatRef(id: number): string {
@@ -71,6 +72,8 @@ export async function handleSitemapRequest(): Promise<Response> {
     { loc: "/jobs", lastmod: today, changefreq: "hourly", priority: "0.95" },
     { loc: "/agencies", lastmod: today, changefreq: "daily", priority: "0.9" },
     { loc: "/blog", lastmod: today, changefreq: "daily", priority: "0.9" },
+    { loc: "/university-jobs", lastmod: today, changefreq: "daily", priority: "0.9" },
+    { loc: "/healthcare-jobs", lastmod: today, changefreq: "daily", priority: "0.9" },
     // Static pages carry the date their copy last changed, not today:
     // a lastmod that moves every day teaches crawlers to ignore it.
     // Bump STATIC_LASTMOD when any of these pages' copy changes.
@@ -91,6 +94,8 @@ export async function handleSitemapRequest(): Promise<Response> {
         id: alerts.id,
         title: alerts.title,
         closingDate: alerts.closingDate,
+        deadline: alerts.deadline,
+        eventType: alerts.eventType,
         updatedAt: alerts.updatedAt,
         createdAt: alerts.createdAt,
       })
@@ -118,7 +123,22 @@ export async function handleSitemapRequest(): Promise<Response> {
     // Closed, for anyone holding the link). Search Console was
     // still being pointed at UDUTH weeks after it closed.
     const closingDay = String(job.closingDate || "").slice(0, 10);
+    if (job.eventType === "RECRUITMENT_CLOSED") continue;
     if (/^\d{4}-\d{2}-\d{2}$/.test(closingDay) && closingDay < today) continue;
+    // Unconfirmed adverts can carry an apply-well-before date in the
+    // free-text deadline with no ISO closing date. Once that date has
+    // passed, stop pointing Google at the listing instead of keeping
+    // a dead job in the sitemap forever.
+    const deadlineText = String(job.deadline || "");
+    if (/\bclosed\b/i.test(deadlineText)) continue;
+    if (!closingDay && /earliest reported|apply well before|exact closing[^.]*unconfirmed|some listings state/i.test(deadlineText)) {
+      const months: Record<string, string> = { january: "01", february: "02", march: "03", april: "04", may: "05", june: "06", july: "07", august: "08", september: "09", october: "10", november: "11", december: "12" };
+      const match = deadlineText.match(/\b(\d{1,2})\s+(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{4})\b/i);
+      if (match) {
+        const applyBefore = `${match[3]}-${months[match[2].toLowerCase()]}-${match[1].padStart(2, "0")}`;
+        if (applyBefore < today) continue;
+      }
+    }
     urls.push({
       loc: `/jobs/${jobSlug(job.title, formatRef(job.id))}`,
       lastmod: flooredLastmod(formatRef(job.id), job.updatedAt || job.createdAt, today),

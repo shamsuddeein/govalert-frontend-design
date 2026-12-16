@@ -19,6 +19,7 @@ import { extractFinalApplicationLinks } from "../lib/finalApplicationLinks";
 import { jobSlug, extractJobRef } from "../lib/jobSlug";
 import { advertStatesApplicationFree, classifyInstitution, detectApplicationMethod } from "../lib/jobTruth";
 import { isNationwideScope, jobPostalAddress, normalizeDatePosted, normalizeValidThrough } from "../lib/jobPostingSchema";
+import { matchesSeoHub } from "../lib/seoHubs";
 
 // Inline **bold** plus linkify (labelled form links stay labelled).
 function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
@@ -243,8 +244,8 @@ interface RelatedJob {
 // the listings except this job and anything closed (the same closed
 // signals the page itself uses — status, or "closed" in the title or
 // deadline wording).
-function deriveRelatedJobs(rows: any[], currentRef: string): RelatedJob[] {
-  return rows
+function deriveRelatedJobs(rows: any[], currentRef: string, currentJob?: ApiJobDetail | null): RelatedJob[] {
+  const open = rows
     .map((raw) => validateAndSanitizeJob(raw))
     .filter((j) => j !== null)
     .filter(
@@ -254,7 +255,21 @@ function deriveRelatedJobs(rows: any[], currentRef: string): RelatedJob[] {
         !(j!.closing_date && j!.closing_date < new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date())) &&
         !j!.title.toLowerCase().includes("closed") &&
         !j!.deadline.toLowerCase().includes("closed"),
-    )
+    );
+  // Same-topic jobs first, so a university advert links to other
+  // university adverts and a hospital advert links to healthcare
+  // adverts. This strengthens the pages Google already sends
+  // visitors to instead of showing four unrelated listings.
+  const score = (j: NonNullable<(typeof open)[number]>) => {
+    if (!currentJob) return 0;
+    let value = 0;
+    if (j.category && j.category === currentJob.category) value += 2;
+    if (matchesSeoHub("university", currentJob) && matchesSeoHub("university", j)) value += 3;
+    if (matchesSeoHub("healthcare", currentJob) && matchesSeoHub("healthcare", j)) value += 3;
+    return value;
+  };
+  return open
+    .sort((a, b) => score(b!) - score(a!) || String(a!.closing_date || "9999").localeCompare(String(b!.closing_date || "9999")))
     .map((j) => ({
       ref: j!.ref,
       title: j!.title,
@@ -284,7 +299,7 @@ export const Route = createFileRoute("/jobs/$jobId")({
     try {
       const list = await fetchJobsListForSsr();
       if (list && Array.isArray(list.results)) {
-        initialRelated = deriveRelatedJobs(list.results, initialJob.ref);
+        initialRelated = deriveRelatedJobs(list.results, initialJob.ref, initialJob);
       }
     } catch {
       // Related alerts are a nicety; never block the page on them.
@@ -407,7 +422,7 @@ function JobDetailPage() {
         try {
           const list = await api.getJobs({ page_size: 100 });
           if (!cancelled && list && Array.isArray(list.results)) {
-            setRelatedJobs(deriveRelatedJobs(list.results, extractJobRef(jobId)));
+            setRelatedJobs(deriveRelatedJobs(list.results, extractJobRef(jobId), initialJob));
           }
         } catch {
           // Related alerts are a nicety; never block the page on them.
@@ -1086,12 +1101,24 @@ function JobDetailPage() {
                   <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">More alerts</p>
                   <h2 className="mt-1 text-[22px] font-bold tracking-tight text-foreground">Other open alerts</h2>
                 </div>
-                <Link
-                  to="/jobs"
-                  className="inline-flex min-h-[36px] items-center py-1 text-sm font-semibold text-primary hover:underline underline-offset-4"
-                >
-                  View all open listings <span aria-hidden="true" className="ml-1">›</span>
-                </Link>
+                <div className="flex flex-wrap gap-x-5">
+                  {matchesSeoHub("university", job) ? (
+                    <Link to="/university-jobs" className="inline-flex min-h-[36px] items-center py-1 text-sm font-semibold text-primary hover:underline underline-offset-4">
+                      University jobs <span aria-hidden="true" className="ml-1">›</span>
+                    </Link>
+                  ) : null}
+                  {matchesSeoHub("healthcare", job) ? (
+                    <Link to="/healthcare-jobs" className="inline-flex min-h-[36px] items-center py-1 text-sm font-semibold text-primary hover:underline underline-offset-4">
+                      Healthcare jobs <span aria-hidden="true" className="ml-1">›</span>
+                    </Link>
+                  ) : null}
+                  <Link
+                    to="/jobs"
+                    className="inline-flex min-h-[36px] items-center py-1 text-sm font-semibold text-primary hover:underline underline-offset-4"
+                  >
+                    View all open listings <span aria-hidden="true" className="ml-1">›</span>
+                  </Link>
+                </div>
               </div>
               <div className="mt-4 flex flex-col divide-y divide-border border-t border-b border-border">
                 {visibleRelatedJobs.map((related) => (

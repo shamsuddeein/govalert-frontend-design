@@ -1,0 +1,28 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { SeoHubPage } from "../components/SeoHubPage";
+import { validateAndSanitizeJob, type ApiAgency, type ApiJob } from "../lib/api";
+import { fetchAgenciesListForSsr, fetchJobsListForSsr } from "../lib/ssr-data";
+
+export const Route = createFileRoute("/university-jobs")({
+  loader: async () => {
+    const [jobsData, agenciesData] = await Promise.all([
+      fetchJobsListForSsr({ data: { ordering: "deadline", pageSize: 100 } }).catch(() => null),
+      fetchAgenciesListForSsr().catch(() => null),
+    ]);
+    const jobs = Array.isArray(jobsData?.results)
+      ? jobsData.results
+          .map((raw: unknown) => validateAndSanitizeJob(raw))
+          .filter((job: ApiJob | null): job is ApiJob => job !== null)
+      : [];
+    const agencies = Array.isArray(agenciesData?.results)
+      ? (agenciesData.results as ApiAgency[])
+      : [];
+    return { jobs, agencies };
+  },
+  component: UniversityJobsPage,
+});
+
+function UniversityJobsPage() {
+  const { jobs, agencies } = Route.useLoaderData();
+  return <SeoHubPage kind="university" jobs={jobs} agencies={agencies} />;
+}
