@@ -176,19 +176,22 @@ function AgencyProfilePage() {
     description: agency.description,
   });
 
+  const openJobs = allJobs.filter((job) => !isJobClosed(job.status === "new" ? "verified" : job.status, job.closingDate));
+  const closedJobs = allJobs.filter((job) => isJobClosed(job.status === "new" ? "verified" : job.status, job.closingDate));
+
+  const isRecruiting = openJobs.length > 0;
+
+  // When a job is open, visitors must enter the job page first: no official
+  // portal link/domain near the top of the agency page. Keep it when no job
+  // is open, where the portal is the page's value.
   const agencyDescription = getAgencyProfileDescription({
     slug: agency.slug,
     acronym: agency.acronym,
     name: agency.name,
     category: agency.category,
     description: agency.description,
-    portalHost: portalHostname,
+    portalHost: isRecruiting ? null : portalHostname,
   });
-
-  const openJobs = allJobs.filter((job) => !isJobClosed(job.status === "new" ? "verified" : job.status, job.closingDate));
-  const closedJobs = allJobs.filter((job) => isJobClosed(job.status === "new" ? "verified" : job.status, job.closingDate));
-
-  const isRecruiting = openJobs.length > 0;
   const soonestOpen = openJobs[0];
   const soonestClosing = soonestOpen ? closingLabel(soonestOpen.closingDate, soonestOpen.deadline) : "";
   const isNbPrivateFree =
@@ -307,8 +310,9 @@ function AgencyProfilePage() {
           {agencyDescription}
         </p>
 
-        {/* Official Portal Link — shown ONLY when a verified portal URL actually exists */}
-        {safePortalUrl && (
+        {/* Official Portal Link — only when a verified portal URL exists AND
+            no job is open; with an open job, the job page comes first */}
+        {safePortalUrl && !isRecruiting && (
           <div className="mt-5">
             <OfficialSourceLink
               url={safePortalUrl}
@@ -446,12 +450,17 @@ function AgencyProfilePage() {
           </h2>
           <ol className="mt-4 list-decimal space-y-3 pl-5 text-[14px] leading-relaxed text-muted-foreground">
             <li>
-              {portalHostname ? (
+              {portalHostname && !isRecruiting ? (
                 <>
                   Start from the official portal:{" "}
                   <span className="font-semibold text-foreground">{portalHostname}</span>. A real{" "}
                   {agency.acronym} advert is announced there or on the employer link shown on the job
                   page above.
+                </>
+              ) : isRecruiting ? (
+                <>
+                  Open the job above first and read the full advert. The employer link is at the end
+                  of the job page — apply only there, never through a WhatsApp number.
                 </>
               ) : (
                 <>
