@@ -684,8 +684,8 @@ function JobDetailPage() {
             ? `${job.agency_name} uses a form on ${appMethod.applyHost}, linked from its own advert on ${sourceHost}. Check the link on ${sourceHost} before you enter your details.`
             : `This job points to an external form (${appMethod.applyHost}) without a separate link on the employer's own site. Check ${job.agency_name}'s website directly before you enter your details.`
           : isFccSource
-            ? `This advert was published through the Federal Character Commission board (${sourceHost}), which carries federal vacancy notices. Apply only through the link above and never pay anybody.`
-            : `Apply on the employer's own page linked above${sourceHost ? ` (${sourceHost})` : ""}. Do not apply through look-alike sites or anybody asking for money.`;
+            ? `This advert was published through the Federal Character Commission board (${sourceHost}), which carries federal vacancy notices. Apply only through the official link at the end of this page and never pay anybody.`
+            : `Apply on the employer's own page linked at the end of this page${sourceHost ? ` (${sourceHost})` : ""}. Do not apply through look-alike sites or anybody asking for money.`;
 
   const quickAnswers = [
     {
@@ -775,7 +775,158 @@ function JobDetailPage() {
           </Link>
         </div>
 
-        {/* Above-the-fold Key Metadata & Primary Actions */}
+        {cover && (
+          <img
+            src={cover.url}
+            alt=""
+            aria-hidden="true"
+            width={cover.width}
+            height={cover.height}
+            className="mt-6 h-auto w-full rounded-[16px] border border-border bg-muted/60 dark:bg-card object-cover"
+          />
+        )}
+
+        <Divider />
+
+        {/* RECRUITMENT DETAILS SECTION */}
+        <section>
+          <h2 className="text-[22px] font-bold tracking-tight text-foreground">Recruitment Details</h2>
+          {renderFormattedDescription(structuredDescription)}
+
+          {showSeparatePositionsRequirements && positionItems.length >= 2 ? (
+            <>
+              <h3 className="mt-6 text-[14px] font-semibold text-foreground">Positions</h3>
+              <ul className="mt-3 list-disc pl-5 space-y-2 text-[14px] text-muted-foreground">
+                {positionItems.map((pos, idx) => (
+                  <li key={idx}>{linkifyText(pos, `pos-${idx}`)}</li>
+                ))}
+              </ul>
+            </>
+          ) : showSeparatePositionsRequirements && positionItems.length === 1 ? (
+            <>
+              <h3 className="mt-6 text-[14px] font-semibold text-foreground">Positions</h3>
+              <p className="mt-3 text-[14px] leading-relaxed text-muted-foreground">{linkifyText(job.positions, "positions")}</p>
+            </>
+          ) : null}
+
+          {showSeparatePositionsRequirements && requirementLines.length > 0 && (
+            <>
+              <h3 className="mt-6 text-[14px] font-semibold text-foreground">Requirements</h3>
+              <ul className="mt-3 list-disc pl-5 space-y-2 text-[14px] text-muted-foreground">
+                {requirementLines.map((req, idx) => (
+                  <li key={idx}>{linkifyText(req, `req-${idx}`)}</li>
+                ))}
+              </ul>
+            </>
+          )}
+
+          {!structuredDescription?.trim() && positionItems.length === 0 && requirementLines.length === 0 && (
+            <p className="mt-4 text-sm text-muted-foreground leading-relaxed">No detailed description provided for this recruitment notice.</p>
+          )}
+
+        </section>
+
+        <div className="mt-7 pt-6 border-t border-border">
+          <ShareButtons title={job.title} path={`/jobs/${canonicalSlug}`} />
+        </div>
+
+        <Divider />
+
+        {/* SOURCE & DATES RECORD — truth-first evidence without process selling */}
+        <section>
+          <h2 className="text-[22px] font-bold tracking-tight text-foreground">Source &amp; dates</h2>
+          <div className="mt-5 rounded-[16px] bg-muted/70 dark:bg-card border border-border/70 px-5 py-5 sm:px-6">
+            <dl className="grid grid-cols-1 gap-x-8 gap-y-4 text-[13px] sm:grid-cols-2">
+              <div className="min-w-0">
+                <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Employer</dt>
+                <dd className="mt-1 font-medium break-words">
+                  {job.agency_name}
+                  {institution.isPrivate ? ` (${institution.label})` : ""}
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Listing status</dt>
+                <dd className="mt-1 font-medium">{sourceStatusText}</dd>
+              </div>
+              {job.closing_date && (
+                <div className="min-w-0">
+                  <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Confirmed closing date</dt>
+                  <dd className="mt-1 font-medium">{closingLabel(job.closing_date, job.deadline)}</dd>
+                </div>
+              )}
+              {job.deadline && (
+                <div className="min-w-0">
+                  <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">The advert says</dt>
+                  <dd className="mt-1 font-medium break-words">{job.deadline}</dd>
+                </div>
+              )}
+              {(() => {
+                const m = (job.deadline || "").match(/(?:advert published|advert posted|posted)\s+(\d{1,2}\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4})/i);
+                return m ? (
+                  <div className="min-w-0">
+                    <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Original advert published</dt>
+                    <dd className="mt-1 font-medium">{m[1]}</dd>
+                  </div>
+                ) : null;
+              })()}
+              <div className="min-w-0">
+                <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Published on RecruitmentAlert</dt>
+                <dd className="mt-1 font-medium">{safeFormatDate(job.published_at)}</dd>
+              </div>
+              {job.verified_at && (
+                <div className="min-w-0">
+                  <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Last checked</dt>
+                  <dd className="mt-1 font-medium">{safeFormatDate(job.verified_at)}</dd>
+                </div>
+              )}
+            </dl>
+            <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+              <Link
+                to="/verification/$jobId"
+                params={{ jobId: job.ref }}
+                className="inline-flex min-h-[36px] items-center gap-1 font-semibold text-primary hover:underline underline-offset-4"
+              >
+                <span>Source record</span>
+                <span aria-hidden="true">›</span>
+              </Link>
+              <Link
+                to="/contact"
+                className="inline-flex min-h-[36px] items-center text-xs font-semibold text-muted-foreground hover:text-foreground hover:underline underline-offset-2"
+              >
+                Report a broken or suspicious link
+              </Link>
+            </div>
+            <p className="mt-4 text-[12px] leading-relaxed text-muted-foreground">
+              This is our summary. The employer&apos;s advert is the real one — check it before you apply.
+            </p>
+          </div>
+        </section>
+
+        <Divider />
+
+        <section aria-label="Quick answers">
+          <h2 className="text-[22px] font-bold tracking-tight text-foreground">Quick answers</h2>
+          <div className="mt-4 flex flex-col divide-y divide-border border-t border-b border-border">
+            {quickAnswers.map((item) => (
+              <div key={item.q} className="py-4">
+                <h3 className="text-[15px] font-bold text-foreground">{item.q}</h3>
+                <p className="mt-1.5 text-[14px] leading-relaxed text-muted-foreground">{item.a}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+
+        <Divider />
+
+        <section aria-label="Apply">
+          <h2 className="text-[22px] font-bold tracking-tight text-foreground">{isClosed ? "Applications closed" : "Ready to apply?"}</h2>
+          <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">
+            {isClosed
+              ? "Applications have closed. We leave this page up so you can still see it."
+              : "You have read the full advert. Apply only on the employer’s official site below."}
+          </p>
+        {/* Final summary & actions — after the visitor has read the full advert (his order 2026-12-16, all job pages) */}
         <div className="mt-6 rounded-[16px] border border-border bg-card p-5 sm:p-6">
           <div className="grid grid-cols-1 xs:grid-cols-2 gap-y-4 sm:gap-y-5 gap-x-4 text-[13px] sm:grid-cols-3">
             <div>
@@ -883,14 +1034,14 @@ function JobDetailPage() {
 
             {!isClosed && appMethod.method === "paper" && (
               <p className="text-xs leading-relaxed text-muted-foreground">
-                <strong className="font-semibold text-foreground">Paper application:</strong> No online application portal. Follow the physical submission steps in Recruitment Details below.
+                <strong className="font-semibold text-foreground">Paper application:</strong> No online application portal. Follow the physical submission steps in Recruitment Details above.
               </p>
             )}
             {!isClosed && appMethod.method === "email" && (
               <p className="text-xs leading-relaxed text-muted-foreground">
                 <strong className="font-semibold text-foreground">Email application:</strong>{" "}
                 {appMethod.singlePdfRequired ? "Send one PDF by email" : "Apply by email"}
-                {appMethod.emailAddress ? ` to ${appMethod.emailAddress}` : ""}. Follow the steps below.
+                {appMethod.emailAddress ? ` to ${appMethod.emailAddress}` : ""}. Follow the steps above.
               </p>
             )}
             {!isClosed && appMethod.method === "google-form" && (
@@ -920,219 +1071,16 @@ function JobDetailPage() {
           </div>
         </div>
 
-        {cover && (
-          <img
-            src={cover.url}
-            alt=""
-            aria-hidden="true"
-            width={cover.width}
-            height={cover.height}
-            className="mt-6 h-auto w-full rounded-[16px] border border-border bg-muted/60 dark:bg-card object-cover"
-          />
-        )}
-
-        <Divider />
-
-        {/* RECRUITMENT DETAILS SECTION */}
-        <section>
-          <h2 className="text-[22px] font-bold tracking-tight text-foreground">Recruitment Details</h2>
-          {renderFormattedDescription(structuredDescription)}
-
-          {showSeparatePositionsRequirements && positionItems.length >= 2 ? (
-            <>
-              <h3 className="mt-6 text-[14px] font-semibold text-foreground">Positions</h3>
-              <ul className="mt-3 list-disc pl-5 space-y-2 text-[14px] text-muted-foreground">
-                {positionItems.map((pos, idx) => (
-                  <li key={idx}>{linkifyText(pos, `pos-${idx}`)}</li>
-                ))}
-              </ul>
-            </>
-          ) : showSeparatePositionsRequirements && positionItems.length === 1 ? (
-            <>
-              <h3 className="mt-6 text-[14px] font-semibold text-foreground">Positions</h3>
-              <p className="mt-3 text-[14px] leading-relaxed text-muted-foreground">{linkifyText(job.positions, "positions")}</p>
-            </>
-          ) : null}
-
-          {showSeparatePositionsRequirements && requirementLines.length > 0 && (
-            <>
-              <h3 className="mt-6 text-[14px] font-semibold text-foreground">Requirements</h3>
-              <ul className="mt-3 list-disc pl-5 space-y-2 text-[14px] text-muted-foreground">
-                {requirementLines.map((req, idx) => (
-                  <li key={idx}>{linkifyText(req, `req-${idx}`)}</li>
-                ))}
-              </ul>
-            </>
-          )}
-
-          {!structuredDescription?.trim() && positionItems.length === 0 && requirementLines.length === 0 && (
-            <p className="mt-4 text-sm text-muted-foreground leading-relaxed">No detailed description provided for this recruitment notice.</p>
-          )}
-
-          {/* Bottom Action Buttons Row */}
-          <div className="mt-8 flex flex-col gap-3">
-            <div className="flex flex-wrap items-center gap-4">
-              {isClosed ? (
-                <button
-                  type="button"
-                  disabled
-                  className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center rounded-full bg-muted text-muted-foreground px-5 text-[14px] font-semibold border border-border cursor-not-allowed select-none"
-                >
-                  <span>Applications closed</span>
-                </button>
-              ) : isUnbackedExternalForm ? (
-                <Link
-                  to="/agencies/$agencyShort"
-                  params={{ agencyShort: job.agency_slug || job.agency_acronym.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "agencies" }}
-                  className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-1.5 rounded-full bg-primary hover:bg-primary/90 text-primary-foreground px-5 text-[14px] font-semibold transition-colors"
-                >
-                  <span>Check {job.agency_acronym} official portal</span>
-                  <span aria-hidden="true">›</span>
-                </Link>
-              ) : !primaryActionHref ? (
-                <button
-                  type="button"
-                  disabled
-                  title="Official direct portal URL is not provided in source notice"
-                  className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-muted text-muted-foreground px-5 text-[14px] font-semibold cursor-not-allowed border border-border font-sans"
-                >
-                  <span>No Direct Application Link Available</span>
-                </button>
-              ) : (
-                <a
-                  href={primaryActionHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-primary hover:bg-primary/90 text-primary-foreground px-5 text-[14px] font-semibold transition-colors cursor-pointer"
-                >
-                  <span>{applyLabel}</span>
-                  <svg className="size-4 shrink-0" fill="none" viewBox="0 0 16 16" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M3 13 L13 3" />
-                    <path d="M6 3h7v7" />
-                  </svg>
-                </a>
-              )}
-
-              <a
-                href="https://t.me/RecruitmentAlertch"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-[44px] items-center gap-1.5 text-[14px] font-semibold text-primary hover:underline underline-offset-4 cursor-pointer font-sans"
-              >
-                <span>Get alerts on Telegram</span>
-                <span aria-hidden="true">›</span>
-              </a>
-            </div>
-
-            {isClosed && (
-              <p className="text-xs text-muted-foreground font-sans">
-                Applications have closed. We leave this page up so you can still see it.
-              </p>
-            )}
-          </div>
-        </section>
-
-        <div className="mt-7 pt-6 border-t border-border">
-          <ShareButtons title={job.title} path={`/jobs/${canonicalSlug}`} />
-        </div>
-
-        <Divider />
-
-        {/* SOURCE & DATES RECORD — truth-first evidence without process selling */}
-        <section>
-          <h2 className="text-[22px] font-bold tracking-tight text-foreground">Source &amp; dates</h2>
-          <div className="mt-5 rounded-[16px] bg-muted/70 dark:bg-card border border-border/70 px-5 py-5 sm:px-6">
-            <dl className="grid grid-cols-1 gap-x-8 gap-y-4 text-[13px] sm:grid-cols-2">
-              <div className="min-w-0">
-                <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Employer</dt>
-                <dd className="mt-1 font-medium break-words">
-                  {job.agency_name}
-                  {institution.isPrivate ? ` (${institution.label})` : ""}
-                </dd>
-              </div>
-              <div className="min-w-0">
-                <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Listing status</dt>
-                <dd className="mt-1 font-medium">{sourceStatusText}</dd>
-              </div>
-              {job.closing_date && (
-                <div className="min-w-0">
-                  <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Confirmed closing date</dt>
-                  <dd className="mt-1 font-medium">{closingLabel(job.closing_date, job.deadline)}</dd>
-                </div>
-              )}
-              {job.deadline && (
-                <div className="min-w-0">
-                  <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">The advert says</dt>
-                  <dd className="mt-1 font-medium break-words">{job.deadline}</dd>
-                </div>
-              )}
-              {(() => {
-                const m = (job.deadline || "").match(/(?:advert published|advert posted|posted)\s+(\d{1,2}\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4})/i);
-                return m ? (
-                  <div className="min-w-0">
-                    <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Original advert published</dt>
-                    <dd className="mt-1 font-medium">{m[1]}</dd>
-                  </div>
-                ) : null;
-              })()}
-              <div className="min-w-0">
-                <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Published on RecruitmentAlert</dt>
-                <dd className="mt-1 font-medium">{safeFormatDate(job.published_at)}</dd>
-              </div>
-              {job.verified_at && (
-                <div className="min-w-0">
-                  <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Last checked</dt>
-                  <dd className="mt-1 font-medium">{safeFormatDate(job.verified_at)}</dd>
-                </div>
-              )}
-            </dl>
-            <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-              {safeSourceHref && !isUnbackedExternalForm && (
-                <a
-                  href={safeSourceHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-[36px] items-center gap-1.5 font-semibold text-primary hover:underline underline-offset-4"
-                >
-                  <span>Open official source{sourceHost ? ` (${sourceHost})` : ""}</span>
-                  <svg className="size-3.5 shrink-0" fill="none" viewBox="0 0 16 16" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M3 13 L13 3" />
-                    <path d="M6 3h7v7" />
-                  </svg>
-                </a>
-              )}
-              <Link
-                to="/verification/$jobId"
-                params={{ jobId: job.ref }}
-                className="inline-flex min-h-[36px] items-center gap-1 font-semibold text-primary hover:underline underline-offset-4"
-              >
-                <span>Source record</span>
-                <span aria-hidden="true">›</span>
-              </Link>
-              <Link
-                to="/contact"
-                className="inline-flex min-h-[36px] items-center text-xs font-semibold text-muted-foreground hover:text-foreground hover:underline underline-offset-2"
-              >
-                Report a broken or suspicious link
-              </Link>
-            </div>
-            <p className="mt-4 text-[12px] leading-relaxed text-muted-foreground">
-              This is our summary. The employer&apos;s advert is the real one — check it before you apply.
-            </p>
-          </div>
-        </section>
-
-        <Divider />
-
-        <section aria-label="Quick answers">
-          <h2 className="text-[22px] font-bold tracking-tight text-foreground">Quick answers</h2>
-          <div className="mt-4 flex flex-col divide-y divide-border border-t border-b border-border">
-            {quickAnswers.map((item) => (
-              <div key={item.q} className="py-4">
-                <h3 className="text-[15px] font-bold text-foreground">{item.q}</h3>
-                <p className="mt-1.5 text-[14px] leading-relaxed text-muted-foreground">{item.a}</p>
-              </div>
-            ))}
+          <div className="mt-4 flex flex-wrap items-center gap-4">
+            <a
+              href="https://t.me/RecruitmentAlertch"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[44px] items-center gap-1.5 text-[14px] font-semibold text-primary hover:underline underline-offset-4 cursor-pointer font-sans"
+            >
+              <span>Get alerts on Telegram</span>
+              <span aria-hidden="true">›</span>
+            </a>
           </div>
         </section>
 
