@@ -539,16 +539,6 @@ function JobDetailPage() {
   const sourceLabel = appMethod.sourceLabel;
 
   const displayStatus = (isClosed ? "closed" : job.status === "new_opening" ? "new" : job.status) as Status;
-  const sourceStatusText = isClosed
-    ? "Closed"
-    : displayStatus === "verified"
-      ? "Open — checked on employer's site"
-      : displayStatus === "likely"
-        ? "Open — not confirmed on employer's site yet"
-        : displayStatus === "new"
-          ? "New opening"
-          : "Still checking";
-
   const breadcrumbText = job.agency_acronym || job.agency_name || "Agency";
   const canonicalSlug = jobSlug(job.title, job.ref);
   const daysLeft = daysLeftLabel(job.closing_date);
@@ -1125,77 +1115,6 @@ function JobDetailPage() {
             </a>
           </div>
 
-        <Divider />
-
-        {/* SOURCE & DATES RECORD — truth-first evidence without process selling */}
-        <section>
-          <h2 className="text-[22px] font-bold tracking-tight text-foreground">Source &amp; dates</h2>
-          <div className="mt-5 rounded-[16px] bg-muted/70 dark:bg-card border border-border/70 px-5 py-5 sm:px-6">
-            <dl className="grid grid-cols-1 gap-x-8 gap-y-4 text-[13px] sm:grid-cols-2">
-              <div className="min-w-0">
-                <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Employer</dt>
-                <dd className="mt-1 font-medium break-words">
-                  {job.agency_name}
-                  {institution.isPrivate ? ` (${institution.label})` : ""}
-                </dd>
-              </div>
-              <div className="min-w-0">
-                <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Listing status</dt>
-                <dd className="mt-1 font-medium">{sourceStatusText}</dd>
-              </div>
-              {job.closing_date && (
-                <div className="min-w-0">
-                  <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Confirmed closing date</dt>
-                  <dd className="mt-1 font-medium">{closingLabel(job.closing_date, job.deadline)}</dd>
-                </div>
-              )}
-              {job.deadline && (
-                <div className="min-w-0">
-                  <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">The advert says</dt>
-                  <dd className="mt-1 font-medium break-words">{displayDeadline}</dd>
-                </div>
-              )}
-              {(() => {
-                const m = (job.deadline || "").match(/(?:advert published|advert posted|posted)\s+(\d{1,2}\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4})/i);
-                return m ? (
-                  <div className="min-w-0">
-                    <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Original advert published</dt>
-                    <dd className="mt-1 font-medium">{m[1]}</dd>
-                  </div>
-                ) : null;
-              })()}
-              <div className="min-w-0">
-                <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Published on RecruitmentAlert</dt>
-                <dd className="mt-1 font-medium">{safeFormatDate(job.published_at)}</dd>
-              </div>
-              {job.verified_at && (
-                <div className="min-w-0">
-                  <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Last checked</dt>
-                  <dd className="mt-1 font-medium">{safeFormatDate(job.verified_at)}</dd>
-                </div>
-              )}
-            </dl>
-            <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-              <Link
-                to="/verification/$jobId"
-                params={{ jobId: job.ref }}
-                className="inline-flex min-h-[36px] items-center gap-1 font-semibold text-primary hover:underline underline-offset-4"
-              >
-                <span>Source record</span>
-                <span aria-hidden="true">›</span>
-              </Link>
-              <Link
-                to="/contact"
-                className="inline-flex min-h-[36px] items-center text-xs font-semibold text-muted-foreground hover:text-foreground hover:underline underline-offset-2"
-              >
-                Report a broken or suspicious link
-              </Link>
-            </div>
-            <p className="mt-4 text-[12px] leading-relaxed text-muted-foreground">
-              This is our summary. The employer&apos;s advert is the real one — check it before you apply.
-            </p>
-          </div>
-        </section>
         </section>
 
         {visibleRelatedJobs.length > 0 && (
