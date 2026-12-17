@@ -1,0 +1,293 @@
+export type AdminRole =
+  | "super_admin"
+  | "administrator"
+  | "editor"
+  | "content_manager"
+  | "read_only";
+
+export const ADMIN_ROLES: readonly AdminRole[] = [
+  "super_admin",
+  "administrator",
+  "editor",
+  "content_manager",
+  "read_only",
+] as const;
+
+export const ADMIN_ROLE_LABELS: Record<AdminRole, string> = {
+  super_admin: "Super Admin",
+  administrator: "Administrator",
+  editor: "Editor",
+  content_manager: "Content Manager",
+  read_only: "Read-only",
+};
+
+export type AdminPermission =
+  | "dashboard:read"
+  | "analytics:read"
+  | "audit:read"
+  | "alerts:read"
+  | "alerts:create"
+  | "alerts:edit"
+  | "alerts:review"
+  | "alerts:publish"
+  | "alerts:delete"
+  | "broadcast:send"
+  | "agencies:read"
+  | "agencies:write"
+  | "agencies:delete"
+  | "domains:read"
+  | "domains:submit"
+  | "domains:approve"
+  | "portals:read"
+  | "portals:write"
+  | "blog:read"
+  | "blog:write"
+  | "blog:delete"
+  | "institutions:read"
+  | "institutions:review"
+  | "institutions:import"
+  | "users:read"
+  | "users:manage"
+  | "users:delete"
+  | "roles:manage"
+  | "security:self";
+
+const ALL_PERMISSIONS: readonly AdminPermission[] = [
+  "dashboard:read",
+  "analytics:read",
+  "audit:read",
+  "alerts:read",
+  "alerts:create",
+  "alerts:edit",
+  "alerts:review",
+  "alerts:publish",
+  "alerts:delete",
+  "broadcast:send",
+  "agencies:read",
+  "agencies:write",
+  "agencies:delete",
+  "domains:read",
+  "domains:submit",
+  "domains:approve",
+  "portals:read",
+  "portals:write",
+  "blog:read",
+  "blog:write",
+  "blog:delete",
+  "institutions:read",
+  "institutions:review",
+  "institutions:import",
+  "users:read",
+  "users:manage",
+  "users:delete",
+  "roles:manage",
+  "security:self",
+];
+
+const ROLE_PERMISSION_MATRIX: Record<AdminRole, ReadonlySet<AdminPermission>> = {
+  super_admin: new Set<AdminPermission>(ALL_PERMISSIONS),
+  administrator: new Set<AdminPermission>([
+    "dashboard:read",
+    "analytics:read",
+    "audit:read",
+    "alerts:read",
+    "alerts:create",
+    "alerts:edit",
+    "alerts:review",
+    "alerts:publish",
+    "alerts:delete",
+    "broadcast:send",
+    "agencies:read",
+    "agencies:write",
+    "agencies:delete",
+    "domains:read",
+    "domains:submit",
+    "domains:approve",
+    "portals:read",
+    "portals:write",
+    "blog:read",
+    "blog:write",
+    "blog:delete",
+    "institutions:read",
+    "institutions:review",
+    "institutions:import",
+    "users:read",
+    "users:manage",
+    "security:self",
+  ]),
+  editor: new Set<AdminPermission>([
+    "dashboard:read",
+    "analytics:read",
+    "alerts:read",
+    "alerts:create",
+    "alerts:edit",
+    "alerts:review",
+    "alerts:publish",
+    "agencies:read",
+    "domains:read",
+    "domains:submit",
+    "portals:read",
+    "blog:read",
+    "blog:write",
+    "institutions:read",
+    "institutions:review",
+    "security:self",
+  ]),
+  content_manager: new Set<AdminPermission>([
+    "dashboard:read",
+    "analytics:read",
+    "alerts:read",
+    "alerts:create",
+    "alerts:edit",
+    "agencies:read",
+    "domains:read",
+    "domains:submit",
+    "portals:read",
+    "blog:read",
+    "blog:write",
+    "institutions:read",
+    "institutions:review",
+    "security:self",
+  ]),
+  read_only: new Set<AdminPermission>([
+    "dashboard:read",
+    "analytics:read",
+    "audit:read",
+    "alerts:read",
+    "agencies:read",
+    "domains:read",
+    "portals:read",
+    "blog:read",
+    "institutions:read",
+    "users:read",
+    "security:self",
+  ]),
+};
+
+export function isValidAdminRole(value: unknown): value is AdminRole {
+  return typeof value === "string" && (ADMIN_ROLES as readonly string[]).includes(value);
+}
+
+/**
+ * Resolves the effective AdminRole for a staff account.
+ * Owner guarantee: `isSuperuser === true` ALWAYS resolves to `super_admin` when no
+ * explicit role row exists (and prevents accidental lockout).
+ * Non-superuser staff default to `editor` if no explicit role row exists yet.
+ */
+export function resolveEffectiveAdminRole(params: {
+  isSuperuser: boolean;
+  storedRole?: string | null;
+}): AdminRole {
+  if (params.storedRole && isValidAdminRole(params.storedRole)) {
+    return params.storedRole;
+  }
+  return params.isSuperuser ? "super_admin" : "editor";
+}
+
+export function getPermissionsForRole(role: AdminRole): AdminPermission[] {
+  return Array.from(ROLE_PERMISSION_MATRIX[role]);
+}
+
+export function hasAdminPermission(role: AdminRole, permission: AdminPermission): boolean {
+  return ROLE_PERMISSION_MATRIX[role].has(permission);
+}
+
+/**
+ * Maps every `/api/v1/admin/*` pathname + HTTP method to its required server-side permission.
+ * Fails closed: returns `"roles:manage"` (Super Admin only) for any unknown mutating admin route.
+ */
+export function resolveAdminRoutePermission(
+  pathname: string,
+  method: string,
+): AdminPermission | null {
+  const m = method.toUpperCase();
+
+  // Auth / self-security endpoints (allowed for any authenticated staff member)
+  if (
+    pathname === "/api/v1/admin/auth/me" ||
+    pathname.startsWith("/api/v1/admin/auth/mfa/") ||
+    pathname === "/api/v1/admin/auth/sessions" ||
+    pathname.startsWith("/api/v1/admin/auth/sessions/")
+  ) {
+    return "security:self";
+  }
+
+  // Staff role management (Super Admin only)
+  if (pathname === "/api/v1/admin/staff" && m === "GET") return "roles:manage";
+  if (/^\/api\/v1\/admin\/staff\/\d+\/role$/.test(pathname) && m === "PATCH") return "roles:manage";
+  if (/^\/api\/v1\/admin\/users\/\d+\/role$/.test(pathname) && m === "PATCH") return "roles:manage";
+
+  // Audit logs
+  if (pathname === "/api/v1/admin/audit-logs" && m === "GET") return "audit:read";
+
+  // Analytics & System Health & Content Audit
+  if (pathname === "/api/v1/admin/analytics" && m === "GET") return "analytics:read";
+  if (pathname === "/api/v1/admin/system-health" && m === "GET") return "dashboard:read";
+  if (pathname === "/api/v1/admin/content-audit" && m === "GET") return "dashboard:read";
+
+  // Alerts
+  if ((pathname === "/api/v1/admin/alerts" || pathname === "/api/v1/admin/alerts/stats") && m === "GET") {
+    return "alerts:read";
+  }
+  if (/^\/api\/v1\/admin\/alerts\/\d+$/.test(pathname) && m === "GET") return "alerts:read";
+  if (pathname === "/api/v1/admin/alerts" && m === "POST") return "alerts:create";
+  if (/^\/api\/v1\/admin\/alerts\/\d+$/.test(pathname) && m === "PATCH") return "alerts:edit";
+  if (/^\/api\/v1\/admin\/alerts\/\d+$/.test(pathname) && m === "DELETE") return "alerts:delete";
+  if (/^\/api\/v1\/admin\/alerts\/\d+\/(approve|publish)$/.test(pathname) && m === "POST") {
+    return "alerts:publish";
+  }
+  if (/^\/api\/v1\/admin\/alerts\/\d+\/(reject|hold)$/.test(pathname) && m === "POST") {
+    return "alerts:review";
+  }
+
+  // Broadcast & Notification retries
+  if (pathname === "/api/v1/admin/broadcast" && m === "POST") return "broadcast:send";
+  if (pathname === "/api/v1/admin/notifications/retry-email" && m === "POST") return "broadcast:send";
+
+  // Agencies & Domain Verification
+  if (pathname === "/api/v1/admin/agencies" && m === "GET") return "agencies:read";
+  if (/^\/api\/v1\/admin\/agencies\/\d+$/.test(pathname) && m === "GET") return "agencies:read";
+  if (pathname === "/api/v1/admin/agencies" && m === "POST") return "agencies:write";
+  if (/^\/api\/v1\/admin\/agencies\/\d+$/.test(pathname) && m === "PATCH") return "agencies:write";
+  if (/^\/api\/v1\/admin\/agencies\/\d+$/.test(pathname) && m === "DELETE") return "agencies:delete";
+  if (pathname === "/api/v1/admin/domain-verifications" && m === "GET") return "domains:read";
+  if (/^\/api\/v1\/admin\/agencies\/\d+\/domains$/.test(pathname) && m === "POST") return "domains:submit";
+  if (/^\/api\/v1\/admin\/domain-verifications\/\d+\/review$/.test(pathname) && m === "POST") {
+    return "domains:approve";
+  }
+
+  // Portals
+  if (pathname === "/api/v1/admin/portals" && m === "GET") return "portals:read";
+  if (/^\/api\/v1\/admin\/portals\/\d+(\/history)?$/.test(pathname) && m === "GET") return "portals:read";
+  if (pathname === "/api/v1/admin/portals" && m === "POST") return "portals:write";
+  if (/^\/api\/v1\/admin\/portals\/\d+$/.test(pathname) && (m === "PATCH" || m === "DELETE")) return "portals:write";
+  if (/^\/api\/v1\/admin\/portals\/(\d+\/trigger-check|trigger-check-all)$/.test(pathname) && m === "POST") {
+    return "portals:write";
+  }
+
+  // Blog
+  if (pathname === "/api/v1/admin/blog" && m === "GET") return "blog:read";
+  if (pathname === "/api/v1/admin/blog" && m === "POST") return "blog:write";
+  if (/^\/api\/v1\/admin\/blog\/\d+$/.test(pathname) && (m === "PUT" || m === "PATCH")) return "blog:write";
+  if (/^\/api\/v1\/admin\/blog\/\d+$/.test(pathname) && m === "DELETE") return "blog:delete";
+
+  // Institutions
+  if (pathname === "/api/v1/admin/institutions" && m === "GET") return "institutions:read";
+  if (/^\/api\/v1\/admin\/institutions\/\d+$/.test(pathname) && m === "PATCH") return "institutions:review";
+  if (pathname === "/api/v1/admin/institutions/import" && m === "POST") return "institutions:import";
+
+  // Users
+  if ((pathname === "/api/v1/admin/users" || pathname === "/api/v1/admin/users/stats") && m === "GET") {
+    return "users:read";
+  }
+  if (/^\/api\/v1\/admin\/users\/[a-zA-Z_]+\/\d+\/toggle-active$/.test(pathname) && m === "PATCH") {
+    return "users:manage";
+  }
+  if (/^\/api\/v1\/admin\/users\/\d+$/.test(pathname) && m === "DELETE") return "users:delete";
+
+  // Fail closed for any unknown /api/v1/admin/* path
+  if (pathname.startsWith("/api/v1/admin/")) {
+    return m === "GET" ? "dashboard:read" : "roles:manage";
+  }
+  return null;
+}

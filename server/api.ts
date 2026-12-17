@@ -12,8 +12,59 @@ import { agencyLogoIsInitialsFallback } from "../src/lib/agencyLogos";
 import { blogPosts as staticBlogPosts } from "../src/lib/blogData";
 import { structuredJobDescriptions } from "../src/lib/jobStructuredContent";
 import institutionSeed from "../data/institutions.json";
-import { INSTITUTION_CATEGORIES, validateInstitution, institutionSlug, publishingTier } from "../src/lib/institutions";
+import {
+  INSTITUTION_CATEGORIES,
+  validateInstitution,
+  institutionSlug,
+  publishingTier,
+  normalizeStateKey,
+} from "../src/lib/institutions";
 import { sendJobEmail, sendContactEmail, sendPasswordResetEmail } from "./email";
+import {
+  ADMIN_ACCESS_COOKIE,
+  ADMIN_ACCESS_TTL_SECONDS,
+  ADMIN_REFRESH_COOKIE,
+  ADMIN_REFRESH_TTL_SECONDS,
+  appendSetCookies,
+  buildAdminSessionCookies,
+  buildClearAdminSessionCookies,
+  buildOtpAuthUri,
+  consumeRecoveryCode,
+  createMfaChallengeToken,
+  decryptSecret,
+  encryptSecret,
+  generateRecoveryCodes,
+  generateTotpSecret,
+  getValidatedJwtSecret,
+  hashToken,
+  isSecureRequest,
+  parseCookies,
+  validateMutationOrigin,
+  validateStaffPassword,
+  verifyMfaChallengeToken,
+  verifyTotpCode,
+  type RecoveryCodeEntry,
+} from "./auth-security";
+import {
+  addApprovedDomain,
+  extractCandidateDomainFromSourceUrl,
+  normalizeOfficialDomainCandidate,
+  removeApprovedDomain,
+  VALID_DOMAIN_STATUSES,
+  VALID_REVIEW_TRANSITIONS,
+  type DomainVerificationStatus,
+} from "./domain-verification";
+import {
+  ADMIN_ROLES,
+  ADMIN_ROLE_LABELS,
+  getPermissionsForRole,
+  hasAdminPermission,
+  isValidAdminRole,
+  resolveAdminRoutePermission,
+  resolveEffectiveAdminRole,
+  type AdminPermission,
+  type AdminRole,
+} from "./rbac";
 import {
   ensureContentMigrated,
   extractRasterFromSvgWrapper,
@@ -457,8 +508,11 @@ function validateOfficialSourceUrl(rawUrl: unknown, officialDomains: string[]): 
   }
   const domains = officialDomains.map((d) => d.toLowerCase().replace(/^www\./, "").trim()).filter(Boolean);
   const matched = [...domains, ...SHARED_OFFICIAL_HOSTS].some((d) => host === d || host.endsWith("." + d));
-  if (domains.length > 0 && !matched) {
-    return { ok: false, error: `Source host ${host} does not match this agency's registered official domains (${domains.join(", ")}). Register the domain on the agency first if it is genuinely official.` };
+  if (!matched) {
+    if (domains.length > 0) {
+      return { ok: false, error: `Source host ${host} does not match this agency's registered official domains (${domains.join(", ")}). Submit and approve the domain in Agency Domain Verification first if it is genuinely official.` };
+    }
+    return { ok: false, error: `This agency has no approved official domains yet (source host: ${host}). Save as a PENDING draft and have an authorized administrator approve the domain in Agency Domain Verification before publishing.` };
   }
   return { ok: true, url, domainMatched: matched };
 }
@@ -473,6 +527,13 @@ function jsonResponse(data: unknown, status = 200, headers: Record<string, strin
       ...headers,
     },
   });
+}
+
+function jsonResponseWithCookies(data: unknown, status: number, cookies: string[], extraHeaders: Record<string, string> = {}): Response {
+  const res = jsonResponse(data, status, extraHeaders);
+  const headers = new Headers(res.headers);
+  appendSetCookies(headers, cookies);
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
 }
 
 // Portal health is only ever reported from a real check record. There is
@@ -574,15 +635,17 @@ function newPortalValues(agencyName: string, url: string, agencyId: number) {
   };
 }
 
-const JWT_SECRET = process.env.JWT_SECRET;
-
-// Fail closed: without a strong JWT_SECRET from the environment, tokens are
-// neither signed nor verified. There is deliberately no fallback value.
+// Fail closed: without a strong, non-placeholder JWT_SECRET from the environment,
+// tokens are neither signed nor verified. Reads process.env dynamically so rotated
+// secrets and placeholder checks take effect without stale module-level caching.
 function requireJwtSecret(): string {
-  if (!JWT_SECRET || JWT_SECRET.length < 32) {
-    throw new Error("JWT_SECRET environment variable is not set or is too short (minimum 32 characters)");
-  }
-  return JWT_SECRET;
+  return getValidatedJwtSecret(process.env);
+}
+
+function getMfaEncryptionKey(): string {
+  const dedicated = (process.env.MFA_ENCRYPTION_KEY || "").trim();
+  if (dedicated.length >= 32) return dedicated;
+  return requireJwtSecret();
 }
 
 // In-memory login throttle: at most 10 failed attempts per IP+username in
@@ -625,6 +688,8 @@ interface TokenPayload {
   isStaff: boolean;
   isSuperuser: boolean;
   ver?: number;
+  fam?: string;
+  jti?: string;
   iat?: number;
   exp: number;
   type: "access" | "refresh";
@@ -647,6 +712,229 @@ async function ensureAuthTokenVersionColumn(): Promise<boolean> {
     });
   }
   return authTokenVersionPromise;
+}
+
+let adminSecurityTablesPromise: Promise<boolean> | null = null;
+async function ensureAdminSecurityTables(): Promise<boolean> {
+  if (!adminSecurityTablesPromise) {
+    adminSecurityTablesPromise = (async () => {
+      await client.batch([
+        {
+          sql: `CREATE TABLE IF NOT EXISTS auth_sessions (
+            id integer PRIMARY KEY AUTOINCREMENT,
+            user_id integer NOT NULL,
+            family_id text NOT NULL,
+            token_hash text NOT NULL UNIQUE,
+            user_agent text NOT NULL DEFAULT '',
+            ip_address text NOT NULL DEFAULT '',
+            expires_at text NOT NULL,
+            revoked_at text,
+            replaced_by_hash text,
+            created_at text NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            last_used_at text NOT NULL DEFAULT CURRENT_TIMESTAMP
+          )`,
+          args: [],
+        },
+        {
+          sql: "CREATE INDEX IF NOT EXISTS idx_auth_sessions_user ON auth_sessions(user_id)",
+          args: [],
+        },
+        {
+          sql: "CREATE INDEX IF NOT EXISTS idx_auth_sessions_family ON auth_sessions(family_id)",
+          args: [],
+        },
+        {
+          sql: `CREATE TABLE IF NOT EXISTS staff_mfa (
+            user_id integer PRIMARY KEY,
+            secret_encrypted text NOT NULL,
+            is_enabled integer NOT NULL DEFAULT 0,
+            recovery_codes_json text NOT NULL DEFAULT '[]',
+            enabled_at text,
+            last_used_step integer,
+            updated_at text NOT NULL DEFAULT CURRENT_TIMESTAMP
+          )`,
+          args: [],
+        },
+        {
+          sql: `CREATE TABLE IF NOT EXISTS agency_domain_verifications (
+            id integer PRIMARY KEY AUTOINCREMENT,
+            agency_id integer NOT NULL,
+            domain text NOT NULL,
+            status text NOT NULL DEFAULT 'pending',
+            submitted_by text NOT NULL,
+            submitted_at text NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            reviewed_by text,
+            reviewed_at text,
+            evidence_url text,
+            evidence_notes text,
+            reason text,
+            updated_at text NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(agency_id, domain)
+          )`,
+          args: [],
+        },
+        {
+          sql: "CREATE INDEX IF NOT EXISTS idx_adv_agency_status ON agency_domain_verifications(agency_id, status)",
+          args: [],
+        },
+        {
+          sql: `CREATE TABLE IF NOT EXISTS staff_roles (
+            user_id integer PRIMARY KEY,
+            role text NOT NULL,
+            assigned_by integer,
+            updated_at text NOT NULL DEFAULT CURRENT_TIMESTAMP
+          )`,
+          args: [],
+        },
+        {
+          sql: `CREATE TABLE IF NOT EXISTS rate_limits (
+            bucket_key text PRIMARY KEY,
+            count integer NOT NULL DEFAULT 0,
+            reset_at integer NOT NULL
+          )`,
+          args: [],
+        },
+      ]);
+      return true;
+    })().catch((err) => {
+      adminSecurityTablesPromise = null;
+      console.warn("Could not ensure admin security tables:", err);
+      return false;
+    });
+  }
+  return adminSecurityTablesPromise;
+}
+
+/**
+ * Atomic shared DB-backed rate limiter (persists across serverless isolates via Turso/libSQL)
+ * with opportunistic expired-row pruning and in-memory fallback.
+ */
+async function checkPersistentRateLimit(
+  key: string,
+  maxRequests: number,
+  windowMs: number,
+): Promise<boolean> {
+  const now = Date.now();
+  const nextReset = now + windowMs;
+  try {
+    await ensureAdminSecurityTables();
+    const res = await client.execute({
+      sql: `INSERT INTO rate_limits (bucket_key, count, reset_at)
+            VALUES (?, 1, ?)
+            ON CONFLICT(bucket_key) DO UPDATE SET
+              count = CASE WHEN reset_at <= ? THEN 1 ELSE count + 1 END,
+              reset_at = CASE WHEN reset_at <= ? THEN ? ELSE reset_at END
+            RETURNING count`,
+      args: [key, nextReset, now, now, nextReset],
+    });
+    if (Math.random() < 0.02) {
+      await client.execute({ sql: "DELETE FROM rate_limits WHERE reset_at < ?", args: [now] }).catch(() => {});
+    }
+    const count = Number((res.rows[0] as any)?.count || 1);
+    return count > maxRequests;
+  } catch {
+    return rateLimited(key, maxRequests, windowMs);
+  }
+}
+
+function getBodySizeLimitBytes(pathname: string): number {
+  if (pathname === "/api/v1/admin/institutions/import") return 6 * 1024 * 1024; // 6 MB bulk seed
+  if (
+    pathname.startsWith("/api/v1/admin/alerts") ||
+    pathname.startsWith("/api/v1/admin/agencies") ||
+    pathname.startsWith("/api/v1/admin/blog")
+  ) {
+    return 2.5 * 1024 * 1024; // 2.5 MB media-bearing JSON
+  }
+  return 256 * 1024; // 256 KB standard JSON endpoints
+}
+
+async function checkRequestBodySize(request: Request, pathname: string, method: string): Promise<Response | null> {
+  if (method !== "POST" && method !== "PUT" && method !== "PATCH") return null;
+  const maxBytes = getBodySizeLimitBytes(pathname);
+  const contentLengthHeader = request.headers.get("content-length");
+  if (contentLengthHeader) {
+    const declared = parseInt(contentLengthHeader, 10);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      return jsonResponse(
+        { error: `Payload too large. Maximum allowed size for this endpoint is ${Math.round(maxBytes / 1024)} KB.` },
+        413,
+      );
+    }
+  }
+  try {
+    const buf = await request.clone().arrayBuffer();
+    if (buf.byteLength > maxBytes) {
+      return jsonResponse(
+        { error: `Payload too large. Maximum allowed size for this endpoint is ${Math.round(maxBytes / 1024)} KB.` },
+        413,
+      );
+    }
+  } catch {
+    // non-readable or empty body
+  }
+  return null;
+}
+
+async function getEffectiveRoleForStaff(userId: number, isSuperuser: boolean): Promise<AdminRole> {
+  await ensureAdminSecurityTables();
+  const res = await client.execute({
+    sql: "SELECT role FROM staff_roles WHERE user_id = ? LIMIT 1",
+    args: [userId],
+  }).catch(() => ({ rows: [] as any[] }));
+  const storedRole = (res.rows[0] as any)?.role ? String((res.rows[0] as any).role) : null;
+  return resolveEffectiveAdminRole({ isSuperuser, storedRole });
+}
+
+async function submitPendingDomainVerification(params: {
+  agencyId: number;
+  rawDomain: string;
+  submittedBy: string;
+  evidenceUrl?: string | null;
+  evidenceNotes?: string | null;
+}): Promise<{ ok: true; domain: string; status: DomainVerificationStatus; id: number } | { ok: false; error: string }> {
+  const norm = normalizeOfficialDomainCandidate(params.rawDomain);
+  if (!norm.ok) return norm;
+  await ensureAdminSecurityTables();
+  const domain = norm.domain;
+  const nowIso = new Date().toISOString();
+  const evidenceUrl = params.evidenceUrl ? String(params.evidenceUrl).trim().slice(0, 500) : null;
+  const evidenceNotes = params.evidenceNotes ? String(params.evidenceNotes).trim().slice(0, 1000) : null;
+
+  const existing = await client.execute({
+    sql: "SELECT id, status FROM agency_domain_verifications WHERE agency_id = ? AND domain = ? LIMIT 1",
+    args: [params.agencyId, domain],
+  });
+  const row: any = existing.rows[0];
+  if (row) {
+    if (String(row.status) === "approved") {
+      return { ok: true, domain, status: "approved", id: Number(row.id) };
+    }
+    await client.execute({
+      sql: `UPDATE agency_domain_verifications
+            SET status = 'pending',
+                submitted_by = ?,
+                submitted_at = ?,
+                reviewed_by = NULL,
+                reviewed_at = NULL,
+                evidence_url = COALESCE(?, evidence_url),
+                evidence_notes = COALESCE(?, evidence_notes),
+                reason = NULL,
+                updated_at = ?
+            WHERE id = ?`,
+      args: [params.submittedBy, nowIso, evidenceUrl, evidenceNotes, nowIso, Number(row.id)],
+    });
+    return { ok: true, domain, status: "pending", id: Number(row.id) };
+  }
+
+  const inserted = await client.execute({
+    sql: `INSERT INTO agency_domain_verifications
+            (agency_id, domain, status, submitted_by, submitted_at, evidence_url, evidence_notes, updated_at)
+          VALUES (?, ?, 'pending', ?, ?, ?, ?, ?)
+          RETURNING id`,
+    args: [params.agencyId, domain, params.submittedBy, nowIso, evidenceUrl, evidenceNotes, nowIso],
+  });
+  return { ok: true, domain, status: "pending", id: Number((inserted.rows[0] as any)?.id || 0) };
 }
 
 async function verifyPassword(password: string, encoded: string): Promise<boolean> {
@@ -676,11 +964,16 @@ async function hashPassword(password: string): Promise<string> {
   return `pbkdf2_sha256$${iterations}$${salt}$${hash}`;
 }
 
-function generateTokens(user: { id: number; email: string; username: string; is_staff?: boolean | number; is_superuser?: boolean | number; token_version?: number | null }) {
+function generateTokens(
+  user: { id: number; email: string; username: string; is_staff?: boolean | number; is_superuser?: boolean | number; token_version?: number | null },
+  options: { isAdminSession?: boolean; familyId?: string } = {},
+) {
   const now = Math.floor(Date.now() / 1000);
   const isStaff = Boolean(user.is_staff);
   const isSuperuser = Boolean(user.is_superuser);
   const ver = Number(user.token_version || 0);
+  const accessTtl = options.isAdminSession ? ADMIN_ACCESS_TTL_SECONDS : 24 * 3600;
+  const refreshTtl = options.isAdminSession ? ADMIN_REFRESH_TTL_SECONDS : 14 * 24 * 3600;
 
   const accessPayload: TokenPayload = {
     userId: Number(user.id),
@@ -689,8 +982,10 @@ function generateTokens(user: { id: number; email: string; username: string; is_
     isStaff,
     isSuperuser,
     ver,
+    ...(options.familyId ? { fam: options.familyId } : {}),
+    jti: crypto.randomBytes(12).toString("hex"),
     iat: now,
-    exp: now + 24 * 3600,
+    exp: now + accessTtl,
     type: "access",
   };
 
@@ -701,8 +996,10 @@ function generateTokens(user: { id: number; email: string; username: string; is_
     isStaff,
     isSuperuser,
     ver,
+    ...(options.familyId ? { fam: options.familyId } : {}),
+    jti: crypto.randomBytes(16).toString("hex"),
     iat: now,
-    exp: now + 14 * 24 * 3600,
+    exp: now + refreshTtl,
     type: "refresh",
   };
 
@@ -719,6 +1016,33 @@ function generateTokens(user: { id: number; email: string; username: string; is_
   return {
     access: sign(accessPayload),
     refresh: sign(refreshPayload),
+  };
+}
+
+async function createTrackedAdminSession(
+  user: { id: number; email: string; username: string; is_staff?: boolean | number; is_superuser?: boolean | number; token_version?: number | null },
+  request: Request,
+  existingFamilyId?: string,
+) {
+  await ensureAdminSecurityTables();
+  const familyId = existingFamilyId || crypto.randomBytes(16).toString("hex");
+  const tokens = generateTokens(user, { isAdminSession: true, familyId });
+  const tokenHash = hashToken(tokens.refresh);
+  const nowIso = new Date().toISOString();
+  const expiresIso = new Date(Date.now() + ADMIN_REFRESH_TTL_SECONDS * 1000).toISOString();
+  const ua = (request.headers.get("user-agent") || "").slice(0, 240);
+  const ip = clientIp(request);
+  await client.execute({
+    sql: `INSERT INTO auth_sessions (user_id, family_id, token_hash, user_agent, ip_address, expires_at, created_at, last_used_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    args: [Number(user.id), familyId, tokenHash, ua, ip, expiresIso, nowIso, nowIso],
+  });
+  return {
+    access: tokens.access,
+    refresh: tokens.refresh,
+    familyId,
+    tokenHash,
+    cookies: buildAdminSessionCookies(tokens.access, tokens.refresh, isSecureRequest(request)),
   };
 }
 
@@ -809,8 +1133,14 @@ function verifyPasswordResetToken(token: string): PasswordResetPayload | null {
 
 async function getAuthUser(request: Request): Promise<{ id: number; email: string; username: string; isStaff: boolean; isSuperuser: boolean } | null> {
   const authHeader = request.headers.get("authorization") || request.headers.get("Authorization") || "";
-  if (!authHeader.startsWith("Bearer ")) return null;
-  const token = authHeader.slice(7).trim();
+  let token = "";
+  if (authHeader.startsWith("Bearer ")) {
+    token = authHeader.slice(7).trim();
+  } else {
+    const cookies = parseCookies(request.headers.get("cookie"));
+    token = (cookies[ADMIN_ACCESS_COOKIE] || "").trim();
+  }
+  if (!token) return null;
   const payload = verifyToken(token, "access");
   if (!payload) return null;
   // DB recheck: staff/superuser/active/token_version come from the
@@ -827,6 +1157,16 @@ async function getAuthUser(request: Request): Promise<{ id: number; email: strin
     const u: any = res.rows[0];
     if (!u || u.is_active === 0) return null;
     if (hasVer && Number(u.token_version || 0) !== Number(payload.ver || 0)) return null;
+    // If access token is bound to a tracked admin session family, verify the family is still active
+    // so revoking a single session takes effect immediately (0s window) without affecting other devices.
+    if (payload.fam) {
+      await ensureAdminSecurityTables();
+      const famRes = await client.execute({
+        sql: "SELECT 1 FROM auth_sessions WHERE family_id = ? AND user_id = ? AND revoked_at IS NULL AND expires_at > ? LIMIT 1",
+        args: [payload.fam, Number(u.id), new Date().toISOString()],
+      });
+      if (famRes.rows.length === 0) return null;
+    }
     return { id: Number(u.id), email: String(u.email || ""), username: String(u.username || ""), isStaff: Boolean(u.is_staff), isSuperuser: Boolean(u.is_superuser) };
   } catch { return null; }
 }
@@ -1084,11 +1424,156 @@ async function ensureBugHuntCleanup() {
     hasEnsuredBugHuntCleanup = true;
   } catch (err) { console.warn("Bug-hunt cleanup failed:", err); }
 }
-const STARTUP_PATCH_MARKER = "startup-patches-v4";
+const LEGACY_TOMBSTONED_INSTITUTION_SLUGS = [
+  "consumer-protection-council",
+  "department-of-petroleum-resources",
+  "federal-inland-revenue-service",
+  "petroleum-products-pricing-regulatory-agency",
+  "nigeria-correctional-service",
+  "state-security-service",
+  "nigerian-integrated-water-resources-management-commission",
+  "broadcasting-organisation-of-nigeria",
+  "environmental-health-officers-registration-council-of-nigeria",
+  "federal-environmental-protection-agency",
+  "national-economic-reconstruction-fund",
+  "national-petroleum-investment-management-services",
+  "national-planning-commission",
+  "nigeria-prisons-service",
+  "nigerian-gas-company",
+  "nigerian-national-petroleum-corporation",
+  "power-holding-company-of-nigeria",
+] as const;
+
+let runtimeTablesPromise: Promise<void> | null = null;
+function ensureRuntimeTablesOnce(): Promise<void> {
+  if (!runtimeTablesPromise) {
+    runtimeTablesPromise = (async () => {
+      await client.batch([
+        {
+          sql: `CREATE TABLE IF NOT EXISTS analytics_events (
+            id integer PRIMARY KEY AUTOINCREMENT,
+            event text NOT NULL,
+            path text NOT NULL,
+            session_hash text,
+            visitor_hash text,
+            source text,
+            referrer_host text,
+            utm_source text,
+            utm_medium text,
+            utm_campaign text,
+            job_slug text,
+            category text,
+            created_at text NOT NULL DEFAULT CURRENT_TIMESTAMP
+          )`,
+          args: [],
+        },
+        {
+          sql: "CREATE INDEX IF NOT EXISTS analytics_events_created_idx ON analytics_events(created_at, event)",
+          args: [],
+        },
+        {
+          sql: `CREATE TABLE IF NOT EXISTS institutions (
+            id integer PRIMARY KEY AUTOINCREMENT,
+            name text NOT NULL,
+            abbreviation text,
+            slug text NOT NULL UNIQUE,
+            category text NOT NULL,
+            category_order integer NOT NULL,
+            ownership text,
+            state text,
+            lga text,
+            city text,
+            official_website text,
+            recruitment_url text,
+            recruitment_status text NOT NULL DEFAULT 'unknown',
+            source_url text NOT NULL,
+            source_name text,
+            last_checked_at text,
+            agency_slug text,
+            logo_url text,
+            review_status text NOT NULL DEFAULT 'pending',
+            quality_score integer NOT NULL DEFAULT 0,
+            institution_type text,
+            created_at text DEFAULT CURRENT_TIMESTAMP,
+            updated_at text DEFAULT CURRENT_TIMESTAMP
+          )`,
+          args: [],
+        },
+        {
+          sql: "CREATE INDEX IF NOT EXISTS idx_institutions_review_cat ON institutions(review_status, category_order, name)",
+          args: [],
+        },
+        {
+          sql: "CREATE INDEX IF NOT EXISTS idx_institutions_state ON institutions(state)",
+          args: [],
+        },
+      ]);
+      await client.execute("ALTER TABLE institutions ADD COLUMN institution_type text").catch(() => {});
+    })().catch((err) => {
+      runtimeTablesPromise = null;
+      console.warn("Runtime table init warning:", err);
+    });
+  }
+  return runtimeTablesPromise;
+}
+
+async function ensureInstitutionsSeededOnce(): Promise<void> {
+  const existingCountRes = await client.execute("SELECT COUNT(*) AS c FROM institutions").catch(() => ({ rows: [{ c: 0 }] as any[] }));
+  const existingCount = Number((existingCountRes.rows[0] as any)?.c || 0);
+  if (existingCount === 0 && Array.isArray(institutionSeed) && institutionSeed.length > 0) {
+    const validItems = (institutionSeed as any[]).filter((x) => !validateInstitution(x).length);
+    const statements: { sql: string; args: any[] }[] = [];
+    for (let i = 0; i < validItems.length; i += 80) {
+      const chunk = validItems.slice(i, i + 80);
+      const vals = chunk.map(() => "(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'approved',?,?)").join(",");
+      const args: any[] = [];
+      for (const x of chunk) {
+        const cat = INSTITUTION_CATEGORIES.find((c) => c.key === x.category)!;
+        const quality = 40 + (x.official_website ? 25 : 0) + (x.state ? 15 : 0) + (x.city ? 10 : 0) + (x.abbreviation ? 10 : 0);
+        args.push(
+          x.name,
+          x.abbreviation || null,
+          x.slug || institutionSlug(x.name, x.state, x.category),
+          x.category,
+          cat.order,
+          x.ownership || null,
+          x.state || null,
+          x.lga || null,
+          x.city || null,
+          x.official_website || null,
+          x.recruitment_url || null,
+          x.source_url,
+          x.source_name || null,
+          x.last_checked || "2026-12-16",
+          x.agency_slug || null,
+          quality,
+          x.institution_type || null,
+        );
+      }
+      statements.push({
+        sql: `INSERT OR IGNORE INTO institutions(name,abbreviation,slug,category,category_order,ownership,state,lga,city,official_website,recruitment_url,source_url,source_name,last_checked_at,agency_slug,review_status,quality_score,institution_type) VALUES${vals}`,
+        args,
+      });
+    }
+    if (statements.length > 0) {
+      await client.batch(statements).catch((err) => console.warn("Institution seed batch warning:", err));
+    }
+  }
+  // One-time cleanup of legacy tombstoned institution slugs & probe analytics rows
+  const placeholders = LEGACY_TOMBSTONED_INSTITUTION_SLUGS.map(() => "?").join(",");
+  await client.execute({
+    sql: `UPDATE institutions SET review_status = 'rejected' WHERE slug IN (${placeholders}) AND review_status != 'rejected'`,
+    args: [...LEGACY_TOMBSTONED_INSTITUTION_SLUGS],
+  }).catch(() => {});
+  await client.execute("DELETE FROM analytics_events WHERE path = '/__analytics_test__'").catch(() => {});
+}
+
+const STARTUP_PATCH_MARKER = "startup-patches-v5";
 let startupPatchesPromise: Promise<void> | null = null;
 function ensureStartupDataPatches(): Promise<void> {
   if (!startupPatchesPromise) {
     startupPatchesPromise = (async () => {
+      await ensureRuntimeTablesOnce();
       const done = await client.execute({
         sql: "SELECT name FROM content_migrations WHERE name = ? LIMIT 1",
         args: [STARTUP_PATCH_MARKER],
@@ -1097,9 +1582,10 @@ function ensureStartupDataPatches(): Promise<void> {
 
       await ensurePrivateSectorCategory();
       await ensureBugHuntCleanup();
+      await ensureInstitutionsSeededOnce();
       await client.execute({
         sql: "INSERT INTO content_migrations (name, detail, applied_at) VALUES (?, ?, ?) ON CONFLICT(name) DO NOTHING",
-        args: [STARTUP_PATCH_MARKER, "private-sector-and-bughunt-cleanup", new Date().toISOString()],
+        args: [STARTUP_PATCH_MARKER, "private-sector-bughunt-and-institutions-init", new Date().toISOString()],
       }).catch(() => {});
     })().catch((err) => {
       startupPatchesPromise = null;
@@ -1116,6 +1602,27 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
 
   if (method === "OPTIONS") {
     return jsonResponse({ ok: true });
+  }
+
+  // Enforce endpoint-appropriate request body size limits before parsing any payload
+  const sizeLimitError = await checkRequestBodySize(request, pathname, method);
+  if (sizeLimitError) return sizeLimitError;
+
+  // Enforce CSRF / Origin / Sec-Fetch-Site / Content-Type guard on state-changing
+  // admin and auth mutations (defends HttpOnly cookie auth against cross-site CSRF).
+  if (
+    method !== "GET" &&
+    method !== "HEAD" &&
+    (pathname.startsWith("/api/v1/admin/") ||
+      pathname === "/api/v1/auth/password/change" ||
+      pathname === "/api/v1/auth/logout" ||
+      pathname === "/api/auth/logout")
+  ) {
+    const csrfCheck = validateMutationOrigin(request, ALLOWED_CORS_ORIGINS);
+    if (!csrfCheck.ok) {
+      await recordAdminAudit("ADMIN_CSRF_BLOCKED", `${method} ${pathname} ${csrfCheck.reason || ""}`, "anonymous", clientIp(request));
+      return jsonResponse({ detail: csrfCheck.reason || "Cross-origin request blocked." }, csrfCheck.status || 403);
+    }
   }
 
   // Uploaded/migrated images stored in the database — fast path without
@@ -1186,22 +1693,50 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
   await ensureContentMigrated();
   await ensureStartupDataPatches();
 
-  // Admin routes require a signed-in staff account (login/refresh excepted).
-  let currentStaffAuth: { id: number; email: string; username: string; isStaff: boolean; isSuperuser: boolean } | null = null;
+  // Admin routes require a signed-in staff account + server-enforced RBAC permission.
+  let currentStaffAuth: {
+    id: number;
+    email: string;
+    username: string;
+    isStaff: boolean;
+    isSuperuser: boolean;
+    role: AdminRole;
+    permissions: AdminPermission[];
+  } | null = null;
   if (
     pathname.startsWith("/api/v1/admin/") &&
     pathname !== "/api/v1/admin/auth/login" &&
-    pathname !== "/api/v1/admin/auth/refresh"
+    pathname !== "/api/v1/admin/auth/refresh" &&
+    pathname !== "/api/v1/admin/auth/mfa/verify" &&
+    pathname !== "/api/v1/admin/auth/logout"
   ) {
     const staffAuth = await requireStaffAuth(request);
     if (staffAuth instanceof Response) return staffAuth;
-    currentStaffAuth = staffAuth;
+    const role = await getEffectiveRoleForStaff(staffAuth.id, staffAuth.isSuperuser);
+    const permissions = getPermissionsForRole(role);
+    currentStaffAuth = { ...staffAuth, role, permissions };
+
+    const requiredPermission = resolveAdminRoutePermission(pathname, method);
+    if (requiredPermission && !hasAdminPermission(role, requiredPermission)) {
+      await recordAdminAudit(
+        "ADMIN_ACCESS_DENIED",
+        `${method} ${pathname} role:${role} required:${requiredPermission}`,
+        staffAuth.username,
+        clientIp(request),
+      );
+      return jsonResponse(
+        {
+          detail: `Forbidden: role "${ADMIN_ROLE_LABELS[role]}" does not have permission "${requiredPermission}".`,
+          role,
+          required_permission: requiredPermission,
+        },
+        403,
+      );
+    }
   }
 
 
-  // First-party analytics collector (privacy safe, no raw IP or PII)
-  await client.execute(`CREATE TABLE IF NOT EXISTS analytics_events (id integer PRIMARY KEY AUTOINCREMENT,event text NOT NULL,path text NOT NULL,session_hash text,visitor_hash text,source text,referrer_host text,utm_source text,utm_medium text,utm_campaign text,job_slug text,category text,created_at text NOT NULL DEFAULT CURRENT_TIMESTAMP)`).catch(()=>{});
-  await client.execute(`CREATE INDEX IF NOT EXISTS analytics_events_created_idx ON analytics_events(created_at,event)`).catch(()=>{});
+  // First-party analytics collector (privacy safe, no raw IP or PII; schema initialized once at startup)
   if (pathname === "/api/v1/analytics/collect" && method === "POST") {
     const ua=request.headers.get("user-agent")||"";
     if(/bot|crawler|spider|headless|lighthouse|pingdom|uptimerobot/i.test(ua)) return jsonResponse({ok:true,ignored:"bot"});
@@ -1220,7 +1755,6 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
     return jsonResponse({ok:true});
   }
   if (pathname === "/api/v1/admin/analytics" && method === "GET") {
-    await client.execute(`DELETE FROM analytics_events WHERE path='/__analytics_test__'`).catch(()=>{});
     const range=url.searchParams.get("range")==="24h"?1:url.searchParams.get("range")==="30d"?30:7;
     const since=`-${range} days`;
     const q=async(sql:string,args:any[]=[since])=>(await client.execute({sql,args}).catch(()=>({rows:[]}))).rows as any[];
@@ -1233,28 +1767,418 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
     return jsonResponse({range_days:range,totals:{...totals,...returning},daily,sources,pages,jobs,ga4:{measurement_id:"G-CG5KWP5BHB",api_configured:Boolean(process.env.GA_PROPERTY_ID&&process.env.GA_SERVICE_ACCOUNT_JSON),realtime_url:"https://analytics.google.com/analytics/web/#/a421223262p570562438/realtime/overview"},retention_days:180});
   }
 
-  // Institutions database (owner order categories 1-9)
-  await client.execute(`CREATE TABLE IF NOT EXISTS institutions (id integer PRIMARY KEY AUTOINCREMENT,name text NOT NULL,abbreviation text,slug text NOT NULL UNIQUE,category text NOT NULL,category_order integer NOT NULL,ownership text,state text,lga text,city text,official_website text,recruitment_url text,recruitment_status text NOT NULL DEFAULT 'unknown',source_url text NOT NULL,source_name text,last_checked_at text,agency_slug text,logo_url text,review_status text NOT NULL DEFAULT 'pending',quality_score integer NOT NULL DEFAULT 0,institution_type text,created_at text DEFAULT CURRENT_TIMESTAMP,updated_at text DEFAULT CURRENT_TIMESTAMP)`).catch(()=>{}); await client.execute("ALTER TABLE institutions ADD COLUMN institution_type text").catch(()=>{});
+  // Institutions database (read-only paginated GETs; schema & seed initialized once at startup)
+  const buildInstitutionWhere = (opts: {
+    reviewStatus?: string | null;
+    category?: string;
+    state?: string;
+    search?: string;
+  }) => {
+    const clauses: string[] = [];
+    const args: any[] = [];
+    if (opts.reviewStatus) {
+      clauses.push("review_status = ?");
+      args.push(opts.reviewStatus);
+    }
+    if (opts.category) {
+      clauses.push("category = ?");
+      args.push(opts.category);
+    }
+    if (opts.state) {
+      const stateKey = normalizeStateKey(opts.state);
+      if (stateKey === "fct") {
+        clauses.push("LOWER(COALESCE(state, '')) IN ('fct', 'fct abuja', 'abuja', 'federal capital territory')");
+      } else {
+        clauses.push("LOWER(COALESCE(state, '')) = LOWER(?)");
+        args.push(opts.state.trim());
+      }
+    }
+    if (opts.search) {
+      const pattern = `%${opts.search.trim().toLowerCase()}%`;
+      clauses.push("(LOWER(name) LIKE ? OR LOWER(COALESCE(abbreviation, '')) LIKE ? OR LOWER(COALESCE(city, '')) LIKE ? OR LOWER(COALESCE(state, '')) LIKE ? OR LOWER(slug) LIKE ?)");
+      args.push(pattern, pattern, pattern, pattern, pattern);
+    }
+    return {
+      whereSql: clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "",
+      args,
+    };
+  };
+
   if (pathname === "/api/v1/institutions" && method === "GET") {
-    // Phase 3 federal legacy cleanup: tombstone renamed/removed slugs (recoverable)
-    await client.execute({sql:`UPDATE institutions SET review_status='rejected' WHERE slug IN (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,args:["consumer-protection-council", "department-of-petroleum-resources", "federal-inland-revenue-service", "petroleum-products-pricing-regulatory-agency", "nigeria-correctional-service", "state-security-service", "nigerian-integrated-water-resources-management-commission", "broadcasting-organisation-of-nigeria", "environmental-health-officers-registration-council-of-nigeria", "federal-environmental-protection-agency", "national-economic-reconstruction-fund", "national-petroleum-investment-management-services", "national-planning-commission", "nigeria-prisons-service", "nigerian-gas-company", "nigerian-national-petroleum-corporation", "power-holding-company-of-nigeria"]}).catch(()=>{});
-    const q=(url.searchParams.get("search")||"").toLowerCase(); const cat=url.searchParams.get("category")||""; const state=url.searchParams.get("state")||"";
-    let rows=await client.execute("SELECT * FROM institutions WHERE review_status='approved' ORDER BY category_order,name").catch(()=>({rows:[] as any[]})); if((rows.rows as any[]).length < (institutionSeed as any[]).length && Array.isArray(institutionSeed) && institutionSeed.length){ const have=new Set((rows.rows as any[]).map((r:any)=>r.slug)); const missing=(institutionSeed as any[]).filter((x:any)=>!validateInstitution(x).length && !have.has(x.slug||institutionSlug(x.name))); for(let i=0;i<missing.length;i+=80){ const chunk=missing.slice(i,i+80); const vals=chunk.map(()=>"(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'approved',?,?)").join(","); const args:any[]=[]; for(const x of chunk){const cat=INSTITUTION_CATEGORIES.find(c=>c.key===x.category)!; args.push(x.name,x.abbreviation||null,x.slug||institutionSlug(x.name),x.category,cat.order,x.ownership||null,x.state||null,x.lga||null,x.city||null,x.official_website||null,x.recruitment_url||null,x.source_url,x.source_name||null,x.last_checked||"2026-12-16",x.agency_slug||null,70,x.institution_type||null);} await client.execute({sql:`INSERT OR IGNORE INTO institutions(name,abbreviation,slug,category,category_order,ownership,state,lga,city,official_website,recruitment_url,source_url,source_name,last_checked_at,agency_slug,review_status,quality_score,institution_type) VALUES${vals}`,args}).catch(()=>{});} rows=await client.execute("SELECT * FROM institutions WHERE review_status='approved' ORDER BY category_order,name").catch(()=>({rows:[] as any[]}));}
-    let results=(rows.rows as any[]).map(r=>({...r,publishing_tier:publishingTier(r)})).filter(r=>(!cat||r.category===cat)&&(!state||String(r.state||"").toLowerCase()===state.toLowerCase())&&(!q||`${r.name} ${r.abbreviation||""} ${r.state||""} ${r.city||""}`.toLowerCase().includes(q)));
-    const counts:Record<string,number>={}; for(const r of rows.rows as any[]) counts[r.category]=(counts[r.category]||0)+1;
-    const tier_counts:Record<string,number>={A:0,B:0,C:0}; for(const r of rows.rows as any[]) tier_counts[publishingTier(r)]++; return jsonResponse({results,count:results.length,total:(rows.rows as any[]).length,counts,tier_counts,categories:INSTITUTION_CATEGORIES});
+    try {
+      const search = (url.searchParams.get("search") || "").trim();
+      const category = (url.searchParams.get("category") || "").trim();
+      const state = (url.searchParams.get("state") || "").trim();
+      const tierFilter = (url.searchParams.get("tier") || url.searchParams.get("publishing_tier") || "").toUpperCase().trim();
+      const page = Math.max(1, parseInt(url.searchParams.get("page") || "1", 10) || 1);
+      const pageSize = Math.min(200, Math.max(1, parseInt(url.searchParams.get("page_size") || "50", 10) || 50));
+      const offset = (page - 1) * pageSize;
+
+      const { whereSql, args } = buildInstitutionWhere({
+        reviewStatus: "approved",
+        category,
+        state,
+        search,
+      });
+
+      // Compute summary facets from lightweight column projection (read-only)
+      const facetRes = await client.execute(
+        "SELECT name, category, ownership, state, official_website, agency_slug, source_url FROM institutions WHERE review_status = 'approved'",
+      );
+      const allApprovedFacets = facetRes.rows as any[];
+      const counts: Record<string, number> = {};
+      const tier_counts: Record<string, number> = { A: 0, B: 0, C: 0 };
+      const stateSet = new Set<string>();
+      for (const r of allApprovedFacets) {
+        counts[r.category] = (counts[r.category] || 0) + 1;
+        tier_counts[publishingTier(r)]++;
+        if (r.state) stateSet.add(String(r.state));
+      }
+
+      let pagedResults: any[] = [];
+      let matchedCount = 0;
+
+      if (tierFilter && ["A", "B", "C"].includes(tierFilter)) {
+        const matchedRes = await client.execute({
+          sql: `SELECT * FROM institutions ${whereSql} ORDER BY category_order, name`,
+          args,
+        });
+        const tierFiltered = (matchedRes.rows as any[])
+          .map((r) => ({ ...r, publishing_tier: publishingTier(r) }))
+          .filter((r) => r.publishing_tier === tierFilter);
+        matchedCount = tierFiltered.length;
+        pagedResults = tierFiltered.slice(offset, offset + pageSize);
+      } else {
+        const [countRes, pageRes] = await Promise.all([
+          client.execute({ sql: `SELECT COUNT(*) AS c FROM institutions ${whereSql}`, args }),
+          client.execute({
+            sql: `SELECT * FROM institutions ${whereSql} ORDER BY category_order, name LIMIT ? OFFSET ?`,
+            args: [...args, pageSize, offset],
+          }),
+        ]);
+        matchedCount = Number((countRes.rows[0] as any)?.c || 0);
+        pagedResults = (pageRes.rows as any[]).map((r) => ({
+          ...r,
+          publishing_tier: publishingTier(r),
+        }));
+      }
+
+      return jsonResponse({
+        results: pagedResults,
+        count: matchedCount,
+        total: allApprovedFacets.length,
+        page,
+        page_size: pageSize,
+        total_pages: Math.max(1, Math.ceil(matchedCount / pageSize)),
+        counts,
+        tier_counts,
+        states: Array.from(stateSet).sort(),
+        categories: INSTITUTION_CATEGORIES,
+      });
+    } catch (err: any) {
+      return serverError(err);
+    }
   }
+
   if (pathname === "/api/v1/admin/institutions/import" && method === "POST") {
-    const body=await request.json().catch(()=>({})); const items=Array.isArray(body.items)?body.items:institutionSeed;
-    let imported=0,held=0; const errors:any[]=[];
-    for(const raw of items){const x:any=raw; const errs=validateInstitution(x); if(errs.length){held++;errors.push({name:x.name,errors:errs});continue;}
-      const cat=INSTITUTION_CATEGORIES.find(c=>c.key===x.category)!; const slug=x.slug||institutionSlug(x.name,x.state);
-      const quality=40+(x.official_website?25:0)+(x.state?15:0)+(x.city?10:0)+(x.abbreviation?10:0);
-      await client.execute({sql:`INSERT INTO institutions(name,abbreviation,slug,category,category_order,ownership,state,lga,city,official_website,recruitment_url,recruitment_status,source_url,source_name,last_checked_at,agency_slug,logo_url,review_status,quality_score,updated_at,institution_type) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP,?) ON CONFLICT(slug) DO UPDATE SET name=excluded.name,abbreviation=excluded.abbreviation,category=excluded.category,category_order=excluded.category_order,ownership=excluded.ownership,state=excluded.state,lga=excluded.lga,city=excluded.city,official_website=excluded.official_website,recruitment_url=excluded.recruitment_url,source_url=excluded.source_url,source_name=excluded.source_name,last_checked_at=excluded.last_checked_at,agency_slug=excluded.agency_slug,quality_score=excluded.quality_score,institution_type=excluded.institution_type,updated_at=CURRENT_TIMESTAMP`,args:[x.name,x.abbreviation||null,slug,x.category,cat.order,x.ownership||null,x.state||null,x.lga||null,x.city||null,x.official_website||null,x.recruitment_url||null,"unknown",x.source_url,x.source_name||null,x.last_checked||"2026-12-16",x.agency_slug||null,x.logo_url||null,body.approve===false?"pending":"approved",quality,x.institution_type||x.type||null]}); imported++;}
-    return jsonResponse({imported,held,errors:errors.slice(0,50)});
+    try {
+      const body = await request.json().catch(() => ({}));
+      const items = Array.isArray(body.items) ? body.items : institutionSeed;
+      let imported = 0;
+      let held = 0;
+      let disambiguated = 0;
+      const errors: any[] = [];
+      const reviewStatus = body.approve === false ? "pending" : "approved";
+
+      for (const raw of items) {
+        const x: any = raw;
+        const errs = validateInstitution(x);
+        if (errs.length) {
+          held++;
+          errors.push({ name: x?.name || "(missing)", errors: errs });
+          continue;
+        }
+        const cat = INSTITUTION_CATEGORIES.find((c) => c.key === x.category)!;
+        const incomingStateKey = normalizeStateKey(x.state);
+        let slug = String(x.slug || "").trim() || institutionSlug(x.name, x.state);
+
+        // Collision safety: NEVER overwrite an existing institution that belongs
+        // to a different state or category. Disambiguate slug instead.
+        const existingSlugRes = await client.execute({
+          sql: "SELECT id, name, state, category FROM institutions WHERE slug = ? LIMIT 1",
+          args: [slug],
+        });
+        const existingRow: any = existingSlugRes.rows[0];
+        if (existingRow) {
+          const existingStateKey = normalizeStateKey(existingRow.state);
+          const sameState = existingStateKey === incomingStateKey;
+          const sameCategory = String(existingRow.category || "") === x.category;
+          if (!sameState || !sameCategory) {
+            const candidate = institutionSlug(x.name, x.state, sameCategory ? null : x.category);
+            let finalSlug = candidate !== slug ? candidate : `${slug}-${x.category}`;
+            let suffix = 2;
+            while (true) {
+              const checkRes = await client.execute({
+                sql: "SELECT id, state, category FROM institutions WHERE slug = ? LIMIT 1",
+                args: [finalSlug],
+              });
+              const collisionRow: any = checkRes.rows[0];
+              if (!collisionRow) break;
+              if (
+                normalizeStateKey(collisionRow.state) === incomingStateKey &&
+                String(collisionRow.category || "") === x.category
+              ) {
+                break;
+              }
+              finalSlug = `${candidate}-${suffix++}`;
+            }
+            slug = finalSlug;
+            disambiguated++;
+          }
+        }
+
+        const quality =
+          40 +
+          (x.official_website ? 25 : 0) +
+          (x.state ? 15 : 0) +
+          (x.city ? 10 : 0) +
+          (x.abbreviation ? 10 : 0);
+
+        await client.execute({
+          sql: `INSERT INTO institutions(
+                  name, abbreviation, slug, category, category_order, ownership, state, lga, city,
+                  official_website, recruitment_url, recruitment_status, source_url, source_name,
+                  last_checked_at, agency_slug, logo_url, review_status, quality_score, updated_at, institution_type
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP,?)
+                ON CONFLICT(slug) DO UPDATE SET
+                  name=excluded.name,
+                  abbreviation=excluded.abbreviation,
+                  category=excluded.category,
+                  category_order=excluded.category_order,
+                  ownership=excluded.ownership,
+                  state=excluded.state,
+                  lga=excluded.lga,
+                  city=excluded.city,
+                  official_website=excluded.official_website,
+                  recruitment_url=excluded.recruitment_url,
+                  source_url=excluded.source_url,
+                  source_name=excluded.source_name,
+                  last_checked_at=excluded.last_checked_at,
+                  agency_slug=excluded.agency_slug,
+                  quality_score=excluded.quality_score,
+                  institution_type=excluded.institution_type,
+                  updated_at=CURRENT_TIMESTAMP`,
+          args: [
+            x.name,
+            x.abbreviation || null,
+            slug,
+            x.category,
+            cat.order,
+            x.ownership || null,
+            x.state || null,
+            x.lga || null,
+            x.city || null,
+            x.official_website || null,
+            x.recruitment_url || null,
+            "unknown",
+            x.source_url,
+            x.source_name || null,
+            x.last_checked || "2026-12-16",
+            x.agency_slug || null,
+            x.logo_url || null,
+            reviewStatus,
+            quality,
+            x.institution_type || x.type || null,
+          ],
+        });
+        imported++;
+      }
+
+      await recordAdminAudit(
+        "INSTITUTIONS_IMPORTED",
+        `imported:${imported} held:${held} disambiguated:${disambiguated}`,
+        currentStaffAuth?.username || "admin",
+        clientIp(request),
+      );
+      return jsonResponse({ imported, held, disambiguated, errors: errors.slice(0, 50) });
+    } catch (err: any) {
+      return serverError(err);
+    }
   }
-  if (pathname === "/api/v1/admin/institutions" && method === "GET") { const rows=await client.execute("SELECT * FROM institutions ORDER BY category_order,name").catch(()=>({rows:[]})); const mapped=(rows.rows as any[]).map(r=>({...r,publishing_tier:publishingTier(r)})); const tier_counts:Record<string,number>={A:0,B:0,C:0}; for(const r of mapped) tier_counts[r.publishing_tier]++; return jsonResponse({results:mapped,count:mapped.length,tier_counts}); }
-  if (pathname.match(/^\/api\/v1\/admin\/institutions\/(\d+)$/) && method === "PATCH") { const id=pathname.split("/").pop(); const body=await request.json().catch(()=>({})); if(["approved","pending","rejected"].includes(body.review_status)) await client.execute({sql:"UPDATE institutions SET review_status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",args:[body.review_status,id]}); return jsonResponse({ok:true}); }
+
+  if (pathname === "/api/v1/admin/institutions" && method === "GET") {
+    try {
+      const search = (url.searchParams.get("search") || "").trim();
+      const category = (url.searchParams.get("category") || "").trim();
+      const state = (url.searchParams.get("state") || "").trim();
+      const reviewStatus = (url.searchParams.get("review_status") || "").toLowerCase().trim();
+      const tierFilter = (url.searchParams.get("tier") || url.searchParams.get("publishing_tier") || "").toUpperCase().trim();
+      const page = Math.max(1, parseInt(url.searchParams.get("page") || "1", 10) || 1);
+      const pageSize = Math.min(200, Math.max(1, parseInt(url.searchParams.get("page_size") || "50", 10) || 50));
+      const offset = (page - 1) * pageSize;
+
+      const { whereSql, args } = buildInstitutionWhere({
+        reviewStatus: ["approved", "pending", "rejected"].includes(reviewStatus) ? reviewStatus : null,
+        category,
+        state,
+        search,
+      });
+
+      const facetRes = await client.execute(
+        "SELECT name, category, ownership, state, official_website, agency_slug, source_url, review_status FROM institutions",
+      );
+      const allFacets = facetRes.rows as any[];
+      const counts: Record<string, number> = {};
+      const tier_counts: Record<string, number> = { A: 0, B: 0, C: 0 };
+      const status_counts: Record<string, number> = { approved: 0, pending: 0, rejected: 0 };
+      const stateSet = new Set<string>();
+      for (const r of allFacets) {
+        counts[r.category] = (counts[r.category] || 0) + 1;
+        tier_counts[publishingTier(r)]++;
+        const st = String(r.review_status || "pending");
+        status_counts[st] = (status_counts[st] || 0) + 1;
+        if (r.state) stateSet.add(String(r.state));
+      }
+
+      let pagedResults: any[] = [];
+      let matchedCount = 0;
+
+      if (tierFilter && ["A", "B", "C"].includes(tierFilter)) {
+        const matchedRes = await client.execute({
+          sql: `SELECT * FROM institutions ${whereSql} ORDER BY category_order, name`,
+          args,
+        });
+        const tierFiltered = (matchedRes.rows as any[])
+          .map((r) => ({ ...r, publishing_tier: publishingTier(r) }))
+          .filter((r) => r.publishing_tier === tierFilter);
+        matchedCount = tierFiltered.length;
+        pagedResults = tierFiltered.slice(offset, offset + pageSize);
+      } else {
+        const [countRes, pageRes] = await Promise.all([
+          client.execute({ sql: `SELECT COUNT(*) AS c FROM institutions ${whereSql}`, args }),
+          client.execute({
+            sql: `SELECT * FROM institutions ${whereSql} ORDER BY category_order, name LIMIT ? OFFSET ?`,
+            args: [...args, pageSize, offset],
+          }),
+        ]);
+        matchedCount = Number((countRes.rows[0] as any)?.c || 0);
+        pagedResults = (pageRes.rows as any[]).map((r) => ({
+          ...r,
+          publishing_tier: publishingTier(r),
+        }));
+      }
+
+      return jsonResponse({
+        results: pagedResults,
+        count: matchedCount,
+        total: allFacets.length,
+        page,
+        page_size: pageSize,
+        total_pages: Math.max(1, Math.ceil(matchedCount / pageSize)),
+        counts,
+        tier_counts,
+        status_counts,
+        states: Array.from(stateSet).sort(),
+        categories: INSTITUTION_CATEGORIES,
+      });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/institutions\/(\d+)$/) && method === "PATCH") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/institutions\/(\d+)$/)![1], 10);
+    try {
+      const existingRes = await client.execute({ sql: "SELECT * FROM institutions WHERE id = ? LIMIT 1", args: [id] });
+      const existing: any = existingRes.rows[0];
+      if (!existing) return jsonResponse({ error: "Institution not found." }, 404);
+
+      const body = await request.json().catch(() => ({}));
+      const sets: string[] = [];
+      const args: any[] = [];
+
+      if (body.review_status !== undefined) {
+        const st = String(body.review_status).toLowerCase().trim();
+        if (!["approved", "pending", "rejected"].includes(st)) {
+          return jsonResponse({ error: "review_status must be approved, pending, or rejected." }, 400);
+        }
+        sets.push("review_status = ?");
+        args.push(st);
+      }
+      if (body.name !== undefined) {
+        const name = String(body.name || "").trim();
+        if (!name) return jsonResponse({ error: "name cannot be empty." }, 400);
+        sets.push("name = ?");
+        args.push(name);
+      }
+      if (body.abbreviation !== undefined) {
+        sets.push("abbreviation = ?");
+        args.push(String(body.abbreviation || "").trim() || null);
+      }
+      if (body.category !== undefined) {
+        const cat = INSTITUTION_CATEGORIES.find((c) => c.key === body.category);
+        if (!cat) return jsonResponse({ error: `Unknown institution category: ${body.category}` }, 400);
+        sets.push("category = ?", "category_order = ?");
+        args.push(cat.key, cat.order);
+      }
+      if (body.state !== undefined) {
+        sets.push("state = ?");
+        args.push(String(body.state || "").trim() || null);
+      }
+      if (body.city !== undefined) {
+        sets.push("city = ?");
+        args.push(String(body.city || "").trim() || null);
+      }
+      if (body.ownership !== undefined) {
+        sets.push("ownership = ?");
+        args.push(String(body.ownership || "").trim() || null);
+      }
+      if (body.institution_type !== undefined) {
+        sets.push("institution_type = ?");
+        args.push(String(body.institution_type || "").trim() || null);
+      }
+      if (body.official_website !== undefined) {
+        const website = String(body.official_website || "").trim() || null;
+        if (website && !isSafeExternalHttpUrl(website)) {
+          return jsonResponse({ error: "official_website must be a valid http(s) URL." }, 400);
+        }
+        sets.push("official_website = ?");
+        args.push(website);
+      }
+      if (body.recruitment_url !== undefined) {
+        const rUrl = String(body.recruitment_url || "").trim() || null;
+        if (rUrl && !isSafeExternalHttpUrl(rUrl)) {
+          return jsonResponse({ error: "recruitment_url must be a valid http(s) URL." }, 400);
+        }
+        sets.push("recruitment_url = ?");
+        args.push(rUrl);
+      }
+      if (body.agency_slug !== undefined) {
+        sets.push("agency_slug = ?");
+        args.push(String(body.agency_slug || "").trim() || null);
+      }
+
+      if (sets.length > 0) {
+        sets.push("updated_at = CURRENT_TIMESTAMP");
+        args.push(id);
+        await client.execute({
+          sql: `UPDATE institutions SET ${sets.join(", ")} WHERE id = ?`,
+          args,
+        });
+        await recordAdminAudit(
+          "INSTITUTION_UPDATED",
+          `institution:${id} fields:${sets.length - 1}`,
+          currentStaffAuth?.username || "admin",
+          clientIp(request),
+        );
+      }
+      const updatedRes = await client.execute({ sql: "SELECT * FROM institutions WHERE id = ? LIMIT 1", args: [id] });
+      const updated: any = updatedRes.rows[0];
+      return jsonResponse({ ok: true, institution: updated ? { ...updated, publishing_tier: publishingTier(updated) } : null });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
 
   // ─── 1. Public Agencies Endpoints ──────────────────────────────────────────
   if (pathname === "/api/v1/agencies" && method === "GET") {
@@ -1863,6 +2787,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       });
 
       const created = (insertRes.rows[0] as any) || {};
+      await recordAdminAudit("BLOG_CREATED", `blog:${created.id} slug:${slug}`, currentStaffAuth?.username || "admin", clientIp(request));
 
       return jsonResponse({
         id: created.id,
@@ -1887,39 +2812,47 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
   if (pathname.match(/^\/api\/v1\/admin\/blog\/(\d+)$/) && (method === "PUT" || method === "PATCH")) {
     const id = parseInt(pathname.match(/^\/api\/v1\/admin\/blog\/(\d+)$/)![1], 10);
     try {
-      const body = await request.json();
+      const [existingPost] = await db.select().from(blogPosts).where(eq(blogPosts.id, id)).limit(1);
+      if (!existingPost) return jsonResponse({ error: "Post not found" }, 404);
+      const body = await request.json().catch(() => ({}));
       const updateData: any = {};
-      if (body.title !== undefined) updateData.title = String(body.title).trim();
+      if (body.title !== undefined) {
+        const cleanedTitle = String(body.title).trim();
+        if (!cleanedTitle) return jsonResponse({ error: "Post title cannot be empty." }, 400);
+        updateData.title = cleanedTitle;
+      }
       if (body.slug !== undefined) {
         const cleaned = slugifyClean(String(body.slug).trim());
         if (!cleaned || !VALID_SLUG_RE.test(cleaned)) return jsonResponse({ error: "Blog slug must use letters, numbers, and hyphens only." }, 400);
         updateData.slug = cleaned;
       }
-      if (body.excerpt !== undefined) updateData.excerpt = body.excerpt;
+      if (body.excerpt !== undefined) updateData.excerpt = String(body.excerpt);
       if (body.content !== undefined) {
-        updateData.content = body.content;
-        updateData.body = body.content;
+        updateData.content = String(body.content);
+        updateData.body = String(body.content);
       }
-      if (body.category !== undefined) updateData.category = body.category;
-      if (body.author !== undefined) updateData.author = body.author;
-      if (body.read_time !== undefined) updateData.readTime = body.read_time;
-      if (body.published_date !== undefined) updateData.publishedDate = body.published_date;
-      if (body.is_published !== undefined) updateData.isPublished = body.is_published;
+      if (body.category !== undefined) updateData.category = String(body.category);
+      if (body.author !== undefined) updateData.author = String(body.author);
+      if (body.read_time !== undefined) updateData.readTime = String(body.read_time);
+      if (body.published_date !== undefined) updateData.publishedDate = String(body.published_date);
+      if (body.is_published !== undefined && body.is_published !== null) {
+        updateData.isPublished = Boolean(body.is_published);
+      }
       if (body.cover_image !== undefined) {
         const img = String(body.cover_image || "").trim() || null;
         if (img && !isSafeImageRef(img)) return jsonResponse({ error: "Invalid cover_image URL." }, 400);
         updateData.coverImageUrl = img;
       }
       if (body.cover_data_url) {
-        const [existingPost] = await db.select().from(blogPosts).where(eq(blogPosts.id, id)).limit(1);
         const parsed = parseUploadedImage(body.cover_data_url);
         if (!parsed.ok) return jsonResponse({ error: parsed.error }, 400);
-        const slugForCover = String(updateData.slug || existingPost?.slug || id);
+        const slugForCover = String(updateData.slug || existingPost.slug || id);
         updateData.coverImageUrl = await storeMedia("blog-cover", slugForCover, parsed.mimeType, parsed.dataBase64);
       }
       updateData.updatedAt = new Date().toISOString();
 
       await db.update(blogPosts).set(updateData).where(eq(blogPosts.id, id));
+      await recordAdminAudit("BLOG_UPDATED", `blog:${id} fields:${Object.keys(updateData).join(",")}`, currentStaffAuth?.username || "admin", clientIp(request));
       const [updated] = await db.select().from(blogPosts).where(eq(blogPosts.id, id)).limit(1);
       if (!updated) return jsonResponse({ error: "Post not found" }, 404);
       return jsonResponse({
@@ -2035,7 +2968,11 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
 
       const throttleKey = loginThrottleKey(request, rawUser);
       const acctThrottleKey = `acct_login|${rawUser}`;
-      if (isLoginThrottled(throttleKey) || isLoginThrottled(acctThrottleKey)) {
+      if (
+        isLoginThrottled(throttleKey) ||
+        isLoginThrottled(acctThrottleKey) ||
+        (await checkPersistentRateLimit(`login_ip|${clientIp(request)}`, 40, 15 * 60 * 1000))
+      ) {
         return jsonResponse({ detail: "Too many failed login attempts. Please try again later." }, 429);
       }
 
@@ -2062,6 +2999,9 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       if (!authenticated || !user) {
         recordLoginFailure(throttleKey);
         recordLoginFailure(acctThrottleKey);
+        if (pathname === "/api/v1/admin/auth/login") {
+          await recordAdminAudit("ADMIN_LOGIN_FAILED", `user:${rawUser}`, rawUser, clientIp(request));
+        }
         return jsonResponse({ detail: "No active account found with the given credentials" }, 401);
       }
 
@@ -2069,7 +3009,62 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         return jsonResponse({ detail: "This account has been deactivated." }, 403);
       }
       if (pathname === "/api/v1/admin/auth/login" && !user.is_staff) {
+        await recordAdminAudit("ADMIN_LOGIN_FORBIDDEN", `non-staff:${user.id}`, String(user.username || rawUser), clientIp(request));
         return jsonResponse({ detail: "Staff access required." }, 403);
+      }
+
+      const isAdminLogin = pathname === "/api/v1/admin/auth/login";
+      if (isAdminLogin) {
+        await ensureAdminSecurityTables();
+        const mfaRes = await client.execute({
+          sql: "SELECT secret_encrypted, is_enabled, recovery_codes_json, last_used_step FROM staff_mfa WHERE user_id = ? LIMIT 1",
+          args: [user.id],
+        }).catch(() => ({ rows: [] as any[] }));
+        const mfaRow: any = mfaRes.rows[0];
+        if (mfaRow && Number(mfaRow.is_enabled) === 1) {
+          const inlineCode = String(body.totp_code || body.recovery_code || body.mfa_code || "").trim();
+          if (!inlineCode) {
+            const challenge = createMfaChallengeToken(Number(user.id), Number(user.token_version || 0), requireJwtSecret());
+            await recordAdminAudit("ADMIN_MFA_CHALLENGE", `user:${user.id}`, String(user.username || user.email), clientIp(request));
+            return jsonResponse({
+              mfa_required: true,
+              mfa_challenge: challenge,
+              detail: "Enter the 6-digit code from your authenticator app or a recovery code.",
+            });
+          }
+          const secretPlain = decryptSecret(String(mfaRow.secret_encrypted || ""), getMfaEncryptionKey());
+          let mfaOk = false;
+          if (secretPlain) {
+            const totpCheck = verifyTotpCode(secretPlain, inlineCode, {
+              lastUsedStep: mfaRow.last_used_step === null || mfaRow.last_used_step === undefined ? null : Number(mfaRow.last_used_step),
+            });
+            if (totpCheck.valid && typeof totpCheck.matchedStep === "number") {
+              mfaOk = true;
+              await client.execute({
+                sql: "UPDATE staff_mfa SET last_used_step = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?",
+                args: [totpCheck.matchedStep, user.id],
+              });
+            }
+          }
+          if (!mfaOk) {
+            let entries: RecoveryCodeEntry[] = [];
+            try { entries = JSON.parse(String(mfaRow.recovery_codes_json || "[]")); } catch { entries = []; }
+            const recCheck = consumeRecoveryCode(entries, inlineCode);
+            if (recCheck.valid) {
+              mfaOk = true;
+              await client.execute({
+                sql: "UPDATE staff_mfa SET recovery_codes_json = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?",
+                args: [JSON.stringify(recCheck.updated), user.id],
+              });
+            }
+          }
+          if (!mfaOk) {
+            recordLoginFailure(throttleKey);
+            recordLoginFailure(acctThrottleKey);
+            await recordAdminAudit("ADMIN_MFA_FAILED", `user:${user.id}`, String(user.username || user.email), clientIp(request));
+            return jsonResponse({ detail: "Invalid authenticator or recovery code." }, 401);
+          }
+        }
       }
 
       if (user.id) {
@@ -2095,21 +3090,44 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
 
       loginFailures.delete(throttleKey);
       loginFailures.delete(acctThrottleKey);
+
+      const userPayload = {
+        id: Number(user.id),
+        username: String(user.username),
+        email: String(user.email),
+        first_name: String(user.first_name || ""),
+        last_name: String(user.last_name || ""),
+        phone: String(webUser?.phone || ""),
+        categories_of_interest: categories,
+        is_staff: Boolean(user.is_staff),
+        is_superuser: Boolean(user.is_superuser),
+      };
+
+      if (isAdminLogin) {
+        const staffRole = await getEffectiveRoleForStaff(Number(user.id), Boolean(user.is_superuser));
+        const session = await createTrackedAdminSession(user, request);
+        await recordAdminAudit("ADMIN_LOGIN_SUCCESS", `user:${user.id} role:${staffRole}`, String(user.username || user.email), clientIp(request));
+        return jsonResponseWithCookies(
+          {
+            access: session.access,
+            refresh: session.refresh,
+            user: {
+              ...userPayload,
+              role: staffRole,
+              role_label: ADMIN_ROLE_LABELS[staffRole],
+              permissions: getPermissionsForRole(staffRole),
+            },
+          },
+          200,
+          session.cookies,
+        );
+      }
+
       const tokens = generateTokens(user);
       return jsonResponse({
         access: tokens.access,
         refresh: tokens.refresh,
-        user: {
-          id: Number(user.id),
-          username: String(user.username),
-          email: String(user.email),
-          first_name: String(user.first_name || ""),
-          last_name: String(user.last_name || ""),
-          phone: String(webUser?.phone || ""),
-          categories_of_interest: categories,
-          is_staff: Boolean(user.is_staff),
-          is_superuser: Boolean(user.is_superuser),
-        },
+        user: userPayload,
       });
     } catch (err: any) {
       console.error("Error in POST /api/auth/token:", err);
@@ -2128,7 +3146,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       const email = String(body.email || "").toLowerCase().trim();
       const password = String(body.password || "");
 
-      if (rateLimited(`register|${clientIp(request)}`, 5, 60 * 60 * 1000)) return jsonResponse({ detail: "Too many registration attempts. Please try again later." }, 429);
+      if (await checkPersistentRateLimit(`register|${clientIp(request)}`, 10, 60 * 60 * 1000)) return jsonResponse({ detail: "Too many registration attempts. Please try again later." }, 429);
       if (!isValidEmail(email) || name.length > 100) {
         return jsonResponse({ email: ["Please enter a valid email address."] }, 400);
       }
@@ -2197,7 +3215,361 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
     }
   }
 
-  // 8.3 Refresh Token
+  // 8.2b Admin MFA Challenge Completion (step 2 of MFA login)
+  if (pathname === "/api/v1/admin/auth/mfa/verify" && method === "POST") {
+    try {
+      const ip = clientIp(request);
+      if (await checkPersistentRateLimit(`admin_mfa_verify|${ip}`, 15, 15 * 60 * 1000)) {
+        return jsonResponse({ detail: "Too many verification attempts. Please wait 15 minutes." }, 429);
+      }
+      const body = await request.json().catch(() => ({}));
+      const challenge = String(body.mfa_challenge || "").trim();
+      const code = String(body.code || body.totp_code || body.recovery_code || "").trim();
+      if (!challenge || !code) {
+        return jsonResponse({ detail: "MFA challenge token and verification code are required." }, 400);
+      }
+      const payload = verifyMfaChallengeToken(challenge, requireJwtSecret());
+      if (!payload) {
+        return jsonResponse({ detail: "MFA challenge expired or invalid. Please sign in again." }, 401);
+      }
+      await ensureAuthTokenVersionColumn();
+      await ensureAdminSecurityTables();
+      const userRes = await client.execute({
+        sql: "SELECT * FROM auth_user WHERE id = ? LIMIT 1",
+        args: [payload.uid],
+      });
+      const user: any = userRes.rows[0];
+      if (!user || user.is_active === 0 || !user.is_staff || Number(user.token_version || 0) !== payload.ver) {
+        return jsonResponse({ detail: "MFA challenge expired or invalid. Please sign in again." }, 401);
+      }
+      const mfaRes = await client.execute({
+        sql: "SELECT secret_encrypted, is_enabled, recovery_codes_json, last_used_step FROM staff_mfa WHERE user_id = ? LIMIT 1",
+        args: [user.id],
+      });
+      const mfaRow: any = mfaRes.rows[0];
+      if (!mfaRow || Number(mfaRow.is_enabled) !== 1) {
+        return jsonResponse({ detail: "MFA is not enabled on this account." }, 400);
+      }
+      const secretPlain = decryptSecret(String(mfaRow.secret_encrypted || ""), getMfaEncryptionKey());
+      let verifiedBy: "totp" | "recovery" | null = null;
+      if (secretPlain) {
+        const totp = verifyTotpCode(secretPlain, code, {
+          lastUsedStep: mfaRow.last_used_step === null || mfaRow.last_used_step === undefined ? null : Number(mfaRow.last_used_step),
+        });
+        if (totp.valid && typeof totp.matchedStep === "number") {
+          verifiedBy = "totp";
+          await client.execute({
+            sql: "UPDATE staff_mfa SET last_used_step = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?",
+            args: [totp.matchedStep, user.id],
+          });
+        }
+      }
+      if (!verifiedBy) {
+        let entries: RecoveryCodeEntry[] = [];
+        try { entries = JSON.parse(String(mfaRow.recovery_codes_json || "[]")); } catch { entries = []; }
+        const rec = consumeRecoveryCode(entries, code);
+        if (rec.valid) {
+          verifiedBy = "recovery";
+          await client.execute({
+            sql: "UPDATE staff_mfa SET recovery_codes_json = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?",
+            args: [JSON.stringify(rec.updated), user.id],
+          });
+        }
+      }
+      if (!verifiedBy) {
+        await recordAdminAudit("ADMIN_MFA_FAILED", `user:${user.id}`, String(user.username || user.email), ip);
+        return jsonResponse({ detail: "Invalid authenticator or recovery code." }, 401);
+      }
+      await client.execute({
+        sql: "UPDATE auth_user SET last_login = CURRENT_TIMESTAMP WHERE id = ?",
+        args: [user.id],
+      }).catch(() => {});
+      const staffRole = await getEffectiveRoleForStaff(Number(user.id), Boolean(user.is_superuser));
+      const session = await createTrackedAdminSession(user, request);
+      await recordAdminAudit("ADMIN_LOGIN_MFA_SUCCESS", `user:${user.id} via:${verifiedBy} role:${staffRole}`, String(user.username || user.email), ip);
+      return jsonResponseWithCookies(
+        {
+          access: session.access,
+          refresh: session.refresh,
+          verified_by: verifiedBy,
+          user: {
+            id: Number(user.id),
+            username: String(user.username),
+            email: String(user.email),
+            first_name: String(user.first_name || ""),
+            last_name: String(user.last_name || ""),
+            is_staff: Boolean(user.is_staff),
+            is_superuser: Boolean(user.is_superuser),
+            role: staffRole,
+            role_label: ADMIN_ROLE_LABELS[staffRole],
+            permissions: getPermissionsForRole(staffRole),
+          },
+        },
+        200,
+        session.cookies,
+      );
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  // 8.2c Admin MFA Setup, Enable, Disable, Status & Recovery Codes (staff-authenticated)
+  if (pathname === "/api/v1/admin/auth/mfa/status" && method === "GET") {
+    try {
+      await ensureAdminSecurityTables();
+      const res = await client.execute({
+        sql: "SELECT is_enabled, enabled_at, recovery_codes_json FROM staff_mfa WHERE user_id = ? LIMIT 1",
+        args: [currentStaffAuth!.id],
+      });
+      const row: any = res.rows[0];
+      let remaining = 0;
+      if (row) {
+        try {
+          const parsed = JSON.parse(String(row.recovery_codes_json || "[]")) as RecoveryCodeEntry[];
+          remaining = parsed.filter((c) => !c.usedAt).length;
+        } catch { remaining = 0; }
+      }
+      return jsonResponse({
+        enabled: Boolean(row && Number(row.is_enabled) === 1),
+        enabled_at: row?.enabled_at || null,
+        recovery_codes_remaining: remaining,
+      });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/auth/mfa/setup" && method === "POST") {
+    try {
+      await ensureAdminSecurityTables();
+      const secret = generateTotpSecret();
+      const encrypted = encryptSecret(secret, getMfaEncryptionKey());
+      const { plain, hashed } = generateRecoveryCodes(10);
+      await client.execute({
+        sql: `INSERT INTO staff_mfa (user_id, secret_encrypted, is_enabled, recovery_codes_json, enabled_at, last_used_step, updated_at)
+              VALUES (?, ?, 0, ?, NULL, NULL, CURRENT_TIMESTAMP)
+              ON CONFLICT(user_id) DO UPDATE SET
+                secret_encrypted = excluded.secret_encrypted,
+                is_enabled = 0,
+                recovery_codes_json = excluded.recovery_codes_json,
+                enabled_at = NULL,
+                last_used_step = NULL,
+                updated_at = CURRENT_TIMESTAMP`,
+        args: [currentStaffAuth!.id, encrypted, JSON.stringify(hashed)],
+      });
+      const label = currentStaffAuth!.email || currentStaffAuth!.username;
+      await recordAdminAudit("ADMIN_MFA_SETUP_STARTED", `user:${currentStaffAuth!.id}`, currentStaffAuth!.username, clientIp(request));
+      return jsonResponse({
+        secret,
+        otpauth_uri: buildOtpAuthUri(label, secret),
+        issuer: "RecruitmentAlert Admin",
+        account: label,
+        detail: "Scan or enter the secret key in your authenticator app, then verify with a 6-digit code.",
+      });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/auth/mfa/enable" && method === "POST") {
+    try {
+      await ensureAdminSecurityTables();
+      const body = await request.json().catch(() => ({}));
+      const code = String(body.code || "").trim();
+      if (!code) return jsonResponse({ detail: "A 6-digit authenticator code is required." }, 400);
+      const res = await client.execute({
+        sql: "SELECT secret_encrypted, last_used_step FROM staff_mfa WHERE user_id = ? LIMIT 1",
+        args: [currentStaffAuth!.id],
+      });
+      const row: any = res.rows[0];
+      if (!row) return jsonResponse({ detail: "Run MFA setup first." }, 400);
+      const secret = decryptSecret(String(row.secret_encrypted || ""), getMfaEncryptionKey());
+      if (!secret) return jsonResponse({ detail: "Stored MFA setup could not be read. Please restart setup." }, 400);
+      const check = verifyTotpCode(secret, code);
+      if (!check.valid || typeof check.matchedStep !== "number") {
+        return jsonResponse({ detail: "Invalid 6-digit code. Check your authenticator clock and try again." }, 400);
+      }
+      const nowIso = new Date().toISOString();
+      const { plain: recoveryPlain, hashed: recoveryHashed } = generateRecoveryCodes(10);
+      await client.execute({
+        sql: "UPDATE staff_mfa SET is_enabled = 1, enabled_at = ?, last_used_step = ?, recovery_codes_json = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?",
+        args: [nowIso, check.matchedStep, JSON.stringify(recoveryHashed), currentStaffAuth!.id],
+      });
+      await recordAdminAudit("ADMIN_MFA_ENABLED", `user:${currentStaffAuth!.id}`, currentStaffAuth!.username, clientIp(request));
+      return jsonResponse({
+        enabled: true,
+        enabled_at: nowIso,
+        recovery_codes: recoveryPlain,
+        detail: "MFA enabled on your admin account. Save your recovery codes offline.",
+      });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/auth/mfa/disable" && method === "POST") {
+    try {
+      await ensureAdminSecurityTables();
+      const body = await request.json().catch(() => ({}));
+      const password = String(body.password || "");
+      const code = String(body.code || "").trim();
+      if (!password || !code) {
+        return jsonResponse({ detail: "Current password and authenticator/recovery code are required to disable MFA." }, 400);
+      }
+      const uRes = await client.execute({ sql: "SELECT password FROM auth_user WHERE id = ? LIMIT 1", args: [currentStaffAuth!.id] });
+      const uRow: any = uRes.rows[0];
+      if (!uRow || !(await verifyPassword(password, String(uRow.password || "")))) {
+        return jsonResponse({ detail: "Current password is incorrect." }, 400);
+      }
+      const mRes = await client.execute({
+        sql: "SELECT secret_encrypted, is_enabled, recovery_codes_json, last_used_step FROM staff_mfa WHERE user_id = ? LIMIT 1",
+        args: [currentStaffAuth!.id],
+      });
+      const mRow: any = mRes.rows[0];
+      if (!mRow || Number(mRow.is_enabled) !== 1) {
+        return jsonResponse({ detail: "MFA is already disabled." }, 200);
+      }
+      const secret = decryptSecret(String(mRow.secret_encrypted || ""), getMfaEncryptionKey());
+      let ok = false;
+      if (secret) {
+        ok = verifyTotpCode(secret, code, {
+          lastUsedStep: mRow.last_used_step === null || mRow.last_used_step === undefined ? null : Number(mRow.last_used_step),
+        }).valid;
+      }
+      if (!ok) {
+        let entries: RecoveryCodeEntry[] = [];
+        try { entries = JSON.parse(String(mRow.recovery_codes_json || "[]")); } catch { entries = []; }
+        ok = consumeRecoveryCode(entries, code).valid;
+      }
+      if (!ok) return jsonResponse({ detail: "Invalid authenticator or recovery code." }, 400);
+      await client.execute({ sql: "DELETE FROM staff_mfa WHERE user_id = ?", args: [currentStaffAuth!.id] });
+      await recordAdminAudit("ADMIN_MFA_DISABLED", `user:${currentStaffAuth!.id}`, currentStaffAuth!.username, clientIp(request));
+      return jsonResponse({ enabled: false, detail: "MFA has been disabled on your account." });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/auth/mfa/recovery-codes" && method === "POST") {
+    try {
+      await ensureAdminSecurityTables();
+      const body = await request.json().catch(() => ({}));
+      const password = String(body.password || "");
+      const code = String(body.code || "").trim();
+      if (!password || !code) return jsonResponse({ detail: "Current password and authenticator code are required." }, 400);
+      const uRes = await client.execute({ sql: "SELECT password FROM auth_user WHERE id = ? LIMIT 1", args: [currentStaffAuth!.id] });
+      const uRow: any = uRes.rows[0];
+      if (!uRow || !(await verifyPassword(password, String(uRow.password || "")))) {
+        return jsonResponse({ detail: "Current password is incorrect." }, 400);
+      }
+      const mRes = await client.execute({
+        sql: "SELECT secret_encrypted, is_enabled, last_used_step FROM staff_mfa WHERE user_id = ? LIMIT 1",
+        args: [currentStaffAuth!.id],
+      });
+      const mRow: any = mRes.rows[0];
+      if (!mRow || Number(mRow.is_enabled) !== 1) return jsonResponse({ detail: "Enable MFA first." }, 400);
+      const secret = decryptSecret(String(mRow.secret_encrypted || ""), getMfaEncryptionKey());
+      const check = secret
+        ? verifyTotpCode(secret, code, {
+            lastUsedStep: mRow.last_used_step === null || mRow.last_used_step === undefined ? null : Number(mRow.last_used_step),
+          })
+        : { valid: false };
+      if (!check.valid || typeof check.matchedStep !== "number") {
+        return jsonResponse({ detail: "Invalid 6-digit authenticator code." }, 400);
+      }
+      const { plain, hashed } = generateRecoveryCodes(10);
+      await client.execute({
+        sql: "UPDATE staff_mfa SET recovery_codes_json = ?, last_used_step = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?",
+        args: [JSON.stringify(hashed), check.matchedStep, currentStaffAuth!.id],
+      });
+      await recordAdminAudit("ADMIN_MFA_RECOVERY_ROTATED", `user:${currentStaffAuth!.id}`, currentStaffAuth!.username, clientIp(request));
+      return jsonResponse({ recovery_codes: plain, detail: "New recovery codes generated. Save them offline." });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  // 8.2d Admin Session Management
+  if (pathname === "/api/v1/admin/auth/sessions" && method === "GET") {
+    try {
+      await ensureAdminSecurityTables();
+      const cookies = parseCookies(request.headers.get("cookie"));
+      const currentRefreshHash = cookies[ADMIN_REFRESH_COOKIE] ? hashToken(cookies[ADMIN_REFRESH_COOKIE]) : "";
+      const res = await client.execute({
+        sql: `SELECT id, family_id, token_hash, user_agent, ip_address, expires_at, revoked_at, created_at, last_used_at
+              FROM auth_sessions
+              WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ?
+              ORDER BY last_used_at DESC LIMIT 30`,
+        args: [currentStaffAuth!.id, new Date().toISOString()],
+      });
+      const mapped = (res.rows as any[]).map((r) => ({
+        id: String(r.id),
+        family_id: String(r.family_id || ""),
+        user_agent: String(r.user_agent || ""),
+        ip_address: String(r.ip_address || ""),
+        created_at: r.created_at,
+        last_used_at: r.last_used_at,
+        expires_at: r.expires_at,
+        is_current: Boolean(currentRefreshHash && r.token_hash === currentRefreshHash),
+      }));
+      return jsonResponse({
+        results: mapped,
+        count: mapped.length,
+      });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/auth\/sessions\/(\d+)\/revoke$/) && method === "POST") {
+    try {
+      await ensureAdminSecurityTables();
+      const sessionId = parseInt(pathname.match(/^\/api\/v1\/admin\/auth\/sessions\/(\d+)\/revoke$/)![1], 10);
+      const found = await client.execute({
+        sql: "SELECT id, user_id, family_id FROM auth_sessions WHERE id = ? LIMIT 1",
+        args: [sessionId],
+      });
+      const row: any = found.rows[0];
+      if (!row || (Number(row.user_id) !== currentStaffAuth!.id && !currentStaffAuth!.isSuperuser)) {
+        return jsonResponse({ detail: "Session not found." }, 404);
+      }
+      await client.execute({
+        sql: "UPDATE auth_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE family_id = ? AND revoked_at IS NULL",
+        args: [row.family_id],
+      });
+      await recordAdminAudit("ADMIN_SESSION_REVOKED", `session:${sessionId} target_user:${row.user_id}`, currentStaffAuth!.username, clientIp(request));
+      return jsonResponse({ ok: true, detail: "Session revoked." });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/auth/sessions/revoke-all" && method === "POST") {
+    try {
+      await ensureAdminSecurityTables();
+      const hasVer = await ensureAuthTokenVersionColumn();
+      await client.execute({
+        sql: "UPDATE auth_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE user_id = ? AND revoked_at IS NULL",
+        args: [currentStaffAuth!.id],
+      });
+      if (hasVer) {
+        await client.execute({
+          sql: "UPDATE auth_user SET token_version = COALESCE(token_version, 0) + 1 WHERE id = ?",
+          args: [currentStaffAuth!.id],
+        });
+      }
+      await recordAdminAudit("ADMIN_SESSIONS_REVOKED_ALL", `user:${currentStaffAuth!.id}`, currentStaffAuth!.username, clientIp(request));
+      return jsonResponseWithCookies(
+        { ok: true, detail: "All sessions revoked. Please sign in again." },
+        200,
+        buildClearAdminSessionCookies(isSecureRequest(request)),
+      );
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  // 8.3 Refresh Token (with single-use rotation + reuse detection for admin sessions)
   if (
     (pathname === "/api/auth/token/refresh" ||
       pathname === "/api/auth/refresh" ||
@@ -2206,17 +3578,21 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
     method === "POST"
   ) {
     try {
-      if (rateLimited(`refresh|${clientIp(request)}`, 60, 15 * 60 * 1000)) {
+      if (await checkPersistentRateLimit(`refresh|${clientIp(request)}`, 60, 15 * 60 * 1000)) {
         return jsonResponse({ detail: "Too many refresh requests. Please try again later." }, 429);
       }
+      const isAdminRefresh = pathname === "/api/v1/admin/auth/refresh";
       const body = await request.json().catch(() => ({}));
-      const refreshToken = String(body.refresh || "");
+      const cookies = parseCookies(request.headers.get("cookie"));
+      const refreshToken = String(body.refresh || (isAdminRefresh ? cookies[ADMIN_REFRESH_COOKIE] : "") || "").trim();
       if (!refreshToken) {
         return jsonResponse({ detail: "Refresh token is required." }, 400);
       }
       const payload = verifyToken(refreshToken, "refresh");
       if (!payload) {
-        return jsonResponse({ detail: "Token is invalid or expired." }, 401);
+        return isAdminRefresh
+          ? jsonResponseWithCookies({ detail: "Token is invalid or expired." }, 401, buildClearAdminSessionCookies(isSecureRequest(request)))
+          : jsonResponse({ detail: "Token is invalid or expired." }, 401);
       }
       const hasVer = await ensureAuthTokenVersionColumn();
       const userRes = await client.execute({
@@ -2231,11 +3607,92 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         return jsonResponse({ detail: "This account has been deactivated." }, 403);
       }
       if (hasVer && Number(user.token_version || 0) !== Number(payload.ver || 0)) {
-        return jsonResponse({ detail: "Token has been revoked. Please sign in again." }, 401);
+        return isAdminRefresh
+          ? jsonResponseWithCookies({ detail: "Token has been revoked. Please sign in again." }, 401, buildClearAdminSessionCookies(isSecureRequest(request)))
+          : jsonResponse({ detail: "Token has been revoked. Please sign in again." }, 401);
       }
-      if (pathname === "/api/v1/admin/auth/refresh" && !user.is_staff) {
+      if (isAdminRefresh && !user.is_staff) {
         return jsonResponse({ detail: "Staff access required." }, 403);
       }
+
+      if (isAdminRefresh) {
+        await ensureAdminSecurityTables();
+        const oldHash = hashToken(refreshToken);
+        const sessRes = await client.execute({
+          sql: "SELECT id, family_id, revoked_at, replaced_by_hash, expires_at FROM auth_sessions WHERE token_hash = ? LIMIT 1",
+          args: [oldHash],
+        });
+        const existingSess: any = sessRes.rows[0];
+        if (existingSess && (existingSess.revoked_at || existingSess.replaced_by_hash)) {
+          // Refresh-token reuse detected — revoke entire session family and bump token_version!
+          await client.execute({
+            sql: "UPDATE auth_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE family_id = ? AND revoked_at IS NULL",
+            args: [existingSess.family_id],
+          });
+          if (hasVer) {
+            await client.execute({
+              sql: "UPDATE auth_user SET token_version = COALESCE(token_version, 0) + 1 WHERE id = ?",
+              args: [user.id],
+            });
+          }
+          await recordAdminAudit("AUTH_REFRESH_REUSE_DETECTED", `user:${user.id} family:${existingSess.family_id}`, String(user.username || user.email), clientIp(request));
+          return jsonResponseWithCookies(
+            { detail: "Refresh token reuse detected. Session revoked — please sign in again." },
+            401,
+            buildClearAdminSessionCookies(isSecureRequest(request)),
+          );
+        }
+        if (existingSess && String(existingSess.expires_at) <= new Date().toISOString()) {
+          return jsonResponseWithCookies(
+            { detail: "Session expired. Please sign in again." },
+            401,
+            buildClearAdminSessionCookies(isSecureRequest(request)),
+          );
+        }
+
+        const familyId = existingSess ? String(existingSess.family_id) : crypto.randomBytes(16).toString("hex");
+        const rotated = await createTrackedAdminSession(user, request, familyId);
+        if (existingSess) {
+          // Atomic conditional rotation: prevents concurrent requests from minting duplicate tokens.
+          const updateRes = await client.execute({
+            sql: `UPDATE auth_sessions
+                  SET revoked_at = CURRENT_TIMESTAMP, replaced_by_hash = ?, last_used_at = CURRENT_TIMESTAMP
+                  WHERE id = ? AND revoked_at IS NULL AND replaced_by_hash IS NULL`,
+            args: [rotated.tokenHash, existingSess.id],
+          });
+          if ((updateRes.rowsAffected ?? 0) === 0) {
+            await client.execute({
+              sql: "UPDATE auth_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE family_id = ? AND revoked_at IS NULL",
+              args: [familyId],
+            });
+            if (hasVer) {
+              await client.execute({
+                sql: "UPDATE auth_user SET token_version = COALESCE(token_version, 0) + 1 WHERE id = ?",
+                args: [user.id],
+              });
+            }
+            await recordAdminAudit("AUTH_REFRESH_REUSE_DETECTED", `user:${user.id} family:${familyId} race:true`, String(user.username || user.email), clientIp(request));
+            return jsonResponseWithCookies(
+              { detail: "Refresh token reuse detected. Session revoked — please sign in again." },
+              401,
+              buildClearAdminSessionCookies(isSecureRequest(request)),
+            );
+          }
+        } else {
+          // Legacy pre-Phase-A refresh token: record it as already rotated so it cannot be replayed.
+          await client.execute({
+            sql: `INSERT OR IGNORE INTO auth_sessions (user_id, family_id, token_hash, user_agent, ip_address, expires_at, revoked_at, replaced_by_hash)
+                  VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?)`,
+            args: [Number(user.id), familyId, oldHash, (request.headers.get("user-agent") || "").slice(0, 240), clientIp(request), new Date(payload.exp * 1000).toISOString(), rotated.tokenHash],
+          });
+        }
+        return jsonResponseWithCookies(
+          { access: rotated.access, refresh: rotated.refresh },
+          200,
+          rotated.cookies,
+        );
+      }
+
       const newTokens = generateTokens(user);
       return jsonResponse({
         access: newTokens.access,
@@ -2392,13 +3849,15 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
     }
   }
 
-  // 8.5 Logout (revokes active access/refresh tokens server-side)
+  // 8.5 Logout (revokes active access/refresh tokens & sessions server-side and clears HttpOnly cookies)
   if (
-    (pathname === "/api/auth/logout" || pathname === "/api/v1/auth/logout") &&
+    (pathname === "/api/auth/logout" || pathname === "/api/v1/auth/logout" || pathname === "/api/v1/admin/auth/logout") &&
     method === "POST"
   ) {
     try {
       const authUser = await getAuthUser(request);
+      const cookies = parseCookies(request.headers.get("cookie"));
+      const refreshCookie = cookies[ADMIN_REFRESH_COOKIE];
       if (authUser) {
         const hasVer = await ensureAuthTokenVersionColumn();
         if (hasVer) {
@@ -2407,11 +3866,29 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
             args: [authUser.id],
           }).catch(() => {});
         }
+        await ensureAdminSecurityTables().catch(() => false);
+        await client.execute({
+          sql: "UPDATE auth_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE user_id = ? AND revoked_at IS NULL",
+          args: [authUser.id],
+        }).catch(() => {});
+        if (authUser.isStaff) {
+          await recordAdminAudit("ADMIN_LOGOUT", `user:${authUser.id}`, authUser.username, clientIp(request));
+        }
+      } else if (refreshCookie) {
+        await ensureAdminSecurityTables().catch(() => false);
+        await client.execute({
+          sql: "UPDATE auth_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE token_hash = ? AND revoked_at IS NULL",
+          args: [hashToken(refreshCookie)],
+        }).catch(() => {});
       }
     } catch {
       // Logout should still succeed cleanly for already-expired clients
     }
-    return jsonResponse({ detail: "Successfully logged out." });
+    return jsonResponseWithCookies(
+      { detail: "Successfully logged out." },
+      200,
+      buildClearAdminSessionCookies(isSecureRequest(request)),
+    );
   }
 
   // 8.6 User Profile Endpoint (GET & PATCH)
@@ -2446,6 +3923,10 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           categories = [];
         }
 
+        const staffRole = user.is_staff
+          ? await getEffectiveRoleForStaff(Number(user.id), Boolean(user.is_superuser))
+          : null;
+
         return jsonResponse({
           id: Number(user.id),
           username: String(user.username),
@@ -2457,6 +3938,13 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           auth_provider: String(webUser?.auth_provider || "email"),
           is_staff: Boolean(user.is_staff),
           is_superuser: Boolean(user.is_superuser),
+          ...(staffRole
+            ? {
+                role: staffRole,
+                role_label: ADMIN_ROLE_LABELS[staffRole],
+                permissions: getPermissionsForRole(staffRole),
+              }
+            : {}),
         });
       } catch (err: any) {
         console.error("Error in GET /api/auth/me:", err);
@@ -2670,7 +4158,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
   ) {
     try {
       const ip = clientIp(request);
-      if (rateLimited(`pwreset_ip|${ip}`, 5, 15 * 60 * 1000)) {
+      if (await checkPersistentRateLimit(`pwreset_ip|${ip}`, 5, 15 * 60 * 1000)) {
         return jsonResponse({ ok: false, detail: "Too many password reset requests. Please try again in 15 minutes." }, 429);
       }
       const body = await request.json().catch(() => ({}));
@@ -2778,7 +4266,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
   if (pathname === "/api/v1/contact" && method === "POST") {
     try {
       const ip = clientIp(request);
-      if (rateLimited(`contact|${ip}`, 5, 15 * 60 * 1000)) {
+      if (await checkPersistentRateLimit(`contact|${ip}`, 5, 15 * 60 * 1000)) {
         return jsonResponse({ ok: false, detail: "Too many messages submitted recently. Please wait 15 minutes or email contact@recruitmentalert.com.ng directly." }, 429);
       }
       const body = await request.json().catch(() => ({}));
@@ -2838,7 +4326,12 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       if (oldPassword.length > 128 || newPassword.length > 128) {
         return jsonResponse({ detail: "Password must be at most 128 characters long." }, 400);
       }
-      if (newPassword.length < 8 || !/\d/.test(newPassword)) {
+      if (authUser.isStaff) {
+        const staffPwCheck = validateStaffPassword(newPassword);
+        if (!staffPwCheck.ok) {
+          return jsonResponse({ detail: staffPwCheck.error }, 400);
+        }
+      } else if (newPassword.length < 8 || !/\d/.test(newPassword)) {
         return jsonResponse({ detail: "New password must be at least 8 characters and include at least 1 number." }, 400);
       }
 
@@ -2870,9 +4363,27 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           args: [newHash, user.id],
         });
       }
-      const freshTokens = generateTokens({ ...user, token_version: hasVer ? nextVersion : 0 });
       await recordAdminAudit("PASSWORD_CHANGED", `user:${user.id}`, authUser.username, clientIp(request));
 
+      if (authUser.isStaff) {
+        await ensureAdminSecurityTables();
+        await client.execute({
+          sql: "UPDATE auth_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE user_id = ? AND revoked_at IS NULL",
+          args: [user.id],
+        }).catch(() => {});
+        const session = await createTrackedAdminSession({ ...user, token_version: hasVer ? nextVersion : 0 }, request);
+        return jsonResponseWithCookies(
+          {
+            detail: "Password changed successfully. Previous sessions have been invalidated.",
+            access: session.access,
+            refresh: session.refresh,
+          },
+          200,
+          session.cookies,
+        );
+      }
+
+      const freshTokens = generateTokens({ ...user, token_version: hasVer ? nextVersion : 0 });
       return jsonResponse({
         detail: "Password changed successfully.",
         access: freshTokens.access,
@@ -3520,6 +5031,27 @@ if (
       if (!check.ok) return jsonResponse({ error: check.error }, 400);
       const missingPublish = missingEssentials(existing);
       if (missingPublish.length) return jsonResponse({ error: `Cannot publish: missing essential information: ${missingPublish.join(", ")}.` }, 400);
+      const actor = currentStaffAuth?.username || "admin";
+      const ip = clientIp(request);
+
+      // Dry-run guarantee: NEVER modify database status, NEVER broadcast, NEVER notify subscribers.
+      if (Boolean(body.dry_run)) {
+        const previewTelegram = body.broadcast === false
+          ? { sent: false, dryRun: true, messageId: null, detail: "Broadcast skipped by request (dry run)." }
+          : await broadcastAlert(existing.title, agencyName, jobPageUrl(id, existing.title), existing.trustScore, { dryRun: true, deadline: existing.deadline });
+        await recordAdminAudit("ALERT_PUBLISH_DRY_RUN", `alert:${id}`, actor, ip);
+        return jsonResponse({
+          detail: "Dry run completed. No database changes or broadcasts were made.",
+          dry_run: true,
+          would_publish: true,
+          ref: formatRef(id),
+          url: jobPageUrl(id, existing.title),
+          domain_review_needed: !check.domainMatched,
+          telegram: previewTelegram,
+          notifications: null,
+        });
+      }
+
       const trustOk = (existing.trustScore ?? 0) >= 90;
       const now = new Date().toISOString();
       await db.update(alerts).set({
@@ -3529,22 +5061,19 @@ if (
         lastCheckedAt: now,
         updatedAt: now,
       }).where(eq(alerts.id, id));
-      const actor = currentStaffAuth?.username || "admin";
-      const ip = clientIp(request);
       const telegram = body.broadcast === false
         ? { sent: false, dryRun: false, messageId: null, detail: "Broadcast skipped by request." }
-        : body.dry_run
-          ? await broadcastAlert(existing.title, agencyName, jobPageUrl(id, existing.title), existing.trustScore, { dryRun: true, deadline: existing.deadline })
-          : await broadcastOnce(id, existing.title, agencyName, jobPageUrl(id, existing.title), existing.trustScore, existing.deadline, Boolean(body.force_broadcast), actor, ip);
+        : await broadcastOnce(id, existing.title, agencyName, jobPageUrl(id, existing.title), existing.trustScore, existing.deadline, Boolean(body.force_broadcast), actor, ip);
       // Quietly publishing (broadcast: false) skips Telegram channel spam
       // while still notifying registered dashboard/email subscribers unless
-      // dry_run or notify_subscribers: false is explicitly requested.
-      const notifications = existing.status !== "APPROVED" && body.notify_subscribers !== false && !body.dry_run
+      // notify_subscribers: false is explicitly requested.
+      const notifications = existing.status !== "APPROVED" && body.notify_subscribers !== false
         ? await dispatchJobNotifications(existing, agencyName, actor, ip)
         : null;
-      await recordAdminAudit("ALERT_PUBLISHED", `alert:${id} dry_run:${Boolean(body.dry_run)}`, actor, ip);
+      await recordAdminAudit("ALERT_PUBLISHED", `alert:${id} broadcast:${body.broadcast !== false}`, actor, ip);
       return jsonResponse({
         detail: "Alert published.",
+        dry_run: false,
         ref: formatRef(id),
         url: jobPageUrl(id, existing.title),
         domain_review_needed: !check.domainMatched,
@@ -3748,8 +5277,12 @@ if (
       if (updateData.trustScore !== undefined && (!Number.isFinite(Number(updateData.trustScore)) || Number(updateData.trustScore) < 0 || Number(updateData.trustScore) > 100)) {
         return jsonResponse({ error: "trust_score must be between 0 and 100." }, 400);
       }
-      // Approving through PATCH must pass the same essential-fields
-      // gate as the approve/publish endpoints — no back door.
+      // Approving through PATCH requires alerts:publish permission AND must pass the
+      // same essential-fields gate as the approve/publish endpoints — no back door.
+      if (updateData.status === "APPROVED" && existing.status !== "APPROVED" && currentStaffAuth && !hasAdminPermission(currentStaffAuth.role, "alerts:publish")) {
+        await recordAdminAudit("ADMIN_ACCESS_DENIED", `PATCH /api/v1/admin/alerts/${id} status:APPROVED role:${currentStaffAuth.role}`, currentStaffAuth.username, clientIp(request));
+        return jsonResponse({ detail: `Forbidden: role "${ADMIN_ROLE_LABELS[currentStaffAuth.role]}" cannot publish alerts (requires alerts:publish).` }, 403);
+      }
       if ((updateData.status ?? existing.status) === "APPROVED") {
         const merged = { ...existing, ...updateData };
         const missingPatch = missingEssentials(merged);
@@ -3781,6 +5314,7 @@ if (
       if (!updateData.isVerified) updateData.verifiedAt = null;
       updateData.updatedAt = new Date().toISOString();
       await db.update(alerts).set(updateData).where(eq(alerts.id, id));
+      await recordAdminAudit("ALERT_UPDATED", `alert:${id} status:${nextStatus}`, currentStaffAuth?.username || "admin", clientIp(request));
       if (existing.status !== "APPROVED" && nextStatus === "APPROVED") {
         const mergedAlert: any = { ...existing, ...updateData, id };
         let patchAgencyName = "Federal Agency";
@@ -3913,6 +5447,10 @@ if (
       if (!(VALID_ALERT_STATUSES as readonly string[]).includes(status)) {
         return jsonResponse({ error: `Unknown alert status: ${status}` }, 400);
       }
+      if (status === "APPROVED" && currentStaffAuth && !hasAdminPermission(currentStaffAuth.role, "alerts:publish")) {
+        await recordAdminAudit("ADMIN_ACCESS_DENIED", `POST /api/v1/admin/alerts status:APPROVED role:${currentStaffAuth.role}`, currentStaffAuth.username, clientIp(request));
+        return jsonResponse({ detail: `Forbidden: role "${ADMIN_ROLE_LABELS[currentStaffAuth.role]}" can create PENDING/HELD drafts but requires alerts:publish to publish.` }, 403);
+      }
       const trustScore = Number(body.trust_score ?? 0);
       if (!Number.isFinite(trustScore) || trustScore < 0 || trustScore > 100) {
         return jsonResponse({ error: "trust_score must be between 0 and 100." }, 400);
@@ -3946,6 +5484,7 @@ if (
       let agencyName = String(body.custom_agency_name || "").trim() || "Federal Agency";
       let agencyAcronym = String(body.custom_agency_acronym || "").trim() || "MDA";
       let officialDomains: string[] = [];
+      let pendingDomainSubmitted: string | null = null;
 
       if (agencyId) {
         const [agencyRow] = await db.select().from(agencies).where(eq(agencies.id, agencyId)).limit(1);
@@ -3956,6 +5495,8 @@ if (
         }
       } else if (String(body.custom_agency_name || "").trim()) {
         // Persist custom/external agency so the alert doesn't lose its agency on reload.
+        // Security rule: custom agencies NEVER self-certify official domains from source_url.
+        // Any candidate hostname is queued as 'pending' for independent admin verification.
         const customName = String(body.custom_agency_name).trim();
         const customAcronym = String(body.custom_agency_acronym || customName.slice(0, 12)).trim();
         const customSlug = slugifyClean(customAcronym || customName) || `agency-${Date.now()}`;
@@ -3970,11 +5511,6 @@ if (
           agencyAcronym = existingCustom[0].acronym;
           officialDomains = parseOfficialDomains(existingCustom[0].officialDomains);
         } else {
-          let initialDomains: string[] = [];
-          try {
-            const u = new URL(String(body.source_url || "").trim());
-            if (u.protocol === "https:") initialDomains = [u.hostname.toLowerCase().replace(/^www\./, "")];
-          } catch { /* optional */ }
           const [createdAg] = await db
             .insert(agencies)
             .values({
@@ -3983,7 +5519,7 @@ if (
               slug: customSlug,
               category: String(body.custom_category || "OTHER").trim(),
               description: "",
-              officialDomains: JSON.stringify(initialDomains),
+              officialDomains: "[]",
               isActive: true,
               logoUrl: "",
               subscriberCount: 0,
@@ -4000,7 +5536,21 @@ if (
             agencyId = createdAg.id;
             agencyName = createdAg.name;
             agencyAcronym = createdAg.acronym;
-            officialDomains = initialDomains;
+            officialDomains = [];
+            const candidate = extractCandidateDomainFromSourceUrl(body.source_url);
+            if (candidate) {
+              const submitted = await submitPendingDomainVerification({
+                agencyId: createdAg.id,
+                rawDomain: candidate,
+                submittedBy: currentStaffAuth?.username || "admin",
+                evidenceUrl: String(body.source_url || "").trim(),
+                evidenceNotes: "Auto-queued from custom agency alert submission; requires independent verification before publishing.",
+              });
+              if (submitted.ok) {
+                pendingDomainSubmitted = submitted.domain;
+                await recordAdminAudit("AGENCY_DOMAIN_SUBMITTED", `agency:${createdAg.id} domain:${submitted.domain} source:custom_alert`, currentStaffAuth?.username || "admin", clientIp(request));
+              }
+            }
           }
         }
       }
@@ -4127,6 +5677,7 @@ if (
       return jsonResponse({
         detail: isVerified ? "Job post created and verified." : "Job post created. It is not labelled verified until approved with a trust score of 90 or more.",
         domain_review_needed: domainReviewNeeded,
+        pending_domain_verification: pendingDomainSubmitted,
         telegram,
         notifications,
         alert: {
@@ -4285,9 +5836,15 @@ if (
         if (!parsed.ok) return jsonResponse({ error: parsed.error }, 400);
         parsedLogo = parsed;
       }
-      const officialDomains = Array.isArray(body.official_domains)
-        ? JSON.stringify(body.official_domains.map((d: unknown) => String(d).trim()).filter(Boolean))
-        : JSON.stringify(parseOfficialDomains(String(body.official_domains || "")));
+      // Submitted domains are NEVER self-approved on agency creation.
+      // They are recorded as 'pending' in agency_domain_verifications for independent review.
+      const submittedDomainInputs = Array.isArray(body.official_domains)
+        ? body.official_domains.map((d: unknown) => String(d).trim()).filter(Boolean)
+        : parseOfficialDomains(String(body.official_domains || ""));
+      for (const candidate of submittedDomainInputs) {
+        const check = normalizeOfficialDomainCandidate(candidate);
+        if (!check.ok) return jsonResponse({ error: check.error }, 400);
+      }
 
       let logoUrl = rawLogoUrl;
       if (parsedLogo) {
@@ -4303,7 +5860,7 @@ if (
           slug,
           category,
           description,
-          officialDomains,
+          officialDomains: "[]",
           isActive: true,
           // Live tables have no column defaults, so supply every NOT NULL column.
           logoUrl,
@@ -4318,13 +5875,29 @@ if (
         })
         .returning();
 
+      const pendingDomains: string[] = [];
+      if (created && submittedDomainInputs.length > 0) {
+        const actor = currentStaffAuth?.username || "admin";
+        for (const candidate of submittedDomainInputs) {
+          const res = await submitPendingDomainVerification({
+            agencyId: created.id,
+            rawDomain: candidate,
+            submittedBy: actor,
+            evidenceUrl: createPortalUrl || null,
+            evidenceNotes: String(body.domain_evidence_notes || "Submitted during agency creation; awaiting independent verification.").trim(),
+          });
+          if (res.ok) pendingDomains.push(res.domain);
+        }
+      }
+
       // A Portal URL on create lands in the portals table, the same place
       // the public agency endpoints read it from.
       if (created && createPortalUrl) {
         await db.insert(portals).values(newPortalValues(name, createPortalUrl, created.id));
       }
+      await recordAdminAudit("AGENCY_CREATED", `agency:${created?.id} slug:${slug} pending_domains:${pendingDomains.join(",")}`, currentStaffAuth?.username || "admin", clientIp(request));
 
-      return jsonResponse(created, 201);
+      return jsonResponse({ ...created, pending_domains: pendingDomains }, 201);
     } catch (err: any) {
       return serverError(err);
     }
@@ -4344,14 +5917,34 @@ if (
       }
       if (body.category !== undefined) updateData.category = body.category;
       if (body.description !== undefined) updateData.description = body.description;
+      const queuedPendingDomains: string[] = [];
       if (body.official_domains !== undefined) {
-        // Keep the stored format as a JSON array string, e.g.
-        // '["customs.gov.ng", "updates.customs.gov.ng"]'.
-        updateData.officialDomains = JSON.stringify(
-          Array.isArray(body.official_domains)
-            ? body.official_domains.map((d: unknown) => String(d).trim()).filter(Boolean)
-            : parseOfficialDomains(String(body.official_domains))
+        // Security rule: PATCH /admin/agencies/:id never directly writes unverified
+        // official_domains. Any new domain not already approved is queued as 'pending'
+        // in agency_domain_verifications for independent review.
+        const [existingAgencyForDomains] = await db.select().from(agencies).where(eq(agencies.id, id)).limit(1);
+        const alreadyApproved = new Set(
+          parseOfficialDomains(existingAgencyForDomains?.officialDomains || "[]").map((d) => d.toLowerCase()),
         );
+        const incoming = Array.isArray(body.official_domains)
+          ? body.official_domains.map((d: unknown) => String(d).trim()).filter(Boolean)
+          : parseOfficialDomains(String(body.official_domains));
+        for (const candidate of incoming) {
+          const check = normalizeOfficialDomainCandidate(candidate);
+          if (!check.ok) return jsonResponse({ error: check.error }, 400);
+          if (!alreadyApproved.has(check.domain)) {
+            const sub = await submitPendingDomainVerification({
+              agencyId: id,
+              rawDomain: check.domain,
+              submittedBy: currentStaffAuth?.username || "admin",
+              evidenceUrl: body.domain_evidence_url ? String(body.domain_evidence_url).trim() : null,
+              evidenceNotes: body.domain_evidence_notes ? String(body.domain_evidence_notes).trim() : "Submitted via agency edit form; awaiting independent approval.",
+            });
+            if (sub.ok && sub.status === "pending") {
+              queuedPendingDomains.push(sub.domain);
+            }
+          }
+        }
       }
       if (body.is_active !== undefined) updateData.isActive = Boolean(body.is_active);
       if (body.vetted_score !== undefined) updateData.vettedScore = body.vetted_score;
@@ -4398,7 +5991,194 @@ if (
 
       const [updated] = await db.select().from(agencies).where(eq(agencies.id, id)).limit(1);
       if (!updated) return jsonResponse({ error: "Agency not found" }, 404);
-      return jsonResponse(updated);
+      await recordAdminAudit("AGENCY_UPDATED", `agency:${id} queued_domains:${queuedPendingDomains.join(",")}`, currentStaffAuth?.username || "admin", clientIp(request));
+      return jsonResponse({ ...updated, pending_domains_submitted: queuedPendingDomains });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  // ─── 10b. Independent Agency Domain Verification Workflow ───────────────────
+  if (pathname === "/api/v1/admin/domain-verifications" && method === "GET") {
+    try {
+      await ensureAdminSecurityTables();
+      const statusFilter = (url.searchParams.get("status") || "").toLowerCase().trim();
+      const agencyIdFilter = url.searchParams.get("agency_id") ? parseInt(url.searchParams.get("agency_id")!, 10) : null;
+      if (statusFilter && statusFilter !== "all" && !(VALID_DOMAIN_STATUSES as readonly string[]).includes(statusFilter)) {
+        return jsonResponse({ error: `Invalid domain verification status: ${statusFilter}` }, 400);
+      }
+      const rowsRes = await client.execute({
+        sql: `SELECT v.*, a.name AS agency_name, a.acronym AS agency_acronym, a.slug AS agency_slug
+              FROM agency_domain_verifications v
+              LEFT JOIN agencies a ON a.id = v.agency_id
+              ORDER BY CASE v.status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 WHEN 'revoked' THEN 2 ELSE 3 END,
+                       v.updated_at DESC`,
+        args: [],
+      });
+      const allRows = (rowsRes.rows as any[]).map((r) => ({
+        id: Number(r.id),
+        agency_id: Number(r.agency_id),
+        agency_name: String(r.agency_name || ""),
+        agency_acronym: String(r.agency_acronym || ""),
+        agency_slug: String(r.agency_slug || ""),
+        domain: String(r.domain),
+        status: String(r.status) as DomainVerificationStatus,
+        submitted_by: String(r.submitted_by || ""),
+        submitted_at: String(r.submitted_at || ""),
+        reviewed_by: r.reviewed_by ? String(r.reviewed_by) : null,
+        reviewed_at: r.reviewed_at ? String(r.reviewed_at) : null,
+        evidence_url: r.evidence_url ? String(r.evidence_url) : null,
+        evidence_notes: r.evidence_notes ? String(r.evidence_notes) : null,
+        reason: r.reason ? String(r.reason) : null,
+        updated_at: String(r.updated_at || ""),
+      }));
+      const counts = {
+        pending: allRows.filter((r) => r.status === "pending").length,
+        approved: allRows.filter((r) => r.status === "approved").length,
+        rejected: allRows.filter((r) => r.status === "rejected").length,
+        revoked: allRows.filter((r) => r.status === "revoked").length,
+      };
+      const filtered = allRows.filter(
+        (r) =>
+          (!statusFilter || statusFilter === "all" || r.status === statusFilter) &&
+          (!agencyIdFilter || r.agency_id === agencyIdFilter),
+      );
+      return jsonResponse({ results: filtered, count: filtered.length, counts });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/agencies\/(\d+)\/domains$/) && method === "POST") {
+    const agencyId = parseInt(pathname.match(/^\/api\/v1\/admin\/agencies\/(\d+)\/domains$/)![1], 10);
+    try {
+      const [ag] = await db.select().from(agencies).where(eq(agencies.id, agencyId)).limit(1);
+      if (!ag) return jsonResponse({ error: "Agency not found." }, 404);
+      const body = await request.json().catch(() => ({}));
+      const evidenceUrl = String(body.evidence_url || "").trim() || null;
+      if (evidenceUrl && !isSafeExternalHttpUrl(evidenceUrl)) {
+        return jsonResponse({ error: "evidence_url must be a valid http(s) URL." }, 400);
+      }
+      const submitted = await submitPendingDomainVerification({
+        agencyId,
+        rawDomain: String(body.domain || ""),
+        submittedBy: currentStaffAuth?.username || "admin",
+        evidenceUrl,
+        evidenceNotes: body.evidence_notes ? String(body.evidence_notes).trim() : null,
+      });
+      if (!submitted.ok) return jsonResponse({ error: submitted.error }, 400);
+      await recordAdminAudit(
+        "AGENCY_DOMAIN_SUBMITTED",
+        `agency:${agencyId} domain:${submitted.domain} status:${submitted.status}`,
+        currentStaffAuth?.username || "admin",
+        clientIp(request),
+      );
+      return jsonResponse({
+        detail: submitted.status === "approved"
+          ? `Domain ${submitted.domain} is already approved for ${ag.acronym}.`
+          : `Domain ${submitted.domain} submitted for independent verification.`,
+        verification: {
+          id: submitted.id,
+          agency_id: agencyId,
+          domain: submitted.domain,
+          status: submitted.status,
+        },
+      }, 201);
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/domain-verifications\/(\d+)\/review$/) && method === "POST") {
+    const verificationId = parseInt(pathname.match(/^\/api\/v1\/admin\/domain-verifications\/(\d+)\/review$/)![1], 10);
+    try {
+      // Independent verification gate: requires domains:approve (Super Admin or Administrator).
+      if (!currentStaffAuth || !hasAdminPermission(currentStaffAuth.role, "domains:approve")) {
+        await recordAdminAudit("AGENCY_DOMAIN_REVIEW_FORBIDDEN", `verification:${verificationId}`, currentStaffAuth?.username || "unknown", clientIp(request));
+        return jsonResponse({ detail: "Only authorized administrators may approve, reject, or revoke official agency domains." }, 403);
+      }
+      await ensureAdminSecurityTables();
+      const body = await request.json().catch(() => ({}));
+      const nextStatus = String(body.status || "").toLowerCase().trim() as DomainVerificationStatus;
+      if (!(VALID_REVIEW_TRANSITIONS as readonly string[]).includes(nextStatus)) {
+        return jsonResponse({ error: "status must be one of: approved, rejected, revoked." }, 400);
+      }
+      const evidenceUrl = body.evidence_url !== undefined ? (String(body.evidence_url || "").trim() || null) : undefined;
+      if (evidenceUrl && !isSafeExternalHttpUrl(evidenceUrl)) {
+        return jsonResponse({ error: "evidence_url must be a valid http(s) URL." }, 400);
+      }
+      const reason = String(body.reason || "").trim().slice(0, 500) || null;
+      if ((nextStatus === "rejected" || nextStatus === "revoked") && !reason) {
+        return jsonResponse({ error: `A reason is required when marking a domain as ${nextStatus}.` }, 400);
+      }
+      const evidenceNotes = body.evidence_notes !== undefined ? (String(body.evidence_notes || "").trim().slice(0, 1000) || null) : undefined;
+
+      const foundRes = await client.execute({
+        sql: "SELECT * FROM agency_domain_verifications WHERE id = ? LIMIT 1",
+        args: [verificationId],
+      });
+      const row: any = foundRes.rows[0];
+      if (!row) return jsonResponse({ error: "Domain verification record not found." }, 404);
+
+      const agencyId = Number(row.agency_id);
+      const domain = String(row.domain);
+      const [ag] = await db.select().from(agencies).where(eq(agencies.id, agencyId)).limit(1);
+      if (!ag) return jsonResponse({ error: "Associated agency not found." }, 404);
+
+      const reviewer = currentStaffAuth.username;
+      const nowIso = new Date().toISOString();
+      await client.execute({
+        sql: `UPDATE agency_domain_verifications
+              SET status = ?,
+                  reviewed_by = ?,
+                  reviewed_at = ?,
+                  evidence_url = COALESCE(?, evidence_url),
+                  evidence_notes = COALESCE(?, evidence_notes),
+                  reason = ?,
+                  updated_at = ?
+              WHERE id = ?`,
+        args: [
+          nextStatus,
+          reviewer,
+          nowIso,
+          evidenceUrl === undefined ? null : evidenceUrl,
+          evidenceNotes === undefined ? null : evidenceNotes,
+          reason,
+          nowIso,
+          verificationId,
+        ],
+      });
+
+      const currentDomains = parseOfficialDomains(ag.officialDomains);
+      const nextDomains = nextStatus === "approved"
+        ? addApprovedDomain(currentDomains, domain)
+        : removeApprovedDomain(currentDomains, domain);
+      await db.update(agencies).set({
+        officialDomains: JSON.stringify(nextDomains),
+        updatedAt: nowIso,
+      }).where(eq(agencies.id, agencyId));
+
+      const selfReviewed = String(row.submitted_by || "").toLowerCase() === reviewer.toLowerCase();
+      await recordAdminAudit(
+        `AGENCY_DOMAIN_${nextStatus.toUpperCase()}`,
+        `verification:${verificationId} agency:${agencyId} domain:${domain}${selfReviewed ? " self_reviewed:true" : ""}${reason ? ` reason:${reason}` : ""}`,
+        reviewer,
+        clientIp(request),
+      );
+
+      return jsonResponse({
+        detail: `Domain ${domain} marked as ${nextStatus}.`,
+        verification: {
+          id: verificationId,
+          agency_id: agencyId,
+          domain,
+          status: nextStatus,
+          reviewed_by: reviewer,
+          reviewed_at: nowIso,
+          reason,
+        },
+        official_domains: nextDomains,
+      });
     } catch (err: any) {
       return serverError(err);
     }
@@ -4509,6 +6289,7 @@ if (
         return jsonResponse({ error: "No updatable fields provided" }, 400);
       }
       await db.update(portals).set(updateData).where(eq(portals.id, id));
+      await recordAdminAudit("PORTAL_UPDATED", `portal:${id}`, currentStaffAuth?.username || "admin", clientIp(request));
       const [updated] = await db.select().from(portals).where(eq(portals.id, id)).limit(1);
       if (!updated) {
         return jsonResponse({ error: "Portal not found" }, 404);
@@ -4866,11 +6647,23 @@ if (
       return serverError(err);
     }
   }
-  // Delete a web user (staff only)
+  // Delete a registered user or subscriber (Super Admin only via users:delete)
   if (pathname.match(/^\/api\/v1\/admin\/users\/(\d+)$/) && method === "DELETE") {
-    // Staff auth is enforced for all /api/v1/admin/ routes by the guard in handleApiRequest.
     const userId = parseInt(pathname.match(/^\/api\/v1\/admin\/users\/(\d+)$/)![1], 10);
+    const userType = (url.searchParams.get("user_type") || "WEB").toUpperCase().trim();
     try {
+      if (userType === "TELEGRAM") {
+        const res = await client.execute({ sql: "DELETE FROM users WHERE telegram_id = ? OR id = ?", args: [userId, userId] });
+        if ((res.rowsAffected ?? 0) === 0) return jsonResponse({ error: "Telegram subscriber not found" }, 404);
+        await recordAdminAudit("USER_DELETED", `telegram_user:${userId}`, currentStaffAuth?.username || "admin", clientIp(request));
+        return jsonResponse({ ok: true, id: userId, user_type: "TELEGRAM" });
+      }
+      if (userType === "KEYWORD_SUBSCRIBER" || userType === "KEYWORD") {
+        const res = await client.execute({ sql: "DELETE FROM keyword_subscriptions WHERE id = ?", args: [userId] });
+        if ((res.rowsAffected ?? 0) === 0) return jsonResponse({ error: "Keyword subscription not found" }, 404);
+        await recordAdminAudit("USER_DELETED", `keyword_subscription:${userId}`, currentStaffAuth?.username || "admin", clientIp(request));
+        return jsonResponse({ ok: true, id: userId, user_type: "KEYWORD_SUBSCRIBER" });
+      }
       const userRes = await client.execute({ sql: "SELECT id, email, is_staff, is_superuser FROM auth_user WHERE id = ?", args: [userId] });
       if (userRes.rows.length === 0) {
         return jsonResponse({ error: "User not found" }, 404);
@@ -4879,9 +6672,6 @@ if (
       if (target.is_staff === 1 || target.is_staff === true || target.is_superuser === 1 || target.is_superuser === true) {
         return jsonResponse({ error: "Staff and superuser accounts cannot be deleted" }, 403);
       }
-      // Remove every dependent row, not just the login: saved jobs,
-      // notifications, push subscriptions, email deliveries and web profile.
-      // Tables are checked first so a missing legacy table cannot fail the batch.
       const existingTables = new Set(
         ((await client.execute("SELECT name FROM sqlite_master WHERE type = 'table'").catch(() => ({ rows: [] }))).rows as any[]).map((r) => String(r.name)),
       );
@@ -4906,7 +6696,183 @@ if (
       deletes.push({ sql: "DELETE FROM auth_user WHERE id = ?", args: [userId] });
       await client.batch(deletes);
       await recordAdminAudit("USER_DELETED", `web_user:${userId}`, currentStaffAuth?.username || "admin", clientIp(request));
-      return jsonResponse({ ok: true, id: userId });
+      return jsonResponse({ ok: true, id: userId, user_type: "WEB" });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  // ─── 12b. Staff Role Management (Super Admin only) ─────────────────────────
+  if (pathname === "/api/v1/admin/staff" && method === "GET") {
+    try {
+      await ensureAdminSecurityTables();
+      const rowsRes = await client.execute({
+        sql: `SELECT u.id, u.username, u.email, u.first_name, u.last_name, u.is_active, u.is_staff, u.is_superuser, u.last_login, u.date_joined,
+                     r.role AS stored_role, r.updated_at AS role_updated_at,
+                     COALESCE(m.is_enabled, 0) AS mfa_enabled
+              FROM auth_user u
+              LEFT JOIN staff_roles r ON r.user_id = u.id
+              LEFT JOIN staff_mfa m ON m.user_id = u.id
+              WHERE u.is_staff = 1 OR u.is_superuser = 1
+              ORDER BY u.is_superuser DESC, u.id ASC`,
+        args: [],
+      });
+      const results = (rowsRes.rows as any[]).map((u) => {
+        const role = resolveEffectiveAdminRole({
+          isSuperuser: Boolean(u.is_superuser),
+          storedRole: u.stored_role ? String(u.stored_role) : null,
+        });
+        return {
+          id: Number(u.id),
+          username: String(u.username || ""),
+          email: String(u.email || ""),
+          first_name: String(u.first_name || ""),
+          last_name: String(u.last_name || ""),
+          is_active: u.is_active !== 0,
+          is_superuser: Boolean(u.is_superuser),
+          role,
+          role_label: ADMIN_ROLE_LABELS[role],
+          mfa_enabled: Number(u.mfa_enabled) === 1,
+          last_login: u.last_login || null,
+          date_joined: u.date_joined || null,
+          role_updated_at: u.role_updated_at || null,
+        };
+      });
+      return jsonResponse({
+        results,
+        count: results.length,
+        available_roles: ADMIN_ROLES.map((r) => ({ key: r, label: ADMIN_ROLE_LABELS[r] })),
+      });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (
+    (pathname.match(/^\/api\/v1\/admin\/staff\/(\d+)\/role$/) ||
+      pathname.match(/^\/api\/v1\/admin\/users\/(\d+)\/role$/)) &&
+    method === "PATCH"
+  ) {
+    const match = pathname.match(/^\/api\/v1\/admin\/(?:staff|users)\/(\d+)\/role$/)!;
+    const targetUserId = parseInt(match[1], 10);
+    try {
+      await ensureAdminSecurityTables();
+      const body = await request.json().catch(() => ({}));
+      const nextRole = String(body.role || "").trim();
+      if (!isValidAdminRole(nextRole)) {
+        return jsonResponse({ error: `Invalid role. Must be one of: ${ADMIN_ROLES.join(", ")}.` }, 400);
+      }
+      const targetRes = await client.execute({
+        sql: "SELECT id, username, email, is_staff, is_superuser FROM auth_user WHERE id = ? LIMIT 1",
+        args: [targetUserId],
+      });
+      const target: any = targetRes.rows[0];
+      if (!target || (!target.is_staff && !target.is_superuser)) {
+        return jsonResponse({ error: "Staff account not found." }, 404);
+      }
+      const currentTargetRole = await getEffectiveRoleForStaff(targetUserId, Boolean(target.is_superuser));
+
+      // Prevent owner self-lockout and ensure at least one Super Admin always exists
+      if (targetUserId === currentStaffAuth?.id && nextRole !== "super_admin") {
+        return jsonResponse({ error: "You cannot demote your own Super Admin role." }, 400);
+      }
+      if (currentTargetRole === "super_admin" && nextRole !== "super_admin") {
+        const allStaffRes = await client.execute(
+          `SELECT u.id, u.is_superuser, r.role AS stored_role
+           FROM auth_user u
+           LEFT JOIN staff_roles r ON r.user_id = u.id
+           WHERE (u.is_staff = 1 OR u.is_superuser = 1) AND u.is_active != 0`,
+        );
+        const superAdminCount = (allStaffRes.rows as any[]).filter(
+          (row) =>
+            resolveEffectiveAdminRole({
+              isSuperuser: Boolean(row.is_superuser),
+              storedRole: row.stored_role ? String(row.stored_role) : null,
+            }) === "super_admin",
+        ).length;
+        if (superAdminCount <= 1) {
+          return jsonResponse({ error: "Cannot demote the last active Super Admin." }, 400);
+        }
+      }
+
+      const nowIso = new Date().toISOString();
+      await client.execute({
+        sql: `INSERT INTO staff_roles (user_id, role, assigned_by, updated_at)
+              VALUES (?, ?, ?, ?)
+              ON CONFLICT(user_id) DO UPDATE SET
+                role = excluded.role,
+                assigned_by = excluded.assigned_by,
+                updated_at = excluded.updated_at`,
+        args: [targetUserId, nextRole, currentStaffAuth!.id, nowIso],
+      });
+      await recordAdminAudit(
+        "ADMIN_ROLE_UPDATED",
+        `staff:${targetUserId} (${target.username}) ${currentTargetRole}->${nextRole}`,
+        currentStaffAuth!.username,
+        clientIp(request),
+      );
+      return jsonResponse({
+        detail: `Role for ${target.username} updated to ${ADMIN_ROLE_LABELS[nextRole]}.`,
+        user_id: targetUserId,
+        role: nextRole,
+        role_label: ADMIN_ROLE_LABELS[nextRole],
+        permissions: getPermissionsForRole(nextRole),
+      });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  // ─── 12c. Paginated Admin Audit Logs (audit:read) ───────────────────────────
+  if (pathname === "/api/v1/admin/audit-logs" && method === "GET") {
+    try {
+      const actionFilter = (url.searchParams.get("action") || "").trim();
+      const actorFilter = (url.searchParams.get("actor") || "").trim();
+      const searchFilter = (url.searchParams.get("search") || "").trim().toLowerCase();
+      const page = Math.max(1, parseInt(url.searchParams.get("page") || "1", 10) || 1);
+      const pageSize = Math.min(200, Math.max(1, parseInt(url.searchParams.get("page_size") || "50", 10) || 50));
+      const offset = (page - 1) * pageSize;
+
+      const clauses: string[] = [];
+      const args: any[] = [];
+      if (actionFilter) {
+        clauses.push("action = ?");
+        args.push(actionFilter);
+      }
+      if (actorFilter) {
+        clauses.push("LOWER(COALESCE(actor, '')) = LOWER(?)");
+        args.push(actorFilter);
+      }
+      if (searchFilter) {
+        const pat = `%${searchFilter}%`;
+        clauses.push("(LOWER(action) LIKE ? OR LOWER(COALESCE(details, '')) LIKE ? OR LOWER(COALESCE(actor, '')) LIKE ?)");
+        args.push(pat, pat, pat);
+      }
+      const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
+      const [countRes, rowsRes] = await Promise.all([
+        client.execute({ sql: `SELECT COUNT(*) AS c FROM audit_logs ${whereSql}`, args }),
+        client.execute({
+          sql: `SELECT id, action, details, actor, ip_address, created_at
+                FROM audit_logs ${whereSql}
+                ORDER BY id DESC LIMIT ? OFFSET ?`,
+          args: [...args, pageSize, offset],
+        }),
+      ]);
+      const total = Number((countRes.rows[0] as any)?.c || 0);
+      return jsonResponse({
+        results: (rowsRes.rows as any[]).map((r) => ({
+          id: Number(r.id),
+          action: String(r.action || ""),
+          details: String(r.details || ""),
+          actor: String(r.actor || "System"),
+          ip_address: r.ip_address ? String(r.ip_address) : null,
+          created_at: r.created_at || null,
+        })),
+        count: total,
+        page,
+        page_size: pageSize,
+        total_pages: Math.max(1, Math.ceil(total / pageSize)),
+      });
     } catch (err: any) {
       return serverError(err);
     }
@@ -5044,6 +7010,7 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
   headers.append("vary", "Origin");
   if (ALLOWED_CORS_ORIGINS.has(origin)) {
     headers.set("access-control-allow-origin", origin);
+    headers.set("access-control-allow-credentials", "true");
   }
   if (!headers.has("cache-control")) {
     const isPrivatePath =

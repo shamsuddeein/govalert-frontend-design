@@ -13,10 +13,10 @@ import {
   FileText,
   LayoutDashboard,
   BarChart3,
+  Landmark,
 } from "lucide-react";
 import {
   adminApi,
-  isAdminAuthenticated,
   getAdminUser,
   type AdminUser,
 } from "../lib/adminApi";
@@ -39,24 +39,48 @@ function AdminLayout() {
   const [user, setUser] = useState<AdminUser | null>(null);
   const [authReady, setAuthReady] = useState<boolean>(false);
 
-  // 1. Auth Guard for all /admin/* except /admin/login (client-only so SSR never leaks shell)
+  // 1. Auth Guard for all /admin/* except /admin/login (verifies HttpOnly cookie session via /auth/me/)
   useEffect(() => {
     if (isLoginPage) {
       setAuthReady(true);
       return;
     }
-    if (!isAdminAuthenticated()) {
-      setAuthReady(false);
-      navigate({ to: "/admin/login" });
-      return;
+
+    let cancelled = false;
+    const cached = getAdminUser();
+    if (cached) {
+      setUser(cached);
     }
-    setUser(getAdminUser());
-    setAuthReady(true);
-  }, [isLoginPage, navigate, location.pathname]);
+
+    const verifySession = async () => {
+      try {
+        const me = await adminApi.getMe();
+        if (cancelled) return;
+        if (!me) {
+          setAuthReady(false);
+          setUser(null);
+          navigate({ to: "/admin/login" });
+          return;
+        }
+        setUser(me);
+        setAuthReady(true);
+      } catch {
+        if (cancelled) return;
+        setAuthReady(false);
+        setUser(null);
+        navigate({ to: "/admin/login" });
+      }
+    };
+
+    void verifySession();
+    return () => {
+      cancelled = true;
+    };
+  }, [isLoginPage, navigate]);
 
   // 2. Poll pending alerts count every 30 seconds
   useEffect(() => {
-    if (isLoginPage || !authReady || !isAdminAuthenticated()) return;
+    if (isLoginPage || !authReady || !user) return;
 
     const fetchStats = async () => {
       try {
@@ -73,11 +97,12 @@ function AdminLayout() {
     fetchStats();
     const interval = setInterval(fetchStats, 30000);
     return () => clearInterval(interval);
-  }, [isLoginPage, authReady]);
+  }, [isLoginPage, authReady, user]);
 
   // Sync user state & theme preference on navigation
   useEffect(() => {
-    setUser(getAdminUser());
+    const cached = getAdminUser();
+    if (cached) setUser(cached);
     try {
       const savedTheme = localStorage.getItem("theme");
       if (savedTheme === "dark") {
@@ -112,50 +137,70 @@ function AdminLayout() {
     );
   }
 
+  const hasPerm = (perm?: string) => {
+    if (!perm) return true;
+    if (!user?.permissions) return true;
+    return user.permissions.includes(perm);
+  };
+
   const navItems = [
     {
       label: "Dashboard",
       to: "/admin",
       icon: LayoutDashboard,
       exact: true,
+      permission: "dashboard:read",
     },
     {
       label: "Analytics",
       to: "/admin/analytics",
       icon: BarChart3,
+      permission: "analytics:read",
     },
     {
       label: "Alert Queue",
       to: "/admin/alerts",
       icon: ShieldAlert,
       badge: pendingCount > 0 ? pendingCount : null,
+      permission: "alerts:read",
     },
     {
       label: "Post New Job",
       to: "/admin/jobs-create",
       icon: PlusCircle,
+      permission: "alerts:create",
     },
     {
       label: "Agencies",
       to: "/admin/agencies",
       icon: Building2,
+      permission: "agencies:read",
+    },
+    {
+      label: "Institutions",
+      to: "/admin/institutions",
+      icon: Landmark,
+      permission: "institutions:read",
     },
     {
       label: "Blog Posts",
       to: "/admin/blog",
       icon: FileText,
+      permission: "blog:read",
     },
     {
       label: "Users",
       to: "/admin/users",
       icon: Users,
+      permission: "users:read",
     },
     {
       label: "Security",
       to: "/admin/security",
       icon: ShieldCheck,
+      permission: "security:self",
     },
-  ];
+  ].filter((item) => hasPerm(item.permission));
 
   return (
     <div className="min-h-screen bg-background dark:bg-[#0a2416] text-foreground font-sans antialiased flex flex-col">
@@ -252,9 +297,16 @@ function AdminLayout() {
           <div className="p-3 border-t border-border dark:border-white/10 bg-muted/30 dark:bg-white/5">
             <div className="flex items-center justify-between px-3 py-2 rounded-[6px] bg-card dark:bg-white/5 border border-border dark:border-white/10">
               <div className="overflow-hidden pr-2">
-                <span className="block text-xs font-semibold text-foreground dark:text-white truncate font-sans">
-                  {user?.username || "Staff Admin"}
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <span className="block text-xs font-semibold text-foreground dark:text-white truncate font-sans">
+                    {user?.username || "Staff Admin"}
+                  </span>
+                  {user?.role_label && (
+                    <span className="shrink-0 rounded bg-[#0e311d]/10 dark:bg-[#d3ab56]/20 text-[#0e311d] dark:text-[#d3ab56] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide">
+                      {user.role_label}
+                    </span>
+                  )}
+                </div>
                 {user?.email && (
                   <span
                     title={user.email}
@@ -290,7 +342,9 @@ function AdminLayout() {
             </div>
 
             <div className="flex items-center gap-3 text-xs font-sans">
-              <ThemeToggle />
+              <span className="hidden md:inline-flex">
+                <ThemeToggle />
+              </span>
               <div
                 className={cn(
                   "flex items-center gap-2 px-2.5 py-1 rounded-[6px] border font-sans text-[11px] font-semibold",

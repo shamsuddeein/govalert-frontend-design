@@ -1,10 +1,7 @@
 /**
  * RecruitmentAlert Admin API Client Module
- * Communicates with /api/v1/admin/* endpoints.
- * 
- * Tradeoff Note: Storing JWT tokens in localStorage is used here as a client-side fallback
- * for cross-origin SPA requests. For higher security in production environments, httpOnly
- * cookies set by backend API responses are recommended.
+ * Communicates with /api/v1/admin/* endpoints using HttpOnly session cookies
+ * (`credentials: "include"`). Access/refresh JWTs are never persisted to localStorage.
  */
 
 const DEFAULT_BACKEND_URL = "";
@@ -21,6 +18,66 @@ export interface AdminUser {
   last_name?: string;
   is_staff?: boolean;
   is_superuser: boolean;
+  role?: "super_admin" | "administrator" | "editor" | "content_manager" | "read_only";
+  role_label?: string;
+  permissions?: string[];
+  mfa_enabled?: boolean;
+}
+
+export interface AdminStaffRecord {
+  id: number;
+  username: string;
+  email: string;
+  first_name: string;
+  last_name: string;
+  is_active: boolean;
+  is_superuser: boolean;
+  role: "super_admin" | "administrator" | "editor" | "content_manager" | "read_only";
+  role_label: string;
+  mfa_enabled: boolean;
+  last_login: string | null;
+  date_joined: string | null;
+  role_updated_at: string | null;
+}
+
+export type AdminLoginResponse =
+  | {
+      mfa_required: true;
+      mfa_challenge: string;
+      detail: string;
+    }
+  | {
+      mfa_required?: false;
+      access: string;
+      refresh: string;
+      user: AdminUser;
+      session_id?: string;
+    };
+
+export interface AdminMfaStatus {
+  enabled: boolean;
+  recovery_codes_remaining: number;
+  enabled_at: string | null;
+  updated_at: string | null;
+}
+
+export interface AdminMfaSetupResponse {
+  secret: string;
+  otpauth_uri: string;
+  issuer: string;
+  account: string;
+  detail: string;
+}
+
+export interface AdminSessionRecord {
+  id: string;
+  family_id: string;
+  ip_address: string | null;
+  user_agent: string | null;
+  created_at: string;
+  last_used_at: string | null;
+  expires_at: string;
+  is_current: boolean;
 }
 
 export interface AdminUserRecord {
@@ -137,6 +194,64 @@ export interface AdminAlertStats {
   superseded_count?: number;
   avg_review_time_minutes: number;
   oldest_pending_age_hours: number;
+}
+
+export interface AdminDomainVerification {
+  id: number;
+  agency_id: number;
+  agency_name: string;
+  agency_acronym: string;
+  agency_slug: string;
+  domain: string;
+  status: "pending" | "approved" | "rejected" | "revoked";
+  submitted_by: string;
+  submitted_at: string;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  evidence_url: string | null;
+  evidence_notes: string | null;
+  reason: string | null;
+  updated_at: string;
+}
+
+export interface AdminInstitutionRecord {
+  id: number;
+  name: string;
+  abbreviation?: string | null;
+  slug: string;
+  category: string;
+  category_order: number;
+  ownership?: string | null;
+  state?: string | null;
+  lga?: string | null;
+  city?: string | null;
+  official_website?: string | null;
+  recruitment_url?: string | null;
+  recruitment_status?: string | null;
+  source_url: string;
+  source_name?: string | null;
+  last_checked_at?: string | null;
+  agency_slug?: string | null;
+  logo_url?: string | null;
+  review_status: "approved" | "pending" | "rejected";
+  quality_score: number;
+  institution_type?: string | null;
+  publishing_tier: "A" | "B" | "C";
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface AdminInstitutionsResponse {
+  results: AdminInstitutionRecord[];
+  count: number;
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+  counts: Record<string, number>;
+  tier_counts: { A: number; B: number; C: number };
+  status_counts: Record<string, number>;
+  states: string[];
 }
 
 export interface AdminAgency {
@@ -256,58 +371,92 @@ export interface AdminSystemHealth {
   }>;
 }
 
-// ─── Token Management Helpers ──────────────────────────────────────────────────
+// ─── Session & Token Management (HttpOnly cookies primary, memory fallback) ────
 
-export const getAdminAccessToken = (): string | null =>
-  typeof window !== "undefined"
-    ? localStorage.getItem("recruitmentalert_admin_access_token") || localStorage.getItem("govalert_admin_access_token")
-    : null;
+let memoryAdminAccessToken: string | null = null;
+let memoryAdminUser: AdminUser | null = null;
 
-export const getAdminRefreshToken = (): string | null =>
-  typeof window !== "undefined"
-    ? localStorage.getItem("recruitmentalert_admin_refresh_token") || localStorage.getItem("govalert_admin_refresh_token")
-    : null;
+function clearLegacyAdminLocalStorageTokens() {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.removeItem("recruitmentalert_admin_access_token");
+    localStorage.removeItem("recruitmentalert_admin_refresh_token");
+    localStorage.removeItem("govalert_admin_access_token");
+    localStorage.removeItem("govalert_admin_refresh_token");
+  } catch {
+    // ignore storage errors
+  }
+}
 
-export const setAdminTokens = (access: string, refresh: string) => {
-  if (typeof window !== "undefined") {
-    localStorage.setItem("recruitmentalert_admin_access_token", access);
-    localStorage.setItem("recruitmentalert_admin_refresh_token", refresh);
+export const getAdminAccessToken = (): string | null => memoryAdminAccessToken;
+
+// Reads legacy localStorage refresh token only for one-time migration into HttpOnly cookies.
+export const getAdminRefreshToken = (): string | null => {
+  if (typeof window === "undefined") return null;
+  try {
+    return (
+      localStorage.getItem("recruitmentalert_admin_refresh_token") ||
+      localStorage.getItem("govalert_admin_refresh_token")
+    );
+  } catch {
+    return null;
   }
 };
 
+export const setAdminTokens = (access: string, _refresh?: string) => {
+  memoryAdminAccessToken = access || null;
+  // Never persist admin tokens in localStorage; backend sets HttpOnly cookies.
+  clearLegacyAdminLocalStorageTokens();
+};
+
 export const setAdminUser = (user: AdminUser) => {
+  memoryAdminUser = user;
   if (typeof window !== "undefined") {
-    localStorage.setItem("recruitmentalert_admin_user", JSON.stringify(user));
+    try {
+      sessionStorage.setItem("recruitmentalert_admin_user", JSON.stringify(user));
+      localStorage.removeItem("recruitmentalert_admin_user");
+      localStorage.removeItem("govalert_admin_user");
+    } catch {
+      // ignore storage errors
+    }
   }
 };
 
 export const getAdminUser = (): AdminUser | null => {
+  if (memoryAdminUser) return memoryAdminUser;
   if (typeof window === "undefined") return null;
-  const raw = localStorage.getItem("recruitmentalert_admin_user") || localStorage.getItem("govalert_admin_user");
-  if (!raw) return null;
   try {
-    return JSON.parse(raw);
+    const raw =
+      sessionStorage.getItem("recruitmentalert_admin_user") ||
+      localStorage.getItem("recruitmentalert_admin_user") ||
+      localStorage.getItem("govalert_admin_user");
+    if (!raw) return null;
+    memoryAdminUser = JSON.parse(raw);
+    return memoryAdminUser;
   } catch {
     return null;
   }
 };
 
 export const clearAdminTokens = () => {
+  memoryAdminAccessToken = null;
+  memoryAdminUser = null;
+  clearLegacyAdminLocalStorageTokens();
   if (typeof window !== "undefined") {
-    localStorage.removeItem("recruitmentalert_admin_access_token");
-    localStorage.removeItem("recruitmentalert_admin_refresh_token");
-    localStorage.removeItem("recruitmentalert_admin_user");
-    // Legacy fallback keys must go too, or logout does not log out.
-    localStorage.removeItem("govalert_admin_access_token");
-    localStorage.removeItem("govalert_admin_refresh_token");
-    localStorage.removeItem("govalert_admin_user");
+    try {
+      sessionStorage.removeItem("recruitmentalert_admin_user");
+      localStorage.removeItem("recruitmentalert_admin_user");
+      localStorage.removeItem("govalert_admin_user");
+    } catch {
+      // ignore storage errors
+    }
   }
 };
 
-export const isAdminAuthenticated = (): boolean => Boolean(getAdminAccessToken());
+export const isAdminAuthenticated = (): boolean => Boolean(memoryAdminAccessToken || getAdminUser());
 
 // Shared in-flight refresh promise so concurrent admin 401s coalesce cleanly
-let adminRefreshPromise: Promise<string | null> | null = null;
+let adminRefreshPromise: Promise<boolean> | null = null;
 
 // ─── HTTP Request Helper ───────────────────────────────────────────────────────
 
@@ -330,18 +479,19 @@ async function adminRequest<T>(
     const url = `${ADMIN_API_BASE}${endpoint}`;
     const res = await fetch(url, {
       ...options,
+      credentials: "include",
       headers,
     });
 
     // 401 Unauthorized handling: coalesce concurrent refreshes and retry once
-    if (res.status === 401 && !isRetry && !endpoint.includes("/auth/login/")) {
+    if (res.status === 401 && !isRetry && !endpoint.includes("/auth/login")) {
       if (!adminRefreshPromise) {
-        adminRefreshPromise = adminApi.refreshToken().finally(() => {
+        adminRefreshPromise = adminApi.refreshToken().then((refreshed) => Boolean(refreshed)).finally(() => {
           adminRefreshPromise = null;
         });
       }
-      const newAccess = await adminRefreshPromise;
-      if (newAccess) {
+      const refreshed = await adminRefreshPromise;
+      if (refreshed) {
         return adminRequest<T>(endpoint, options, true);
       }
       clearAdminTokens();
@@ -370,9 +520,10 @@ async function adminRequest<T>(
 
 export const adminApi = {
   // Auth
-  login: async (username: string, password: string): Promise<{ access: string; refresh: string; user: AdminUser }> => {
+  login: async (username: string, password: string): Promise<AdminLoginResponse> => {
     const res = await fetch(`${ADMIN_API_BASE}/auth/login/`, {
       method: "POST",
+      credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username, password }),
     });
@@ -389,52 +540,100 @@ export const adminApi = {
       throw new Error(errDetail);
     }
 
+    if (data?.mfa_required) {
+      return data as AdminLoginResponse;
+    }
+
+    setAdminTokens(data.access, data.refresh);
+    setAdminUser(data.user);
+    return data as AdminLoginResponse;
+  },
+
+  verifyMfa: async (
+    mfa_challenge: string,
+    code: string
+  ): Promise<{ access: string; refresh: string; user: AdminUser; session_id?: string }> => {
+    const res = await fetch(`${ADMIN_API_BASE}/auth/mfa/verify/`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mfa_challenge, code }),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(data?.detail || "Invalid authentication or recovery code.");
+    }
     setAdminTokens(data.access, data.refresh);
     setAdminUser(data.user);
     return data;
   },
 
   refreshToken: async (): Promise<string | null> => {
-    const refresh = getAdminRefreshToken();
-    if (!refresh) return null;
-
-    try {
-      const res = await fetch(`${ADMIN_API_BASE}/auth/refresh/`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refresh }),
-      });
-
-      if (!res.ok) return null;
-      const data = await res.json();
-      if (data?.access) {
-        localStorage.setItem("recruitmentalert_admin_access_token", data.access);
-        return data.access;
+    const runRefresh = async (): Promise<string | null> => {
+      // Cross-tab guard: if a sibling tab rotated HttpOnly cookies within the last 4s,
+      // reuse those fresh cookies instead of replaying an already-rotated refresh token.
+      if (typeof window !== "undefined") {
+        try {
+          const lastAt = Number(localStorage.getItem("ra_admin_last_refresh_at") || "0");
+          if (lastAt > 0 && Date.now() - lastAt < 4000) {
+            return "cookie-refreshed";
+          }
+        } catch {
+          // ignore storage errors
+        }
       }
-      return null;
-    } catch {
-      return null;
+      const legacyRefresh = getAdminRefreshToken();
+      try {
+        const res = await fetch(`${ADMIN_API_BASE}/auth/refresh/`, {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(legacyRefresh ? { refresh: legacyRefresh } : {}),
+        });
+
+        if (!res.ok) return null;
+        const data = await res.json();
+        if (data?.access) {
+          setAdminTokens(data.access, data.refresh);
+          try {
+            localStorage.setItem("ra_admin_last_refresh_at", String(Date.now()));
+          } catch {
+            // ignore
+          }
+          return data.access;
+        }
+        return null;
+      } catch {
+        return null;
+      }
+    };
+
+    // Coordinate concurrent multi-tab refreshes via Web Locks API when available
+    if (typeof navigator !== "undefined" && navigator.locks?.request) {
+      return navigator.locks.request("ra_admin_refresh_lock", runRefresh);
     }
+    return runRefresh();
   },
 
   getMe: async (): Promise<AdminUser | null> => {
-    return adminRequest<AdminUser>("/auth/me/");
+    const me = await adminRequest<AdminUser>("/auth/me/");
+    if (me) setAdminUser(me);
+    return me;
   },
 
   logout: async () => {
     const token = getAdminAccessToken();
-    if (token) {
-      try {
-        await fetch(`${BASE_HOST ? BASE_HOST.replace(/\/$/, "") : ""}/api/v1/auth/logout/`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-        });
-      } catch {
-        // Proceed with local token cleanup even if network fails
-      }
+    try {
+      await fetch(`${ADMIN_API_BASE}/auth/logout/`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
+    } catch {
+      // Proceed with local cleanup even if network fails
     }
     clearAdminTokens();
     if (typeof window !== "undefined") {
@@ -443,11 +642,11 @@ export const adminApi = {
   },
 
   changePassword: async (old_password: string, new_password: string): Promise<{ detail: string }> => {
-    const token = getAdminAccessToken();
     const base = BASE_HOST ? BASE_HOST.replace(/\/$/, "") : "";
     const attempt = async (accessToken: string | null) =>
       fetch(`${base}/api/v1/auth/password/change/`, {
         method: "POST",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
           ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
@@ -455,7 +654,7 @@ export const adminApi = {
         body: JSON.stringify({ old_password, new_password }),
       });
 
-    let res = await attempt(token);
+    let res = await attempt(getAdminAccessToken());
     if (res.status === 401) {
       const fresh = await adminApi.refreshToken();
       if (fresh) res = await attempt(fresh);
@@ -464,10 +663,72 @@ export const adminApi = {
     if (!res.ok) {
       throw { status: res.status, message: data?.detail || data?.error || "Failed to update password." };
     }
-    if (data?.access && data?.refresh) {
+    if (data?.access) {
       setAdminTokens(data.access, data.refresh);
     }
     return data;
+  },
+
+  // MFA & Active Session Management
+  getMfaStatus: async (): Promise<AdminMfaStatus> => {
+    const res = await adminRequest<AdminMfaStatus>("/auth/mfa/status/");
+    return res || { enabled: false, recovery_codes_remaining: 0, enabled_at: null, updated_at: null };
+  },
+
+  setupMfa: async (): Promise<AdminMfaSetupResponse> => {
+    const res = await adminRequest<AdminMfaSetupResponse>("/auth/mfa/setup/", { method: "POST" });
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  enableMfa: async (code: string): Promise<{ detail: string; enabled: boolean; recovery_codes: string[] }> => {
+    const res = await adminRequest<{ detail: string; enabled: boolean; recovery_codes: string[] }>("/auth/mfa/enable/", {
+      method: "POST",
+      body: JSON.stringify({ code }),
+    });
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  disableMfa: async (password: string, code: string): Promise<{ detail: string; enabled: boolean }> => {
+    const res = await adminRequest<{ detail: string; enabled: boolean }>("/auth/mfa/disable/", {
+      method: "POST",
+      body: JSON.stringify({ password, code }),
+    });
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  regenerateRecoveryCodes: async (
+    password: string,
+    code: string
+  ): Promise<{ detail: string; recovery_codes: string[] }> => {
+    const res = await adminRequest<{ detail: string; recovery_codes: string[] }>("/auth/mfa/recovery-codes/", {
+      method: "POST",
+      body: JSON.stringify({ password, code }),
+    });
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  getSessions: async (): Promise<{ results: AdminSessionRecord[]; count: number }> => {
+    const res = await adminRequest<{ results: AdminSessionRecord[]; count: number }>("/auth/sessions/");
+    return res || { results: [], count: 0 };
+  },
+
+  revokeSession: async (sessionId: string): Promise<{ detail: string; revoked_session_id: string }> => {
+    const res = await adminRequest<{ detail: string; revoked_session_id: string }>(
+      `/auth/sessions/${encodeURIComponent(sessionId)}/revoke/`,
+      { method: "POST" }
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  revokeAllSessions: async (): Promise<{ detail: string }> => {
+    const res = await adminRequest<{ detail: string }>("/auth/sessions/revoke-all/", { method: "POST" });
+    clearAdminTokens();
+    return res || { detail: "All admin sessions revoked." };
   },
 
   getAnalytics: async (range: string): Promise<any> => {
@@ -638,6 +899,61 @@ export const adminApi = {
     }) as Promise<{ detail: string; is_active: boolean }>;
   },
 
+  // Independent Domain Verification
+  getDomainVerifications: async (params?: {
+    status?: string;
+    agency_id?: number;
+  }): Promise<{
+    results: AdminDomainVerification[];
+    count: number;
+    counts: { pending: number; approved: number; rejected: number; revoked: number };
+  }> => {
+    const q = new URLSearchParams();
+    if (params?.status) q.set("status", params.status);
+    if (params?.agency_id) q.set("agency_id", String(params.agency_id));
+    const res = await adminRequest<{
+      results: AdminDomainVerification[];
+      count: number;
+      counts: { pending: number; approved: number; rejected: number; revoked: number };
+    }>(`/domain-verifications/?${q.toString()}`);
+    return res || { results: [], count: 0, counts: { pending: 0, approved: 0, rejected: 0, revoked: 0 } };
+  },
+
+  submitAgencyDomain: async (
+    agencyId: number,
+    data: { domain: string; evidence_url?: string; evidence_notes?: string }
+  ): Promise<{ detail: string; verification: { id: number; agency_id: number; domain: string; status: string } }> => {
+    const res = await adminRequest<{
+      detail: string;
+      verification: { id: number; agency_id: number; domain: string; status: string };
+    }>(`/agencies/${agencyId}/domains/`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  reviewDomainVerification: async (
+    verificationId: number,
+    data: {
+      status: "approved" | "rejected" | "revoked";
+      reason?: string;
+      evidence_url?: string;
+      evidence_notes?: string;
+    }
+  ): Promise<{ detail: string; official_domains: string[] }> => {
+    const res = await adminRequest<{ detail: string; official_domains: string[] }>(
+      `/domain-verifications/${verificationId}/review/`,
+      {
+        method: "POST",
+        body: JSON.stringify(data),
+      }
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
   // Portals
   getPortals: async (params?: { agency?: string; health_status?: string }): Promise<AdminPortal[]> => {
     const q = new URLSearchParams();
@@ -732,11 +1048,38 @@ export const adminApi = {
       { method: "PATCH" }
     ) as Promise<{ status: string; is_active: boolean }>;
   },
-  deleteUser: async (id: number): Promise<{ ok: boolean; id: number }> => {
+  deleteUser: async (id: number, userType?: string): Promise<{ ok: boolean; id: number }> => {
+    const q = userType ? `?user_type=${encodeURIComponent(userType)}` : "";
     return adminRequest<{ ok: boolean; id: number }>(
-      `/users/${id}`,
+      `/users/${id}${q}`,
       { method: "DELETE" }
-      ) as Promise<{ ok: boolean; id: number }>;
+    ) as Promise<{ ok: boolean; id: number }>;
+  },
+
+  // Staff Roles & RBAC Management (Super Admin only)
+  getStaff: async (): Promise<{
+    results: AdminStaffRecord[];
+    count: number;
+    available_roles: Array<{ key: string; label: string }>;
+  }> => {
+    const res = await adminRequest<{
+      results: AdminStaffRecord[];
+      count: number;
+      available_roles: Array<{ key: string; label: string }>;
+    }>("/staff/");
+    return res || { results: [], count: 0, available_roles: [] };
+  },
+
+  updateStaffRole: async (
+    userId: number,
+    role: string
+  ): Promise<{ detail: string; user_id: number; role: string; role_label: string }> => {
+    const res = await adminRequest<{ detail: string; user_id: number; role: string; role_label: string }>(
+      `/staff/${userId}/role/`,
+      { method: "PATCH", body: JSON.stringify({ role }) }
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
   },
 
   // System Health
@@ -803,6 +1146,76 @@ export const adminApi = {
 
   deleteBlogPost: async (id: number): Promise<void> => {
     await adminRequest(`/blog/${id}/`, { method: "DELETE" });
+  },
+
+  // Institutions Directory Management
+  getInstitutions: async (params?: {
+    search?: string;
+    category?: string;
+    state?: string;
+    tier?: string;
+    review_status?: string;
+    page?: number;
+    page_size?: number;
+  }): Promise<AdminInstitutionsResponse> => {
+    const q = new URLSearchParams();
+    if (params?.search) q.set("search", params.search);
+    if (params?.category) q.set("category", params.category);
+    if (params?.state) q.set("state", params.state);
+    if (params?.tier) q.set("tier", params.tier);
+    if (params?.review_status) q.set("review_status", params.review_status);
+    if (params?.page) q.set("page", String(params.page));
+    if (params?.page_size) q.set("page_size", String(params.page_size));
+    const res = await adminRequest<AdminInstitutionsResponse>(`/institutions/?${q.toString()}`);
+    return (
+      res || {
+        results: [],
+        count: 0,
+        total: 0,
+        page: 1,
+        page_size: 50,
+        total_pages: 1,
+        counts: {},
+        tier_counts: { A: 0, B: 0, C: 0 },
+        status_counts: { approved: 0, pending: 0, rejected: 0 },
+        states: [],
+      }
+    );
+  },
+
+  updateInstitution: async (
+    id: number,
+    data: Partial<{
+      review_status: "approved" | "pending" | "rejected";
+      name: string;
+      abbreviation: string;
+      category: string;
+      state: string;
+      city: string;
+      ownership: string;
+      institution_type: string;
+      official_website: string;
+      recruitment_url: string;
+      agency_slug: string;
+    }>
+  ): Promise<{ ok: boolean; institution: AdminInstitutionRecord | null }> => {
+    const res = await adminRequest<{ ok: boolean; institution: AdminInstitutionRecord | null }>(
+      `/institutions/${id}/`,
+      { method: "PATCH", body: JSON.stringify(data) }
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  importInstitutions: async (
+    payload: { items?: unknown[]; approve?: boolean } = {}
+  ): Promise<{ imported: number; held: number; disambiguated: number; errors: unknown[] }> => {
+    const res = await adminRequest<{ imported: number; held: number; disambiguated: number; errors: unknown[] }>(
+      "/institutions/import/",
+      { method: "POST", body: JSON.stringify(payload) }
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
   },
 
   // Alert Creation

@@ -26,6 +26,11 @@ import { safeExternalUrl } from "../lib/api";
 import { parseDateValue } from "../lib/formatDate";
 import { cn } from "../lib/utils";
 import { AccessibleModal } from "../components/AccessibleModal";
+import {
+  AdminTableScrollContainer,
+  STICKY_ACTIONS_TD_CLASS,
+  STICKY_ACTIONS_TH_CLASS,
+} from "../components/admin/AdminTableWrapper";
 import { ImageUpload } from "../components/admin/ImageUpload";
 
 export const Route = createFileRoute("/admin/alerts")({
@@ -554,18 +559,18 @@ function CompactAlertsTable({
 
   return (
     <div className="bg-card border border-border rounded-[8px] overflow-hidden shadow-sm font-sans">
-      <div className="overflow-x-auto">
+      <AdminTableScrollContainer>
         <table className="w-full text-left text-xs">
           <thead className="bg-muted border-b border-border text-muted-foreground font-sans font-semibold uppercase tracking-wider">
             <tr>
-              <th className="p-3.5">Ref / ID</th>
+              <th className="p-3.5 whitespace-nowrap">Ref / ID</th>
               <th className="p-3.5">Title</th>
-              <th className="p-3.5">Agency</th>
-              <th className="p-3.5">AI Class</th>
-              <th className="p-3.5">Trust</th>
-              <th className="p-3.5">Verified By</th>
-              <th className="p-3.5">Verified At</th>
-              <th className="p-3.5 text-right">Actions</th>
+              <th className="p-3.5 whitespace-nowrap">Agency</th>
+              <th className="p-3.5 whitespace-nowrap">AI Class</th>
+              <th className="p-3.5 whitespace-nowrap">Trust</th>
+              <th className="p-3.5 whitespace-nowrap">Verified By</th>
+              <th className="p-3.5 whitespace-nowrap">Verified At</th>
+              <th className={cn("p-3 md:p-3.5 text-right whitespace-nowrap", STICKY_ACTIONS_TH_CLASS)}>Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border text-foreground">
@@ -573,39 +578,45 @@ function CompactAlertsTable({
               const isExpanded = expandedId === alert.id;
               return (
                 <tr key={alert.id} className="hover:bg-muted/40 transition-colors">
-                  <td className="p-3.5 font-mono text-muted-foreground">#{alert.id}</td>
-                  <td className="p-3.5 font-medium text-foreground max-w-xs truncate font-sans">{alert.title}</td>
-                  <td className="p-3.5 font-mono font-bold text-[#0e311d] dark:text-[#d3ab56]">
+                  <td className="p-3.5 font-mono text-muted-foreground whitespace-nowrap">#{alert.id}</td>
+                  <td className="p-3.5 font-medium text-foreground max-w-[170px] sm:max-w-xs truncate font-sans">{alert.title}</td>
+                  <td className="p-3.5 font-mono font-bold text-[#0e311d] dark:text-[#d3ab56] whitespace-nowrap">
                     {alert.agency_acronym || (alert.agency ? alert.agency.acronym : "-")}
                   </td>
-                  <td className="p-3.5 font-sans font-medium text-[12px] text-[#4B5563] dark:text-muted-foreground">
+                  <td className="p-3.5 font-sans font-medium text-[12px] text-[#4B5563] dark:text-muted-foreground whitespace-nowrap">
                     {alert.ai_confidence != null
                       ? `${alert.ai_classification || "MANUAL"} (${alert.ai_confidence}%)`
                       : alert.ai_classification || "MANUAL"}
                   </td>
-                  <td className="p-3.5 font-mono font-bold">{alert.trust_score}/100</td>
-                  <td className="p-3.5 font-sans text-muted-foreground">{alert.verified_by || "N/A"}</td>
-                  <td className="p-3.5 font-mono text-muted-foreground">
+                  <td className="p-3.5 font-mono font-bold whitespace-nowrap">{alert.trust_score}/100</td>
+                  <td className="p-3.5 font-sans text-muted-foreground whitespace-nowrap">{alert.verified_by || "N/A"}</td>
+                  <td className="p-3.5 font-mono text-muted-foreground whitespace-nowrap">
                     {alert.verified_at ? timeAgo(alert.verified_at) : "-"}
                   </td>
-                  <td className="p-3.5 text-right">
+                  <td className={cn("p-2.5 md:p-3.5 text-right whitespace-nowrap", STICKY_ACTIONS_TD_CLASS)}>
                     <div className="flex items-center justify-end gap-1.5">
                       <button
+                        type="button"
                         onClick={() => onEdit(alert)}
                         title="Edit Alert Post"
+                        aria-label={`Edit alert ${alert.id}`}
                         className="p-1.5 text-muted-foreground hover:text-[#0e311d] dark:hover:text-[#d3ab56] rounded bg-background border border-border cursor-pointer transition-colors"
                       >
                         <Pencil className="h-3.5 w-3.5" />
                       </button>
                       <button
+                        type="button"
                         onClick={() => onDelete(alert)}
                         title="Delete Alert Post"
+                        aria-label={`Delete alert ${alert.id}`}
                         className="p-1.5 text-muted-foreground hover:text-destructive rounded bg-background border border-border cursor-pointer transition-colors"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
                       <button
+                        type="button"
                         onClick={() => setExpandedId(isExpanded ? null : alert.id)}
+                        aria-label={isExpanded ? `Collapse alert ${alert.id}` : `Expand alert ${alert.id}`}
                         className="p-1.5 text-muted-foreground hover:text-foreground rounded bg-background border border-border cursor-pointer transition-colors"
                       >
                         {isExpanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
@@ -617,7 +628,7 @@ function CompactAlertsTable({
             })}
           </tbody>
         </table>
-      </div>
+      </AdminTableScrollContainer>
 
       {/* Expanded Detail View */}
       {expandedId !== null && (

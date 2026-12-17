@@ -156,11 +156,24 @@ check("duplicate source URL rejected with 409", dupCreate.status === 409, `statu
 const newId = created.json?.alert?.id;
 check("cover upload stored + URL returned", String(created.json?.alert?.cover_image || "").includes("/api/v1/media/job-cover/"), created.json?.alert?.cover_image || "none");
 
-// 7. Publish with Telegram dry-run (no channel spam).
-const publish = await api(`/api/v1/admin/alerts/${newId}/publish/`, jsonInit("POST", { broadcast: true, dry_run: true }, token));
-check("publish succeeds", publish.status === 200, `status ${publish.status}: ${publish.json?.detail || publish.json?.error || ""}`);
-check("telegram dry-run, no send", publish.json?.telegram?.dryRun === true && publish.json?.telegram?.sent === false, publish.json?.telegram?.detail || "");
-check("publish URL is our job page", String(publish.json?.url || "").includes("/jobs/"), publish.json?.url || "");
+// 7. Dry-run publish builds Telegram preview WITHOUT modifying DB status or publishing publicly,
+//    then real publish (broadcast: false) actually publishes the alert.
+const dryPublish = await api(`/api/v1/admin/alerts/${newId}/publish/`, jsonInit("POST", { broadcast: true, dry_run: true }, token));
+const preList = await api("/api/v1/jobs/");
+const leakedInPublic = (preList.json?.results || []).some((j: any) => j.title === baseJob.title);
+const postDrySingle = await api(`/api/v1/admin/alerts/${newId}/`, { headers: { authorization: `Bearer ${token}` } });
+check("dry_run publish builds preview without publishing or changing DB status",
+  dryPublish.status === 200 &&
+  dryPublish.json?.dry_run === true &&
+  dryPublish.json?.telegram?.dryRun === true &&
+  dryPublish.json?.telegram?.sent === false &&
+  postDrySingle.json?.status === "PENDING" &&
+  !leakedInPublic,
+  `status=${dryPublish.status} dbStatus=${postDrySingle.json?.status} leaked=${leakedInPublic}`);
+check("publish URL is our job page", String(dryPublish.json?.url || "").includes("/jobs/"), dryPublish.json?.url || "");
+
+const publish = await api(`/api/v1/admin/alerts/${newId}/publish/`, jsonInit("POST", { broadcast: false }, token));
+check("real publish succeeds and transitions alert to APPROVED", publish.status === 200 && publish.json?.dry_run === false, `status ${publish.status}: ${publish.json?.detail || publish.json?.error || ""}`);
 
 // 8. Published job appears in public list + detail with cover + trust label.
 const list2 = await api("/api/v1/jobs/");
@@ -354,6 +367,419 @@ const lastOpenIdx = urgencyResults.reduce((acc: number, j: any, idx: number) => 
 check("public jobs sort open jobs before closed jobs by default",
   urgencyList.status === 200 && urgencyResults.length > 0 && (firstClosedIdx === -1 || firstClosedIdx > lastOpenIdx),
   `firstClosed=${firstClosedIdx}, lastOpen=${lastOpenIdx}`);
+
+// 28. Phase A: HttpOnly cookie auth, refresh-token rotation + reuse detection, MFA lifecycle, and session revocation.
+const { generateTotpCode } = await import(pathToFileURL(join(process.cwd(), "server/auth-security.ts")).href);
+const extractCookies = (headers: Headers) => {
+  const list = typeof (headers as any).getSetCookie === "function"
+    ? (headers as any).getSetCookie() as string[]
+    : (headers.get("set-cookie") ? [headers.get("set-cookie")!] : []);
+  return list.map((c) => c.split(";")[0]).join("; ");
+};
+
+const cookieLogin = await api("/api/v1/admin/auth/login", jsonInit("POST", { email: "admin@local.test", password: "local-admin-pass" }));
+const cookieHeader1 = extractCookies(cookieLogin.headers);
+check("admin login sets HttpOnly access and refresh cookies",
+  cookieHeader1.includes("ra_admin_access=") && cookieHeader1.includes("ra_admin_refresh="),
+  cookieHeader1 ? "cookies present" : "missing cookies");
+
+const meViaCookie = await api("/api/v1/admin/auth/me/", { headers: { cookie: cookieHeader1 } });
+check("admin /auth/me authenticates via HttpOnly cookie without Bearer header",
+  meViaCookie.status === 200 && meViaCookie.json?.email === "admin@local.test",
+  `status=${meViaCookie.status}`);
+
+// Refresh rotation
+const refresh1 = await api("/api/v1/admin/auth/refresh/", { method: "POST", headers: { cookie: cookieHeader1, "content-type": "application/json" }, body: "{}" });
+const cookieHeader2 = extractCookies(refresh1.headers);
+const meAfterRotate = await api("/api/v1/admin/auth/me/", { headers: { cookie: cookieHeader2 } });
+check("admin refresh rotates cookies and new session works",
+  refresh1.status === 200 && Boolean(refresh1.json?.access) && meAfterRotate.status === 200,
+  `refresh=${refresh1.status}, me=${meAfterRotate.status}`);
+
+// Refresh reuse detection (replaying cookieHeader1 must revoke family and invalidate cookieHeader2)
+const replayRefresh = await api("/api/v1/admin/auth/refresh/", { method: "POST", headers: { cookie: cookieHeader1, "content-type": "application/json" }, body: "{}" });
+const meAfterReuse = await api("/api/v1/admin/auth/me/", { headers: { cookie: cookieHeader2 } });
+check("reusing rotated refresh token triggers family revocation",
+  replayRefresh.status === 401 && meAfterReuse.status === 401,
+  `replay=${replayRefresh.status}, postReuseMe=${meAfterReuse.status}`);
+
+// Fresh login for MFA + session tests
+const mfaLogin1 = await api("/api/v1/admin/auth/login", jsonInit("POST", { email: "admin@local.test", password: "local-admin-pass" }));
+const mfaCookies1 = extractCookies(mfaLogin1.headers);
+
+const mfaSetup = await api("/api/v1/admin/auth/mfa/setup/", { method: "POST", headers: { cookie: mfaCookies1 } });
+const totpSecret = mfaSetup.json?.secret || "";
+const totpCode1 = totpSecret ? generateTotpCode(totpSecret, Date.now()) : "";
+const mfaEnable = await api("/api/v1/admin/auth/mfa/enable/", {
+  method: "POST",
+  headers: { cookie: mfaCookies1, "content-type": "application/json" },
+  body: JSON.stringify({ code: totpCode1 }),
+});
+const recoveryCodes: string[] = mfaEnable.json?.recovery_codes || [];
+check("admin MFA setup and enable returns 10 recovery codes",
+  mfaSetup.status === 200 && mfaEnable.status === 200 && recoveryCodes.length === 10,
+  `setup=${mfaSetup.status}, enable=${mfaEnable.status}, codes=${recoveryCodes.length}`);
+
+// Login now demands MFA challenge
+const mfaChallengeLogin = await api("/api/v1/admin/auth/login", jsonInit("POST", { email: "admin@local.test", password: "local-admin-pass" }));
+check("MFA-enabled admin login returns challenge instead of tokens",
+  mfaChallengeLogin.status === 200 && mfaChallengeLogin.json?.mfa_required === true && Boolean(mfaChallengeLogin.json?.mfa_challenge) && !mfaChallengeLogin.json?.access,
+  `mfa_required=${mfaChallengeLogin.json?.mfa_required}`);
+
+// Complete login using a single-use recovery code
+const mfaVerifyRecovery = await api("/api/v1/admin/auth/mfa/verify/", jsonInit("POST", {
+  mfa_challenge: mfaChallengeLogin.json?.mfa_challenge,
+  code: recoveryCodes[0],
+}));
+const mfaAuthedCookies = extractCookies(mfaVerifyRecovery.headers);
+check("MFA verification succeeds with single-use recovery code",
+  mfaVerifyRecovery.status === 200 && mfaAuthedCookies.includes("ra_admin_access="),
+  `status=${mfaVerifyRecovery.status}`);
+
+// Reusing the same recovery code must fail
+const mfaChallenge2 = await api("/api/v1/admin/auth/login", jsonInit("POST", { email: "admin@local.test", password: "local-admin-pass" }));
+const mfaReuseRecovery = await api("/api/v1/admin/auth/mfa/verify/", jsonInit("POST", {
+  mfa_challenge: mfaChallenge2.json?.mfa_challenge,
+  code: recoveryCodes[0],
+}));
+check("reused recovery code is rejected",
+  mfaReuseRecovery.status === 401,
+  `status=${mfaReuseRecovery.status}`);
+
+// Active sessions listing + revoke
+const sessionsList = await api("/api/v1/admin/auth/sessions/", { headers: { cookie: mfaAuthedCookies } });
+check("active admin sessions endpoint lists tracked sessions",
+  sessionsList.status === 200 && Array.isArray(sessionsList.json?.results) && sessionsList.json.results.length >= 1,
+  `count=${sessionsList.json?.results?.length}`);
+
+// Disable MFA using another unused recovery code
+const mfaDisable = await api("/api/v1/admin/auth/mfa/disable/", {
+  method: "POST",
+  headers: { cookie: mfaAuthedCookies, "content-type": "application/json" },
+  body: JSON.stringify({ password: "local-admin-pass", code: recoveryCodes[1] }),
+});
+check("admin MFA disable succeeds with password + recovery code",
+  mfaDisable.status === 200 && mfaDisable.json?.enabled === false,
+  `status=${mfaDisable.status}`);
+
+// Logout clears cookies and revokes access
+const logoutRes = await api("/api/v1/admin/auth/logout/", { method: "POST", headers: { cookie: mfaAuthedCookies } });
+const meAfterLogout = await api("/api/v1/admin/auth/me/", { headers: { cookie: mfaAuthedCookies } });
+check("admin logout revokes session and clears cookies",
+  logoutRes.status === 200 && meAfterLogout.status === 401,
+  `logout=${logoutRes.status}, postLogoutMe=${meAfterLogout.status}`);
+
+// 29. Phase B: Independent Agency Domain Verification (prevent self-certification).
+const phaseBLogin = await api("/api/v1/admin/auth/login", jsonInit("POST", { email: "admin@local.test", password: "local-admin-pass" }));
+const phaseBCookies = extractCookies(phaseBLogin.headers);
+
+// Seed a regular non-superuser staff editor to verify they cannot self-approve domains
+const editorSalt = crypto.randomBytes(16).toString("base64");
+const editorHash = crypto.pbkdf2Sync("EditorPass123456", editorSalt, 600000, 32, "sha256").toString("base64");
+await db.execute({
+  sql: "INSERT INTO auth_user (username, email, password, is_active, is_staff, is_superuser) VALUES ('editor_staff', 'editor@local.test', ?, 1, 1, 0)",
+  args: [`pbkdf2_sha256$600000$${editorSalt}$${editorHash}`],
+});
+const editorLogin = await api("/api/v1/admin/auth/login", jsonInit("POST", { email: "editor@local.test", password: "EditorPass123456" }));
+const editorCookies = extractCookies(editorLogin.headers);
+
+// Custom agency CANNOT self-certify domain to publish APPROVED immediately
+const customApprovedAttempt = await api("/api/v1/admin/alerts/", {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    ...baseJob,
+    agency_id: null,
+    custom_agency_name: "Independent Verification Test Commission",
+    custom_agency_acronym: "IVTC",
+    title: "IVTC Recruitment 2026",
+    source_url: "https://careers.ivtc.gov.ng/vacancies/2026",
+    status: "APPROVED",
+  }),
+});
+check("custom agency cannot self-certify official domain to publish APPROVED",
+  customApprovedAttempt.status === 400,
+  `status=${customApprovedAttempt.status}: ${customApprovedAttempt.json?.error || ""}`);
+
+// Verify domain was queued as 'pending' and NOT added to agencies.official_domains
+const dvList = await api("/api/v1/admin/domain-verifications/?status=pending", { headers: { cookie: phaseBCookies } });
+const ivtcPending = (dvList.json?.results || []).find((r: any) => r.domain === "careers.ivtc.gov.ng");
+check("custom agency candidate domain queued as pending verification",
+  dvList.status === 200 && Boolean(ivtcPending) && ivtcPending.status === "pending",
+  ivtcPending ? `id=${ivtcPending.id} status=${ivtcPending.status}` : "not queued");
+
+// Non-superuser staff cannot approve the domain
+const editorApproveAttempt = await api(`/api/v1/admin/domain-verifications/${ivtcPending?.id}/review/`, {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({ status: "approved", evidence_notes: "self-approval attempt" }),
+});
+check("ordinary staff cannot approve official domains (403)",
+  editorApproveAttempt.status === 403,
+  `status=${editorApproveAttempt.status}`);
+
+// Authorized administrator approves the domain with evidence
+const adminApproveDv = await api(`/api/v1/admin/domain-verifications/${ivtcPending?.id}/review/`, {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    status: "approved",
+    evidence_url: "https://careers.ivtc.gov.ng/about",
+    evidence_notes: "Verified against official federal gazette.",
+  }),
+});
+check("authorized admin approves pending domain and syncs official_domains",
+  adminApproveDv.status === 200 && Array.isArray(adminApproveDv.json?.official_domains) && adminApproveDv.json.official_domains.includes("careers.ivtc.gov.ng"),
+  `status=${adminApproveDv.status}`);
+
+// Now publishing on the verified domain succeeds
+const customPostApproval = await api("/api/v1/admin/alerts/", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    ...baseJob,
+    agency_id: ivtcPending?.agency_id,
+    title: "IVTC Recruitment 2026 Verified",
+    source_url: "https://careers.ivtc.gov.ng/vacancies/2026",
+    status: "APPROVED",
+  }),
+});
+check("alert publishes after independent domain approval",
+  customPostApproval.status === 201,
+  `status=${customPostApproval.status}`);
+
+// Revoking the domain removes it from official_domains and blocks subsequent APPROVED alerts
+const adminRevokeDv = await api(`/api/v1/admin/domain-verifications/${ivtcPending?.id}/review/`, {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ status: "revoked", reason: "Domain compromised or expired." }),
+});
+const blockedAfterRevoke = await api("/api/v1/admin/alerts/", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    ...baseJob,
+    agency_id: ivtcPending?.agency_id,
+    title: "IVTC Post-Revoke Attempt 2026",
+    source_url: "https://careers.ivtc.gov.ng/vacancies/2027",
+    status: "APPROVED",
+  }),
+});
+check("revoking a domain removes it and blocks new APPROVED alerts",
+  adminRevokeDv.status === 200 && !(adminRevokeDv.json?.official_domains || []).includes("careers.ivtc.gov.ng") && blockedAfterRevoke.status === 400,
+  `revoke=${adminRevokeDv.status}, blocked=${blockedAfterRevoke.status}`);
+
+// 30. Phase C: Institution pagination, tier reconciliation, and state-aware collision protection.
+const pubInst = await api("/api/v1/institutions?page=1&page_size=10");
+check("public /api/v1/institutions paginates and reconciles tier counts",
+  pubInst.status === 200 &&
+  Array.isArray(pubInst.json?.results) &&
+  pubInst.json.results.length === 10 &&
+  pubInst.json.page === 1 &&
+  pubInst.json.page_size === 10 &&
+  pubInst.json.tier_counts?.A === 291 &&
+  pubInst.json.tier_counts?.B === 3947 &&
+  pubInst.json.tier_counts?.C === 106,
+  `len=${pubInst.json?.results?.length} total=${pubInst.json?.total} tiers=${JSON.stringify(pubInst.json?.tier_counts)}`);
+
+// Import same-name institutions in different states without slugs -> must create two distinct rows
+const collisionImport = await api("/api/v1/admin/institutions/import/", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    items: [
+      {
+        name: "Smoke Test Ministry of Works",
+        category: "state-mda",
+        state: "Lagos",
+        source_url: "https://lagosstate.gov.ng/works",
+      },
+      {
+        name: "Smoke Test Ministry of Works",
+        category: "state-mda",
+        state: "Kaduna",
+        source_url: "https://kdsg.gov.ng/works",
+      },
+      {
+        name: "Smoke Test Ministry of Works",
+        slug: "smoke-test-ministry-of-works-lagos",
+        category: "state-mda",
+        state: "Kano",
+        source_url: "https://kanostate.gov.ng/works",
+      },
+    ],
+  }),
+});
+const adminInstSearch = await api("/api/v1/admin/institutions?search=Smoke%20Test%20Ministry%20of%20Works&page=1&page_size=20", {
+  headers: { cookie: phaseBCookies },
+});
+const matchedStates = (adminInstSearch.json?.results || []).map((r: any) => r.state).sort();
+check("same-name institutions across states preserved without overwrite",
+  collisionImport.status === 200 &&
+  collisionImport.json?.imported === 3 &&
+  collisionImport.json?.disambiguated === 1 &&
+  matchedStates.length === 3 &&
+  matchedStates.join(",") === "Kaduna,Kano,Lagos",
+  `states=${matchedStates.join(",")} disambiguated=${collisionImport.json?.disambiguated}`);
+
+// 31. Phase D: Server-enforced RBAC across all 5 admin roles.
+const superMe = await api("/api/v1/admin/auth/me/", { headers: { cookie: phaseBCookies } });
+const staffListRes = await api("/api/v1/admin/staff/", { headers: { cookie: phaseBCookies } });
+const editorStaffRow = (staffListRes.json?.results || []).find((s: any) => s.username === "editor_staff");
+check("owner resolves to super_admin and can list staff roles",
+  superMe.status === 200 && superMe.json?.role === "super_admin" && staffListRes.status === 200 && Boolean(editorStaffRow),
+  `role=${superMe.json?.role} staffCount=${staffListRes.json?.count}`);
+
+// Owner cannot self-demote
+const selfDemote = await api(`/api/v1/admin/staff/${superMe.json?.id}/role/`, {
+  method: "PATCH",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ role: "editor" }),
+});
+check("super_admin cannot self-demote (400)", selfDemote.status === 400, `status=${selfDemote.status}`);
+
+// Role: read_only -> GET allowed, mutations return 403
+const setReadOnly = await api(`/api/v1/admin/staff/${editorStaffRow?.id}/role/`, {
+  method: "PATCH",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ role: "read_only" }),
+});
+const roAlertsGet = await api("/api/v1/admin/alerts/", { headers: { cookie: editorCookies } });
+const roAlertPost = await api("/api/v1/admin/alerts/", {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({ ...baseJob, title: "RO Blocked", source_url: "https://recruitment.customs.gov.ng/ro-test" }),
+});
+const roBroadcast = await api("/api/v1/admin/broadcast/", {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({ text: "Unauthorized broadcast" }),
+});
+check("read_only role can read alerts (200) but cannot create alerts or broadcast (403)",
+  setReadOnly.status === 200 && roAlertsGet.status === 200 && roAlertPost.status === 403 && roBroadcast.status === 403,
+  `get=${roAlertsGet.status} post=${roAlertPost.status} broadcast=${roBroadcast.status}`);
+
+// Role: content_manager -> can create PENDING draft, blocked from publishing APPROVED or reading users
+await api(`/api/v1/admin/staff/${editorStaffRow?.id}/role/`, {
+  method: "PATCH",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ role: "content_manager" }),
+});
+const cmDraft = await api("/api/v1/admin/alerts/", {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({ ...baseJob, title: "CM Draft Test 2026", status: "PENDING", source_url: "https://recruitment.customs.gov.ng/cm-draft" }),
+});
+const cmPublishBlocked = await api("/api/v1/admin/alerts/", {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({ ...baseJob, title: "CM Publish Blocked 2026", status: "APPROVED", source_url: "https://recruitment.customs.gov.ng/cm-pub" }),
+});
+const cmUsersBlocked = await api("/api/v1/admin/users/", { headers: { cookie: editorCookies } });
+check("content_manager can save PENDING drafts (201) but cannot publish (403) or view users (403)",
+  cmDraft.status === 201 && cmPublishBlocked.status === 403 && cmUsersBlocked.status === 403,
+  `draft=${cmDraft.status} publish=${cmPublishBlocked.status} users=${cmUsersBlocked.status}`);
+
+// Role: administrator -> can view users & approve domains, blocked from managing staff roles & deleting users
+await api(`/api/v1/admin/staff/${editorStaffRow?.id}/role/`, {
+  method: "PATCH",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ role: "administrator" }),
+});
+const adminUsersOk = await api("/api/v1/admin/users/", { headers: { cookie: editorCookies } });
+const adminRoleBlocked = await api(`/api/v1/admin/staff/${superMe.json?.id}/role/`, {
+  method: "PATCH",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({ role: "read_only" }),
+});
+const adminDeleteUserBlocked = await api("/api/v1/admin/users/99999/", {
+  method: "DELETE",
+  headers: { cookie: editorCookies },
+});
+check("administrator can view users (200) but cannot manage staff roles (403) or delete users (403)",
+  adminUsersOk.status === 200 && adminRoleBlocked.status === 403 && adminDeleteUserBlocked.status === 403,
+  `users=${adminUsersOk.status} rolePatch=${adminRoleBlocked.status} delUser=${adminDeleteUserBlocked.status}`);
+
+// 32. Phase E: Body size limits (413), paginated audit logs, persistent rate_limits, and blog partial PUT preservation.
+const oversizedPayload = JSON.stringify({
+  name: "Test",
+  email: "test@example.com",
+  department: "General",
+  subject: "Oversized",
+  message: "A".repeat(300 * 1024),
+});
+const bodyLimitRes = await api("/api/v1/contact", {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: oversizedPayload,
+});
+check("oversized JSON payload (>256 KB) rejected with 413",
+  bodyLimitRes.status === 413,
+  `status=${bodyLimitRes.status}`);
+
+const auditLogsRes = await api("/api/v1/admin/audit-logs?page=1&page_size=25", { headers: { cookie: phaseBCookies } });
+const auditActions = new Set((auditLogsRes.json?.results || []).map((r: any) => r.action));
+check("paginated admin audit logs capture security, RBAC, domain, and publish actions",
+  auditLogsRes.status === 200 &&
+  auditLogsRes.json?.count >= 5 &&
+  auditActions.has("ADMIN_ROLE_UPDATED") &&
+  auditActions.has("ADMIN_ACCESS_DENIED"),
+  `total=${auditLogsRes.json?.count}`);
+
+const rateLimitRows = await count("SELECT COUNT(*) AS c FROM rate_limits");
+check("persistent DB-backed rate_limits table records rate buckets",
+  rateLimitRows >= 1,
+  `buckets=${rateLimitRows}`);
+
+const createdBlogId = blog.json?.id;
+const partialBlogPut = await api(`/api/v1/admin/blog/${createdBlogId}/`, {
+  method: "PUT",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ excerpt: "Updated excerpt only." }),
+});
+check("blog partial PUT preserves is_published when omitted",
+  partialBlogPut.status === 200 && partialBlogPut.json?.is_published === true && partialBlogPut.json?.excerpt === "Updated excerpt only.",
+  `status=${partialBlogPut.status} published=${partialBlogPut.json?.is_published}`);
+
+// 33. Stage 3 Security Hardening: CSRF Origin guard (403/415) & immediate single-session access cookie revocation.
+const csrfBadOrigin = await api("/api/v1/admin/alerts/", {
+  method: "POST",
+  headers: {
+    cookie: phaseBCookies,
+    origin: "https://evil-attacker.example",
+    "content-type": "application/json",
+  },
+  body: JSON.stringify({ title: "CSRF Attempt" }),
+});
+const csrfTextPlain = await api("/api/v1/admin/alerts/", {
+  method: "POST",
+  headers: {
+    cookie: phaseBCookies,
+    origin: ORIGIN,
+    "content-type": "text/plain",
+  },
+  body: JSON.stringify({ title: "CSRF Text Plain Attempt" }),
+});
+check("CSRF guard blocks cross-origin (403) and simple text/plain cookie mutations (415)",
+  csrfBadOrigin.status === 403 && csrfTextPlain.status === 415,
+  `badOrigin=${csrfBadOrigin.status}, textPlain=${csrfTextPlain.status}`);
+
+// Immediate single-session revocation: create a second device session, revoke ONLY it,
+// verify its existing access cookie immediately returns 401 while the first session stays 200!
+const secondDeviceLogin = await api("/api/v1/admin/auth/login", jsonInit("POST", { email: "admin@local.test", password: "local-admin-pass" }));
+const secondDeviceCookies = extractCookies(secondDeviceLogin.headers);
+const secondDeviceSessions = await api("/api/v1/admin/auth/sessions/", { headers: { cookie: secondDeviceCookies } });
+const currentSecondSess = (secondDeviceSessions.json?.results || []).find((s: any) => s.is_current);
+const revokeSecond = await api(`/api/v1/admin/auth/sessions/${currentSecondSess?.id}/revoke/`, {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: "{}",
+});
+const secondMeAfterRevoke = await api("/api/v1/admin/auth/me/", { headers: { cookie: secondDeviceCookies } });
+const firstMeStillAlive = await api("/api/v1/admin/auth/me/", { headers: { cookie: phaseBCookies } });
+check("revoking a single session immediately invalidates its access cookie without affecting sibling sessions",
+  revokeSecond.status === 200 && secondMeAfterRevoke.status === 401 && firstMeStillAlive.status === 200,
+  `revoke=${revokeSecond.status}, revokedMe=${secondMeAfterRevoke.status}, siblingMe=${firstMeStillAlive.status}`);
 
 db.close();
 staticServer.close();
