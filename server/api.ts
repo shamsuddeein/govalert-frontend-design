@@ -1199,6 +1199,39 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
   }
 
 
+  // First-party analytics collector (privacy safe, no raw IP or PII)
+  await client.execute(`CREATE TABLE IF NOT EXISTS analytics_events (id integer PRIMARY KEY AUTOINCREMENT,event text NOT NULL,path text NOT NULL,session_hash text,visitor_hash text,source text,referrer_host text,utm_source text,utm_medium text,utm_campaign text,job_slug text,category text,created_at text NOT NULL DEFAULT CURRENT_TIMESTAMP)`).catch(()=>{});
+  await client.execute(`CREATE INDEX IF NOT EXISTS analytics_events_created_idx ON analytics_events(created_at,event)`).catch(()=>{});
+  if (pathname === "/api/v1/analytics/collect" && method === "POST") {
+    const ua=request.headers.get("user-agent")||"";
+    if(/bot|crawler|spider|headless|lighthouse|pingdom|uptimerobot/i.test(ua)) return jsonResponse({ok:true,ignored:"bot"});
+    if(rateLimited(`analytics:${clientIp(request)}`,120,60000)) return jsonResponse({error:"Too many events"},429);
+    const body=await request.json().catch(()=>({}));
+    const allowed=["page_view","job_view","apply_click","signup_complete","alert_created","telegram_click","institution_search","institution_filter"];
+    const event=allowed.includes(body.event)?body.event:null;
+    const path=typeof body.path==="string"&&body.path.startsWith("/")?body.path.slice(0,200):null;
+    if(!event||!path||path.startsWith("/admin")) return jsonResponse({error:"Invalid event"},400);
+    const clean=(v:any,n=80)=>typeof v==="string"?v.replace(/[^a-zA-Z0-9._\- /]/g,"").slice(0,n):null;
+    const hash=(v:any)=>typeof v==="string"&&v.length>=8&&v.length<=100?crypto.createHash("sha256").update(v).digest("hex"):null;
+    let refHost=null; try{ if(body.referrer) refHost=new URL(String(body.referrer)).hostname.slice(0,100); }catch{}
+    const source=clean(body.utm_source)||refHost||"direct";
+    await client.execute({sql:`INSERT INTO analytics_events(event,path,session_hash,visitor_hash,source,referrer_host,utm_source,utm_medium,utm_campaign,job_slug,category) VALUES(?,?,?,?,?,?,?,?,?,?,?)`,args:[event,path,hash(body.session_id),hash(body.visitor_id),source,refHost,clean(body.utm_source),clean(body.utm_medium),clean(body.utm_campaign),clean(body.job_slug,160),clean(body.category)]});
+    if(Math.random()<0.01) await client.execute(`DELETE FROM analytics_events WHERE created_at < datetime('now','-180 days')`).catch(()=>{});
+    return jsonResponse({ok:true});
+  }
+  if (pathname === "/api/v1/admin/analytics" && method === "GET") {
+    const range=url.searchParams.get("range")==="24h"?1:url.searchParams.get("range")==="30d"?30:7;
+    const since=`-${range} days`;
+    const q=async(sql:string,args:any[]=[since])=>(await client.execute({sql,args}).catch(()=>({rows:[]}))).rows as any[];
+    const totals=(await q(`SELECT COUNT(DISTINCT visitor_hash) visitors,COUNT(DISTINCT session_hash) sessions,SUM(event='page_view') pageviews,SUM(event='job_view') job_views,SUM(event='apply_click') apply_clicks,SUM(event='signup_complete') signups,SUM(event='alert_created') alerts,SUM(event='telegram_click') telegram_clicks FROM analytics_events WHERE created_at>=datetime('now',?)`))[0]||{};
+    const daily=await q(`SELECT date(created_at) day,COUNT(DISTINCT visitor_hash) visitors,COUNT(DISTINCT session_hash) sessions,SUM(event='page_view') pageviews FROM analytics_events WHERE created_at>=datetime('now',?) GROUP BY day ORDER BY day`);
+    const sources=await q(`SELECT COALESCE(source,'direct') source,COUNT(DISTINCT session_hash) sessions,COUNT(*) events FROM analytics_events WHERE created_at>=datetime('now',?) GROUP BY source ORDER BY sessions DESC LIMIT 10`);
+    const pages=await q(`SELECT path,COUNT(*) views,COUNT(DISTINCT visitor_hash) visitors FROM analytics_events WHERE event='page_view' AND created_at>=datetime('now',?) GROUP BY path ORDER BY views DESC LIMIT 15`);
+    const jobs=await q(`SELECT job_slug, SUM(event='job_view') views,SUM(event='apply_click') apply_clicks FROM analytics_events WHERE job_slug IS NOT NULL AND created_at>=datetime('now',?) GROUP BY job_slug ORDER BY views DESC LIMIT 15`);
+    const returning=(await q(`SELECT COUNT(*) returning_visitors FROM (SELECT visitor_hash FROM analytics_events WHERE visitor_hash IS NOT NULL AND created_at>=datetime('now',?) GROUP BY visitor_hash HAVING COUNT(DISTINCT date(created_at))>1)`))[0]||{};
+    return jsonResponse({range_days:range,totals:{...totals,...returning},daily,sources,pages,jobs,ga4:{measurement_id:"G-CG5KWP5BHB",api_configured:Boolean(process.env.GA_PROPERTY_ID&&process.env.GA_SERVICE_ACCOUNT_JSON),realtime_url:"https://analytics.google.com/analytics/web/#/a421223262p570562438/realtime/overview"},retention_days:180});
+  }
+
   // Institutions database (owner order categories 1-9)
   await client.execute(`CREATE TABLE IF NOT EXISTS institutions (id integer PRIMARY KEY AUTOINCREMENT,name text NOT NULL,abbreviation text,slug text NOT NULL UNIQUE,category text NOT NULL,category_order integer NOT NULL,ownership text,state text,lga text,city text,official_website text,recruitment_url text,recruitment_status text NOT NULL DEFAULT 'unknown',source_url text NOT NULL,source_name text,last_checked_at text,agency_slug text,logo_url text,review_status text NOT NULL DEFAULT 'pending',quality_score integer NOT NULL DEFAULT 0,institution_type text,created_at text DEFAULT CURRENT_TIMESTAMP,updated_at text DEFAULT CURRENT_TIMESTAMP)`).catch(()=>{}); await client.execute("ALTER TABLE institutions ADD COLUMN institution_type text").catch(()=>{});
   if (pathname === "/api/v1/institutions" && method === "GET") {

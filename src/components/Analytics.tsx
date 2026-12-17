@@ -2,13 +2,13 @@ import { useEffect, useRef } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { Analytics } from "@vercel/analytics/react";
 import { SpeedInsights } from "@vercel/speed-insights/react";
-import { gaMeasurementId, trackEvent } from "../lib/analytics";
+import { collectFirstParty, gaMeasurementId, trackEvent } from "../lib/analytics";
 export function SiteAnalytics(){
   const gaId = gaMeasurementId();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const firstPath = useRef(true);
   useEffect(()=>{
-    if(firstPath.current){ firstPath.current=false; return; }
+    collectFirstParty("page_view"); if(firstPath.current){ firstPath.current=false; return; }
     const w:any = window;
     try { if (typeof w.gtag === "function") w.gtag("event","page_view",{page_path:pathname,page_location:location.href,page_title:document.title}); } catch {}
   },[pathname]);

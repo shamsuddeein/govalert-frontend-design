@@ -32,6 +32,7 @@ import { Route as UniversityJobsRouteImport } from './routes/university-jobs'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminAgenciesRouteImport } from './routes/admin.agencies'
 import { Route as AdminAlertsRouteImport } from './routes/admin.alerts'
+import { Route as AdminAnalyticsRouteImport } from './routes/admin.analytics'
 import { Route as AdminBlogRouteImport } from './routes/admin.blog'
 import { Route as AdminInstitutionsRouteImport } from './routes/admin.institutions'
 import { Route as AdminJobsCreateRouteImport } from './routes/admin.jobs-create'
@@ -162,6 +163,11 @@ const AdminAlertsRoute = AdminAlertsRouteImport.update({
   path: '/alerts',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminAnalyticsRoute = AdminAnalyticsRouteImport.update({
+  id: '/analytics',
+  path: '/analytics',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminBlogRoute = AdminBlogRouteImport.update({
   id: '/blog',
   path: '/blog',
@@ -256,6 +262,7 @@ export interface FileRoutesByFullPath {
   '/university-jobs': typeof UniversityJobsRoute
   '/admin/agencies': typeof AdminAgenciesRoute
   '/admin/alerts': typeof AdminAlertsRoute
+  '/admin/analytics': typeof AdminAnalyticsRoute
   '/admin/blog': typeof AdminBlogRoute
   '/admin/institutions': typeof AdminInstitutionsRoute
   '/admin/jobs-create': typeof AdminJobsCreateRoute
@@ -292,6 +299,7 @@ export interface FileRoutesByTo {
   '/university-jobs': typeof UniversityJobsRoute
   '/admin/agencies': typeof AdminAgenciesRoute
   '/admin/alerts': typeof AdminAlertsRoute
+  '/admin/analytics': typeof AdminAnalyticsRoute
   '/admin/blog': typeof AdminBlogRoute
   '/admin/institutions': typeof AdminInstitutionsRoute
   '/admin/jobs-create': typeof AdminJobsCreateRoute
@@ -332,6 +340,7 @@ export interface FileRoutesById {
   '/university-jobs': typeof UniversityJobsRoute
   '/admin/agencies': typeof AdminAgenciesRoute
   '/admin/alerts': typeof AdminAlertsRoute
+  '/admin/analytics': typeof AdminAnalyticsRoute
   '/admin/blog': typeof AdminBlogRoute
   '/admin/institutions': typeof AdminInstitutionsRoute
   '/admin/jobs-create': typeof AdminJobsCreateRoute
@@ -373,6 +382,7 @@ export interface FileRouteTypes {
     | '/university-jobs'
     | '/admin/agencies'
     | '/admin/alerts'
+    | '/admin/analytics'
     | '/admin/blog'
     | '/admin/institutions'
     | '/admin/jobs-create'
@@ -409,6 +419,7 @@ export interface FileRouteTypes {
     | '/university-jobs'
     | '/admin/agencies'
     | '/admin/alerts'
+    | '/admin/analytics'
     | '/admin/blog'
     | '/admin/institutions'
     | '/admin/jobs-create'
@@ -448,6 +459,7 @@ export interface FileRouteTypes {
     | '/university-jobs'
     | '/admin/agencies'
     | '/admin/alerts'
+    | '/admin/analytics'
     | '/admin/blog'
     | '/admin/institutions'
     | '/admin/jobs-create'
@@ -655,6 +667,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminAlertsRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/analytics': {
+      id: '/admin/analytics'
+      path: '/analytics'
+      fullPath: '/admin/analytics'
+      preLoaderRoute: typeof AdminAnalyticsRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/blog': {
       id: '/admin/blog'
       path: '/blog'
@@ -759,6 +778,7 @@ declare module '@tanstack/react-router' {
 interface AdminRouteChildren {
   AdminAgenciesRoute: typeof AdminAgenciesRoute
   AdminAlertsRoute: typeof AdminAlertsRoute
+  AdminAnalyticsRoute: typeof AdminAnalyticsRoute
   AdminBlogRoute: typeof AdminBlogRoute
   AdminInstitutionsRoute: typeof AdminInstitutionsRoute
   AdminJobsCreateRoute: typeof AdminJobsCreateRoute
@@ -771,6 +791,7 @@ interface AdminRouteChildren {
 const AdminRouteChildren: AdminRouteChildren = {
   AdminAgenciesRoute: AdminAgenciesRoute,
   AdminAlertsRoute: AdminAlertsRoute,
+  AdminAnalyticsRoute: AdminAnalyticsRoute,
   AdminBlogRoute: AdminBlogRoute,
   AdminInstitutionsRoute: AdminInstitutionsRoute,
   AdminJobsCreateRoute: AdminJobsCreateRoute,

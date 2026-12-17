@@ -12,6 +12,7 @@ import {
   PlusCircle,
   FileText,
   LayoutDashboard,
+  BarChart3,
 } from "lucide-react";
 import {
   adminApi,
@@ -117,6 +118,11 @@ function AdminLayout() {
       to: "/admin",
       icon: LayoutDashboard,
       exact: true,
+    },
+    {
+      label: "Analytics",
+      to: "/admin/analytics",
+      icon: BarChart3,
     },
     {
       label: "Alert Queue",
