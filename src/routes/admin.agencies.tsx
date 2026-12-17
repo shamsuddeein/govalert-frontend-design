@@ -16,6 +16,11 @@ import { safeFormatDate } from "../lib/formatDate";
 import { AccessibleModal } from "../components/AccessibleModal";
 import { ConfirmDialog } from "../components/admin/ConfirmDialog";
 import { ImageUpload } from "../components/admin/ImageUpload";
+import {
+  AdminTableScrollContainer,
+  STICKY_ACTIONS_TD_CLASS,
+  STICKY_ACTIONS_TH_CLASS,
+} from "../components/admin/AdminTableWrapper";
 import { agencyLogoIsInitialsFallback } from "../lib/agencyLogos";
 
 export const Route = createFileRoute("/admin/agencies")({
@@ -322,18 +327,19 @@ function AdminAgenciesComponent() {
         </div>
       ) : (
         <div className="bg-card border border-border rounded-[8px] overflow-hidden shadow-sm font-sans">
-          <div className="overflow-x-auto">
+          <AdminTableScrollContainer>
             <table className="w-full text-left text-xs">
               <thead className="bg-muted border-b border-border text-muted-foreground font-sans font-semibold uppercase tracking-wider">
                 <tr>
-                  <th className="p-3.5">Acronym</th>
+                  <th className="p-3.5 whitespace-nowrap">Acronym</th>
                   <th className="p-3.5">Agency Name</th>
-                  <th className="p-3.5">Category</th>
-                  <th className="p-3.5">Status</th>
-                  <th className="p-3.5">Vetted Score</th>
-                  <th className="p-3.5">Jobs Available</th>
-                  <th className="p-3.5">Subscribers</th>
-                  <th className="p-3.5">Last Updated</th>
+                  <th className="p-3.5 whitespace-nowrap">Category</th>
+                  <th className="p-3.5 whitespace-nowrap">Status</th>
+                  <th className="p-3.5 whitespace-nowrap">Vetted Score</th>
+                  <th className="p-3.5 whitespace-nowrap">Jobs Available</th>
+                  <th className="p-3.5 whitespace-nowrap">Subscribers</th>
+                  <th className="p-3.5 whitespace-nowrap">Last Updated</th>
+                  <th className={`p-3 md:p-3.5 text-right whitespace-nowrap ${STICKY_ACTIONS_TH_CLASS}`}>Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border text-foreground">
@@ -343,7 +349,7 @@ function AdminAgenciesComponent() {
                     onClick={() => setSelectedAgency(agency)}
                     className="hover:bg-muted/40 cursor-pointer transition-colors group"
                   >
-                    <td className="p-3.5 font-mono font-bold text-primary">
+                    <td className="p-3.5 font-mono font-bold text-primary whitespace-nowrap">
                       <button
                         type="button"
                         onClick={(e) => {
@@ -355,11 +361,11 @@ function AdminAgenciesComponent() {
                         {agency.acronym}
                       </button>
                     </td>
-                    <td className="p-3.5 font-semibold text-foreground max-w-xs truncate font-sans">
+                    <td className="p-3.5 font-semibold text-foreground max-w-[160px] sm:max-w-xs truncate font-sans">
                       {agency.name}
                     </td>
-                    <td className="p-3.5 font-sans text-muted-foreground">{agency.category}</td>
-                    <td className="p-3.5 font-sans">
+                    <td className="p-3.5 font-sans text-muted-foreground whitespace-nowrap">{agency.category}</td>
+                    <td className="p-3.5 font-sans whitespace-nowrap">
                       {agency.is_active ? (
                         <span className="inline-flex items-center gap-1 text-[#0a5c38] dark:text-[#3fb68e] bg-[#0a5c38]/10 border border-[#0a5c38]/30 px-2.5 py-0.5 rounded-[6px] text-[11px] font-semibold uppercase tracking-wider font-sans">
                           <CheckCircle className="h-3 w-3" /> Active
@@ -370,25 +376,37 @@ function AdminAgenciesComponent() {
                         </span>
                       )}
                     </td>
-                    <td className="p-3.5 font-mono">
+                    <td className="p-3.5 font-mono whitespace-nowrap">
                       <span className="px-2 py-0.5 rounded-[6px] bg-muted text-foreground border border-border font-bold">
                         {agency.vetted_score != null ? `${agency.vetted_score}/100` : "-"}
                       </span>
                     </td>
-                    <td className="p-3.5 font-mono text-foreground font-semibold">
+                    <td className="p-3.5 font-mono text-foreground font-semibold whitespace-nowrap">
                       {agency.alert_count ?? agency.portal_count ?? 0}
                     </td>
-                    <td className="p-3.5 font-mono text-muted-foreground font-semibold">
+                    <td className="p-3.5 font-mono text-muted-foreground font-semibold whitespace-nowrap">
                       {agency.subscriber_count ?? 0}
                     </td>
-                    <td className="p-3.5 font-mono text-muted-foreground">
+                    <td className="p-3.5 font-mono text-muted-foreground whitespace-nowrap">
                       {safeFormatDate(agency.updated_at || agency.created_at, "-")}
+                    </td>
+                    <td className={`p-2.5 md:p-3.5 text-right whitespace-nowrap ${STICKY_ACTIONS_TD_CLASS}`}>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedAgency(agency);
+                        }}
+                        className="px-2.5 py-1 rounded border border-border bg-background hover:bg-muted text-foreground text-[11px] font-semibold cursor-pointer"
+                      >
+                        Edit
+                      </button>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </div>
+          </AdminTableScrollContainer>
         </div>
       )}
 

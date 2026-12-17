@@ -24,6 +24,11 @@ import {
 import { parseDateValue, safeFormatDate } from "../lib/formatDate";
 import { cn } from "../lib/utils";
 import { ConfirmDialog } from "../components/admin/ConfirmDialog";
+import {
+  AdminTableScrollContainer,
+  STICKY_ACTIONS_TD_CLASS,
+  STICKY_ACTIONS_TH_CLASS,
+} from "../components/admin/AdminTableWrapper";
 
 export const Route = createFileRoute("/admin/users")({
   component: AdminUsersComponent,
@@ -407,17 +412,17 @@ function AdminUsersComponent() {
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <AdminTableScrollContainer>
             <table className="w-full text-left text-xs font-sans border-collapse">
               <thead>
                 <tr className="border-b border-border bg-muted/40 text-muted-foreground font-semibold uppercase tracking-wider text-[10px]">
                   <th className="py-3 px-4">User Info</th>
-                  <th className="py-3 px-4">Platform</th>
-                  <th className="py-3 px-4">Identifier / Detail</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4">Joined Date</th>
-                  <th className="py-3 px-4">Last Active</th>
-                  <th className="py-3 px-4 text-right">Action</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Platform</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Identifier / Detail</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Status</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Joined Date</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Last Active</th>
+                  <th className={cn("py-3 px-3 md:px-4 text-right whitespace-nowrap", STICKY_ACTIONS_TH_CLASS)}>Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -510,12 +515,12 @@ function AdminUsersComponent() {
                       </td>
 
                       {/* Action */}
-                      <td className="h-[48px] py-1.5 px-4 text-right whitespace-nowrap">
+                      <td className={cn("h-[48px] py-1.5 px-2.5 md:px-4 text-right whitespace-nowrap", STICKY_ACTIONS_TD_CLASS)}>
                         <button
                           onClick={() => handleToggleActive(u)}
                           disabled={togglingId === u.id}
                           className={cn(
-                            "px-2.5 py-1 rounded-[4px] text-[11px] font-semibold transition-all border cursor-pointer inline-flex items-center gap-1",
+                            "px-2 md:px-2.5 py-1 rounded-[4px] text-[10px] md:text-[11px] font-semibold transition-all border cursor-pointer inline-flex items-center gap-1",
                             u.is_active
                               ? "bg-destructive/10 text-destructive border-destructive/30 hover:bg-destructive/20"
                               : "bg-[#0a5c38]/10 text-[#0a5c38] dark:text-[#3fb68e] border-[#0a5c38]/30 hover:bg-[#0a5c38]/20"
@@ -537,7 +542,7 @@ function AdminUsersComponent() {
                       <button
                         onClick={() => handleDelete(u)}
                         disabled={deletingId === u.id}
-                        className="ml-1 px-2.5 py-1 rounded-[4px] text-[11px] font-semibold transition-all border cursor-pointer inline-flex items-center gap-1 bg-destructive/10 text-destructive border-destructive/30 hover:bg-destructive/20"
+                        className="ml-1 px-2 md:px-2.5 py-1 rounded-[4px] text-[10px] md:text-[11px] font-semibold transition-all border cursor-pointer inline-flex items-center gap-1 bg-destructive/10 text-destructive border-destructive/30 hover:bg-destructive/20"
                     >
                         {deletingId === u.id ? <Loader2 className="h-3 w-3 animate-spin" /> : "Delete"}
                       </button>
@@ -548,7 +553,7 @@ function AdminUsersComponent() {
                 })}
               </tbody>
             </table>
-          </div>
+          </AdminTableScrollContainer>
         )}
 
         {!loading && totalCount > USERS_PAGE_SIZE && (

@@ -19,6 +19,11 @@ import {
   type AdminInstitutionsResponse,
 } from "../lib/adminApi";
 import { INSTITUTION_CATEGORIES } from "../lib/institutions";
+import {
+  AdminTableScrollContainer,
+  STICKY_ACTIONS_TD_CLASS,
+  STICKY_ACTIONS_TH_CLASS,
+} from "../components/admin/AdminTableWrapper";
 
 export const Route = createFileRoute("/admin/institutions")({
   component: AdminInstitutionsPage,
@@ -223,23 +228,23 @@ function AdminInstitutionsPage() {
         </div>
       ) : (
         <div className="bg-card border border-border rounded-[8px] overflow-hidden shadow-sm">
-          <div className="overflow-x-auto">
+          <AdminTableScrollContainer>
             <table className="w-full text-left text-xs">
               <thead className="bg-muted border-b border-border text-muted-foreground font-semibold uppercase tracking-wider">
                 <tr>
                   <th className="p-3">Institution</th>
-                  <th className="p-3">Category</th>
-                  <th className="p-3">State / City</th>
-                  <th className="p-3">Tier</th>
-                  <th className="p-3">Status</th>
-                  <th className="p-3 text-right">Actions</th>
+                  <th className="p-3 whitespace-nowrap">Category</th>
+                  <th className="p-3 whitespace-nowrap">State / City</th>
+                  <th className="p-3 whitespace-nowrap">Tier</th>
+                  <th className="p-3 whitespace-nowrap">Status</th>
+                  <th className={`p-2.5 md:p-3 text-right whitespace-nowrap ${STICKY_ACTIONS_TH_CLASS}`}>Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {rows.map((r) => (
                   <tr key={r.id} className="hover:bg-muted/30 transition-colors">
-                    <td className="p-3 max-w-md">
-                      <div className="font-semibold text-foreground">{r.name}</div>
+                    <td className="p-3 max-w-[175px] sm:max-w-md">
+                      <div className="font-semibold text-foreground truncate" title={r.name}>{r.name}</div>
                       <div className="text-[11px] text-muted-foreground font-mono truncate">
                         {r.slug}
                         {r.official_website && (
@@ -283,12 +288,12 @@ function AdminInstitutionsPage() {
                         </span>
                       )}
                     </td>
-                    <td className="p-3 text-right whitespace-nowrap space-x-1.5">
+                    <td className={`p-2 md:p-3 text-right whitespace-nowrap space-x-1 md:space-x-1.5 ${STICKY_ACTIONS_TD_CLASS}`}>
                       <button
                         type="button"
                         disabled={busyId === r.id || r.review_status === "approved"}
                         onClick={() => handleStatusChange(r, "approved")}
-                        className="px-2.5 py-1 rounded bg-[#0a5c38] hover:bg-[#0f7a4a] text-white text-[11px] font-semibold disabled:opacity-40 cursor-pointer"
+                        className="px-2 md:px-2.5 py-1 rounded bg-[#0a5c38] hover:bg-[#0f7a4a] text-white text-[10px] md:text-[11px] font-semibold disabled:opacity-40 cursor-pointer"
                       >
                         Approve
                       </button>
@@ -296,7 +301,7 @@ function AdminInstitutionsPage() {
                         type="button"
                         disabled={busyId === r.id || r.review_status === "pending"}
                         onClick={() => handleStatusChange(r, "pending")}
-                        className="px-2.5 py-1 rounded border border-border hover:bg-muted text-foreground text-[11px] font-medium disabled:opacity-40 cursor-pointer"
+                        className="px-2 md:px-2.5 py-1 rounded border border-border hover:bg-muted text-foreground text-[10px] md:text-[11px] font-medium disabled:opacity-40 cursor-pointer"
                       >
                         Hold
                       </button>
@@ -304,7 +309,7 @@ function AdminInstitutionsPage() {
                         type="button"
                         disabled={busyId === r.id || r.review_status === "rejected"}
                         onClick={() => handleStatusChange(r, "rejected")}
-                        className="px-2.5 py-1 rounded border border-red-300 dark:border-red-800 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/30 text-[11px] font-medium disabled:opacity-40 cursor-pointer"
+                        className="px-2 md:px-2.5 py-1 rounded border border-red-300 dark:border-red-800 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/30 text-[10px] md:text-[11px] font-medium disabled:opacity-40 cursor-pointer"
                       >
                         Reject
                       </button>
@@ -313,7 +318,7 @@ function AdminInstitutionsPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </AdminTableScrollContainer>
 
           {/* Pagination Footer */}
           {data && (

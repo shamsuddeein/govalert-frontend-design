@@ -342,7 +342,9 @@ function AdminLayout() {
             </div>
 
             <div className="flex items-center gap-3 text-xs font-sans">
-              <ThemeToggle />
+              <span className="hidden md:inline-flex">
+                <ThemeToggle />
+              </span>
               <div
                 className={cn(
                   "flex items-center gap-2 px-2.5 py-1 rounded-[6px] border font-sans text-[11px] font-semibold",
