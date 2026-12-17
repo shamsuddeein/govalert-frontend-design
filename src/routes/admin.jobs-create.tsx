@@ -131,7 +131,7 @@ function AdminJobsCreate() {
   const [contentExcerpt, setContentExcerpt] = useState<string>("");
   const [trustScore, setTrustScore] = useState<number>(0); // never default to 100, score is earned by evidence
   const [status, setStatus] = useState<"APPROVED" | "PENDING" | "HELD">("PENDING");
-  const [notifySubscribers, setNotifySubscribers] = useState<boolean>(false);
+  const [notifySubscribers, setNotifySubscribers] = useState<boolean>(true);
   // Structured content fields (Admin System): one field per section,
   // composed into the clean structured description on publish.
   const [intro, setIntro] = useState<string>("");

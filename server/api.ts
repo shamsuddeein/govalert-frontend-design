@@ -5067,7 +5067,7 @@ if (
       // Quietly publishing (broadcast: false) skips Telegram channel spam
       // while still notifying registered dashboard/email subscribers unless
       // notify_subscribers: false is explicitly requested.
-      const notifications = existing.status !== "APPROVED" && body.notify_subscribers !== false
+      const notifications = body.notify_subscribers !== false
         ? await dispatchJobNotifications(existing, agencyName, actor, ip)
         : null;
       await recordAdminAudit("ALERT_PUBLISHED", `alert:${id} broadcast:${body.broadcast !== false}`, actor, ip);
