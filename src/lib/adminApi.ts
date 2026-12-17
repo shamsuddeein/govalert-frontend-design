@@ -470,6 +470,10 @@ export const adminApi = {
     return data;
   },
 
+  getAnalytics: async (range: string): Promise<any> => {
+    return adminRequest(`/analytics?range=${encodeURIComponent(range)}`);
+  },
+
   getContentAudit: async (): Promise<{
     checked_at: string;
     published: number;

@@ -1210,7 +1210,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
     const allowed=["page_view","job_view","apply_click","signup_complete","alert_created","telegram_click","institution_search","institution_filter"];
     const event=allowed.includes(body.event)?body.event:null;
     const path=typeof body.path==="string"&&body.path.startsWith("/")?body.path.slice(0,200):null;
-    if(!event||!path||path.startsWith("/admin")) return jsonResponse({error:"Invalid event"},400);
+    if(!event||!path||path.startsWith("/admin")||path==="/__analytics_test__") return jsonResponse({error:"Invalid event"},400);
     const clean=(v:any,n=80)=>typeof v==="string"?v.replace(/[^a-zA-Z0-9._\- /]/g,"").slice(0,n):null;
     const hash=(v:any)=>typeof v==="string"&&v.length>=8&&v.length<=100?crypto.createHash("sha256").update(v).digest("hex"):null;
     let refHost=null; try{ if(body.referrer) refHost=new URL(String(body.referrer)).hostname.slice(0,100); }catch{}
@@ -1220,6 +1220,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
     return jsonResponse({ok:true});
   }
   if (pathname === "/api/v1/admin/analytics" && method === "GET") {
+    await client.execute(`DELETE FROM analytics_events WHERE path='/__analytics_test__'`).catch(()=>{});
     const range=url.searchParams.get("range")==="24h"?1:url.searchParams.get("range")==="30d"?30:7;
     const since=`-${range} days`;
     const q=async(sql:string,args:any[]=[since])=>(await client.execute({sql,args}).catch(()=>({rows:[]}))).rows as any[];
