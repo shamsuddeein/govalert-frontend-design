@@ -140,7 +140,7 @@ export function PrivacyPolicyPage() {
               <strong className="font-semibold text-foreground">Vercel Web Analytics and Speed Insights:</strong> Privacy-focused visitor counts, traffic sources, page performance, and the action events listed above.
             </li>
             <li>
-              <strong className="font-semibold text-foreground">Google Analytics 4:</strong> Visitor and traffic-source measurement when a Measurement ID is configured by the site owner. IP anonymisation is enabled in our setup and personal details are not sent in events.
+              <strong className="font-semibold text-foreground">Google Analytics 4:</strong> Visitor and traffic-source measurement, including page views and action events such as Apply, Telegram and sign-up clicks. IP anonymisation is enabled in our setup and personal details are not sent in events.
             </li>
             <li>
               <strong className="font-semibold text-foreground">Resend:</strong> Transactional email delivery for keyword alerts, password resets, and contact reports.
