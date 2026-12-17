@@ -197,6 +197,46 @@ export interface AdminDomainVerification {
   updated_at: string;
 }
 
+export interface AdminInstitutionRecord {
+  id: number;
+  name: string;
+  abbreviation?: string | null;
+  slug: string;
+  category: string;
+  category_order: number;
+  ownership?: string | null;
+  state?: string | null;
+  lga?: string | null;
+  city?: string | null;
+  official_website?: string | null;
+  recruitment_url?: string | null;
+  recruitment_status?: string | null;
+  source_url: string;
+  source_name?: string | null;
+  last_checked_at?: string | null;
+  agency_slug?: string | null;
+  logo_url?: string | null;
+  review_status: "approved" | "pending" | "rejected";
+  quality_score: number;
+  institution_type?: string | null;
+  publishing_tier: "A" | "B" | "C";
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface AdminInstitutionsResponse {
+  results: AdminInstitutionRecord[];
+  count: number;
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+  counts: Record<string, number>;
+  tier_counts: { A: number; B: number; C: number };
+  status_counts: Record<string, number>;
+  states: string[];
+}
+
 export interface AdminAgency {
   id: number;
   name: string;
@@ -1037,6 +1077,76 @@ export const adminApi = {
 
   deleteBlogPost: async (id: number): Promise<void> => {
     await adminRequest(`/blog/${id}/`, { method: "DELETE" });
+  },
+
+  // Institutions Directory Management
+  getInstitutions: async (params?: {
+    search?: string;
+    category?: string;
+    state?: string;
+    tier?: string;
+    review_status?: string;
+    page?: number;
+    page_size?: number;
+  }): Promise<AdminInstitutionsResponse> => {
+    const q = new URLSearchParams();
+    if (params?.search) q.set("search", params.search);
+    if (params?.category) q.set("category", params.category);
+    if (params?.state) q.set("state", params.state);
+    if (params?.tier) q.set("tier", params.tier);
+    if (params?.review_status) q.set("review_status", params.review_status);
+    if (params?.page) q.set("page", String(params.page));
+    if (params?.page_size) q.set("page_size", String(params.page_size));
+    const res = await adminRequest<AdminInstitutionsResponse>(`/institutions/?${q.toString()}`);
+    return (
+      res || {
+        results: [],
+        count: 0,
+        total: 0,
+        page: 1,
+        page_size: 50,
+        total_pages: 1,
+        counts: {},
+        tier_counts: { A: 0, B: 0, C: 0 },
+        status_counts: { approved: 0, pending: 0, rejected: 0 },
+        states: [],
+      }
+    );
+  },
+
+  updateInstitution: async (
+    id: number,
+    data: Partial<{
+      review_status: "approved" | "pending" | "rejected";
+      name: string;
+      abbreviation: string;
+      category: string;
+      state: string;
+      city: string;
+      ownership: string;
+      institution_type: string;
+      official_website: string;
+      recruitment_url: string;
+      agency_slug: string;
+    }>
+  ): Promise<{ ok: boolean; institution: AdminInstitutionRecord | null }> => {
+    const res = await adminRequest<{ ok: boolean; institution: AdminInstitutionRecord | null }>(
+      `/institutions/${id}/`,
+      { method: "PATCH", body: JSON.stringify(data) }
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  importInstitutions: async (
+    payload: { items?: unknown[]; approve?: boolean } = {}
+  ): Promise<{ imported: number; held: number; disambiguated: number; errors: unknown[] }> => {
+    const res = await adminRequest<{ imported: number; held: number; disambiguated: number; errors: unknown[] }>(
+      "/institutions/import/",
+      { method: "POST", body: JSON.stringify(payload) }
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
   },
 
   // Alert Creation

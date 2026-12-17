@@ -1,4 +1,230 @@
-import {createFileRoute,Link} from "@tanstack/react-router";import {useEffect,useMemo,useState} from "react";import {SeoHead} from "../components/SeoHead";import {INSTITUTION_CATEGORIES} from "../lib/institutions";import {trackEvent} from "../lib/analytics";
-export const Route=createFileRoute("/institutions")({component:Page});
-function Page(){const[rows,setRows]=useState<any[]>([]);const[q,setQ]=useState("");const[cat,setCat]=useState("");const[state,setState]=useState("");useEffect(()=>{fetch("/api/v1/institutions").then(r=>r.json()).then(d=>setRows(d.results||[])).catch(()=>{})},[]);const states=useMemo(()=>[...new Set(rows.map(r=>r.state).filter(Boolean))].sort(),[rows]);const filtered=rows.filter(r=>(!cat||r.category===cat)&&(!state||r.state===state)&&(!q||`${r.name} ${r.abbreviation||""} ${r.city||""}`.toLowerCase().includes(q.toLowerCase())));useEffect(()=>{if(q.trim().length<3)return;const t=setTimeout(()=>trackEvent("institution_search",{result_count:filtered.length}),800);return ()=>clearTimeout(t)},[q,filtered.length]);
-return <main className="mx-auto max-w-6xl px-5 py-12"><SeoHead title="Nigerian Institutions Directory | RecruitmentAlert" description="Search Nigerian universities, polytechnics, colleges, hospitals, MDAs and other institutions in one directory." canonicalUrl="/institutions"/><p className="text-sm font-semibold uppercase tracking-widest text-primary">Institution database</p><h1 className="mt-3 text-4xl font-bold tracking-tight">Nigerian institutions</h1><p className="mt-4 max-w-2xl text-muted-foreground">Search institutions in the order we are building the database. Recruitment status is unknown unless a verified job is open on RecruitmentAlert.</p><div className="mt-8 grid gap-3 md:grid-cols-3"><input aria-label="Search institutions" className="rounded-full bg-muted px-5 py-3" placeholder="Search name or city" value={q} onChange={e=>setQ(e.target.value)}/><select aria-label="Category" className="rounded-full bg-muted px-5 py-3" value={cat} onChange={e=>{setCat(e.target.value);trackEvent("institution_filter",{filter_type:"category",filter_value:e.target.value||"all"});}}><option value="">All categories ({rows.length})</option>{INSTITUTION_CATEGORIES.map(c=><option key={c.key} value={c.key}>{c.order}. {c.label} ({rows.filter(r=>r.category===c.key).length})</option>)}</select><select aria-label="State" className="rounded-full bg-muted px-5 py-3" value={state} onChange={e=>{setState(e.target.value);trackEvent("institution_filter",{filter_type:"state",filter_value:e.target.value||"all"});}}><option value="">All states</option>{states.map(s=><option key={s}>{s}</option>)}</select></div><p className="mt-6 text-sm text-muted-foreground">{filtered.length} institutions shown</p><div className="mt-4 divide-y">{filtered.slice(0,300).map(r=><article key={r.slug} className="py-5"><div className="flex flex-wrap items-baseline justify-between gap-3"><h2 className="text-lg font-semibold">{r.agency_slug?<Link className="hover:underline" to="/agencies/$agencyShort" params={{agencyShort:r.agency_slug}}>{r.name}</Link>:r.name}</h2><span className="text-xs uppercase tracking-wide text-muted-foreground">{INSTITUTION_CATEGORIES.find(c=>c.key===r.category)?.label}</span></div><p className="mt-1 text-sm text-muted-foreground">{[r.abbreviation,r.institution_type,r.ownership,[r.city,r.state].filter(Boolean).join(", ")].filter(Boolean).join(" · ")}</p><p className="mt-2 text-sm">Recruitment status: not confirmed open. {r.official_website&&<a className="text-primary hover:underline" href={r.official_website} rel="noopener noreferrer" target="_blank">Official website</a>}</p></article>)}</div>{filtered.length>300&&<p className="py-6 text-sm">Showing first 300. Use search or filters to narrow the list.</p>}</main>}
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { SeoHead } from "../components/SeoHead";
+import { INSTITUTION_CATEGORIES } from "../lib/institutions";
+import { trackEvent } from "../lib/analytics";
+
+export const Route = createFileRoute("/institutions")({
+  component: InstitutionsDirectoryPage,
+});
+
+interface PublicInstitution {
+  id: number;
+  slug: string;
+  name: string;
+  abbreviation?: string | null;
+  category: string;
+  ownership?: string | null;
+  state?: string | null;
+  city?: string | null;
+  official_website?: string | null;
+  agency_slug?: string | null;
+  institution_type?: string | null;
+}
+
+interface PublicInstitutionsPayload {
+  results: PublicInstitution[];
+  count: number;
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+  counts: Record<string, number>;
+  states: string[];
+}
+
+function InstitutionsDirectoryPage() {
+  const [data, setData] = useState<PublicInstitutionsPayload | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [q, setQ] = useState("");
+  const [debouncedQ, setDebouncedQ] = useState("");
+  const [cat, setCat] = useState("");
+  const [state, setState] = useState("");
+  const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedQ(q.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [q]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    const params = new URLSearchParams();
+    params.set("page", String(page));
+    params.set("page_size", "50");
+    if (debouncedQ) params.set("search", debouncedQ);
+    if (cat) params.set("category", cat);
+    if (state) params.set("state", state);
+
+    fetch(`/api/v1/institutions?${params.toString()}`)
+      .then((r) => r.json())
+      .then((d: PublicInstitutionsPayload) => {
+        if (!cancelled) setData(d);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [debouncedQ, cat, state, page]);
+
+  useEffect(() => {
+    if (debouncedQ.length < 3 || !data) return;
+    trackEvent("institution_search", { result_count: data.count });
+  }, [debouncedQ, data?.count]);
+
+  const rows = data?.results || [];
+  const states = data?.states || [];
+  const counts = data?.counts || {};
+  const totalCount = data?.total ?? 0;
+  const matchedCount = data?.count ?? 0;
+  const totalPages = data?.total_pages ?? 1;
+
+  return (
+    <main className="mx-auto max-w-6xl px-5 py-12">
+      <SeoHead
+        title="Nigerian Institutions Directory | RecruitmentAlert"
+        description="Search Nigerian universities, polytechnics, colleges, hospitals, MDAs and other institutions in one directory."
+        canonicalUrl="/institutions"
+      />
+      <p className="text-sm font-semibold uppercase tracking-widest text-primary">
+        Institution database
+      </p>
+      <h1 className="mt-3 text-4xl font-bold tracking-tight">Nigerian institutions</h1>
+      <p className="mt-4 max-w-2xl text-muted-foreground">
+        Search institutions in the order we are building the database. Recruitment status is unknown
+        unless a verified job is open on RecruitmentAlert.
+      </p>
+
+      <div className="mt-8 grid gap-3 md:grid-cols-3">
+        <input
+          aria-label="Search institutions"
+          className="rounded-full bg-muted px-5 py-3"
+          placeholder="Search name, abbreviation, or city"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+        <select
+          aria-label="Category"
+          className="rounded-full bg-muted px-5 py-3"
+          value={cat}
+          onChange={(e) => {
+            setCat(e.target.value);
+            setPage(1);
+            trackEvent("institution_filter", {
+              filter_type: "category",
+              filter_value: e.target.value || "all",
+            });
+          }}
+        >
+          <option value="">All categories ({totalCount.toLocaleString()})</option>
+          {INSTITUTION_CATEGORIES.map((c) => (
+            <option key={c.key} value={c.key}>
+              {c.order}. {c.label} ({(counts[c.key] || 0).toLocaleString()})
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="State"
+          className="rounded-full bg-muted px-5 py-3"
+          value={state}
+          onChange={(e) => {
+            setState(e.target.value);
+            setPage(1);
+            trackEvent("institution_filter", {
+              filter_type: "state",
+              filter_value: e.target.value || "all",
+            });
+          }}
+        >
+          <option value="">All states</option>
+          {states.map((s) => (
+            <option key={s} value={s}>
+              {s}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <p className="mt-6 text-sm text-muted-foreground">
+        {loading
+          ? "Loading institutions…"
+          : `${matchedCount.toLocaleString()} matching institutions (page ${page} of ${totalPages})`}
+      </p>
+
+      <div className="mt-4 divide-y">
+        {rows.map((r) => (
+          <article key={r.slug} className="py-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-3">
+              <h2 className="text-lg font-semibold">
+                {r.agency_slug ? (
+                  <Link
+                    className="hover:underline"
+                    to="/agencies/$agencyShort"
+                    params={{ agencyShort: r.agency_slug }}
+                  >
+                    {r.name}
+                  </Link>
+                ) : (
+                  r.name
+                )}
+              </h2>
+              <span className="text-xs uppercase tracking-wide text-muted-foreground">
+                {INSTITUTION_CATEGORIES.find((c) => c.key === r.category)?.label}
+              </span>
+            </div>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {[r.abbreviation, r.institution_type, r.ownership, [r.city, r.state].filter(Boolean).join(", ")]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+            <p className="mt-2 text-sm">
+              Recruitment status: not confirmed open.{" "}
+              {r.official_website && (
+                <a
+                  className="text-primary hover:underline"
+                  href={r.official_website}
+                  rel="noopener noreferrer"
+                  target="_blank"
+                >
+                  Official website
+                </a>
+              )}
+            </p>
+          </article>
+        ))}
+      </div>
+
+      {totalPages > 1 && (
+        <nav aria-label="Institutions pagination" className="mt-8 flex items-center justify-between gap-4 border-t border-border pt-6 text-sm">
+          <button
+            type="button"
+            disabled={page <= 1 || loading}
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            className="rounded-full border border-border px-4 py-2 font-medium disabled:opacity-40 cursor-pointer"
+          >
+            Previous
+          </button>
+          <span className="text-muted-foreground">
+            Page {page} of {totalPages}
+          </span>
+          <button
+            type="button"
+            disabled={page >= totalPages || loading}
+            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            className="rounded-full border border-border px-4 py-2 font-medium disabled:opacity-40 cursor-pointer"
+          >
+            Next
+          </button>
+        </nav>
+      )}
+    </main>
+  );
+}

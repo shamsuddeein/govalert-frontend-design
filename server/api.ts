@@ -12,7 +12,13 @@ import { agencyLogoIsInitialsFallback } from "../src/lib/agencyLogos";
 import { blogPosts as staticBlogPosts } from "../src/lib/blogData";
 import { structuredJobDescriptions } from "../src/lib/jobStructuredContent";
 import institutionSeed from "../data/institutions.json";
-import { INSTITUTION_CATEGORIES, validateInstitution, institutionSlug, publishingTier } from "../src/lib/institutions";
+import {
+  INSTITUTION_CATEGORIES,
+  validateInstitution,
+  institutionSlug,
+  publishingTier,
+  normalizeStateKey,
+} from "../src/lib/institutions";
 import { sendJobEmail, sendContactEmail, sendPasswordResetEmail } from "./email";
 import {
   ADMIN_ACCESS_COOKIE,
@@ -1295,11 +1301,156 @@ async function ensureBugHuntCleanup() {
     hasEnsuredBugHuntCleanup = true;
   } catch (err) { console.warn("Bug-hunt cleanup failed:", err); }
 }
-const STARTUP_PATCH_MARKER = "startup-patches-v4";
+const LEGACY_TOMBSTONED_INSTITUTION_SLUGS = [
+  "consumer-protection-council",
+  "department-of-petroleum-resources",
+  "federal-inland-revenue-service",
+  "petroleum-products-pricing-regulatory-agency",
+  "nigeria-correctional-service",
+  "state-security-service",
+  "nigerian-integrated-water-resources-management-commission",
+  "broadcasting-organisation-of-nigeria",
+  "environmental-health-officers-registration-council-of-nigeria",
+  "federal-environmental-protection-agency",
+  "national-economic-reconstruction-fund",
+  "national-petroleum-investment-management-services",
+  "national-planning-commission",
+  "nigeria-prisons-service",
+  "nigerian-gas-company",
+  "nigerian-national-petroleum-corporation",
+  "power-holding-company-of-nigeria",
+] as const;
+
+let runtimeTablesPromise: Promise<void> | null = null;
+function ensureRuntimeTablesOnce(): Promise<void> {
+  if (!runtimeTablesPromise) {
+    runtimeTablesPromise = (async () => {
+      await client.batch([
+        {
+          sql: `CREATE TABLE IF NOT EXISTS analytics_events (
+            id integer PRIMARY KEY AUTOINCREMENT,
+            event text NOT NULL,
+            path text NOT NULL,
+            session_hash text,
+            visitor_hash text,
+            source text,
+            referrer_host text,
+            utm_source text,
+            utm_medium text,
+            utm_campaign text,
+            job_slug text,
+            category text,
+            created_at text NOT NULL DEFAULT CURRENT_TIMESTAMP
+          )`,
+          args: [],
+        },
+        {
+          sql: "CREATE INDEX IF NOT EXISTS analytics_events_created_idx ON analytics_events(created_at, event)",
+          args: [],
+        },
+        {
+          sql: `CREATE TABLE IF NOT EXISTS institutions (
+            id integer PRIMARY KEY AUTOINCREMENT,
+            name text NOT NULL,
+            abbreviation text,
+            slug text NOT NULL UNIQUE,
+            category text NOT NULL,
+            category_order integer NOT NULL,
+            ownership text,
+            state text,
+            lga text,
+            city text,
+            official_website text,
+            recruitment_url text,
+            recruitment_status text NOT NULL DEFAULT 'unknown',
+            source_url text NOT NULL,
+            source_name text,
+            last_checked_at text,
+            agency_slug text,
+            logo_url text,
+            review_status text NOT NULL DEFAULT 'pending',
+            quality_score integer NOT NULL DEFAULT 0,
+            institution_type text,
+            created_at text DEFAULT CURRENT_TIMESTAMP,
+            updated_at text DEFAULT CURRENT_TIMESTAMP
+          )`,
+          args: [],
+        },
+        {
+          sql: "CREATE INDEX IF NOT EXISTS idx_institutions_review_cat ON institutions(review_status, category_order, name)",
+          args: [],
+        },
+        {
+          sql: "CREATE INDEX IF NOT EXISTS idx_institutions_state ON institutions(state)",
+          args: [],
+        },
+      ]);
+      await client.execute("ALTER TABLE institutions ADD COLUMN institution_type text").catch(() => {});
+    })().catch((err) => {
+      runtimeTablesPromise = null;
+      console.warn("Runtime table init warning:", err);
+    });
+  }
+  return runtimeTablesPromise;
+}
+
+async function ensureInstitutionsSeededOnce(): Promise<void> {
+  const existingCountRes = await client.execute("SELECT COUNT(*) AS c FROM institutions").catch(() => ({ rows: [{ c: 0 }] as any[] }));
+  const existingCount = Number((existingCountRes.rows[0] as any)?.c || 0);
+  if (existingCount === 0 && Array.isArray(institutionSeed) && institutionSeed.length > 0) {
+    const validItems = (institutionSeed as any[]).filter((x) => !validateInstitution(x).length);
+    const statements: { sql: string; args: any[] }[] = [];
+    for (let i = 0; i < validItems.length; i += 80) {
+      const chunk = validItems.slice(i, i + 80);
+      const vals = chunk.map(() => "(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'approved',?,?)").join(",");
+      const args: any[] = [];
+      for (const x of chunk) {
+        const cat = INSTITUTION_CATEGORIES.find((c) => c.key === x.category)!;
+        const quality = 40 + (x.official_website ? 25 : 0) + (x.state ? 15 : 0) + (x.city ? 10 : 0) + (x.abbreviation ? 10 : 0);
+        args.push(
+          x.name,
+          x.abbreviation || null,
+          x.slug || institutionSlug(x.name, x.state, x.category),
+          x.category,
+          cat.order,
+          x.ownership || null,
+          x.state || null,
+          x.lga || null,
+          x.city || null,
+          x.official_website || null,
+          x.recruitment_url || null,
+          x.source_url,
+          x.source_name || null,
+          x.last_checked || "2026-12-16",
+          x.agency_slug || null,
+          quality,
+          x.institution_type || null,
+        );
+      }
+      statements.push({
+        sql: `INSERT OR IGNORE INTO institutions(name,abbreviation,slug,category,category_order,ownership,state,lga,city,official_website,recruitment_url,source_url,source_name,last_checked_at,agency_slug,review_status,quality_score,institution_type) VALUES${vals}`,
+        args,
+      });
+    }
+    if (statements.length > 0) {
+      await client.batch(statements).catch((err) => console.warn("Institution seed batch warning:", err));
+    }
+  }
+  // One-time cleanup of legacy tombstoned institution slugs & probe analytics rows
+  const placeholders = LEGACY_TOMBSTONED_INSTITUTION_SLUGS.map(() => "?").join(",");
+  await client.execute({
+    sql: `UPDATE institutions SET review_status = 'rejected' WHERE slug IN (${placeholders}) AND review_status != 'rejected'`,
+    args: [...LEGACY_TOMBSTONED_INSTITUTION_SLUGS],
+  }).catch(() => {});
+  await client.execute("DELETE FROM analytics_events WHERE path = '/__analytics_test__'").catch(() => {});
+}
+
+const STARTUP_PATCH_MARKER = "startup-patches-v5";
 let startupPatchesPromise: Promise<void> | null = null;
 function ensureStartupDataPatches(): Promise<void> {
   if (!startupPatchesPromise) {
     startupPatchesPromise = (async () => {
+      await ensureRuntimeTablesOnce();
       const done = await client.execute({
         sql: "SELECT name FROM content_migrations WHERE name = ? LIMIT 1",
         args: [STARTUP_PATCH_MARKER],
@@ -1308,9 +1459,10 @@ function ensureStartupDataPatches(): Promise<void> {
 
       await ensurePrivateSectorCategory();
       await ensureBugHuntCleanup();
+      await ensureInstitutionsSeededOnce();
       await client.execute({
         sql: "INSERT INTO content_migrations (name, detail, applied_at) VALUES (?, ?, ?) ON CONFLICT(name) DO NOTHING",
-        args: [STARTUP_PATCH_MARKER, "private-sector-and-bughunt-cleanup", new Date().toISOString()],
+        args: [STARTUP_PATCH_MARKER, "private-sector-bughunt-and-institutions-init", new Date().toISOString()],
       }).catch(() => {});
     })().catch((err) => {
       startupPatchesPromise = null;
@@ -1412,9 +1564,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
   }
 
 
-  // First-party analytics collector (privacy safe, no raw IP or PII)
-  await client.execute(`CREATE TABLE IF NOT EXISTS analytics_events (id integer PRIMARY KEY AUTOINCREMENT,event text NOT NULL,path text NOT NULL,session_hash text,visitor_hash text,source text,referrer_host text,utm_source text,utm_medium text,utm_campaign text,job_slug text,category text,created_at text NOT NULL DEFAULT CURRENT_TIMESTAMP)`).catch(()=>{});
-  await client.execute(`CREATE INDEX IF NOT EXISTS analytics_events_created_idx ON analytics_events(created_at,event)`).catch(()=>{});
+  // First-party analytics collector (privacy safe, no raw IP or PII; schema initialized once at startup)
   if (pathname === "/api/v1/analytics/collect" && method === "POST") {
     const ua=request.headers.get("user-agent")||"";
     if(/bot|crawler|spider|headless|lighthouse|pingdom|uptimerobot/i.test(ua)) return jsonResponse({ok:true,ignored:"bot"});
@@ -1433,7 +1583,6 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
     return jsonResponse({ok:true});
   }
   if (pathname === "/api/v1/admin/analytics" && method === "GET") {
-    await client.execute(`DELETE FROM analytics_events WHERE path='/__analytics_test__'`).catch(()=>{});
     const range=url.searchParams.get("range")==="24h"?1:url.searchParams.get("range")==="30d"?30:7;
     const since=`-${range} days`;
     const q=async(sql:string,args:any[]=[since])=>(await client.execute({sql,args}).catch(()=>({rows:[]}))).rows as any[];
@@ -1446,28 +1595,418 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
     return jsonResponse({range_days:range,totals:{...totals,...returning},daily,sources,pages,jobs,ga4:{measurement_id:"G-CG5KWP5BHB",api_configured:Boolean(process.env.GA_PROPERTY_ID&&process.env.GA_SERVICE_ACCOUNT_JSON),realtime_url:"https://analytics.google.com/analytics/web/#/a421223262p570562438/realtime/overview"},retention_days:180});
   }
 
-  // Institutions database (owner order categories 1-9)
-  await client.execute(`CREATE TABLE IF NOT EXISTS institutions (id integer PRIMARY KEY AUTOINCREMENT,name text NOT NULL,abbreviation text,slug text NOT NULL UNIQUE,category text NOT NULL,category_order integer NOT NULL,ownership text,state text,lga text,city text,official_website text,recruitment_url text,recruitment_status text NOT NULL DEFAULT 'unknown',source_url text NOT NULL,source_name text,last_checked_at text,agency_slug text,logo_url text,review_status text NOT NULL DEFAULT 'pending',quality_score integer NOT NULL DEFAULT 0,institution_type text,created_at text DEFAULT CURRENT_TIMESTAMP,updated_at text DEFAULT CURRENT_TIMESTAMP)`).catch(()=>{}); await client.execute("ALTER TABLE institutions ADD COLUMN institution_type text").catch(()=>{});
+  // Institutions database (read-only paginated GETs; schema & seed initialized once at startup)
+  const buildInstitutionWhere = (opts: {
+    reviewStatus?: string | null;
+    category?: string;
+    state?: string;
+    search?: string;
+  }) => {
+    const clauses: string[] = [];
+    const args: any[] = [];
+    if (opts.reviewStatus) {
+      clauses.push("review_status = ?");
+      args.push(opts.reviewStatus);
+    }
+    if (opts.category) {
+      clauses.push("category = ?");
+      args.push(opts.category);
+    }
+    if (opts.state) {
+      const stateKey = normalizeStateKey(opts.state);
+      if (stateKey === "fct") {
+        clauses.push("LOWER(COALESCE(state, '')) IN ('fct', 'fct abuja', 'abuja', 'federal capital territory')");
+      } else {
+        clauses.push("LOWER(COALESCE(state, '')) = LOWER(?)");
+        args.push(opts.state.trim());
+      }
+    }
+    if (opts.search) {
+      const pattern = `%${opts.search.trim().toLowerCase()}%`;
+      clauses.push("(LOWER(name) LIKE ? OR LOWER(COALESCE(abbreviation, '')) LIKE ? OR LOWER(COALESCE(city, '')) LIKE ? OR LOWER(COALESCE(state, '')) LIKE ? OR LOWER(slug) LIKE ?)");
+      args.push(pattern, pattern, pattern, pattern, pattern);
+    }
+    return {
+      whereSql: clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "",
+      args,
+    };
+  };
+
   if (pathname === "/api/v1/institutions" && method === "GET") {
-    // Phase 3 federal legacy cleanup: tombstone renamed/removed slugs (recoverable)
-    await client.execute({sql:`UPDATE institutions SET review_status='rejected' WHERE slug IN (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,args:["consumer-protection-council", "department-of-petroleum-resources", "federal-inland-revenue-service", "petroleum-products-pricing-regulatory-agency", "nigeria-correctional-service", "state-security-service", "nigerian-integrated-water-resources-management-commission", "broadcasting-organisation-of-nigeria", "environmental-health-officers-registration-council-of-nigeria", "federal-environmental-protection-agency", "national-economic-reconstruction-fund", "national-petroleum-investment-management-services", "national-planning-commission", "nigeria-prisons-service", "nigerian-gas-company", "nigerian-national-petroleum-corporation", "power-holding-company-of-nigeria"]}).catch(()=>{});
-    const q=(url.searchParams.get("search")||"").toLowerCase(); const cat=url.searchParams.get("category")||""; const state=url.searchParams.get("state")||"";
-    let rows=await client.execute("SELECT * FROM institutions WHERE review_status='approved' ORDER BY category_order,name").catch(()=>({rows:[] as any[]})); if((rows.rows as any[]).length < (institutionSeed as any[]).length && Array.isArray(institutionSeed) && institutionSeed.length){ const have=new Set((rows.rows as any[]).map((r:any)=>r.slug)); const missing=(institutionSeed as any[]).filter((x:any)=>!validateInstitution(x).length && !have.has(x.slug||institutionSlug(x.name))); for(let i=0;i<missing.length;i+=80){ const chunk=missing.slice(i,i+80); const vals=chunk.map(()=>"(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'approved',?,?)").join(","); const args:any[]=[]; for(const x of chunk){const cat=INSTITUTION_CATEGORIES.find(c=>c.key===x.category)!; args.push(x.name,x.abbreviation||null,x.slug||institutionSlug(x.name),x.category,cat.order,x.ownership||null,x.state||null,x.lga||null,x.city||null,x.official_website||null,x.recruitment_url||null,x.source_url,x.source_name||null,x.last_checked||"2026-12-16",x.agency_slug||null,70,x.institution_type||null);} await client.execute({sql:`INSERT OR IGNORE INTO institutions(name,abbreviation,slug,category,category_order,ownership,state,lga,city,official_website,recruitment_url,source_url,source_name,last_checked_at,agency_slug,review_status,quality_score,institution_type) VALUES${vals}`,args}).catch(()=>{});} rows=await client.execute("SELECT * FROM institutions WHERE review_status='approved' ORDER BY category_order,name").catch(()=>({rows:[] as any[]}));}
-    let results=(rows.rows as any[]).map(r=>({...r,publishing_tier:publishingTier(r)})).filter(r=>(!cat||r.category===cat)&&(!state||String(r.state||"").toLowerCase()===state.toLowerCase())&&(!q||`${r.name} ${r.abbreviation||""} ${r.state||""} ${r.city||""}`.toLowerCase().includes(q)));
-    const counts:Record<string,number>={}; for(const r of rows.rows as any[]) counts[r.category]=(counts[r.category]||0)+1;
-    const tier_counts:Record<string,number>={A:0,B:0,C:0}; for(const r of rows.rows as any[]) tier_counts[publishingTier(r)]++; return jsonResponse({results,count:results.length,total:(rows.rows as any[]).length,counts,tier_counts,categories:INSTITUTION_CATEGORIES});
+    try {
+      const search = (url.searchParams.get("search") || "").trim();
+      const category = (url.searchParams.get("category") || "").trim();
+      const state = (url.searchParams.get("state") || "").trim();
+      const tierFilter = (url.searchParams.get("tier") || url.searchParams.get("publishing_tier") || "").toUpperCase().trim();
+      const page = Math.max(1, parseInt(url.searchParams.get("page") || "1", 10) || 1);
+      const pageSize = Math.min(200, Math.max(1, parseInt(url.searchParams.get("page_size") || "50", 10) || 50));
+      const offset = (page - 1) * pageSize;
+
+      const { whereSql, args } = buildInstitutionWhere({
+        reviewStatus: "approved",
+        category,
+        state,
+        search,
+      });
+
+      // Compute summary facets from lightweight column projection (read-only)
+      const facetRes = await client.execute(
+        "SELECT name, category, ownership, state, official_website, agency_slug, source_url FROM institutions WHERE review_status = 'approved'",
+      );
+      const allApprovedFacets = facetRes.rows as any[];
+      const counts: Record<string, number> = {};
+      const tier_counts: Record<string, number> = { A: 0, B: 0, C: 0 };
+      const stateSet = new Set<string>();
+      for (const r of allApprovedFacets) {
+        counts[r.category] = (counts[r.category] || 0) + 1;
+        tier_counts[publishingTier(r)]++;
+        if (r.state) stateSet.add(String(r.state));
+      }
+
+      let pagedResults: any[] = [];
+      let matchedCount = 0;
+
+      if (tierFilter && ["A", "B", "C"].includes(tierFilter)) {
+        const matchedRes = await client.execute({
+          sql: `SELECT * FROM institutions ${whereSql} ORDER BY category_order, name`,
+          args,
+        });
+        const tierFiltered = (matchedRes.rows as any[])
+          .map((r) => ({ ...r, publishing_tier: publishingTier(r) }))
+          .filter((r) => r.publishing_tier === tierFilter);
+        matchedCount = tierFiltered.length;
+        pagedResults = tierFiltered.slice(offset, offset + pageSize);
+      } else {
+        const [countRes, pageRes] = await Promise.all([
+          client.execute({ sql: `SELECT COUNT(*) AS c FROM institutions ${whereSql}`, args }),
+          client.execute({
+            sql: `SELECT * FROM institutions ${whereSql} ORDER BY category_order, name LIMIT ? OFFSET ?`,
+            args: [...args, pageSize, offset],
+          }),
+        ]);
+        matchedCount = Number((countRes.rows[0] as any)?.c || 0);
+        pagedResults = (pageRes.rows as any[]).map((r) => ({
+          ...r,
+          publishing_tier: publishingTier(r),
+        }));
+      }
+
+      return jsonResponse({
+        results: pagedResults,
+        count: matchedCount,
+        total: allApprovedFacets.length,
+        page,
+        page_size: pageSize,
+        total_pages: Math.max(1, Math.ceil(matchedCount / pageSize)),
+        counts,
+        tier_counts,
+        states: Array.from(stateSet).sort(),
+        categories: INSTITUTION_CATEGORIES,
+      });
+    } catch (err: any) {
+      return serverError(err);
+    }
   }
+
   if (pathname === "/api/v1/admin/institutions/import" && method === "POST") {
-    const body=await request.json().catch(()=>({})); const items=Array.isArray(body.items)?body.items:institutionSeed;
-    let imported=0,held=0; const errors:any[]=[];
-    for(const raw of items){const x:any=raw; const errs=validateInstitution(x); if(errs.length){held++;errors.push({name:x.name,errors:errs});continue;}
-      const cat=INSTITUTION_CATEGORIES.find(c=>c.key===x.category)!; const slug=x.slug||institutionSlug(x.name,x.state);
-      const quality=40+(x.official_website?25:0)+(x.state?15:0)+(x.city?10:0)+(x.abbreviation?10:0);
-      await client.execute({sql:`INSERT INTO institutions(name,abbreviation,slug,category,category_order,ownership,state,lga,city,official_website,recruitment_url,recruitment_status,source_url,source_name,last_checked_at,agency_slug,logo_url,review_status,quality_score,updated_at,institution_type) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP,?) ON CONFLICT(slug) DO UPDATE SET name=excluded.name,abbreviation=excluded.abbreviation,category=excluded.category,category_order=excluded.category_order,ownership=excluded.ownership,state=excluded.state,lga=excluded.lga,city=excluded.city,official_website=excluded.official_website,recruitment_url=excluded.recruitment_url,source_url=excluded.source_url,source_name=excluded.source_name,last_checked_at=excluded.last_checked_at,agency_slug=excluded.agency_slug,quality_score=excluded.quality_score,institution_type=excluded.institution_type,updated_at=CURRENT_TIMESTAMP`,args:[x.name,x.abbreviation||null,slug,x.category,cat.order,x.ownership||null,x.state||null,x.lga||null,x.city||null,x.official_website||null,x.recruitment_url||null,"unknown",x.source_url,x.source_name||null,x.last_checked||"2026-12-16",x.agency_slug||null,x.logo_url||null,body.approve===false?"pending":"approved",quality,x.institution_type||x.type||null]}); imported++;}
-    return jsonResponse({imported,held,errors:errors.slice(0,50)});
+    try {
+      const body = await request.json().catch(() => ({}));
+      const items = Array.isArray(body.items) ? body.items : institutionSeed;
+      let imported = 0;
+      let held = 0;
+      let disambiguated = 0;
+      const errors: any[] = [];
+      const reviewStatus = body.approve === false ? "pending" : "approved";
+
+      for (const raw of items) {
+        const x: any = raw;
+        const errs = validateInstitution(x);
+        if (errs.length) {
+          held++;
+          errors.push({ name: x?.name || "(missing)", errors: errs });
+          continue;
+        }
+        const cat = INSTITUTION_CATEGORIES.find((c) => c.key === x.category)!;
+        const incomingStateKey = normalizeStateKey(x.state);
+        let slug = String(x.slug || "").trim() || institutionSlug(x.name, x.state);
+
+        // Collision safety: NEVER overwrite an existing institution that belongs
+        // to a different state or category. Disambiguate slug instead.
+        const existingSlugRes = await client.execute({
+          sql: "SELECT id, name, state, category FROM institutions WHERE slug = ? LIMIT 1",
+          args: [slug],
+        });
+        const existingRow: any = existingSlugRes.rows[0];
+        if (existingRow) {
+          const existingStateKey = normalizeStateKey(existingRow.state);
+          const sameState = existingStateKey === incomingStateKey;
+          const sameCategory = String(existingRow.category || "") === x.category;
+          if (!sameState || !sameCategory) {
+            const candidate = institutionSlug(x.name, x.state, sameCategory ? null : x.category);
+            let finalSlug = candidate !== slug ? candidate : `${slug}-${x.category}`;
+            let suffix = 2;
+            while (true) {
+              const checkRes = await client.execute({
+                sql: "SELECT id, state, category FROM institutions WHERE slug = ? LIMIT 1",
+                args: [finalSlug],
+              });
+              const collisionRow: any = checkRes.rows[0];
+              if (!collisionRow) break;
+              if (
+                normalizeStateKey(collisionRow.state) === incomingStateKey &&
+                String(collisionRow.category || "") === x.category
+              ) {
+                break;
+              }
+              finalSlug = `${candidate}-${suffix++}`;
+            }
+            slug = finalSlug;
+            disambiguated++;
+          }
+        }
+
+        const quality =
+          40 +
+          (x.official_website ? 25 : 0) +
+          (x.state ? 15 : 0) +
+          (x.city ? 10 : 0) +
+          (x.abbreviation ? 10 : 0);
+
+        await client.execute({
+          sql: `INSERT INTO institutions(
+                  name, abbreviation, slug, category, category_order, ownership, state, lga, city,
+                  official_website, recruitment_url, recruitment_status, source_url, source_name,
+                  last_checked_at, agency_slug, logo_url, review_status, quality_score, updated_at, institution_type
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP,?)
+                ON CONFLICT(slug) DO UPDATE SET
+                  name=excluded.name,
+                  abbreviation=excluded.abbreviation,
+                  category=excluded.category,
+                  category_order=excluded.category_order,
+                  ownership=excluded.ownership,
+                  state=excluded.state,
+                  lga=excluded.lga,
+                  city=excluded.city,
+                  official_website=excluded.official_website,
+                  recruitment_url=excluded.recruitment_url,
+                  source_url=excluded.source_url,
+                  source_name=excluded.source_name,
+                  last_checked_at=excluded.last_checked_at,
+                  agency_slug=excluded.agency_slug,
+                  quality_score=excluded.quality_score,
+                  institution_type=excluded.institution_type,
+                  updated_at=CURRENT_TIMESTAMP`,
+          args: [
+            x.name,
+            x.abbreviation || null,
+            slug,
+            x.category,
+            cat.order,
+            x.ownership || null,
+            x.state || null,
+            x.lga || null,
+            x.city || null,
+            x.official_website || null,
+            x.recruitment_url || null,
+            "unknown",
+            x.source_url,
+            x.source_name || null,
+            x.last_checked || "2026-12-16",
+            x.agency_slug || null,
+            x.logo_url || null,
+            reviewStatus,
+            quality,
+            x.institution_type || x.type || null,
+          ],
+        });
+        imported++;
+      }
+
+      await recordAdminAudit(
+        "INSTITUTIONS_IMPORTED",
+        `imported:${imported} held:${held} disambiguated:${disambiguated}`,
+        currentStaffAuth?.username || "admin",
+        clientIp(request),
+      );
+      return jsonResponse({ imported, held, disambiguated, errors: errors.slice(0, 50) });
+    } catch (err: any) {
+      return serverError(err);
+    }
   }
-  if (pathname === "/api/v1/admin/institutions" && method === "GET") { const rows=await client.execute("SELECT * FROM institutions ORDER BY category_order,name").catch(()=>({rows:[]})); const mapped=(rows.rows as any[]).map(r=>({...r,publishing_tier:publishingTier(r)})); const tier_counts:Record<string,number>={A:0,B:0,C:0}; for(const r of mapped) tier_counts[r.publishing_tier]++; return jsonResponse({results:mapped,count:mapped.length,tier_counts}); }
-  if (pathname.match(/^\/api\/v1\/admin\/institutions\/(\d+)$/) && method === "PATCH") { const id=pathname.split("/").pop(); const body=await request.json().catch(()=>({})); if(["approved","pending","rejected"].includes(body.review_status)) await client.execute({sql:"UPDATE institutions SET review_status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",args:[body.review_status,id]}); return jsonResponse({ok:true}); }
+
+  if (pathname === "/api/v1/admin/institutions" && method === "GET") {
+    try {
+      const search = (url.searchParams.get("search") || "").trim();
+      const category = (url.searchParams.get("category") || "").trim();
+      const state = (url.searchParams.get("state") || "").trim();
+      const reviewStatus = (url.searchParams.get("review_status") || "").toLowerCase().trim();
+      const tierFilter = (url.searchParams.get("tier") || url.searchParams.get("publishing_tier") || "").toUpperCase().trim();
+      const page = Math.max(1, parseInt(url.searchParams.get("page") || "1", 10) || 1);
+      const pageSize = Math.min(200, Math.max(1, parseInt(url.searchParams.get("page_size") || "50", 10) || 50));
+      const offset = (page - 1) * pageSize;
+
+      const { whereSql, args } = buildInstitutionWhere({
+        reviewStatus: ["approved", "pending", "rejected"].includes(reviewStatus) ? reviewStatus : null,
+        category,
+        state,
+        search,
+      });
+
+      const facetRes = await client.execute(
+        "SELECT name, category, ownership, state, official_website, agency_slug, source_url, review_status FROM institutions",
+      );
+      const allFacets = facetRes.rows as any[];
+      const counts: Record<string, number> = {};
+      const tier_counts: Record<string, number> = { A: 0, B: 0, C: 0 };
+      const status_counts: Record<string, number> = { approved: 0, pending: 0, rejected: 0 };
+      const stateSet = new Set<string>();
+      for (const r of allFacets) {
+        counts[r.category] = (counts[r.category] || 0) + 1;
+        tier_counts[publishingTier(r)]++;
+        const st = String(r.review_status || "pending");
+        status_counts[st] = (status_counts[st] || 0) + 1;
+        if (r.state) stateSet.add(String(r.state));
+      }
+
+      let pagedResults: any[] = [];
+      let matchedCount = 0;
+
+      if (tierFilter && ["A", "B", "C"].includes(tierFilter)) {
+        const matchedRes = await client.execute({
+          sql: `SELECT * FROM institutions ${whereSql} ORDER BY category_order, name`,
+          args,
+        });
+        const tierFiltered = (matchedRes.rows as any[])
+          .map((r) => ({ ...r, publishing_tier: publishingTier(r) }))
+          .filter((r) => r.publishing_tier === tierFilter);
+        matchedCount = tierFiltered.length;
+        pagedResults = tierFiltered.slice(offset, offset + pageSize);
+      } else {
+        const [countRes, pageRes] = await Promise.all([
+          client.execute({ sql: `SELECT COUNT(*) AS c FROM institutions ${whereSql}`, args }),
+          client.execute({
+            sql: `SELECT * FROM institutions ${whereSql} ORDER BY category_order, name LIMIT ? OFFSET ?`,
+            args: [...args, pageSize, offset],
+          }),
+        ]);
+        matchedCount = Number((countRes.rows[0] as any)?.c || 0);
+        pagedResults = (pageRes.rows as any[]).map((r) => ({
+          ...r,
+          publishing_tier: publishingTier(r),
+        }));
+      }
+
+      return jsonResponse({
+        results: pagedResults,
+        count: matchedCount,
+        total: allFacets.length,
+        page,
+        page_size: pageSize,
+        total_pages: Math.max(1, Math.ceil(matchedCount / pageSize)),
+        counts,
+        tier_counts,
+        status_counts,
+        states: Array.from(stateSet).sort(),
+        categories: INSTITUTION_CATEGORIES,
+      });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/institutions\/(\d+)$/) && method === "PATCH") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/institutions\/(\d+)$/)![1], 10);
+    try {
+      const existingRes = await client.execute({ sql: "SELECT * FROM institutions WHERE id = ? LIMIT 1", args: [id] });
+      const existing: any = existingRes.rows[0];
+      if (!existing) return jsonResponse({ error: "Institution not found." }, 404);
+
+      const body = await request.json().catch(() => ({}));
+      const sets: string[] = [];
+      const args: any[] = [];
+
+      if (body.review_status !== undefined) {
+        const st = String(body.review_status).toLowerCase().trim();
+        if (!["approved", "pending", "rejected"].includes(st)) {
+          return jsonResponse({ error: "review_status must be approved, pending, or rejected." }, 400);
+        }
+        sets.push("review_status = ?");
+        args.push(st);
+      }
+      if (body.name !== undefined) {
+        const name = String(body.name || "").trim();
+        if (!name) return jsonResponse({ error: "name cannot be empty." }, 400);
+        sets.push("name = ?");
+        args.push(name);
+      }
+      if (body.abbreviation !== undefined) {
+        sets.push("abbreviation = ?");
+        args.push(String(body.abbreviation || "").trim() || null);
+      }
+      if (body.category !== undefined) {
+        const cat = INSTITUTION_CATEGORIES.find((c) => c.key === body.category);
+        if (!cat) return jsonResponse({ error: `Unknown institution category: ${body.category}` }, 400);
+        sets.push("category = ?", "category_order = ?");
+        args.push(cat.key, cat.order);
+      }
+      if (body.state !== undefined) {
+        sets.push("state = ?");
+        args.push(String(body.state || "").trim() || null);
+      }
+      if (body.city !== undefined) {
+        sets.push("city = ?");
+        args.push(String(body.city || "").trim() || null);
+      }
+      if (body.ownership !== undefined) {
+        sets.push("ownership = ?");
+        args.push(String(body.ownership || "").trim() || null);
+      }
+      if (body.institution_type !== undefined) {
+        sets.push("institution_type = ?");
+        args.push(String(body.institution_type || "").trim() || null);
+      }
+      if (body.official_website !== undefined) {
+        const website = String(body.official_website || "").trim() || null;
+        if (website && !isSafeExternalHttpUrl(website)) {
+          return jsonResponse({ error: "official_website must be a valid http(s) URL." }, 400);
+        }
+        sets.push("official_website = ?");
+        args.push(website);
+      }
+      if (body.recruitment_url !== undefined) {
+        const rUrl = String(body.recruitment_url || "").trim() || null;
+        if (rUrl && !isSafeExternalHttpUrl(rUrl)) {
+          return jsonResponse({ error: "recruitment_url must be a valid http(s) URL." }, 400);
+        }
+        sets.push("recruitment_url = ?");
+        args.push(rUrl);
+      }
+      if (body.agency_slug !== undefined) {
+        sets.push("agency_slug = ?");
+        args.push(String(body.agency_slug || "").trim() || null);
+      }
+
+      if (sets.length > 0) {
+        sets.push("updated_at = CURRENT_TIMESTAMP");
+        args.push(id);
+        await client.execute({
+          sql: `UPDATE institutions SET ${sets.join(", ")} WHERE id = ?`,
+          args,
+        });
+        await recordAdminAudit(
+          "INSTITUTION_UPDATED",
+          `institution:${id} fields:${sets.length - 1}`,
+          currentStaffAuth?.username || "admin",
+          clientIp(request),
+        );
+      }
+      const updatedRes = await client.execute({ sql: "SELECT * FROM institutions WHERE id = ? LIMIT 1", args: [id] });
+      const updated: any = updatedRes.rows[0];
+      return jsonResponse({ ok: true, institution: updated ? { ...updated, publishing_tier: publishingTier(updated) } : null });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
 
   // ─── 1. Public Agencies Endpoints ──────────────────────────────────────────
   if (pathname === "/api/v1/agencies" && method === "GET") {

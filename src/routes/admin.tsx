@@ -13,6 +13,7 @@ import {
   FileText,
   LayoutDashboard,
   BarChart3,
+  Landmark,
 } from "lucide-react";
 import {
   adminApi,
@@ -163,6 +164,11 @@ function AdminLayout() {
       label: "Agencies",
       to: "/admin/agencies",
       icon: Building2,
+    },
+    {
+      label: "Institutions",
+      to: "/admin/institutions",
+      icon: Landmark,
     },
     {
       label: "Blog Posts",

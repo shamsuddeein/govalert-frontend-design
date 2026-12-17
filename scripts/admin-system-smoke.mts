@@ -556,6 +556,59 @@ check("revoking a domain removes it and blocks new APPROVED alerts",
   adminRevokeDv.status === 200 && !(adminRevokeDv.json?.official_domains || []).includes("careers.ivtc.gov.ng") && blockedAfterRevoke.status === 400,
   `revoke=${adminRevokeDv.status}, blocked=${blockedAfterRevoke.status}`);
 
+// 30. Phase C: Institution pagination, tier reconciliation, and state-aware collision protection.
+const pubInst = await api("/api/v1/institutions?page=1&page_size=10");
+check("public /api/v1/institutions paginates and reconciles tier counts",
+  pubInst.status === 200 &&
+  Array.isArray(pubInst.json?.results) &&
+  pubInst.json.results.length === 10 &&
+  pubInst.json.page === 1 &&
+  pubInst.json.page_size === 10 &&
+  pubInst.json.tier_counts?.A === 291 &&
+  pubInst.json.tier_counts?.B === 3947 &&
+  pubInst.json.tier_counts?.C === 106,
+  `len=${pubInst.json?.results?.length} total=${pubInst.json?.total} tiers=${JSON.stringify(pubInst.json?.tier_counts)}`);
+
+// Import same-name institutions in different states without slugs -> must create two distinct rows
+const collisionImport = await api("/api/v1/admin/institutions/import/", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    items: [
+      {
+        name: "Smoke Test Ministry of Works",
+        category: "state-mda",
+        state: "Lagos",
+        source_url: "https://lagosstate.gov.ng/works",
+      },
+      {
+        name: "Smoke Test Ministry of Works",
+        category: "state-mda",
+        state: "Kaduna",
+        source_url: "https://kdsg.gov.ng/works",
+      },
+      {
+        name: "Smoke Test Ministry of Works",
+        slug: "smoke-test-ministry-of-works-lagos",
+        category: "state-mda",
+        state: "Kano",
+        source_url: "https://kanostate.gov.ng/works",
+      },
+    ],
+  }),
+});
+const adminInstSearch = await api("/api/v1/admin/institutions?search=Smoke%20Test%20Ministry%20of%20Works&page=1&page_size=20", {
+  headers: { cookie: phaseBCookies },
+});
+const matchedStates = (adminInstSearch.json?.results || []).map((r: any) => r.state).sort();
+check("same-name institutions across states preserved without overwrite",
+  collisionImport.status === 200 &&
+  collisionImport.json?.imported === 3 &&
+  collisionImport.json?.disambiguated === 1 &&
+  matchedStates.length === 3 &&
+  matchedStates.join(",") === "Kaduna,Kano,Lagos",
+  `states=${matchedStates.join(",")} disambiguated=${collisionImport.json?.disambiguated}`);
+
 db.close();
 staticServer.close();
 try {
