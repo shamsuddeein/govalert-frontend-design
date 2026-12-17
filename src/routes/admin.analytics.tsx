@@ -15,8 +15,10 @@ function Page(){
   <p className="text-xs uppercase tracking-widest text-muted-foreground">RecruitmentAlert</p>
   <h1 className="text-3xl sm:text-4xl md:text-6xl font-semibold tracking-tight mt-2">Analytics</h1>
   <p className="text-muted-foreground mt-3">First-party counts from this site. GA4 remains the external check. Apply clicks show intent, not completed applications.</p>
-  <div className="flex flex-wrap gap-2 mt-6">{ranges.map(([v,l])=><button key={v} onClick={()=>setRange(v)} className={`px-4 py-2 rounded-full text-sm ${range===v?"bg-emerald-700 text-white":"bg-muted"}`}>{l}</button>)}
-  <a className="px-4 py-2 rounded-full text-sm bg-muted" href={data?.ga4?.realtime_url||"https://analytics.google.com/analytics/web/#/a421223262p570562438/realtime/overview"} target="_blank" rel="noreferrer">Open GA4 Realtime ›</a></div>
+  <div className="mt-6">
+   <div className="inline-flex items-center gap-1 rounded-full bg-muted p-1" role="tablist" aria-label="Analytics range">{ranges.map(([v,l])=><button key={v} onClick={()=>setRange(v)} className={`h-9 whitespace-nowrap rounded-full px-3 text-[13px] leading-none sm:px-4 sm:text-sm ${range===v?"bg-emerald-700 text-white":"text-foreground"}`}>{l}</button>)}</div>
+   <a className="mt-3 block whitespace-nowrap text-sm font-medium text-emerald-700" href={data?.ga4?.realtime_url||"https://analytics.google.com/analytics/web/#/a421223262p570562438/realtime/overview"} target="_blank" rel="noreferrer">Open GA4 Realtime ›</a>
+  </div>
   {err&&<p className="mt-8 text-red-600">{err}</p>}
   {!data&&!err&&<p className="mt-8 text-muted-foreground">Loading…</p>}
   {data&&<>
