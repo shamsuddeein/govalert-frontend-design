@@ -1,0 +1,7 @@
+# Security audit fixes — 2026-12-17 (Preview worktree, not deployed)
+
+Implemented: audience-bound tracked public/admin sessions, staff public-login/Google/refresh block, cookie-only refresh/no refresh JSON, MFA reauth + pending secret, fail-closed MFA/RBAC/token-version, read_only default, content-manager live-alert gate, domain self-review/state/batch, audit alias removal, versioned media keys, https/private-host URL validation, CSRF all API mutations, public-list rate limit/cache, LIKE escaping, malformed JSON, expiring unsubscribe + GET confirm, institution import explicit source/approve + batch/cap/URL validation, push auth/quota, keyword quota, recovery 128-bit, JWT entropy, staff password 14+ symbol, CI audit/secret scan, schema FK/pending MFA + migration 0002.
+
+Blocked / owner decisions: production secret rotation and git-history purge; Preview DB isolation evidence; dependency CVE audit result and beta Nitro/dependency removal; CSP nonce architecture if unsafe-inline remains; audit-log retention policy; single-owner domain approval break-glass/second approver; legacy recovery-code cutoff and existing staff password forced rotation; media orphan GC scheduling; full SQL pagination/facet refactor for jobs/institutions; DNS-rebinding-safe fetcher before any stored-URL checker/push sender.
+
+Migration 0002 must not run on production without backup + Preview validation. Existing sessions/tokens without audience/family are rejected after deploy; users sign in again. Existing unsubscribe links are invalid; new links expire in 90 days.

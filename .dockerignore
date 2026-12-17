@@ -1,5 +1,10 @@
 .git
 .env
+.env.*
+!.env.example
+.envrc
+*.env
+.vercel
 .venv
 .pytest_cache
 __pycache__/
@@ -11,3 +16,4 @@ celerybeat-schedule
 htmlcov
 staticfiles
 media
+node_modules

@@ -48,8 +48,9 @@ export type AdminLoginResponse =
     }
   | {
       mfa_required?: false;
-      access: string;
-      refresh: string;
+      // Optional: preferred delivery is HttpOnly cookies only, with no
+      // tokens in JSON. Refresh is never returned to callers.
+      access?: string;
       user: AdminUser;
       session_id?: string;
     };
@@ -383,24 +384,30 @@ function clearLegacyAdminLocalStorageTokens() {
     localStorage.removeItem("recruitmentalert_admin_refresh_token");
     localStorage.removeItem("govalert_admin_access_token");
     localStorage.removeItem("govalert_admin_refresh_token");
+    // Legacy persisted admin profile is deleted, never read back: the
+    // profile now lives in memory + tab-scoped sessionStorage only.
+    localStorage.removeItem("recruitmentalert_admin_user");
+    localStorage.removeItem("govalert_admin_user");
   } catch {
     // ignore storage errors
   }
 }
 
+// Purge any legacy persisted admin tokens/profile as soon as this module
+// loads in the browser. They are deliberately NOT migrated or replayed:
+// admin renewal is HttpOnly-cookie only, so a pre-cookie legacy session
+// simply signs in once more.
+clearLegacyAdminLocalStorageTokens();
+
 export const getAdminAccessToken = (): string | null => memoryAdminAccessToken;
 
-// Reads legacy localStorage refresh token only for one-time migration into HttpOnly cookies.
+/**
+ * @deprecated Admin refresh tokens are never held by JS. Kept for call-site
+ * compatibility; purges legacy storage and always returns null.
+ */
 export const getAdminRefreshToken = (): string | null => {
-  if (typeof window === "undefined") return null;
-  try {
-    return (
-      localStorage.getItem("recruitmentalert_admin_refresh_token") ||
-      localStorage.getItem("govalert_admin_refresh_token")
-    );
-  } catch {
-    return null;
-  }
+  clearLegacyAdminLocalStorageTokens();
+  return null;
 };
 
 export const setAdminTokens = (access: string, _refresh?: string) => {
@@ -423,13 +430,11 @@ export const setAdminUser = (user: AdminUser) => {
 };
 
 export const getAdminUser = (): AdminUser | null => {
+  clearLegacyAdminLocalStorageTokens();
   if (memoryAdminUser) return memoryAdminUser;
   if (typeof window === "undefined") return null;
   try {
-    const raw =
-      sessionStorage.getItem("recruitmentalert_admin_user") ||
-      localStorage.getItem("recruitmentalert_admin_user") ||
-      localStorage.getItem("govalert_admin_user");
+    const raw = sessionStorage.getItem("recruitmentalert_admin_user");
     if (!raw) return null;
     memoryAdminUser = JSON.parse(raw);
     return memoryAdminUser;
@@ -544,15 +549,17 @@ export const adminApi = {
       return data as AdminLoginResponse;
     }
 
-    setAdminTokens(data.access, data.refresh);
+    setAdminTokens(data.access || "");
     setAdminUser(data.user);
-    return data as AdminLoginResponse;
+    // Never hand a refresh token back to callers.
+    const { refresh: _refresh, ...safeData } = data;
+    return safeData as AdminLoginResponse;
   },
 
   verifyMfa: async (
     mfa_challenge: string,
     code: string
-  ): Promise<{ access: string; refresh: string; user: AdminUser; session_id?: string }> => {
+  ): Promise<{ access?: string; user: AdminUser; session_id?: string }> => {
     const res = await fetch(`${ADMIN_API_BASE}/auth/mfa/verify/`, {
       method: "POST",
       credentials: "include",
@@ -563,9 +570,10 @@ export const adminApi = {
     if (!res.ok) {
       throw new Error(data?.detail || "Invalid authentication or recovery code.");
     }
-    setAdminTokens(data.access, data.refresh);
+    setAdminTokens(data.access || "");
     setAdminUser(data.user);
-    return data;
+    const { refresh: _refresh, ...safeData } = data;
+    return safeData;
   },
 
   refreshToken: async (): Promise<string | null> => {
@@ -582,25 +590,29 @@ export const adminApi = {
           // ignore storage errors
         }
       }
-      const legacyRefresh = getAdminRefreshToken();
+      // Cookie-only refresh: no refresh token is read from storage or sent
+      // in the body. Legacy persisted tokens are purged, not replayed.
+      clearLegacyAdminLocalStorageTokens();
       try {
         const res = await fetch(`${ADMIN_API_BASE}/auth/refresh/`, {
           method: "POST",
           credentials: "include",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(legacyRefresh ? { refresh: legacyRefresh } : {}),
+          body: JSON.stringify({}),
         });
 
         if (!res.ok) return null;
-        const data = await res.json();
-        if (data?.access) {
-          setAdminTokens(data.access, data.refresh);
+        const data = await res.json().catch(() => null);
+        if (data?.access || data?.ok || data?.user) {
+          setAdminTokens(data.access || "");
           try {
             localStorage.setItem("ra_admin_last_refresh_at", String(Date.now()));
           } catch {
             // ignore
           }
-          return data.access;
+          // Cookie-only success has no access token in JSON; the sentinel
+          // tells callers to retry with cookies, not as a Bearer token.
+          return data.access || "cookie-refreshed";
         }
         return null;
       } catch {
@@ -657,14 +669,14 @@ export const adminApi = {
     let res = await attempt(getAdminAccessToken());
     if (res.status === 401) {
       const fresh = await adminApi.refreshToken();
-      if (fresh) res = await attempt(fresh);
+      if (fresh) res = await attempt(fresh === "cookie-refreshed" ? null : fresh);
     }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       throw { status: res.status, message: data?.detail || data?.error || "Failed to update password." };
     }
     if (data?.access) {
-      setAdminTokens(data.access, data.refresh);
+      setAdminTokens(data.access);
     }
     return data;
   },
@@ -675,16 +687,30 @@ export const adminApi = {
     return res || { enabled: false, recovery_codes_remaining: 0, enabled_at: null, updated_at: null };
   },
 
-  setupMfa: async (): Promise<AdminMfaSetupResponse> => {
-    const res = await adminRequest<AdminMfaSetupResponse>("/auth/mfa/setup/", { method: "POST" });
+  // Setup is a sensitive action: the server requires the current password,
+  // and, when MFA is already enabled (authenticator replacement), a valid
+  // current authenticator/recovery code as `current_code`.
+  setupMfa: async (password: string, currentCode?: string): Promise<AdminMfaSetupResponse> => {
+    const res = await adminRequest<AdminMfaSetupResponse>("/auth/mfa/setup/", {
+      method: "POST",
+      body: JSON.stringify({
+        password,
+        ...(currentCode?.trim() ? { current_code: currentCode.trim() } : {}),
+      }),
+    });
     if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
     return res;
   },
 
-  enableMfa: async (code: string): Promise<{ detail: string; enabled: boolean; recovery_codes: string[] }> => {
+  // Enabling also requires the current password, so a hijacked access token
+  // alone cannot activate an attacker's authenticator.
+  enableMfa: async (
+    code: string,
+    password: string
+  ): Promise<{ detail: string; enabled: boolean; recovery_codes: string[] }> => {
     const res = await adminRequest<{ detail: string; enabled: boolean; recovery_codes: string[] }>("/auth/mfa/enable/", {
       method: "POST",
-      body: JSON.stringify({ code }),
+      body: JSON.stringify({ code, password }),
     });
     if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
     return res;
@@ -1207,8 +1233,11 @@ export const adminApi = {
     return res;
   },
 
+  // Import requires an explicit approval decision: either the bundled seed
+  // with approve:true, or caller-supplied items with an explicit approve
+  // boolean. There is no implicit/default import.
   importInstitutions: async (
-    payload: { items?: unknown[]; approve?: boolean } = {}
+    payload: { source: "bundled"; approve: true } | { items: unknown[]; approve: boolean }
   ): Promise<{ imported: number; held: number; disambiguated: number; errors: unknown[] }> => {
     const res = await adminRequest<{ imported: number; held: number; disambiguated: number; errors: unknown[] }>(
       "/institutions/import/",

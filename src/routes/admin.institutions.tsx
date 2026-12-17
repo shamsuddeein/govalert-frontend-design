@@ -89,9 +89,18 @@ function AdminInstitutionsPage() {
   };
 
   const handleImportBundled = async () => {
+    // Explicit approval: importing the bundled seed also approves the
+    // imported records, so confirm before sending {source, approve:true}.
+    if (
+      !window.confirm(
+        "Import the bundled institution seed data and approve the imported records? Held/pending records will need review afterwards.",
+      )
+    ) {
+      return;
+    }
     setImporting(true);
     try {
-      const res = await adminApi.importInstitutions({});
+      const res = await adminApi.importInstitutions({ source: "bundled", approve: true });
       toast.success(
         `Import finished: ${res.imported} imported, ${res.held} held, ${res.disambiguated} slug collisions disambiguated.`,
       );
@@ -131,7 +140,7 @@ function AdminInstitutionsPage() {
           className="px-4 py-2.5 bg-[#0a5c38] hover:bg-[#0f7a4a] dark:bg-[#3fb68e] dark:hover:bg-[#3fb68e]/90 text-white dark:text-[#0c1015] font-semibold text-xs rounded-[6px] transition-all flex items-center gap-2 shadow-sm cursor-pointer disabled:opacity-50 self-start md:self-auto"
         >
           {importing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-          <span>{importing ? "Importing…" : "Sync Bundled Seed Data"}</span>
+          <span>{importing ? "Importing…" : "Import & Approve Bundled Seed"}</span>
         </button>
       </div>
 

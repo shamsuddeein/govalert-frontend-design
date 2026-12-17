@@ -9,7 +9,7 @@ import { StatusBadge, type Status } from "../components/jobs/JobShared";
 import { toast } from "sonner";
 import { safeFormatDate, isJobClosed, closingLabel } from "../lib/formatDate";
 import { jobSlug } from "../lib/jobSlug";
-import { isAuthenticated, api, type ApiWebNotification, type ApiKeywordWatcher } from "../lib/api";
+import { isAuthenticated, restoreSession, api, type ApiWebNotification, type ApiKeywordWatcher } from "../lib/api";
 import { getAdminUser } from "../lib/adminApi";
 import { requestAndSubscribeWebPush } from "../lib/pushManager";
 import { trackEvent } from "../lib/analytics";
@@ -109,7 +109,9 @@ function DashboardPage() {
   }, []);
 
   const loadUserData = async () => {
-    if (!isAuthenticated()) {
+    // Fresh tab: no tab-scoped access token yet. Try one cookie refresh
+    // before sending the user to sign in.
+    if (!isAuthenticated() && !(await restoreSession())) {
       navigate({ to: "/sign-in", search: { redirect: "/dashboard" } });
       return;
     }

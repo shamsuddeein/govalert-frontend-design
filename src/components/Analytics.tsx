@@ -1,20 +1,76 @@
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { Analytics } from "@vercel/analytics/react";
 import { SpeedInsights } from "@vercel/speed-insights/react";
-import { collectFirstParty, gaMeasurementId, trackEvent } from "../lib/analytics";
+import {
+  collectFirstParty,
+  gaMeasurementId,
+  isAnalyticsBlockedPath,
+  scrubAnalyticsPath,
+  scrubAnalyticsUrl,
+  trackEvent,
+} from "../lib/analytics";
+
+// GA is configured once per page load, with automatic page_view disabled:
+// the automatic hit would send the full URL (including any ?token=...).
+// Every page_view below is sent manually with a scrubbed path/location.
+let gaConfiguredFor = "";
+
+function ensureGtag(gaId: string) {
+  const w: any = window;
+  w.dataLayer = w.dataLayer || [];
+  if (typeof w.gtag !== "function") {
+    w.gtag = function gtag() {
+      w.dataLayer.push(arguments);
+    };
+  }
+  if (gaConfiguredFor !== gaId) {
+    gaConfiguredFor = gaId;
+    w.gtag("js", new Date());
+    w.gtag("config", gaId, {
+      anonymize_ip: true,
+      send_page_view: false,
+      allow_google_signals: false,
+      allow_ad_personalization_signals: false,
+    });
+  }
+  return w.gtag as (...args: unknown[]) => void;
+}
+
+// Vercel Analytics / Speed Insights beforeSend: cancel on admin/auth paths,
+// otherwise strip query/hash so tokens in URLs never leave the browser.
+function scrubBeforeSend(event: { url: string }) {
+  try {
+    const url = new URL(event.url);
+    if (isAnalyticsBlockedPath(url.pathname)) return null;
+    return { ...event, url: scrubAnalyticsUrl(event.url) };
+  } catch {
+    return null;
+  }
+}
+
 export function SiteAnalytics(){
   const gaId = gaMeasurementId();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const firstPath = useRef(true);
+  const blocked = isAnalyticsBlockedPath(pathname);
   useEffect(()=>{
-    collectFirstParty("page_view"); if(firstPath.current){ firstPath.current=false; return; }
-    const w:any = window;
-    try { if (typeof w.gtag === "function") w.gtag("event","page_view",{page_path:pathname,page_location:location.href,page_title:document.title}); } catch {}
-  },[pathname]);
+    if (blocked) return;
+    collectFirstParty("page_view");
+    if (gaId) {
+      try {
+        const gtag = ensureGtag(gaId);
+        gtag("event","page_view",{
+          page_path: scrubAnalyticsPath(pathname),
+          page_location: `${location.origin}${scrubAnalyticsPath(pathname)}`,
+          page_title: document.title,
+        });
+      } catch {}
+    }
+  },[pathname, blocked, gaId]);
   useEffect(()=>{
     const lastApply=new Map<string,number>();
     const onClick=(e:MouseEvent)=>{
+      if (isAnalyticsBlockedPath(location.pathname)) return;
       const a=(e.target as HTMLElement)?.closest?.("a") as HTMLAnchorElement|null;
       if(!a) return;
       if(a.hostname==="t.me") trackEvent("telegram_click",{source_path:location.pathname});
@@ -29,12 +85,13 @@ export function SiteAnalytics(){
     document.addEventListener("click",onClick);
     return ()=>document.removeEventListener("click",onClick);
   },[]);
+  // On admin/auth pages render no analytics at all: no GA script, no Vercel
+  // Analytics, no Speed Insights. (If the user navigates here from a public
+  // page, unmounting stops further hits and the effects above stay silent.)
+  if (blocked) return null;
   return <>
-    <Analytics />
-    <SpeedInsights />
-    {gaId && <>
-      <script async src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`} />
-      <script dangerouslySetInnerHTML={{__html:`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}window.gtag=gtag;gtag('js',new Date());gtag('config','${gaId}',{anonymize_ip:true});`}} />
-    </>}
+    <Analytics beforeSend={scrubBeforeSend as any} />
+    <SpeedInsights beforeSend={scrubBeforeSend as any} />
+    {gaId && <script async src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`} />}
   </>;
 }

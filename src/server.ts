@@ -3,6 +3,7 @@ import "./lib/error-capture";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { BLOG_SLUG_REDIRECTS, PATH_REDIRECTS } from "./lib/permanent-redirects";
+import { applySecurityHeaders } from "./lib/securityHeaders";
 
 // Resolve a retired URL to its permanent target, or null. Only the
 // duplicate blog slugs live here; agency case variants are handled in
@@ -75,30 +76,42 @@ export default {
     // the SPA shell or a client-side navigation.
     const redirectTarget = resolvePermanentRedirect(url.pathname);
     if (redirectTarget) {
-      return new Response(null, {
-        status: 301,
-        headers: { location: redirectTarget + url.search },
-      });
+      return applySecurityHeaders(
+        new Response(null, {
+          status: 301,
+          headers: { location: redirectTarget + url.search },
+        }),
+        request.url,
+      );
     }
+
+    // Every response (API, SSR, sitemap, errors) carries security headers
+    // from here, not only from vercel.json, so non-Vercel/preview serving
+    // is covered too. Handlers' stricter headers (e.g. media CSP) win.
+    const secure = (response: Response) => applySecurityHeaders(response, request.url);
 
     if (url.pathname.startsWith("/api/")) {
       try {
         const { handleApiRequest } = await import("../server/api");
         const apiResponse = await handleApiRequest(request);
-        if (apiResponse) return apiResponse;
-        return new Response(JSON.stringify({ error: "Endpoint not found" }), {
-          status: 404,
-          headers: { "content-type": "application/json; charset=utf-8" },
-        });
+        if (apiResponse) return secure(apiResponse);
+        return secure(
+          new Response(JSON.stringify({ error: "Endpoint not found" }), {
+            status: 404,
+            headers: { "content-type": "application/json; charset=utf-8" },
+          }),
+        );
       } catch (apiError: any) {
         console.error("API Error in handleApiRequest:", apiError);
-        return new Response(
-          // Never leak internal error detail/stack to clients.
-          JSON.stringify({ error: "Something went wrong. Please try again." }),
-          {
-            status: 500,
-            headers: { "content-type": "application/json; charset=utf-8" },
-          }
+        return secure(
+          new Response(
+            // Never leak internal error detail/stack to clients.
+            JSON.stringify({ error: "Something went wrong. Please try again." }),
+            {
+              status: 500,
+              headers: { "content-type": "application/json; charset=utf-8" },
+            },
+          ),
         );
       }
     }
@@ -106,26 +119,30 @@ export default {
     if (url.pathname === "/sitemap.xml") {
       try {
         const { handleSitemapRequest } = await import("../server/sitemap");
-        return await handleSitemapRequest();
+        return secure(await handleSitemapRequest());
       } catch (sitemapError) {
         console.error("Sitemap generation failed:", sitemapError);
-        return new Response("Sitemap temporarily unavailable", {
-          status: 500,
-          headers: { "content-type": "text/plain; charset=utf-8" },
-        });
+        return secure(
+          new Response("Sitemap temporarily unavailable", {
+            status: 500,
+            headers: { "content-type": "text/plain; charset=utf-8" },
+          }),
+        );
       }
     }
 
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
-      return await normalizeCatastrophicSsrResponse(response);
+      return secure(await normalizeCatastrophicSsrResponse(response));
     } catch (error: any) {
       console.error("Critical SSR Error:", error);
-      return new Response(renderErrorPage(), {
-        status: 500,
-        headers: { "content-type": "text/html; charset=utf-8" },
-      });
+      return secure(
+        new Response(renderErrorPage(), {
+          status: 500,
+          headers: { "content-type": "text/html; charset=utf-8" },
+        }),
+      );
     }
   },
 };

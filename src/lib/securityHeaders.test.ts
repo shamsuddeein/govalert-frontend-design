@@ -1,0 +1,73 @@
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { applySecurityHeaders, CONTENT_SECURITY_POLICY, isSensitivePath } from "./securityHeaders";
+
+describe("security headers", () => {
+  it("adds CSP and hardening headers to public pages", () => {
+    const res = applySecurityHeaders(
+      new Response("<html></html>", { headers: { "content-type": "text/html" } }),
+      "https://recruitmentalert.com.ng/jobs",
+    );
+    expect(res.headers.get("content-security-policy")).toBe(CONTENT_SECURITY_POLICY);
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(res.headers.get("x-frame-options")).toBe("DENY");
+    expect(res.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
+    expect(res.headers.get("strict-transport-security")).toContain("max-age=63072000");
+    expect(res.headers.get("cache-control")).toBeNull();
+  });
+
+  it("sensitive paths get no-store, no-referrer and noindex", () => {
+    for (const path of ["/admin/login", "/forgot-password", "/dashboard", "/sign-in"]) {
+      const res = applySecurityHeaders(new Response("ok"), `https://recruitmentalert.com.ng${path}`);
+      expect(res.headers.get("cache-control")).toBe("no-store");
+      expect(res.headers.get("referrer-policy")).toBe("no-referrer");
+      expect(res.headers.get("x-robots-tag")).toContain("noindex");
+    }
+    const api = applySecurityHeaders(new Response("{}"), "https://recruitmentalert.com.ng/api/auth/token/");
+    expect(api.headers.get("cache-control")).toBe("no-store");
+    expect(api.headers.get("referrer-policy")).toBe("no-referrer");
+  });
+
+  it("does not override a stricter handler CSP (media endpoint)", () => {
+    const res = applySecurityHeaders(
+      new Response("img", { headers: { "content-security-policy": "default-src 'none'; sandbox" } }),
+      "https://recruitmentalert.com.ng/api/v1/media/cover.png",
+    );
+    expect(res.headers.get("content-security-policy")).toBe("default-src 'none'; sandbox");
+  });
+
+  it("omits HSTS and upgrade-insecure-requests over plain http (local dev)", () => {
+    const res = applySecurityHeaders(new Response("ok"), "http://localhost:3000/jobs");
+    expect(res.headers.get("strict-transport-security")).toBeNull();
+    expect(res.headers.get("content-security-policy")).not.toContain("upgrade-insecure-requests");
+  });
+
+  it("handles null-body statuses", () => {
+    const res = applySecurityHeaders(new Response(null, { status: 204 }), "https://recruitmentalert.com.ng/api/v1/jobs");
+    expect(res.status).toBe(204);
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+  });
+
+  it("classifies sensitive paths", () => {
+    expect(isSensitivePath("/admin")).toBe(true);
+    expect(isSensitivePath("/admin/alerts")).toBe(true);
+    expect(isSensitivePath("/api/v1/admin/alerts")).toBe(true);
+    expect(isSensitivePath("/jobs")).toBe(false);
+    expect(isSensitivePath("/administrator-guide")).toBe(false);
+  });
+
+  it("vercel.json mirrors the CSP and sensitive-route headers", () => {
+    const config = JSON.parse(readFileSync(new URL("../../vercel.json", import.meta.url), "utf8"));
+    const globalRule = config.headers.find((rule: any) => rule.source === "/(.*)");
+    const csp = globalRule.headers.find((h: any) => h.key === "Content-Security-Policy");
+    expect(csp.value).toBe(CONTENT_SECURITY_POLICY);
+    expect(csp.value).toContain("script-src-attr 'none'");
+    expect(csp.value).toContain("object-src 'none'");
+    expect(csp.value).toContain("frame-ancestors 'none'");
+
+    const sensitiveRule = config.headers.find((rule: any) => rule.source.includes("forgot-password"));
+    const sensitiveHeaders = Object.fromEntries(sensitiveRule.headers.map((h: any) => [h.key, h.value]));
+    expect(sensitiveHeaders["Cache-Control"]).toBe("no-store");
+    expect(sensitiveHeaders["Referrer-Policy"]).toBe("no-referrer");
+  });
+});

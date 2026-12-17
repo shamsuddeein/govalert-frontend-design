@@ -8,9 +8,9 @@ import {
 } from "./rbac";
 
 describe("admin RBAC roles & permissions", () => {
-  it("preserves super_admin for superusers and defaults non-superuser staff to editor", () => {
+  it("preserves super_admin for superusers and defaults non-superuser staff to read_only", () => {
     expect(resolveEffectiveAdminRole({ isSuperuser: true })).toBe("super_admin");
-    expect(resolveEffectiveAdminRole({ isSuperuser: false })).toBe("editor");
+    expect(resolveEffectiveAdminRole({ isSuperuser: false })).toBe("read_only");
     expect(resolveEffectiveAdminRole({ isSuperuser: false, storedRole: "read_only" })).toBe("read_only");
     expect(resolveEffectiveAdminRole({ isSuperuser: false, storedRole: "administrator" })).toBe("administrator");
   });
@@ -57,5 +57,6 @@ describe("admin RBAC roles & permissions", () => {
     expect(resolveAdminRoutePermission("/api/v1/admin/institutions/import", "POST")).toBe("institutions:import");
     expect(resolveAdminRoutePermission("/api/v1/admin/users/42", "DELETE")).toBe("users:delete");
     expect(resolveAdminRoutePermission("/api/v1/admin/unknown-future-mutation", "POST")).toBe("roles:manage");
+    expect(resolveAdminRoutePermission("/api/v1/admin/unknown-future-read", "GET")).toBe("roles:manage");
   });
 });

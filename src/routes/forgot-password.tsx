@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Nav, Footer } from "../components/layout";
 import { ShieldCheck, Copy, Check, Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
@@ -18,8 +18,21 @@ export const Route = createFileRoute("/forgot-password")({
 });
 
 function ForgotPasswordPage() {
-  const { token } = Route.useSearch();
+  const { token: tokenFromUrl } = Route.useSearch();
   const navigate = useNavigate();
+  // Capture the reset token in memory, then scrub it from the address bar so
+  // it cannot leak via history, referrer, screenshots, or analytics. The
+  // trade-off: reloading this page loses the token and the user must open
+  // the email link again.
+  const [token] = useState(tokenFromUrl || "");
+  const scrubbedRef = useRef(false);
+  useEffect(() => {
+    if (scrubbedRef.current || typeof window === "undefined") return;
+    scrubbedRef.current = true;
+    if (window.location.search) {
+      window.history.replaceState(window.history.state, "", window.location.pathname);
+    }
+  }, []);
 
   const [email, setEmail] = useState("");
   const [submitting, setSubmitting] = useState(false);

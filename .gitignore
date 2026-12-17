@@ -169,9 +169,14 @@ media/
 staticfiles/
 
 # Environment Variables: NEVER commit secrets
+# Every env variant (.env.production, .env.preview, .env.development, ...)
+# except the placeholder template.
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+.envrc
+*.env
+!.env.example
 
 # Node & Package Managers
 node_modules/

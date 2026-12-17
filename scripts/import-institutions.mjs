@@ -1,6 +1,13 @@
 import fs from "node:fs";
 
-const file = process.argv[2] || "data/institutions.json";
+// Usage: node scripts/import-institutions.mjs [file] --approve
+// The server requires an explicit approval decision with the items, so a
+// remote import only runs when --approve (or INSTITUTIONS_IMPORT_APPROVE=true)
+// is given. Without it this script only validates the file locally.
+const args = process.argv.slice(2);
+const approve =
+  args.includes("--approve") || process.env.INSTITUTIONS_IMPORT_APPROVE === "true";
+const file = args.find((a) => !a.startsWith("--")) || "data/institutions.json";
 const items = JSON.parse(fs.readFileSync(file, "utf8"));
 
 function slugPart(v) {
@@ -60,6 +67,13 @@ console.log({
 });
 
 const importUrl = process.env.INSTITUTIONS_IMPORT_URL;
+if (importUrl && !approve) {
+  console.error(
+    "Refusing remote import without explicit approval. Re-run with --approve " +
+      "(or INSTITUTIONS_IMPORT_APPROVE=true) to send {items, approve:true}.",
+  );
+  process.exit(1);
+}
 if (importUrl) {
   let bearer = process.env.ADMIN_JWT || "";
   if (!bearer) {
@@ -69,15 +83,22 @@ if (importUrl) {
       console.error("Set ADMIN_IMPORT_EMAIL and ADMIN_IMPORT_PASSWORD (or ADMIN_JWT) to run remote import.");
       process.exit(1);
     }
-    const loginUrl = new URL("/api/v1/admin/auth/login", importUrl).toString();
+    const loginUrl = new URL("/api/v1/admin/auth/login/", importUrl).toString();
     const loginRes = await fetch(loginUrl, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ username: email, email, password }),
     });
     const loginJson = await loginRes.json().catch(() => ({}));
     if (!loginRes.ok || !loginJson.access) {
-      console.error("Admin login failed:", loginRes.status, loginJson.detail || "unknown error");
+      console.error(
+        "Admin login failed:",
+        loginRes.status,
+        loginJson.detail ||
+          (loginJson.mfa_required
+            ? "MFA is required for this account; use an ADMIN_JWT from a completed sign-in instead."
+            : "unknown error"),
+      );
       process.exit(1);
     }
     bearer = loginJson.access;
@@ -89,7 +110,8 @@ if (importUrl) {
       "content-type": "application/json",
       authorization: `Bearer ${bearer}`,
     },
-    body: JSON.stringify({ items }),
+    body: JSON.stringify({ items, approve: true }),
   });
   console.log(res.status, await res.text());
+  if (!res.ok) process.exit(1);
 }

@@ -1,11 +1,98 @@
 import { track } from "@vercel/analytics";
 export type AnalyticsEvent = "page_view"| "apply_click"|"signup_complete"|"alert_created"|"telegram_click"|"institution_search"|"institution_filter"|"job_view";
-const BLOCKED = /(email|name|phone|password|token|keyword|query|search_term)/i;
+
+// Analytics must never run on admin/auth pages, and must never carry query
+// strings: reset/unsubscribe/Google tokens arrive in URLs, and a page_view
+// with the full location would leak them to GA / Vercel / first-party logs.
+const BLOCKED_PREFIXES = [
+  "/admin",
+  "/dashboard",
+  "/sign-in",
+  "/login",
+  "/register",
+  "/forgot-password",
+  "/unsubscribe",
+  "/api",
+];
+
+export function isAnalyticsBlockedPath(pathname: string): boolean {
+  let path = pathname || "/";
+  try {
+    path = new URL(path, "https://recruitmentalert.invalid").pathname;
+  } catch {
+    path = path.split(/[?#]/)[0] || "/";
+  }
+  if (path.length > 1) path = path.replace(/\/$/, "");
+  return BLOCKED_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
+}
+
+const SENSITIVE_QUERY_KEY = /(^|[_-])(token|code|secret|password|credential|authorization|session|otp|reset|unsubscribe|api[_-]?key)($|[_-])/i;
+const JWT_LIKE = /^[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}$/;
+// Hex/HMAC tokens, UUIDs, and long unhyphenated base64-ish tokens. Hyphenated
+// word slugs (job/blog URLs) must not match, so hyphens are only allowed in
+// the UUID shape.
+const LONG_TOKEN_SEGMENT =
+  /^(?:[A-Fa-f0-9]{32,}|[A-Fa-f0-9]{8}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{12}|(?=[A-Za-z0-9_]*\d)[A-Za-z0-9_]{32,})$/;
+
+/** Path only: query/hash stripped, token-like path segments redacted. */
+export function scrubAnalyticsPath(raw: string): string {
+  let path = String(raw || "/");
+  try {
+    path = new URL(path, "https://recruitmentalert.invalid").pathname;
+  } catch {
+    path = path.split(/[?#]/)[0] || "/";
+  }
+  const segments = path.split("/").map((segment) => {
+    let decoded = segment;
+    try {
+      decoded = decodeURIComponent(segment);
+    } catch {
+      // keep raw segment
+    }
+    return JWT_LIKE.test(decoded) || LONG_TOKEN_SEGMENT.test(decoded) ? "[redacted]" : segment;
+  });
+  return segments.join("/") || "/";
+}
+
+/** Origin + scrubbed path only. Returns "" for unparseable input. */
+export function scrubAnalyticsUrl(raw: string): string {
+  try {
+    const url = new URL(raw);
+    return `${url.origin}${scrubAnalyticsPath(url.pathname)}`;
+  } catch {
+    return "";
+  }
+}
+
+export function hasSensitiveQuery(raw: string): boolean {
+  try {
+    const url = new URL(raw, "https://recruitmentalert.invalid");
+    for (const key of url.searchParams.keys()) {
+      if (SENSITIVE_QUERY_KEY.test(key)) return true;
+    }
+  } catch {
+    return /[?&][^=]*(token|secret|password|credential)/i.test(raw);
+  }
+  return false;
+}
+
+const BLOCKED = /(email|name|phone|password|token|keyword|query|search_term|secret|credential|authorization|session|otp|reset|unsubscribe|api[_-]?key)/i;
+const PATH_KEYS = /(^|_)(path|url|referrer|location)$/i;
+const EMAIL_LIKE = /[^\s@]+@[^\s@]+\.[^\s@]+/;
+
 export function sanitizeAnalyticsProps(props: Record<string, unknown> = {}) {
   const out: Record<string, string|number|boolean> = {};
   for (const [k,v] of Object.entries(props)) {
     if (BLOCKED.test(k)) continue;
-    if (typeof v === "string") out[k]=v.slice(0,120);
+    if (typeof v === "string") {
+      if (PATH_KEYS.test(k)) {
+        out[k] = /^https?:\/\//i.test(v) ? scrubAnalyticsUrl(v) : scrubAnalyticsPath(v);
+      } else if (JWT_LIKE.test(v) || EMAIL_LIKE.test(v) || /[?&][^=]*(token|secret|password)=/i.test(v)) {
+        continue;
+      } else {
+        out[k]=v.slice(0,120);
+      }
+    }
     else if (typeof v === "number" || typeof v === "boolean") out[k]=v;
   }
   return out;
@@ -17,6 +104,7 @@ export function gaMeasurementId() {
 }
 export function trackEvent(event: AnalyticsEvent, props: Record<string, unknown> = {}) {
   if (typeof window === "undefined") return;
+  if (isAnalyticsBlockedPath(location.pathname)) return;
   const clean = sanitizeAnalyticsProps(props);
   try { track(event, clean); } catch {}
   collectFirstParty(event, clean);
@@ -27,9 +115,14 @@ export function trackEvent(event: AnalyticsEvent, props: Record<string, unknown>
 function anonId(storage: Storage, key: string) {
   try { let v=storage.getItem(key); if(!v){v=crypto.randomUUID();storage.setItem(key,v);} return v; } catch { return ""; }
 }
+
+function safeUtm(value: string | null): string {
+  return value && /^[A-Za-z0-9._-]{1,64}$/.test(value) ? value : "";
+}
+
 export function collectFirstParty(event: AnalyticsEvent, props: Record<string, unknown> = {}) {
-  if (typeof window==="undefined" || location.pathname.startsWith("/admin")) return;
+  if (typeof window==="undefined" || isAnalyticsBlockedPath(location.pathname)) return;
   const clean=sanitizeAnalyticsProps(props); const q=new URLSearchParams(location.search);
-  const payload={event,path:location.pathname,visitor_id:anonId(localStorage,"ra_visitor"),session_id:anonId(sessionStorage,"ra_session"),referrer:document.referrer,utm_source:q.get("utm_source")||"",utm_medium:q.get("utm_medium")||"",utm_campaign:q.get("utm_campaign")||"",job_slug:clean.job_slug||"",category:clean.category||""};
+  const payload={event,path:scrubAnalyticsPath(location.pathname),visitor_id:anonId(localStorage,"ra_visitor"),session_id:anonId(sessionStorage,"ra_session"),referrer:scrubAnalyticsUrl(document.referrer),utm_source:safeUtm(q.get("utm_source")),utm_medium:safeUtm(q.get("utm_medium")),utm_campaign:safeUtm(q.get("utm_campaign")),job_slug:clean.job_slug||"",category:clean.category||""};
   try { fetch("/api/v1/analytics/collect",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload),keepalive:true}).catch(()=>{}); } catch {}
 }

@@ -28,6 +28,12 @@ import {
   appendSetCookies,
   buildAdminSessionCookies,
   buildClearAdminSessionCookies,
+  buildClearPublicSessionCookies,
+  buildPublicSessionCookies,
+  PUBLIC_ACCESS_COOKIE,
+  PUBLIC_ACCESS_TTL_SECONDS,
+  PUBLIC_REFRESH_COOKIE,
+  PUBLIC_REFRESH_TTL_SECONDS,
   buildOtpAuthUri,
   consumeRecoveryCode,
   createMfaChallengeToken,
@@ -104,17 +110,8 @@ function formatRef(id: number): string {
 // a speed bump against flooding, same model as the login throttle).
 const rateBuckets = new Map<string, number[]>();
 function clientIp(request: Request): string {
-  // Prefer proxy-stamped headers (Vercel / Cloudflare) over spoofable
-  // leftmost X-Forwarded-For values; fall back to rightmost hop.
-  const vercelFwd = (request.headers.get("x-vercel-forwarded-for") || "").split(",").pop()?.trim();
-  const cfIp = (request.headers.get("cf-connecting-ip") || "").trim();
-  const realIp = (request.headers.get("x-real-ip") || "").trim();
-  const xffParts = (request.headers.get("x-forwarded-for") || "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  const rightmostXff = xffParts.length > 0 ? xffParts[xffParts.length - 1] : "";
-  return vercelFwd || cfIp || realIp || rightmostXff || "unknown";
+  const vercelFwd = (request.headers.get("x-vercel-forwarded-for") || "").split(",").pop()?.trim() || "";
+  return /^[0-9a-fA-F:.]{3,45}$/.test(vercelFwd) ? vercelFwd.toLowerCase() : "unknown";
 }
 function rateLimited(key: string, max: number, windowMs: number): boolean {
   const now = Date.now();
@@ -133,15 +130,18 @@ function isValidCalendarIsoDate(raw: string): boolean {
   const dt = new Date(Date.UTC(y, mo - 1, d));
   return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;
 }
+function isPrivateOrReservedHost(hostname: string): boolean {
+  const h = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (h === "localhost" || h.endsWith(".localhost") || h.endsWith(".local") || h.endsWith(".internal") || h.endsWith(".home") || h.endsWith(".lan")) return true;
+  if (h === "::1" || h.startsWith("fe80:") || h.startsWith("fc") || h.startsWith("fd") || h.startsWith("::ffff:")) return true;
+  const m = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (m) { const a=Number(m[1]), b=Number(m[2]); return a===0||a===10||a===127||(a===169&&b===254)||(a===172&&b>=16&&b<=31)||(a===192&&b===168)||(a===100&&b>=64&&b<=127)||a>=224; }
+  if (/^(0x[0-9a-f]+|\d+)$/i.test(h) || !h.includes(".")) return true;
+  return false;
+}
 function isSafeExternalHttpUrl(raw: unknown): boolean {
-  const s = String(raw || "").trim();
-  if (!s) return true;
-  try {
-    const u = new URL(s);
-    return u.protocol === "https:" || u.protocol === "http:";
-  } catch {
-    return false;
-  }
+  const s = String(raw || "").trim(); if (!s) return true;
+  try { const u = new URL(s); return u.protocol === "https:" && !u.username && !u.password && !isPrivateOrReservedHost(u.hostname); } catch { return false; }
 }
 function isSafeImageRef(raw: unknown): boolean {
   const s = String(raw || "").trim();
@@ -151,25 +151,7 @@ function isSafeImageRef(raw: unknown): boolean {
   }
   return isSafeExternalHttpUrl(s);
 }
-function isSafePushEndpoint(raw: string): boolean {
-  if (!raw || raw.length > 2048) return false;
-  try {
-    const u = new URL(raw);
-    if (u.protocol !== "https:") return false;
-    const h = u.hostname.toLowerCase();
-    if (
-      h === "localhost" ||
-      h.endsWith(".local") ||
-      h.endsWith(".internal") ||
-      /^(127\.|10\.|192\.168\.|169\.254\.|0\.|172\.(1[6-9]|2\d|3[01])\.|\[?::1\]?|\[?fe80:|\[?fc|\[?fd)/i.test(h)
-    ) {
-      return false;
-    }
-    return h.includes(".");
-  } catch {
-    return false;
-  }
-}
+function isSafePushEndpoint(raw: string): boolean { return raw.length <= 2048 && isSafeExternalHttpUrl(raw); }
 function parseJsonStringArray(raw: unknown): string[] {
   if (!raw) return [];
   if (Array.isArray(raw)) return raw.map(String);
@@ -196,11 +178,19 @@ function lagosDateOf(value?: string | null): string | null {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(parsed);
 }
 function signUnsubscribeToken(email: string): string {
-  return crypto
-    .createHmac("sha256", requireJwtSecret())
-    .update(`unsub:${email.toLowerCase().trim()}`)
-    .digest("base64url");
+  const exp = Math.floor(Date.now()/1000) + 90*24*3600;
+  const sig = crypto.createHmac("sha256", requireJwtSecret()).update(`unsub:v2:${email.toLowerCase().trim()}:${exp}`).digest("base64url");
+  return `${exp}.${sig}`;
 }
+function verifyUnsubscribeToken(email: string, token: string): boolean {
+  const [expRaw, sig] = token.split(".");
+  const exp = Number(expRaw);
+  if (!sig || !Number.isFinite(exp) || exp < Math.floor(Date.now()/1000)) return false;
+  const expected = crypto.createHmac("sha256", requireJwtSecret()).update(`unsub:v2:${email.toLowerCase().trim()}:${exp}`).digest("base64url");
+  const a=Buffer.from(sig), b=Buffer.from(expected);
+  return a.length===b.length && crypto.timingSafeEqual(a,b);
+}
+function escapeLike(value: string): string { return value.replace(/[\%_]/g, (c) => `\${c}`); }
 function buildUnsubscribeUrl(email: string): string {
   const norm = email.toLowerCase().trim();
   try {
@@ -693,6 +683,7 @@ interface TokenPayload {
   iat?: number;
   exp: number;
   type: "access" | "refresh";
+  aud: "public" | "admin";
 }
 
 let authTokenVersionPromise: Promise<boolean> | null = null;
@@ -795,6 +786,8 @@ async function ensureAdminSecurityTables(): Promise<boolean> {
           args: [],
         },
       ]);
+      const mfaCols = await client.execute("PRAGMA table_info(staff_mfa)");
+      if (!mfaCols.rows.some((r: any) => r.name === "pending_secret_encrypted")) await client.execute("ALTER TABLE staff_mfa ADD COLUMN pending_secret_encrypted text");
       return true;
     })().catch((err) => {
       adminSecurityTablesPromise = null;
@@ -881,7 +874,7 @@ async function getEffectiveRoleForStaff(userId: number, isSuperuser: boolean): P
   const res = await client.execute({
     sql: "SELECT role FROM staff_roles WHERE user_id = ? LIMIT 1",
     args: [userId],
-  }).catch(() => ({ rows: [] as any[] }));
+  }); // fail closed on DB error
   const storedRole = (res.rows[0] as any)?.role ? String((res.rows[0] as any).role) : null;
   return resolveEffectiveAdminRole({ isSuperuser, storedRole });
 }
@@ -972,16 +965,17 @@ function generateTokens(
   const isStaff = Boolean(user.is_staff);
   const isSuperuser = Boolean(user.is_superuser);
   const ver = Number(user.token_version || 0);
-  const accessTtl = options.isAdminSession ? ADMIN_ACCESS_TTL_SECONDS : 24 * 3600;
-  const refreshTtl = options.isAdminSession ? ADMIN_REFRESH_TTL_SECONDS : 14 * 24 * 3600;
+  const accessTtl = options.isAdminSession ? ADMIN_ACCESS_TTL_SECONDS : PUBLIC_ACCESS_TTL_SECONDS;
+  const refreshTtl = options.isAdminSession ? ADMIN_REFRESH_TTL_SECONDS : PUBLIC_REFRESH_TTL_SECONDS;
 
   const accessPayload: TokenPayload = {
     userId: Number(user.id),
     email: String(user.email || ""),
     username: String(user.username || ""),
-    isStaff,
-    isSuperuser,
+    isStaff: options.isAdminSession ? isStaff : false,
+    isSuperuser: options.isAdminSession ? isSuperuser : false,
     ver,
+    aud: options.isAdminSession ? "admin" : "public",
     ...(options.familyId ? { fam: options.familyId } : {}),
     jti: crypto.randomBytes(12).toString("hex"),
     iat: now,
@@ -993,9 +987,10 @@ function generateTokens(
     userId: Number(user.id),
     email: String(user.email || ""),
     username: String(user.username || ""),
-    isStaff,
-    isSuperuser,
+    isStaff: options.isAdminSession ? isStaff : false,
+    isSuperuser: options.isAdminSession ? isSuperuser : false,
     ver,
+    aud: options.isAdminSession ? "admin" : "public",
     ...(options.familyId ? { fam: options.familyId } : {}),
     jti: crypto.randomBytes(16).toString("hex"),
     iat: now,
@@ -1019,17 +1014,18 @@ function generateTokens(
   };
 }
 
-async function createTrackedAdminSession(
+async function createTrackedSession(
   user: { id: number; email: string; username: string; is_staff?: boolean | number; is_superuser?: boolean | number; token_version?: number | null },
   request: Request,
+  audience: "public" | "admin",
   existingFamilyId?: string,
 ) {
   await ensureAdminSecurityTables();
   const familyId = existingFamilyId || crypto.randomBytes(16).toString("hex");
-  const tokens = generateTokens(user, { isAdminSession: true, familyId });
+  const tokens = generateTokens(user, { isAdminSession: audience === "admin", familyId });
   const tokenHash = hashToken(tokens.refresh);
   const nowIso = new Date().toISOString();
-  const expiresIso = new Date(Date.now() + ADMIN_REFRESH_TTL_SECONDS * 1000).toISOString();
+  const expiresIso = new Date(Date.now() + (audience === "admin" ? ADMIN_REFRESH_TTL_SECONDS : PUBLIC_REFRESH_TTL_SECONDS) * 1000).toISOString();
   const ua = (request.headers.get("user-agent") || "").slice(0, 240);
   const ip = clientIp(request);
   await client.execute({
@@ -1042,11 +1038,12 @@ async function createTrackedAdminSession(
     refresh: tokens.refresh,
     familyId,
     tokenHash,
-    cookies: buildAdminSessionCookies(tokens.access, tokens.refresh, isSecureRequest(request)),
+    cookies: audience === "admin" ? buildAdminSessionCookies(tokens.access, tokens.refresh, isSecureRequest(request)) : buildPublicSessionCookies(tokens.access, tokens.refresh, isSecureRequest(request)),
   };
 }
 
-function verifyToken(token: string, expectedType?: "access" | "refresh"): TokenPayload | null {
+async function createTrackedAdminSession(user: any, request: Request, existingFamilyId?: string) { return createTrackedSession(user, request, "admin", existingFamilyId); }
+function verifyToken(token: string, expectedType?: "access" | "refresh", expectedAudience?: "public" | "admin"): TokenPayload | null {
   try {
     if (!token) return null;
     const parts = token.split(".");
@@ -1069,9 +1066,10 @@ function verifyToken(token: string, expectedType?: "access" | "refresh"): TokenP
     if (typeof payload.exp !== "number" || payload.exp < Math.floor(Date.now() / 1000)) {
       return null;
     }
-    if (expectedType && payload.type !== expectedType) {
-      return null;
-    }
+    if (expectedType && payload.type !== expectedType) return null;
+    if (payload.aud !== "public" && payload.aud !== "admin") return null;
+    if (expectedAudience && payload.aud !== expectedAudience) return null;
+    if (!payload.fam) return null;
     return payload;
   } catch {
     return null;
@@ -1131,53 +1129,35 @@ function verifyPasswordResetToken(token: string): PasswordResetPayload | null {
   }
 }
 
-async function getAuthUser(request: Request): Promise<{ id: number; email: string; username: string; isStaff: boolean; isSuperuser: boolean } | null> {
-  const authHeader = request.headers.get("authorization") || request.headers.get("Authorization") || "";
-  let token = "";
-  if (authHeader.startsWith("Bearer ")) {
-    token = authHeader.slice(7).trim();
-  } else {
-    const cookies = parseCookies(request.headers.get("cookie"));
-    token = (cookies[ADMIN_ACCESS_COOKIE] || "").trim();
-  }
+async function getAuthUser(request: Request, audienceOverride?: "public" | "admin"): Promise<{ id: number; email: string; username: string; isStaff: boolean; isSuperuser: boolean } | null> {
+  const pathname = new URL(request.url).pathname.replace(/\/$/, "") || "/";
+  const audience = audienceOverride || (pathname.startsWith("/api/v1/admin/") || false ? "admin" : "public");
+  const authHeader = request.headers.get("authorization") || "";
+  const cookies = parseCookies(request.headers.get("cookie"));
+  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : String(cookies[audience === "admin" ? ADMIN_ACCESS_COOKIE : PUBLIC_ACCESS_COOKIE] || "").trim();
   if (!token) return null;
-  const payload = verifyToken(token, "access");
+  const payload = verifyToken(token, "access", audience);
   if (!payload) return null;
-  // DB recheck: staff/superuser/active/token_version come from the
-  // database, so demotion, deactivation, logout, or password change
-  // takes effect immediately instead of when the token expires.
   try {
-    const hasVer = await ensureAuthTokenVersionColumn();
-    const res = await client.execute({
-      sql: hasVer
-        ? "SELECT id, email, username, is_staff, is_superuser, is_active, token_version FROM auth_user WHERE id = ? LIMIT 1"
-        : "SELECT id, email, username, is_staff, is_superuser, is_active FROM auth_user WHERE id = ? LIMIT 1",
-      args: [payload.userId],
-    });
+    if (!(await ensureAuthTokenVersionColumn())) return null; // fail closed
+    const res = await client.execute({ sql: "SELECT id, email, username, is_staff, is_superuser, is_active, token_version FROM auth_user WHERE id = ? LIMIT 1", args: [payload.userId] });
     const u: any = res.rows[0];
     if (!u || u.is_active === 0) return null;
-    if (hasVer && Number(u.token_version || 0) !== Number(payload.ver || 0)) return null;
-    // If access token is bound to a tracked admin session family, verify the family is still active
-    // so revoking a single session takes effect immediately (0s window) without affecting other devices.
-    if (payload.fam) {
-      await ensureAdminSecurityTables();
-      const famRes = await client.execute({
-        sql: "SELECT 1 FROM auth_sessions WHERE family_id = ? AND user_id = ? AND revoked_at IS NULL AND expires_at > ? LIMIT 1",
-        args: [payload.fam, Number(u.id), new Date().toISOString()],
-      });
-      if (famRes.rows.length === 0) return null;
-    }
-    return { id: Number(u.id), email: String(u.email || ""), username: String(u.username || ""), isStaff: Boolean(u.is_staff), isSuperuser: Boolean(u.is_superuser) };
+    if (Number(u.token_version || 0) !== Number(payload.ver || 0)) return null;
+    if (audience === "admin" && !u.is_staff) return null;
+    if (audience === "public" && (u.is_staff || u.is_superuser)) return null;
+    await ensureAdminSecurityTables();
+    const famRes = await client.execute({ sql: "SELECT 1 FROM auth_sessions WHERE family_id = ? AND user_id = ? AND revoked_at IS NULL AND expires_at > ? LIMIT 1", args: [payload.fam!, Number(u.id), new Date().toISOString()] });
+    if (famRes.rows.length === 0) return null;
+    return { id: Number(u.id), email: String(u.email || ""), username: String(u.username || ""), isStaff: audience === "admin" && Boolean(u.is_staff), isSuperuser: audience === "admin" && Boolean(u.is_superuser) };
   } catch { return null; }
 }
-
 async function requireStaffAuth(request: Request): Promise<{ id: number; email: string; username: string; isStaff: boolean; isSuperuser: boolean } | Response> {
-  const authUser = await getAuthUser(request);
+  const authUser = await getAuthUser(request, "admin");
   if (!authUser) return jsonResponse({ error: "Authentication required." }, 401);
   if (!authUser.isStaff) return jsonResponse({ error: "Staff access required." }, 403);
   return authUser;
 }
-
 async function getOrCreateWebUser(authUserId: number, _email: string) {
   const webUserRes = await client.execute({
     sql: "SELECT * FROM web_users WHERE user_id = ? LIMIT 1",
@@ -1610,13 +1590,19 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
 
   // Enforce CSRF / Origin / Sec-Fetch-Site / Content-Type guard on state-changing
   // admin and auth mutations (defends HttpOnly cookie auth against cross-site CSRF).
+  if (method === "GET" && ["/api/v1/institutions","/api/v1/agencies","/api/v1/jobs","/api/v1/blog"].includes(pathname) && rateLimited(`public-list|${clientIp(request)}`, 300, 60000)) {
+    return jsonResponse({ detail: "Too many requests. Please try again later." }, 429);
+  }
+  if ((method === "POST" || method === "PUT" || method === "PATCH") && (request.headers.get("content-type") || "").toLowerCase().includes("application/json")) {
+    const text = await request.clone().text().catch(() => "");
+    if (text.trim()) { try { const parsed = JSON.parse(text); if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return jsonResponse({ detail: "JSON object body required." }, 400); } catch { return jsonResponse({ detail: "Malformed JSON body." }, 400); } }
+  }
   if (
     method !== "GET" &&
     method !== "HEAD" &&
-    (pathname.startsWith("/api/v1/admin/") ||
-      pathname === "/api/v1/auth/password/change" ||
-      pathname === "/api/v1/auth/logout" ||
-      pathname === "/api/auth/logout")
+    pathname.startsWith("/api/") &&
+    pathname !== "/api/telegram/webhook" &&
+    pathname !== "/api/v1/keyword-subscriptions/unsubscribe"
   ) {
     const csrfCheck = validateMutationOrigin(request, ALLOWED_CORS_ORIGINS);
     if (!csrfCheck.ok) {
@@ -1714,7 +1700,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
     if (staffAuth instanceof Response) return staffAuth;
     const role = await getEffectiveRoleForStaff(staffAuth.id, staffAuth.isSuperuser);
     const permissions = getPermissionsForRole(role);
-    currentStaffAuth = { ...staffAuth, role, permissions };
+    currentStaffAuth = { ...staffAuth, isSuperuser: role === "super_admin", role, permissions };
 
     const requiredPermission = resolveAdminRoutePermission(pathname, method);
     if (requiredPermission && !hasAdminPermission(role, requiredPermission)) {
@@ -1751,7 +1737,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
     let refHost=null; try{ if(body.referrer) refHost=new URL(String(body.referrer)).hostname.slice(0,100); }catch{}
     const source=clean(body.utm_source)||refHost||"direct";
     await client.execute({sql:`INSERT INTO analytics_events(event,path,session_hash,visitor_hash,source,referrer_host,utm_source,utm_medium,utm_campaign,job_slug,category) VALUES(?,?,?,?,?,?,?,?,?,?,?)`,args:[event,path,hash(body.session_id),hash(body.visitor_id),source,refHost,clean(body.utm_source),clean(body.utm_medium),clean(body.utm_campaign),clean(body.job_slug,160),clean(body.category)]});
-    if(Math.random()<0.01) await client.execute(`DELETE FROM analytics_events WHERE created_at < datetime('now','-180 days')`).catch(()=>{});
+    if(Math.random()<0.01) { await client.execute(`DELETE FROM analytics_events WHERE created_at < datetime('now','-180 days')`).catch(()=>{}); await client.execute(`DELETE FROM auth_sessions WHERE expires_at < datetime('now','-30 days')`).catch(()=>{}); await client.execute("DELETE FROM rate_limits WHERE reset_at < (unixepoch() * 1000)").catch(()=>{}); }
     return jsonResponse({ok:true});
   }
   if (pathname === "/api/v1/admin/analytics" && method === "GET") {
@@ -1794,8 +1780,8 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       }
     }
     if (opts.search) {
-      const pattern = `%${opts.search.trim().toLowerCase()}%`;
-      clauses.push("(LOWER(name) LIKE ? OR LOWER(COALESCE(abbreviation, '')) LIKE ? OR LOWER(COALESCE(city, '')) LIKE ? OR LOWER(COALESCE(state, '')) LIKE ? OR LOWER(slug) LIKE ?)");
+      const pattern = `%${escapeLike(opts.search.trim().toLowerCase())}%`;
+      clauses.push("(LOWER(name) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(abbreviation, '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(city, '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(state, '')) LIKE ? ESCAPE '\\' OR LOWER(slug) LIKE ? ESCAPE '\\')");
       args.push(pattern, pattern, pattern, pattern, pattern);
     }
     return {
@@ -1806,7 +1792,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
 
   if (pathname === "/api/v1/institutions" && method === "GET") {
     try {
-      const search = (url.searchParams.get("search") || "").trim();
+      const search = (url.searchParams.get("search") || "").trim().slice(0, 100);
       const category = (url.searchParams.get("category") || "").trim();
       const state = (url.searchParams.get("state") || "").trim();
       const tierFilter = (url.searchParams.get("tier") || url.searchParams.get("publishing_tier") || "").toUpperCase().trim();
@@ -1883,16 +1869,20 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
   if (pathname === "/api/v1/admin/institutions/import" && method === "POST") {
     try {
       const body = await request.json().catch(() => ({}));
+      if (body.source !== "bundled" && !Array.isArray(body.items)) return jsonResponse({ error: "items[] or {source:'bundled'} required." }, 400);
       const items = Array.isArray(body.items) ? body.items : institutionSeed;
+      if (items.length > 5000) return jsonResponse({ error: "Import limited to 5000 institutions per request." }, 400);
+      const importStatements: { sql: string; args: any[] }[] = [];
       let imported = 0;
       let held = 0;
       let disambiguated = 0;
       const errors: any[] = [];
-      const reviewStatus = body.approve === false ? "pending" : "approved";
+      const reviewStatus = body.approve === true ? "approved" : "pending";
 
       for (const raw of items) {
         const x: any = raw;
         const errs = validateInstitution(x);
+        for (const field of ["official_website","recruitment_url","source_url","logo_url"]) if (x?.[field] && !isSafeExternalHttpUrl(x[field]) && !isSafeImageRef(x[field])) errs.push(`${field} must be a safe https URL`);
         if (errs.length) {
           held++;
           errors.push({ name: x?.name || "(missing)", errors: errs });
@@ -1944,7 +1934,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           (x.city ? 10 : 0) +
           (x.abbreviation ? 10 : 0);
 
-        await client.execute({
+        importStatements.push({
           sql: `INSERT INTO institutions(
                   name, abbreviation, slug, category, category_order, ownership, state, lga, city,
                   official_website, recruitment_url, recruitment_status, source_url, source_name,
@@ -1993,7 +1983,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         });
         imported++;
       }
-
+      if (importStatements.length) await client.batch(importStatements);
       await recordAdminAudit(
         "INSTITUTIONS_IMPORTED",
         `imported:${imported} held:${held} disambiguated:${disambiguated}`,
@@ -2008,7 +1998,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
 
   if (pathname === "/api/v1/admin/institutions" && method === "GET") {
     try {
-      const search = (url.searchParams.get("search") || "").trim();
+      const search = (url.searchParams.get("search") || "").trim().slice(0, 100);
       const category = (url.searchParams.get("category") || "").trim();
       const state = (url.searchParams.get("state") || "").trim();
       const reviewStatus = (url.searchParams.get("review_status") || "").toLowerCase().trim();
@@ -2670,18 +2660,6 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
     } catch (err: any) { return serverError(err); }
   }
 
-  // ─── 5. Audit Log ──────────────────────────────────────────────────────────
-  if (pathname === "/api/v1/audit-log" && method === "GET") {
-    const staffAuth = await requireStaffAuth(request);
-    if (staffAuth instanceof Response) return staffAuth;
-    try {
-      const logs = await db.select().from(auditLogs).orderBy(desc(auditLogs.createdAt)).limit(50);
-      return jsonResponse({ results: logs, count: logs.length });
-    } catch (err: any) {
-      return serverError(err);
-    }
-  }
-
   // ─── 6. Blog Posts ─────────────────────────────────────────────────────────
   if (pathname === "/api/v1/blog" && method === "GET") {
     try {
@@ -2759,7 +2737,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         parsedCover = parsed;
       }
       if (parsedCover) {
-        coverImageUrl = await storeMedia("blog-cover", slug, parsedCover.mimeType, parsedCover.dataBase64);
+        coverImageUrl = await storeMedia("blog-cover", `${slug}-${crypto.createHash("sha256").update(parsedCover.dataBase64).digest("hex").slice(0,16)}`, parsedCover.mimeType, parsedCover.dataBase64);
       }
       const insertRes = await client.execute({
         sql: `INSERT INTO blog_posts (
@@ -2847,7 +2825,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         const parsed = parseUploadedImage(body.cover_data_url);
         if (!parsed.ok) return jsonResponse({ error: parsed.error }, 400);
         const slugForCover = String(updateData.slug || existingPost.slug || id);
-        updateData.coverImageUrl = await storeMedia("blog-cover", slugForCover, parsed.mimeType, parsed.dataBase64);
+        updateData.coverImageUrl = await storeMedia("blog-cover", `${slugForCover}-${crypto.createHash("sha256").update(parsed.dataBase64).digest("hex").slice(0,16)}`, parsed.mimeType, parsed.dataBase64);
       }
       updateData.updatedAt = new Date().toISOString();
 
@@ -2894,11 +2872,11 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       if (!isValidEmail(email) || !token) {
         return jsonResponse({ detail: "Invalid unsubscribe link." }, 400);
       }
-      const expected = signUnsubscribeToken(email);
-      const a = Buffer.from(token);
-      const b = Buffer.from(expected);
-      if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      if (!verifyUnsubscribeToken(email, token)) {
         return jsonResponse({ detail: "Invalid or expired unsubscribe link." }, 403);
+      }
+      if (method === "GET") {
+        return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Unsubscribe | RecruitmentAlert</title></head><body style="font-family:system-ui,sans-serif;max-width:520px;margin:48px auto;padding:0 20px;color:#111;line-height:1.6"><h1>Unsubscribe?</h1><p>Turn off keyword alert emails for <strong>${escapeHtml(email)}</strong>?</p><form method="post"><button type="submit" style="background:#0a5c38;color:#fff;border:0;padding:12px 20px;border-radius:999px">Unsubscribe</button></form></body></html>`, { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
       }
       await client.execute({
         sql: "UPDATE keyword_subscriptions SET is_active = 0 WHERE LOWER(email) = ?",
@@ -2926,6 +2904,8 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       const queryText = String(body.query_text || "").trim().replace(/\s+/g, " ");
       if (!isValidEmail(email)) return jsonResponse({ detail: "Please enter a valid email address." }, 400);
       if (!queryText || queryText.length > 100) return jsonResponse({ detail: "Search keyword is required (max 100 characters)." }, 400);
+      const quota = await client.execute({ sql: "SELECT COUNT(*) AS c FROM keyword_subscriptions WHERE LOWER(email) = ? AND is_active = 1", args: [email] });
+      if (Number((quota.rows[0] as any)?.c || 0) >= 20) return jsonResponse({ detail: "Keyword alert limit reached (20)." }, 400);
       const existing = await client.execute({
         sql: "SELECT id, is_active FROM keyword_subscriptions WHERE LOWER(email) = ? AND query_text = ? LIMIT 1",
         args: [email, queryText],
@@ -3008,6 +2988,9 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       if (user.is_active === 0) {
         return jsonResponse({ detail: "This account has been deactivated." }, 403);
       }
+      if (pathname !== "/api/v1/admin/auth/login" && (user.is_staff || user.is_superuser)) {
+        return jsonResponse({ detail: "Staff accounts must use the admin sign-in." }, 403);
+      }
       if (pathname === "/api/v1/admin/auth/login" && !user.is_staff) {
         await recordAdminAudit("ADMIN_LOGIN_FORBIDDEN", `non-staff:${user.id}`, String(user.username || rawUser), clientIp(request));
         return jsonResponse({ detail: "Staff access required." }, 403);
@@ -3019,7 +3002,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         const mfaRes = await client.execute({
           sql: "SELECT secret_encrypted, is_enabled, recovery_codes_json, last_used_step FROM staff_mfa WHERE user_id = ? LIMIT 1",
           args: [user.id],
-        }).catch(() => ({ rows: [] as any[] }));
+        }); // fail closed if MFA state cannot be read
         const mfaRow: any = mfaRes.rows[0];
         if (mfaRow && Number(mfaRow.is_enabled) === 1) {
           const inlineCode = String(body.totp_code || body.recovery_code || body.mfa_code || "").trim();
@@ -3110,7 +3093,6 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         return jsonResponseWithCookies(
           {
             access: session.access,
-            refresh: session.refresh,
             user: {
               ...userPayload,
               role: staffRole,
@@ -3123,12 +3105,8 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         );
       }
 
-      const tokens = generateTokens(user);
-      return jsonResponse({
-        access: tokens.access,
-        refresh: tokens.refresh,
-        user: userPayload,
-      });
+      const session = await createTrackedSession(user, request, "public");
+      return jsonResponseWithCookies({ access: session.access, user: userPayload }, 200, session.cookies);
     } catch (err: any) {
       console.error("Error in POST /api/auth/token:", err);
       return serverError(err);
@@ -3190,11 +3168,10 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         is_superuser: 0,
       };
 
-      const tokens = generateTokens(newUser as any);
-      return jsonResponse(
+      const session = await createTrackedSession(newUser as any, request, "public");
+      return jsonResponseWithCookies(
         {
-          access: tokens.access,
-          refresh: tokens.refresh,
+          access: session.access,
           user: {
             id: newUserId,
             username,
@@ -3207,7 +3184,8 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
             is_superuser: false,
           },
         },
-        201
+        201,
+        session.cookies,
       );
     } catch (err: any) {
       console.error("Error in POST /api/auth/register:", err);
@@ -3290,7 +3268,6 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       return jsonResponseWithCookies(
         {
           access: session.access,
-          refresh: session.refresh,
           verified_by: verifiedBy,
           user: {
             id: Number(user.id),
@@ -3342,71 +3319,53 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
   if (pathname === "/api/v1/admin/auth/mfa/setup" && method === "POST") {
     try {
       await ensureAdminSecurityTables();
+      const body = await request.json().catch(() => ({}));
+      const password = String(body.password || "");
+      const currentCode = String(body.current_code || body.code || "").trim();
+      if (!password) return jsonResponse({ detail: "Current password is required to set up or replace MFA." }, 400);
+      const uRes = await client.execute({ sql: "SELECT password FROM auth_user WHERE id = ? LIMIT 1", args: [currentStaffAuth!.id] });
+      if (!(await verifyPassword(password, String((uRes.rows[0] as any)?.password || "")))) return jsonResponse({ detail: "Current password is incorrect." }, 400);
+      const existingRes = await client.execute({ sql: "SELECT secret_encrypted, is_enabled, recovery_codes_json, last_used_step FROM staff_mfa WHERE user_id = ? LIMIT 1", args: [currentStaffAuth!.id] });
+      const existing: any = existingRes.rows[0];
+      if (existing && Number(existing.is_enabled) === 1) {
+        if (!currentCode) return jsonResponse({ detail: "Current authenticator or recovery code is required to replace MFA." }, 400);
+        const oldSecret = decryptSecret(String(existing.secret_encrypted || ""), getMfaEncryptionKey());
+        let ok = oldSecret ? verifyTotpCode(oldSecret, currentCode, { lastUsedStep: existing.last_used_step == null ? null : Number(existing.last_used_step) }).valid : false;
+        if (!ok) { let entries: RecoveryCodeEntry[] = []; try { entries = JSON.parse(String(existing.recovery_codes_json || "[]")); } catch {} ok = consumeRecoveryCode(entries, currentCode).valid; }
+        if (!ok) return jsonResponse({ detail: "Invalid current authenticator or recovery code." }, 400);
+      }
       const secret = generateTotpSecret();
       const encrypted = encryptSecret(secret, getMfaEncryptionKey());
-      const { plain, hashed } = generateRecoveryCodes(10);
-      await client.execute({
-        sql: `INSERT INTO staff_mfa (user_id, secret_encrypted, is_enabled, recovery_codes_json, enabled_at, last_used_step, updated_at)
-              VALUES (?, ?, 0, ?, NULL, NULL, CURRENT_TIMESTAMP)
-              ON CONFLICT(user_id) DO UPDATE SET
-                secret_encrypted = excluded.secret_encrypted,
-                is_enabled = 0,
-                recovery_codes_json = excluded.recovery_codes_json,
-                enabled_at = NULL,
-                last_used_step = NULL,
-                updated_at = CURRENT_TIMESTAMP`,
-        args: [currentStaffAuth!.id, encrypted, JSON.stringify(hashed)],
-      });
+      if (existing) await client.execute({ sql: "UPDATE staff_mfa SET pending_secret_encrypted = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?", args: [encrypted, currentStaffAuth!.id] });
+      else await client.execute({ sql: "INSERT INTO staff_mfa (user_id, secret_encrypted, pending_secret_encrypted, is_enabled, recovery_codes_json, updated_at) VALUES (?, ?, ?, 0, '[]', CURRENT_TIMESTAMP)", args: [currentStaffAuth!.id, encrypted, encrypted] });
       const label = currentStaffAuth!.email || currentStaffAuth!.username;
       await recordAdminAudit("ADMIN_MFA_SETUP_STARTED", `user:${currentStaffAuth!.id}`, currentStaffAuth!.username, clientIp(request));
-      return jsonResponse({
-        secret,
-        otpauth_uri: buildOtpAuthUri(label, secret),
-        issuer: "RecruitmentAlert Admin",
-        account: label,
-        detail: "Scan or enter the secret key in your authenticator app, then verify with a 6-digit code.",
-      });
-    } catch (err: any) {
-      return serverError(err);
-    }
+      return jsonResponse({ secret, otpauth_uri: buildOtpAuthUri(label, secret), issuer: "RecruitmentAlert Admin", account: label, detail: "Scan or enter the secret key, then verify. Existing MFA remains active until verification succeeds." });
+    } catch (err: any) { return serverError(err); }
   }
-
   if (pathname === "/api/v1/admin/auth/mfa/enable" && method === "POST") {
     try {
       await ensureAdminSecurityTables();
       const body = await request.json().catch(() => ({}));
       const code = String(body.code || "").trim();
-      if (!code) return jsonResponse({ detail: "A 6-digit authenticator code is required." }, 400);
-      const res = await client.execute({
-        sql: "SELECT secret_encrypted, last_used_step FROM staff_mfa WHERE user_id = ? LIMIT 1",
-        args: [currentStaffAuth!.id],
-      });
+      const password = String(body.password || "");
+      if (!code || !password) return jsonResponse({ detail: "Current password and a 6-digit authenticator code are required." }, 400);
+      const uRes = await client.execute({ sql: "SELECT password FROM auth_user WHERE id = ? LIMIT 1", args: [currentStaffAuth!.id] });
+      if (!(await verifyPassword(password, String((uRes.rows[0] as any)?.password || "")))) return jsonResponse({ detail: "Current password is incorrect." }, 400);
+      const res = await client.execute({ sql: "SELECT secret_encrypted, pending_secret_encrypted, is_enabled FROM staff_mfa WHERE user_id = ? LIMIT 1", args: [currentStaffAuth!.id] });
       const row: any = res.rows[0];
-      if (!row) return jsonResponse({ detail: "Run MFA setup first." }, 400);
-      const secret = decryptSecret(String(row.secret_encrypted || ""), getMfaEncryptionKey());
+      if (!row?.pending_secret_encrypted) return jsonResponse({ detail: "Run MFA setup first." }, 400);
+      const secret = decryptSecret(String(row.pending_secret_encrypted), getMfaEncryptionKey());
       if (!secret) return jsonResponse({ detail: "Stored MFA setup could not be read. Please restart setup." }, 400);
       const check = verifyTotpCode(secret, code);
-      if (!check.valid || typeof check.matchedStep !== "number") {
-        return jsonResponse({ detail: "Invalid 6-digit code. Check your authenticator clock and try again." }, 400);
-      }
+      if (!check.valid || typeof check.matchedStep !== "number") return jsonResponse({ detail: "Invalid 6-digit code. Existing MFA remains unchanged." }, 400);
       const nowIso = new Date().toISOString();
       const { plain: recoveryPlain, hashed: recoveryHashed } = generateRecoveryCodes(10);
-      await client.execute({
-        sql: "UPDATE staff_mfa SET is_enabled = 1, enabled_at = ?, last_used_step = ?, recovery_codes_json = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?",
-        args: [nowIso, check.matchedStep, JSON.stringify(recoveryHashed), currentStaffAuth!.id],
-      });
+      await client.execute({ sql: "UPDATE staff_mfa SET secret_encrypted = pending_secret_encrypted, pending_secret_encrypted = NULL, is_enabled = 1, enabled_at = ?, last_used_step = ?, recovery_codes_json = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?", args: [nowIso, check.matchedStep, JSON.stringify(recoveryHashed), currentStaffAuth!.id] });
       await recordAdminAudit("ADMIN_MFA_ENABLED", `user:${currentStaffAuth!.id}`, currentStaffAuth!.username, clientIp(request));
-      return jsonResponse({
-        enabled: true,
-        enabled_at: nowIso,
-        recovery_codes: recoveryPlain,
-        detail: "MFA enabled on your admin account. Save your recovery codes offline.",
-      });
-    } catch (err: any) {
-      return serverError(err);
-    }
+      return jsonResponse({ enabled: true, enabled_at: nowIso, recovery_codes: recoveryPlain, detail: "MFA enabled. Save your recovery codes offline." });
+    } catch (err: any) { return serverError(err); }
   }
-
   if (pathname === "/api/v1/admin/auth/mfa/disable" && method === "POST") {
     try {
       await ensureAdminSecurityTables();
@@ -3569,139 +3528,46 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
     }
   }
 
-  // 8.3 Refresh Token (with single-use rotation + reuse detection for admin sessions)
-  if (
-    (pathname === "/api/auth/token/refresh" ||
-      pathname === "/api/auth/refresh" ||
-      pathname === "/api/v1/auth/token/refresh" ||
-      pathname === "/api/v1/admin/auth/refresh") &&
-    method === "POST"
-  ) {
+  // 8.3 Refresh Token: cookie-only, audience-bound, tracked, single-use rotation.
+  if ((pathname === "/api/auth/token/refresh" || pathname === "/api/auth/refresh" || pathname === "/api/v1/auth/token/refresh" || pathname === "/api/v1/admin/auth/refresh") && method === "POST") {
+    const audience = pathname === "/api/v1/admin/auth/refresh" ? "admin" : "public";
+    const clearCookies = audience === "admin" ? buildClearAdminSessionCookies(isSecureRequest(request)) : buildClearPublicSessionCookies(isSecureRequest(request));
     try {
-      if (await checkPersistentRateLimit(`refresh|${clientIp(request)}`, 60, 15 * 60 * 1000)) {
-        return jsonResponse({ detail: "Too many refresh requests. Please try again later." }, 429);
-      }
-      const isAdminRefresh = pathname === "/api/v1/admin/auth/refresh";
-      const body = await request.json().catch(() => ({}));
+      if (await checkPersistentRateLimit(`refresh|${clientIp(request)}`, 60, 15 * 60 * 1000)) return jsonResponse({ detail: "Too many refresh requests. Please try again later." }, 429);
       const cookies = parseCookies(request.headers.get("cookie"));
-      const refreshToken = String(body.refresh || (isAdminRefresh ? cookies[ADMIN_REFRESH_COOKIE] : "") || "").trim();
-      if (!refreshToken) {
-        return jsonResponse({ detail: "Refresh token is required." }, 400);
-      }
-      const payload = verifyToken(refreshToken, "refresh");
-      if (!payload) {
-        return isAdminRefresh
-          ? jsonResponseWithCookies({ detail: "Token is invalid or expired." }, 401, buildClearAdminSessionCookies(isSecureRequest(request)))
-          : jsonResponse({ detail: "Token is invalid or expired." }, 401);
-      }
-      const hasVer = await ensureAuthTokenVersionColumn();
-      const userRes = await client.execute({
-        sql: "SELECT * FROM auth_user WHERE id = ? LIMIT 1",
-        args: [payload.userId],
-      });
+      const refreshToken = String(cookies[audience === "admin" ? ADMIN_REFRESH_COOKIE : PUBLIC_REFRESH_COOKIE] || "").trim();
+      if (!refreshToken) return jsonResponseWithCookies({ detail: "Refresh session is required." }, 401, clearCookies);
+      const payload = verifyToken(refreshToken, "refresh", audience);
+      if (!payload) return jsonResponseWithCookies({ detail: "Token is invalid or expired." }, 401, clearCookies);
+      if (!(await ensureAuthTokenVersionColumn())) return jsonResponseWithCookies({ detail: "Token has been revoked. Please sign in again." }, 401, clearCookies);
+      const userRes = await client.execute({ sql: "SELECT * FROM auth_user WHERE id = ? LIMIT 1", args: [payload.userId] });
       const user = userRes.rows[0] as any;
-      if (!user) {
-        return jsonResponse({ detail: "User not found." }, 401);
+      if (!user || user.is_active === 0) return jsonResponseWithCookies({ detail: "Token has been revoked. Please sign in again." }, 401, clearCookies);
+      if (Number(user.token_version || 0) !== Number(payload.ver || 0)) return jsonResponseWithCookies({ detail: "Token has been revoked. Please sign in again." }, 401, clearCookies);
+      if (audience === "admin" && !user.is_staff) return jsonResponseWithCookies({ detail: "Staff access required." }, 403, clearCookies);
+      if (audience === "public" && (user.is_staff || user.is_superuser)) return jsonResponseWithCookies({ detail: "Staff accounts must use the admin sign-in." }, 403, clearCookies);
+      await ensureAdminSecurityTables();
+      const oldHash = hashToken(refreshToken);
+      const sessRes = await client.execute({ sql: "SELECT id, user_id, family_id, revoked_at, replaced_by_hash, expires_at FROM auth_sessions WHERE token_hash = ? LIMIT 1", args: [oldHash] });
+      const existingSess: any = sessRes.rows[0];
+      if (!existingSess || Number(existingSess.user_id) !== Number(user.id) || String(existingSess.family_id) !== String(payload.fam)) return jsonResponseWithCookies({ detail: "Token has been revoked. Please sign in again." }, 401, clearCookies);
+      if (existingSess.revoked_at || existingSess.replaced_by_hash) {
+        await client.execute({ sql: "UPDATE auth_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE family_id = ? AND revoked_at IS NULL", args: [existingSess.family_id] });
+        await client.execute({ sql: "UPDATE auth_user SET token_version = COALESCE(token_version,0)+1 WHERE id = ?", args: [user.id] });
+        await recordAdminAudit("AUTH_REFRESH_REUSE_DETECTED", `user:${user.id} family:${existingSess.family_id} audience:${audience}`, String(user.username || user.email), clientIp(request));
+        return jsonResponseWithCookies({ detail: "Refresh token reuse detected. Session revoked. Please sign in again." }, 401, clearCookies);
       }
-      if (user.is_active === 0) {
-        return jsonResponse({ detail: "This account has been deactivated." }, 403);
+      if (String(existingSess.expires_at) <= new Date().toISOString()) return jsonResponseWithCookies({ detail: "Session expired. Please sign in again." }, 401, clearCookies);
+      const rotated = await createTrackedSession(user, request, audience, String(existingSess.family_id));
+      const updateRes = await client.execute({ sql: "UPDATE auth_sessions SET revoked_at = CURRENT_TIMESTAMP, replaced_by_hash = ?, last_used_at = CURRENT_TIMESTAMP WHERE id = ? AND revoked_at IS NULL AND replaced_by_hash IS NULL", args: [rotated.tokenHash, existingSess.id] });
+      if ((updateRes.rowsAffected ?? 0) === 0) {
+        await client.execute({ sql: "UPDATE auth_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE family_id = ? AND revoked_at IS NULL", args: [existingSess.family_id] });
+        await client.execute({ sql: "UPDATE auth_user SET token_version = COALESCE(token_version,0)+1 WHERE id = ?", args: [user.id] });
+        return jsonResponseWithCookies({ detail: "Refresh token reuse detected. Session revoked. Please sign in again." }, 401, clearCookies);
       }
-      if (hasVer && Number(user.token_version || 0) !== Number(payload.ver || 0)) {
-        return isAdminRefresh
-          ? jsonResponseWithCookies({ detail: "Token has been revoked. Please sign in again." }, 401, buildClearAdminSessionCookies(isSecureRequest(request)))
-          : jsonResponse({ detail: "Token has been revoked. Please sign in again." }, 401);
-      }
-      if (isAdminRefresh && !user.is_staff) {
-        return jsonResponse({ detail: "Staff access required." }, 403);
-      }
-
-      if (isAdminRefresh) {
-        await ensureAdminSecurityTables();
-        const oldHash = hashToken(refreshToken);
-        const sessRes = await client.execute({
-          sql: "SELECT id, family_id, revoked_at, replaced_by_hash, expires_at FROM auth_sessions WHERE token_hash = ? LIMIT 1",
-          args: [oldHash],
-        });
-        const existingSess: any = sessRes.rows[0];
-        if (existingSess && (existingSess.revoked_at || existingSess.replaced_by_hash)) {
-          // Refresh-token reuse detected — revoke entire session family and bump token_version!
-          await client.execute({
-            sql: "UPDATE auth_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE family_id = ? AND revoked_at IS NULL",
-            args: [existingSess.family_id],
-          });
-          if (hasVer) {
-            await client.execute({
-              sql: "UPDATE auth_user SET token_version = COALESCE(token_version, 0) + 1 WHERE id = ?",
-              args: [user.id],
-            });
-          }
-          await recordAdminAudit("AUTH_REFRESH_REUSE_DETECTED", `user:${user.id} family:${existingSess.family_id}`, String(user.username || user.email), clientIp(request));
-          return jsonResponseWithCookies(
-            { detail: "Refresh token reuse detected. Session revoked — please sign in again." },
-            401,
-            buildClearAdminSessionCookies(isSecureRequest(request)),
-          );
-        }
-        if (existingSess && String(existingSess.expires_at) <= new Date().toISOString()) {
-          return jsonResponseWithCookies(
-            { detail: "Session expired. Please sign in again." },
-            401,
-            buildClearAdminSessionCookies(isSecureRequest(request)),
-          );
-        }
-
-        const familyId = existingSess ? String(existingSess.family_id) : crypto.randomBytes(16).toString("hex");
-        const rotated = await createTrackedAdminSession(user, request, familyId);
-        if (existingSess) {
-          // Atomic conditional rotation: prevents concurrent requests from minting duplicate tokens.
-          const updateRes = await client.execute({
-            sql: `UPDATE auth_sessions
-                  SET revoked_at = CURRENT_TIMESTAMP, replaced_by_hash = ?, last_used_at = CURRENT_TIMESTAMP
-                  WHERE id = ? AND revoked_at IS NULL AND replaced_by_hash IS NULL`,
-            args: [rotated.tokenHash, existingSess.id],
-          });
-          if ((updateRes.rowsAffected ?? 0) === 0) {
-            await client.execute({
-              sql: "UPDATE auth_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE family_id = ? AND revoked_at IS NULL",
-              args: [familyId],
-            });
-            if (hasVer) {
-              await client.execute({
-                sql: "UPDATE auth_user SET token_version = COALESCE(token_version, 0) + 1 WHERE id = ?",
-                args: [user.id],
-              });
-            }
-            await recordAdminAudit("AUTH_REFRESH_REUSE_DETECTED", `user:${user.id} family:${familyId} race:true`, String(user.username || user.email), clientIp(request));
-            return jsonResponseWithCookies(
-              { detail: "Refresh token reuse detected. Session revoked — please sign in again." },
-              401,
-              buildClearAdminSessionCookies(isSecureRequest(request)),
-            );
-          }
-        } else {
-          // Legacy pre-Phase-A refresh token: record it as already rotated so it cannot be replayed.
-          await client.execute({
-            sql: `INSERT OR IGNORE INTO auth_sessions (user_id, family_id, token_hash, user_agent, ip_address, expires_at, revoked_at, replaced_by_hash)
-                  VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?)`,
-            args: [Number(user.id), familyId, oldHash, (request.headers.get("user-agent") || "").slice(0, 240), clientIp(request), new Date(payload.exp * 1000).toISOString(), rotated.tokenHash],
-          });
-        }
-        return jsonResponseWithCookies(
-          { access: rotated.access, refresh: rotated.refresh },
-          200,
-          rotated.cookies,
-        );
-      }
-
-      const newTokens = generateTokens(user);
-      return jsonResponse({
-        access: newTokens.access,
-      });
-    } catch (err: any) {
-      return serverError(err);
-    }
+      return jsonResponseWithCookies({ access: rotated.access }, 200, rotated.cookies);
+    } catch (err: any) { return serverError(err); }
   }
-
   // 8.4 Google Authentication
   if (
     (pathname === "/api/auth/google" ||
@@ -3718,10 +3584,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         return jsonResponse({ detail: "Missing Google ID token." }, 400);
       }
 
-      const googleRes = await fetch(
-        `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`,
-        { signal: AbortSignal.timeout(5000) },
-      );
+      const googleRes = await fetch("https://oauth2.googleapis.com/tokeninfo", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ id_token: idToken }), signal: AbortSignal.timeout(5000) });
       if (!googleRes.ok) {
         return jsonResponse({ detail: "Invalid or expired Google token." }, 401);
       }
@@ -3778,6 +3641,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         user = userRes.rows[0];
       }
 
+      if (user.is_staff || user.is_superuser) return jsonResponse({ detail: "Staff accounts must use the admin sign-in." }, 403);
       const webUserRes = await client.execute({
         sql: "SELECT * FROM web_users WHERE user_id = ? LIMIT 1",
         args: [user.id],
@@ -3829,10 +3693,9 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         });
       }
 
-      const tokens = generateTokens(user);
-      return jsonResponse({
-        access: tokens.access,
-        refresh: tokens.refresh,
+      const session = await createTrackedSession(user, request, "public");
+      return jsonResponseWithCookies({
+        access: session.access,
         user: {
           id: Number(user.id),
           username: String(user.username),
@@ -3840,57 +3703,37 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           first_name: String(user.first_name || ""),
           last_name: String(user.last_name || ""),
           is_staff: Boolean(user.is_staff),
-          is_superuser: Boolean(user.is_superuser),
+          is_superuser: false,
         },
-      });
+      }, 200, session.cookies);
     } catch (err: any) {
       console.error("Error in POST /api/auth/google:", err);
       return serverError(err);
     }
   }
 
-  // 8.5 Logout (revokes active access/refresh tokens & sessions server-side and clears HttpOnly cookies)
-  if (
-    (pathname === "/api/auth/logout" || pathname === "/api/v1/auth/logout" || pathname === "/api/v1/admin/auth/logout") &&
-    method === "POST"
-  ) {
+  // 8.5 Logout: revoke tracked session(s), including presented refresh even if access expired.
+  if ((pathname === "/api/auth/logout" || pathname === "/api/v1/auth/logout" || pathname === "/api/v1/admin/auth/logout") && method === "POST") {
     try {
-      const authUser = await getAuthUser(request);
+      const audience = pathname === "/api/v1/admin/auth/logout" ? "admin" : "public";
+      const authUser = await getAuthUser(request, audience);
       const cookies = parseCookies(request.headers.get("cookie"));
-      const refreshCookie = cookies[ADMIN_REFRESH_COOKIE];
-      if (authUser) {
-        const hasVer = await ensureAuthTokenVersionColumn();
-        if (hasVer) {
-          await client.execute({
-            sql: "UPDATE auth_user SET token_version = COALESCE(token_version, 0) + 1 WHERE id = ?",
-            args: [authUser.id],
-          }).catch(() => {});
-        }
-        await ensureAdminSecurityTables().catch(() => false);
-        await client.execute({
-          sql: "UPDATE auth_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE user_id = ? AND revoked_at IS NULL",
-          args: [authUser.id],
-        }).catch(() => {});
-        if (authUser.isStaff) {
-          await recordAdminAudit("ADMIN_LOGOUT", `user:${authUser.id}`, authUser.username, clientIp(request));
-        }
-      } else if (refreshCookie) {
-        await ensureAdminSecurityTables().catch(() => false);
-        await client.execute({
-          sql: "UPDATE auth_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE token_hash = ? AND revoked_at IS NULL",
-          args: [hashToken(refreshCookie)],
-        }).catch(() => {});
+      const body = await request.clone().json().catch(() => ({}));
+      const presentedRefresh = String(body.refresh || cookies[audience === "admin" ? ADMIN_REFRESH_COOKIE : PUBLIC_REFRESH_COOKIE] || "").trim();
+      await ensureAdminSecurityTables();
+      if (presentedRefresh) {
+        const payload = verifyToken(presentedRefresh, "refresh", audience);
+        if (payload) await client.execute({ sql: "UPDATE auth_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE family_id = ? AND user_id = ? AND revoked_at IS NULL", args: [payload.fam!, payload.userId] });
+        await client.execute({ sql: "UPDATE auth_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE token_hash = ? AND revoked_at IS NULL", args: [hashToken(presentedRefresh)] });
       }
-    } catch {
-      // Logout should still succeed cleanly for already-expired clients
-    }
-    return jsonResponseWithCookies(
-      { detail: "Successfully logged out." },
-      200,
-      buildClearAdminSessionCookies(isSecureRequest(request)),
-    );
+      if (authUser) {
+        if (await ensureAuthTokenVersionColumn()) await client.execute({ sql: "UPDATE auth_user SET token_version = COALESCE(token_version,0)+1 WHERE id = ?", args: [authUser.id] });
+        await client.execute({ sql: "UPDATE auth_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE user_id = ? AND revoked_at IS NULL", args: [authUser.id] });
+        if (authUser.isStaff) await recordAdminAudit("ADMIN_LOGOUT", `user:${authUser.id}`, authUser.username, clientIp(request));
+      }
+    } catch { /* clean logout response */ }
+    return jsonResponseWithCookies({ detail: "Successfully logged out." }, 200, [...buildClearAdminSessionCookies(isSecureRequest(request)), ...buildClearPublicSessionCookies(isSecureRequest(request))]);
   }
-
   // 8.6 User Profile Endpoint (GET & PATCH)
   if (
     pathname === "/api/auth/me" ||
@@ -4309,10 +4152,8 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
     method === "POST"
   ) {
     try {
-      const authUser = await getAuthUser(request);
-      if (!authUser) {
-        return jsonResponse({ detail: "Authentication credentials were not provided." }, 401);
-      }
+      const authUser = (await getAuthUser(request, "admin")) || (await getAuthUser(request, "public"));
+      if (!authUser) return jsonResponse({ detail: "Authentication credentials were not provided." }, 401);
       if (rateLimited(`pwchange|${authUser.id}`, 10, 15 * 60 * 1000)) {
         return jsonResponse({ detail: "Too many password change attempts. Please try again later." }, 429);
       }
@@ -4376,19 +4217,16 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           {
             detail: "Password changed successfully. Previous sessions have been invalidated.",
             access: session.access,
-            refresh: session.refresh,
           },
           200,
           session.cookies,
         );
       }
 
-      const freshTokens = generateTokens({ ...user, token_version: hasVer ? nextVersion : 0 });
-      return jsonResponse({
-        detail: "Password changed successfully.",
-        access: freshTokens.access,
-        refresh: freshTokens.refresh,
-      });
+      await ensureAdminSecurityTables();
+      await client.execute({ sql: "UPDATE auth_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE user_id = ? AND revoked_at IS NULL", args: [user.id] });
+      const session = await createTrackedSession({ ...user, token_version: nextVersion }, request, "public");
+      return jsonResponseWithCookies({ detail: "Password changed successfully. Previous sessions have been invalidated.", access: session.access }, 200, session.cookies);
     } catch (err: any) {
       console.error("Error in /api/auth/password/change:", err);
       return serverError(err);
@@ -4718,6 +4556,7 @@ if (
         return jsonResponse({ detail: "Too many requests. Please try again later." }, 429);
       }
       const authUser = await getAuthUser(request);
+      if (!authUser) return jsonResponse({ detail: "Authentication required." }, 401);
       const body = await request.json().catch(() => ({}));
       const endpoint = String(body.endpoint || "").trim();
       const p256dh = String(body.keys?.p256dh || "").trim();
@@ -4742,6 +4581,9 @@ if (
         return jsonResponse({ detail: "Subscription already linked to another account." }, 403);
       }
 
+      const subCount = await client.execute({ sql: "SELECT COUNT(*) AS c FROM push_subscriptions WHERE user_id = ? AND is_active = 1", args: [webUserId] });
+      if (Number((subCount.rows[0] as any)?.c || 0) >= 10 && existing.rows.length === 0) return jsonResponse({ detail: "Push subscription limit reached." }, 400);
+      if (Math.random() < 0.01) await client.execute("DELETE FROM push_subscriptions WHERE is_active = 0 AND updated_at < datetime('now','-180 days')").catch(() => {});
       await client.execute({
         sql: `INSERT INTO push_subscriptions (endpoint, p256dh, auth, is_active, user_agent, created_at, updated_at, user_id)
               VALUES (?, ?, ?, 1, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?)
@@ -5241,6 +5083,12 @@ if (
       const [existing] = await db.select().from(alerts).where(eq(alerts.id, id)).limit(1);
       if (!existing) return jsonResponse({ detail: "Alert not found." }, 404);
       const body = await request.json();
+      const materialFields = ["title","positions","deadline","location_state","location","description","closing_date","requirements","source_url","status","event_type","trust_score","intro","apply_url","positions_summary","original_published_date","cover_image","cover_data_url","agency_id"];
+      const touchesMaterial = materialFields.some((f) => body[f] !== undefined);
+      if (currentStaffAuth && !hasAdminPermission(currentStaffAuth.role, "alerts:publish") && ((existing.status === "APPROVED" && touchesMaterial) || body.status !== undefined || body.trust_score !== undefined || body.source_url !== undefined || body.apply_url !== undefined || body.notify_subscribers === true)) {
+        await recordAdminAudit("ADMIN_ACCESS_DENIED", `PATCH /api/v1/admin/alerts/${id} approved/material role:${currentStaffAuth.role}`, currentStaffAuth.username, clientIp(request));
+        return jsonResponse({ detail: "Forbidden: editing a live approved alert or its trust/source/apply/status requires alerts:publish." }, 403);
+      }
       const updateData: Record<string, any> = {};
       if (body.title !== undefined) updateData.title = body.title;
       if (body.positions !== undefined) updateData.positions = body.positions;
@@ -5295,7 +5143,7 @@ if (
       if (body.cover_data_url) {
         const parsed = parseUploadedImage(body.cover_data_url);
         if (!parsed.ok) return jsonResponse({ error: parsed.error }, 400);
-        updateData.coverImageUrl = await storeMedia("job-cover", formatRef(id), parsed.mimeType, parsed.dataBase64);
+        updateData.coverImageUrl = await storeMedia("job-cover", `${formatRef(id)}-${crypto.createHash("sha256").update(parsed.dataBase64).digest("hex").slice(0,16)}`, parsed.mimeType, parsed.dataBase64);
       }
       if (body.agency_id !== undefined) updateData.agencyId = body.agency_id ? Number(body.agency_id) : null;
       if (updateData.status !== undefined && !(VALID_ALERT_STATUSES as readonly string[]).includes(String(updateData.status))) {
@@ -5687,7 +5535,7 @@ if (
       // Cover upload lands in media_assets keyed by the new ref.
       let coverImageUrl: string | null = created.cover_image_url || null;
       if (created.id && parsedCover) {
-        coverImageUrl = await storeMedia("job-cover", formatRef(Number(created.id)), parsedCover.mimeType, parsedCover.dataBase64);
+        coverImageUrl = await storeMedia("job-cover", `${formatRef(Number(created.id))}-${crypto.createHash("sha256").update(parsedCover.dataBase64).digest("hex").slice(0,16)}`, parsedCover.mimeType, parsedCover.dataBase64);
         await client.execute({
           sql: "UPDATE alerts SET cover_image_url = ? WHERE id = ?",
           args: [coverImageUrl, created.id],
@@ -5887,7 +5735,7 @@ if (
 
       let logoUrl = rawLogoUrl;
       if (parsedLogo) {
-        logoUrl = await storeMedia("logo", slug, parsedLogo.mimeType, parsedLogo.dataBase64);
+        logoUrl = await storeMedia("logo", `${slug}-${crypto.createHash("sha256").update(parsedLogo.dataBase64).digest("hex").slice(0,16)}`, parsedLogo.mimeType, parsedLogo.dataBase64);
       }
       const vettedScoreVal = Number.isFinite(Number(body.vetted_score)) ? Math.max(0, Math.min(100, Number(body.vetted_score))) : 0;
 
@@ -6001,7 +5849,7 @@ if (
         const parsed = parseUploadedImage(body.logo_data_url, "logo");
         if (!parsed.ok) return jsonResponse({ error: parsed.error }, 400);
         const key = String(updateData.slug || existingAgency?.slug || existingAgency?.acronym || id).toLowerCase();
-        updateData.logoUrl = await storeMedia("logo", key, parsed.mimeType, parsed.dataBase64);
+        updateData.logoUrl = await storeMedia("logo", `${key}-${crypto.createHash("sha256").update(parsed.dataBase64).digest("hex").slice(0,16)}`, parsed.mimeType, parsed.dataBase64);
       }
       updateData.updatedAt = new Date().toISOString();
 
@@ -6165,38 +6013,19 @@ if (
       if (!ag) return jsonResponse({ error: "Associated agency not found." }, 404);
 
       const reviewer = currentStaffAuth.username;
+      const allowedTransitions: Record<string, string[]> = { pending: ["approved", "rejected"], approved: ["revoked"], rejected: [], revoked: [] };
+      if (!allowedTransitions[String(row.status)]?.includes(nextStatus)) return jsonResponse({ error: `Cannot move domain verification from ${row.status} to ${nextStatus}.` }, 409);
+      if (String(row.submitted_by || "").toLowerCase() === reviewer.toLowerCase() || String(row.submitted_by || "").toLowerCase() === currentStaffAuth.email.toLowerCase()) {
+        await recordAdminAudit("AGENCY_DOMAIN_SELF_REVIEW_BLOCKED", `verification:${verificationId} agency:${agencyId} domain:${domain}`, reviewer, clientIp(request));
+        return jsonResponse({ detail: "Domain reviewer must be different from submitter." }, 403);
+      }
       const nowIso = new Date().toISOString();
-      await client.execute({
-        sql: `UPDATE agency_domain_verifications
-              SET status = ?,
-                  reviewed_by = ?,
-                  reviewed_at = ?,
-                  evidence_url = COALESCE(?, evidence_url),
-                  evidence_notes = COALESCE(?, evidence_notes),
-                  reason = ?,
-                  updated_at = ?
-              WHERE id = ?`,
-        args: [
-          nextStatus,
-          reviewer,
-          nowIso,
-          evidenceUrl === undefined ? null : evidenceUrl,
-          evidenceNotes === undefined ? null : evidenceNotes,
-          reason,
-          nowIso,
-          verificationId,
-        ],
-      });
-
       const currentDomains = parseOfficialDomains(ag.officialDomains);
-      const nextDomains = nextStatus === "approved"
-        ? addApprovedDomain(currentDomains, domain)
-        : removeApprovedDomain(currentDomains, domain);
-      await db.update(agencies).set({
-        officialDomains: JSON.stringify(nextDomains),
-        updatedAt: nowIso,
-      }).where(eq(agencies.id, agencyId));
-
+      const nextDomains = (nextStatus === "approved" ? addApprovedDomain(currentDomains, domain) : removeApprovedDomain(currentDomains, domain)).slice(0, 10);
+      await client.batch([
+        { sql: `UPDATE agency_domain_verifications SET status = ?, reviewed_by = ?, reviewed_at = ?, evidence_url = COALESCE(?, evidence_url), evidence_notes = COALESCE(?, evidence_notes), reason = ?, updated_at = ? WHERE id = ? AND status = ?`, args: [nextStatus, reviewer, nowIso, evidenceUrl === undefined ? null : evidenceUrl, evidenceNotes === undefined ? null : evidenceNotes, reason, nowIso, verificationId, row.status] },
+        { sql: "UPDATE agencies SET official_domains = ?, updated_at = ? WHERE id = ?", args: [JSON.stringify(nextDomains), nowIso, agencyId] },
+      ]);
       const selfReviewed = String(row.submitted_by || "").toLowerCase() === reviewer.toLowerCase();
       await recordAdminAudit(
         `AGENCY_DOMAIN_${nextStatus.toUpperCase()}`,
@@ -6835,7 +6664,7 @@ if (
       }
 
       const nowIso = new Date().toISOString();
-      await client.execute({
+      await client.batch([{
         sql: `INSERT INTO staff_roles (user_id, role, assigned_by, updated_at)
               VALUES (?, ?, ?, ?)
               ON CONFLICT(user_id) DO UPDATE SET
@@ -6843,7 +6672,9 @@ if (
                 assigned_by = excluded.assigned_by,
                 updated_at = excluded.updated_at`,
         args: [targetUserId, nextRole, currentStaffAuth!.id, nowIso],
-      });
+      },
+      { sql: "UPDATE auth_user SET is_superuser = ?, is_staff = 1, token_version = COALESCE(token_version,0)+1 WHERE id = ?", args: [nextRole === "super_admin" ? 1 : 0, targetUserId] },
+      { sql: "UPDATE auth_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE user_id = ? AND revoked_at IS NULL", args: [targetUserId] }]);
       await recordAdminAudit(
         "ADMIN_ROLE_UPDATED",
         `staff:${targetUserId} (${target.username}) ${currentTargetRole}->${nextRole}`,
@@ -6867,7 +6698,7 @@ if (
     try {
       const actionFilter = (url.searchParams.get("action") || "").trim();
       const actorFilter = (url.searchParams.get("actor") || "").trim();
-      const searchFilter = (url.searchParams.get("search") || "").trim().toLowerCase();
+      const searchFilter = (url.searchParams.get("search") || "").trim().toLowerCase().slice(0, 100);
       const page = Math.max(1, parseInt(url.searchParams.get("page") || "1", 10) || 1);
       const pageSize = Math.min(200, Math.max(1, parseInt(url.searchParams.get("page_size") || "50", 10) || 50));
       const offset = (page - 1) * pageSize;
@@ -6883,8 +6714,8 @@ if (
         args.push(actorFilter);
       }
       if (searchFilter) {
-        const pat = `%${searchFilter}%`;
-        clauses.push("(LOWER(action) LIKE ? OR LOWER(COALESCE(details, '')) LIKE ? OR LOWER(COALESCE(actor, '')) LIKE ?)");
+        const pat = `%${escapeLike(searchFilter)}%`;
+        clauses.push("(LOWER(action) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(details, '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(actor, '')) LIKE ? ESCAPE '\\')");
         args.push(pat, pat, pat);
       }
       const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
@@ -7067,7 +6898,7 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
       response.status === 200 &&
       (pathname.startsWith("/api/v1/jobs") ||
         pathname.startsWith("/api/v1/agencies") ||
-        pathname.startsWith("/api/v1/blog"))
+        pathname.startsWith("/api/v1/blog") || pathname.startsWith("/api/v1/institutions"))
     ) {
       headers.set("cache-control", "public, max-age=30, s-maxage=60, stale-while-revalidate=300");
     }
