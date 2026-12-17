@@ -1,0 +1,61 @@
+import { describe, it, expect } from "vitest";
+import {
+  ADMIN_ROLES,
+  getPermissionsForRole,
+  hasAdminPermission,
+  resolveAdminRoutePermission,
+  resolveEffectiveAdminRole,
+} from "./rbac";
+
+describe("admin RBAC roles & permissions", () => {
+  it("preserves super_admin for superusers and defaults non-superuser staff to editor", () => {
+    expect(resolveEffectiveAdminRole({ isSuperuser: true })).toBe("super_admin");
+    expect(resolveEffectiveAdminRole({ isSuperuser: false })).toBe("editor");
+    expect(resolveEffectiveAdminRole({ isSuperuser: false, storedRole: "read_only" })).toBe("read_only");
+    expect(resolveEffectiveAdminRole({ isSuperuser: false, storedRole: "administrator" })).toBe("administrator");
+  });
+
+  it("enforces least-privilege separation across all 5 roles", () => {
+    expect(ADMIN_ROLES).toEqual(["super_admin", "administrator", "editor", "content_manager", "read_only"]);
+
+    // Super Admin can manage roles & delete users
+    expect(hasAdminPermission("super_admin", "roles:manage")).toBe(true);
+    expect(hasAdminPermission("super_admin", "users:delete")).toBe(true);
+
+    // Administrator can approve domains & broadcast, but cannot manage staff roles or delete users
+    expect(hasAdminPermission("administrator", "domains:approve")).toBe(true);
+    expect(hasAdminPermission("administrator", "broadcast:send")).toBe(true);
+    expect(hasAdminPermission("administrator", "roles:manage")).toBe(false);
+    expect(hasAdminPermission("administrator", "users:delete")).toBe(false);
+
+    // Editor can publish alerts & submit domains, but cannot approve domains, delete, or broadcast
+    expect(hasAdminPermission("editor", "alerts:publish")).toBe(true);
+    expect(hasAdminPermission("editor", "domains:submit")).toBe(true);
+    expect(hasAdminPermission("editor", "domains:approve")).toBe(false);
+    expect(hasAdminPermission("editor", "broadcast:send")).toBe(false);
+    expect(hasAdminPermission("editor", "alerts:delete")).toBe(false);
+
+    // Content Manager can create/edit drafts, manage blog & institutions, but cannot publish alerts or approve domains
+    expect(hasAdminPermission("content_manager", "blog:write")).toBe(true);
+    expect(hasAdminPermission("content_manager", "alerts:create")).toBe(true);
+    expect(hasAdminPermission("content_manager", "alerts:publish")).toBe(false);
+    expect(hasAdminPermission("content_manager", "domains:approve")).toBe(false);
+    expect(hasAdminPermission("content_manager", "users:read")).toBe(false);
+
+    // Read-only has zero write permissions beyond own security
+    const roPerms = getPermissionsForRole("read_only");
+    expect(roPerms.every((p) => p.endsWith(":read") || p === "security:self")).toBe(true);
+    expect(hasAdminPermission("read_only", "alerts:create")).toBe(false);
+    expect(hasAdminPermission("read_only", "blog:write")).toBe(false);
+  });
+
+  it("maps every critical admin route to the right permission and fails closed on unknown writes", () => {
+    expect(resolveAdminRoutePermission("/api/v1/admin/domain-verifications/12/review", "POST")).toBe("domains:approve");
+    expect(resolveAdminRoutePermission("/api/v1/admin/alerts/5/publish", "POST")).toBe("alerts:publish");
+    expect(resolveAdminRoutePermission("/api/v1/admin/broadcast", "POST")).toBe("broadcast:send");
+    expect(resolveAdminRoutePermission("/api/v1/admin/staff/3/role", "PATCH")).toBe("roles:manage");
+    expect(resolveAdminRoutePermission("/api/v1/admin/institutions/import", "POST")).toBe("institutions:import");
+    expect(resolveAdminRoutePermission("/api/v1/admin/users/42", "DELETE")).toBe("users:delete");
+    expect(resolveAdminRoutePermission("/api/v1/admin/unknown-future-mutation", "POST")).toBe("roles:manage");
+  });
+});

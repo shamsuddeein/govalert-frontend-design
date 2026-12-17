@@ -54,6 +54,17 @@ import {
   type DomainVerificationStatus,
 } from "./domain-verification";
 import {
+  ADMIN_ROLES,
+  ADMIN_ROLE_LABELS,
+  getPermissionsForRole,
+  hasAdminPermission,
+  isValidAdminRole,
+  resolveAdminRoutePermission,
+  resolveEffectiveAdminRole,
+  type AdminPermission,
+  type AdminRole,
+} from "./rbac";
+import {
   ensureContentMigrated,
   extractRasterFromSvgWrapper,
   getMedia,
@@ -764,6 +775,15 @@ async function ensureAdminSecurityTables(): Promise<boolean> {
           sql: "CREATE INDEX IF NOT EXISTS idx_adv_agency_status ON agency_domain_verifications(agency_id, status)",
           args: [],
         },
+        {
+          sql: `CREATE TABLE IF NOT EXISTS staff_roles (
+            user_id integer PRIMARY KEY,
+            role text NOT NULL,
+            assigned_by integer,
+            updated_at text NOT NULL DEFAULT CURRENT_TIMESTAMP
+          )`,
+          args: [],
+        },
       ]);
       return true;
     })().catch((err) => {
@@ -773,6 +793,16 @@ async function ensureAdminSecurityTables(): Promise<boolean> {
     });
   }
   return adminSecurityTablesPromise;
+}
+
+async function getEffectiveRoleForStaff(userId: number, isSuperuser: boolean): Promise<AdminRole> {
+  await ensureAdminSecurityTables();
+  const res = await client.execute({
+    sql: "SELECT role FROM staff_roles WHERE user_id = ? LIMIT 1",
+    args: [userId],
+  }).catch(() => ({ rows: [] as any[] }));
+  const storedRole = (res.rows[0] as any)?.role ? String((res.rows[0] as any).role) : null;
+  return resolveEffectiveAdminRole({ isSuperuser, storedRole });
 }
 
 async function submitPendingDomainVerification(params: {
@@ -1549,8 +1579,16 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
   await ensureContentMigrated();
   await ensureStartupDataPatches();
 
-  // Admin routes require a signed-in staff account (login/refresh/mfa-verify/logout excepted).
-  let currentStaffAuth: { id: number; email: string; username: string; isStaff: boolean; isSuperuser: boolean } | null = null;
+  // Admin routes require a signed-in staff account + server-enforced RBAC permission.
+  let currentStaffAuth: {
+    id: number;
+    email: string;
+    username: string;
+    isStaff: boolean;
+    isSuperuser: boolean;
+    role: AdminRole;
+    permissions: AdminPermission[];
+  } | null = null;
   if (
     pathname.startsWith("/api/v1/admin/") &&
     pathname !== "/api/v1/admin/auth/login" &&
@@ -1560,7 +1598,27 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
   ) {
     const staffAuth = await requireStaffAuth(request);
     if (staffAuth instanceof Response) return staffAuth;
-    currentStaffAuth = staffAuth;
+    const role = await getEffectiveRoleForStaff(staffAuth.id, staffAuth.isSuperuser);
+    const permissions = getPermissionsForRole(role);
+    currentStaffAuth = { ...staffAuth, role, permissions };
+
+    const requiredPermission = resolveAdminRoutePermission(pathname, method);
+    if (requiredPermission && !hasAdminPermission(role, requiredPermission)) {
+      await recordAdminAudit(
+        "ADMIN_ACCESS_DENIED",
+        `${method} ${pathname} role:${role} required:${requiredPermission}`,
+        staffAuth.username,
+        clientIp(request),
+      );
+      return jsonResponse(
+        {
+          detail: `Forbidden: role "${ADMIN_ROLE_LABELS[role]}" does not have permission "${requiredPermission}".`,
+          role,
+          required_permission: requiredPermission,
+        },
+        403,
+      );
+    }
   }
 
 
@@ -2919,10 +2977,20 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       };
 
       if (isAdminLogin) {
+        const staffRole = await getEffectiveRoleForStaff(Number(user.id), Boolean(user.is_superuser));
         const session = await createTrackedAdminSession(user, request);
-        await recordAdminAudit("ADMIN_LOGIN_SUCCESS", `user:${user.id}`, String(user.username || user.email), clientIp(request));
+        await recordAdminAudit("ADMIN_LOGIN_SUCCESS", `user:${user.id} role:${staffRole}`, String(user.username || user.email), clientIp(request));
         return jsonResponseWithCookies(
-          { access: session.access, refresh: session.refresh, user: userPayload },
+          {
+            access: session.access,
+            refresh: session.refresh,
+            user: {
+              ...userPayload,
+              role: staffRole,
+              role_label: ADMIN_ROLE_LABELS[staffRole],
+              permissions: getPermissionsForRole(staffRole),
+            },
+          },
           200,
           session.cookies,
         );
@@ -3089,8 +3157,9 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         sql: "UPDATE auth_user SET last_login = CURRENT_TIMESTAMP WHERE id = ?",
         args: [user.id],
       }).catch(() => {});
+      const staffRole = await getEffectiveRoleForStaff(Number(user.id), Boolean(user.is_superuser));
       const session = await createTrackedAdminSession(user, request);
-      await recordAdminAudit("ADMIN_LOGIN_MFA_SUCCESS", `user:${user.id} via:${verifiedBy}`, String(user.username || user.email), ip);
+      await recordAdminAudit("ADMIN_LOGIN_MFA_SUCCESS", `user:${user.id} via:${verifiedBy} role:${staffRole}`, String(user.username || user.email), ip);
       return jsonResponseWithCookies(
         {
           access: session.access,
@@ -3104,6 +3173,9 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
             last_name: String(user.last_name || ""),
             is_staff: Boolean(user.is_staff),
             is_superuser: Boolean(user.is_superuser),
+            role: staffRole,
+            role_label: ADMIN_ROLE_LABELS[staffRole],
+            permissions: getPermissionsForRole(staffRole),
           },
         },
         200,
@@ -3703,6 +3775,10 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           categories = [];
         }
 
+        const staffRole = user.is_staff
+          ? await getEffectiveRoleForStaff(Number(user.id), Boolean(user.is_superuser))
+          : null;
+
         return jsonResponse({
           id: Number(user.id),
           username: String(user.username),
@@ -3714,6 +3790,13 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           auth_provider: String(webUser?.auth_provider || "email"),
           is_staff: Boolean(user.is_staff),
           is_superuser: Boolean(user.is_superuser),
+          ...(staffRole
+            ? {
+                role: staffRole,
+                role_label: ADMIN_ROLE_LABELS[staffRole],
+                permissions: getPermissionsForRole(staffRole),
+              }
+            : {}),
         });
       } catch (err: any) {
         console.error("Error in GET /api/auth/me:", err);
@@ -5028,8 +5111,12 @@ if (
       if (updateData.trustScore !== undefined && (!Number.isFinite(Number(updateData.trustScore)) || Number(updateData.trustScore) < 0 || Number(updateData.trustScore) > 100)) {
         return jsonResponse({ error: "trust_score must be between 0 and 100." }, 400);
       }
-      // Approving through PATCH must pass the same essential-fields
-      // gate as the approve/publish endpoints — no back door.
+      // Approving through PATCH requires alerts:publish permission AND must pass the
+      // same essential-fields gate as the approve/publish endpoints — no back door.
+      if (updateData.status === "APPROVED" && existing.status !== "APPROVED" && currentStaffAuth && !hasAdminPermission(currentStaffAuth.role, "alerts:publish")) {
+        await recordAdminAudit("ADMIN_ACCESS_DENIED", `PATCH /api/v1/admin/alerts/${id} status:APPROVED role:${currentStaffAuth.role}`, currentStaffAuth.username, clientIp(request));
+        return jsonResponse({ detail: `Forbidden: role "${ADMIN_ROLE_LABELS[currentStaffAuth.role]}" cannot publish alerts (requires alerts:publish).` }, 403);
+      }
       if ((updateData.status ?? existing.status) === "APPROVED") {
         const merged = { ...existing, ...updateData };
         const missingPatch = missingEssentials(merged);
@@ -5192,6 +5279,10 @@ if (
       const status = String(body.status || "PENDING").trim();
       if (!(VALID_ALERT_STATUSES as readonly string[]).includes(status)) {
         return jsonResponse({ error: `Unknown alert status: ${status}` }, 400);
+      }
+      if (status === "APPROVED" && currentStaffAuth && !hasAdminPermission(currentStaffAuth.role, "alerts:publish")) {
+        await recordAdminAudit("ADMIN_ACCESS_DENIED", `POST /api/v1/admin/alerts status:APPROVED role:${currentStaffAuth.role}`, currentStaffAuth.username, clientIp(request));
+        return jsonResponse({ detail: `Forbidden: role "${ADMIN_ROLE_LABELS[currentStaffAuth.role]}" can create PENDING/HELD drafts but requires alerts:publish to publish.` }, 403);
       }
       const trustScore = Number(body.trust_score ?? 0);
       if (!Number.isFinite(trustScore) || trustScore < 0 || trustScore > 100) {
@@ -5834,8 +5925,8 @@ if (
   if (pathname.match(/^\/api\/v1\/admin\/domain-verifications\/(\d+)\/review$/) && method === "POST") {
     const verificationId = parseInt(pathname.match(/^\/api\/v1\/admin\/domain-verifications\/(\d+)\/review$/)![1], 10);
     try {
-      // Independent verification gate: only superusers / authorized administrators may approve/reject/revoke.
-      if (!currentStaffAuth?.isSuperuser) {
+      // Independent verification gate: requires domains:approve (Super Admin or Administrator).
+      if (!currentStaffAuth || !hasAdminPermission(currentStaffAuth.role, "domains:approve")) {
         await recordAdminAudit("AGENCY_DOMAIN_REVIEW_FORBIDDEN", `verification:${verificationId}`, currentStaffAuth?.username || "unknown", clientIp(request));
         return jsonResponse({ detail: "Only authorized administrators may approve, reject, or revoke official agency domains." }, 403);
       }
@@ -6387,11 +6478,23 @@ if (
       return serverError(err);
     }
   }
-  // Delete a web user (staff only)
+  // Delete a registered user or subscriber (Super Admin only via users:delete)
   if (pathname.match(/^\/api\/v1\/admin\/users\/(\d+)$/) && method === "DELETE") {
-    // Staff auth is enforced for all /api/v1/admin/ routes by the guard in handleApiRequest.
     const userId = parseInt(pathname.match(/^\/api\/v1\/admin\/users\/(\d+)$/)![1], 10);
+    const userType = (url.searchParams.get("user_type") || "WEB").toUpperCase().trim();
     try {
+      if (userType === "TELEGRAM") {
+        const res = await client.execute({ sql: "DELETE FROM users WHERE id = ?", args: [userId] });
+        if ((res.rowsAffected ?? 0) === 0) return jsonResponse({ error: "Telegram subscriber not found" }, 404);
+        await recordAdminAudit("USER_DELETED", `telegram_user:${userId}`, currentStaffAuth?.username || "admin", clientIp(request));
+        return jsonResponse({ ok: true, id: userId, user_type: "TELEGRAM" });
+      }
+      if (userType === "KEYWORD_SUBSCRIBER" || userType === "KEYWORD") {
+        const res = await client.execute({ sql: "DELETE FROM keyword_subscriptions WHERE id = ?", args: [userId] });
+        if ((res.rowsAffected ?? 0) === 0) return jsonResponse({ error: "Keyword subscription not found" }, 404);
+        await recordAdminAudit("USER_DELETED", `keyword_subscription:${userId}`, currentStaffAuth?.username || "admin", clientIp(request));
+        return jsonResponse({ ok: true, id: userId, user_type: "KEYWORD_SUBSCRIBER" });
+      }
       const userRes = await client.execute({ sql: "SELECT id, email, is_staff, is_superuser FROM auth_user WHERE id = ?", args: [userId] });
       if (userRes.rows.length === 0) {
         return jsonResponse({ error: "User not found" }, 404);
@@ -6400,9 +6503,6 @@ if (
       if (target.is_staff === 1 || target.is_staff === true || target.is_superuser === 1 || target.is_superuser === true) {
         return jsonResponse({ error: "Staff and superuser accounts cannot be deleted" }, 403);
       }
-      // Remove every dependent row, not just the login: saved jobs,
-      // notifications, push subscriptions, email deliveries and web profile.
-      // Tables are checked first so a missing legacy table cannot fail the batch.
       const existingTables = new Set(
         ((await client.execute("SELECT name FROM sqlite_master WHERE type = 'table'").catch(() => ({ rows: [] }))).rows as any[]).map((r) => String(r.name)),
       );
@@ -6427,7 +6527,128 @@ if (
       deletes.push({ sql: "DELETE FROM auth_user WHERE id = ?", args: [userId] });
       await client.batch(deletes);
       await recordAdminAudit("USER_DELETED", `web_user:${userId}`, currentStaffAuth?.username || "admin", clientIp(request));
-      return jsonResponse({ ok: true, id: userId });
+      return jsonResponse({ ok: true, id: userId, user_type: "WEB" });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  // ─── 12b. Staff Role Management (Super Admin only) ─────────────────────────
+  if (pathname === "/api/v1/admin/staff" && method === "GET") {
+    try {
+      await ensureAdminSecurityTables();
+      const rowsRes = await client.execute({
+        sql: `SELECT u.id, u.username, u.email, u.first_name, u.last_name, u.is_active, u.is_staff, u.is_superuser, u.last_login, u.date_joined,
+                     r.role AS stored_role, r.updated_at AS role_updated_at,
+                     COALESCE(m.is_enabled, 0) AS mfa_enabled
+              FROM auth_user u
+              LEFT JOIN staff_roles r ON r.user_id = u.id
+              LEFT JOIN staff_mfa m ON m.user_id = u.id
+              WHERE u.is_staff = 1 OR u.is_superuser = 1
+              ORDER BY u.is_superuser DESC, u.id ASC`,
+        args: [],
+      });
+      const results = (rowsRes.rows as any[]).map((u) => {
+        const role = resolveEffectiveAdminRole({
+          isSuperuser: Boolean(u.is_superuser),
+          storedRole: u.stored_role ? String(u.stored_role) : null,
+        });
+        return {
+          id: Number(u.id),
+          username: String(u.username || ""),
+          email: String(u.email || ""),
+          first_name: String(u.first_name || ""),
+          last_name: String(u.last_name || ""),
+          is_active: u.is_active !== 0,
+          is_superuser: Boolean(u.is_superuser),
+          role,
+          role_label: ADMIN_ROLE_LABELS[role],
+          mfa_enabled: Number(u.mfa_enabled) === 1,
+          last_login: u.last_login || null,
+          date_joined: u.date_joined || null,
+          role_updated_at: u.role_updated_at || null,
+        };
+      });
+      return jsonResponse({
+        results,
+        count: results.length,
+        available_roles: ADMIN_ROLES.map((r) => ({ key: r, label: ADMIN_ROLE_LABELS[r] })),
+      });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (
+    (pathname.match(/^\/api\/v1\/admin\/staff\/(\d+)\/role$/) ||
+      pathname.match(/^\/api\/v1\/admin\/users\/(\d+)\/role$/)) &&
+    method === "PATCH"
+  ) {
+    const match = pathname.match(/^\/api\/v1\/admin\/(?:staff|users)\/(\d+)\/role$/)!;
+    const targetUserId = parseInt(match[1], 10);
+    try {
+      await ensureAdminSecurityTables();
+      const body = await request.json().catch(() => ({}));
+      const nextRole = String(body.role || "").trim();
+      if (!isValidAdminRole(nextRole)) {
+        return jsonResponse({ error: `Invalid role. Must be one of: ${ADMIN_ROLES.join(", ")}.` }, 400);
+      }
+      const targetRes = await client.execute({
+        sql: "SELECT id, username, email, is_staff, is_superuser FROM auth_user WHERE id = ? LIMIT 1",
+        args: [targetUserId],
+      });
+      const target: any = targetRes.rows[0];
+      if (!target || (!target.is_staff && !target.is_superuser)) {
+        return jsonResponse({ error: "Staff account not found." }, 404);
+      }
+      const currentTargetRole = await getEffectiveRoleForStaff(targetUserId, Boolean(target.is_superuser));
+
+      // Prevent owner self-lockout and ensure at least one Super Admin always exists
+      if (targetUserId === currentStaffAuth?.id && nextRole !== "super_admin") {
+        return jsonResponse({ error: "You cannot demote your own Super Admin role." }, 400);
+      }
+      if (currentTargetRole === "super_admin" && nextRole !== "super_admin") {
+        const allStaffRes = await client.execute(
+          `SELECT u.id, u.is_superuser, r.role AS stored_role
+           FROM auth_user u
+           LEFT JOIN staff_roles r ON r.user_id = u.id
+           WHERE (u.is_staff = 1 OR u.is_superuser = 1) AND u.is_active != 0`,
+        );
+        const superAdminCount = (allStaffRes.rows as any[]).filter(
+          (row) =>
+            resolveEffectiveAdminRole({
+              isSuperuser: Boolean(row.is_superuser),
+              storedRole: row.stored_role ? String(row.stored_role) : null,
+            }) === "super_admin",
+        ).length;
+        if (superAdminCount <= 1) {
+          return jsonResponse({ error: "Cannot demote the last active Super Admin." }, 400);
+        }
+      }
+
+      const nowIso = new Date().toISOString();
+      await client.execute({
+        sql: `INSERT INTO staff_roles (user_id, role, assigned_by, updated_at)
+              VALUES (?, ?, ?, ?)
+              ON CONFLICT(user_id) DO UPDATE SET
+                role = excluded.role,
+                assigned_by = excluded.assigned_by,
+                updated_at = excluded.updated_at`,
+        args: [targetUserId, nextRole, currentStaffAuth!.id, nowIso],
+      });
+      await recordAdminAudit(
+        "ADMIN_ROLE_UPDATED",
+        `staff:${targetUserId} (${target.username}) ${currentTargetRole}->${nextRole}`,
+        currentStaffAuth!.username,
+        clientIp(request),
+      );
+      return jsonResponse({
+        detail: `Role for ${target.username} updated to ${ADMIN_ROLE_LABELS[nextRole]}.`,
+        user_id: targetUserId,
+        role: nextRole,
+        role_label: ADMIN_ROLE_LABELS[nextRole],
+        permissions: getPermissionsForRole(nextRole),
+      });
     } catch (err: any) {
       return serverError(err);
     }

@@ -18,9 +18,26 @@ export interface AdminUser {
   last_name?: string;
   is_staff?: boolean;
   is_superuser: boolean;
-  role?: string;
+  role?: "super_admin" | "administrator" | "editor" | "content_manager" | "read_only";
+  role_label?: string;
   permissions?: string[];
   mfa_enabled?: boolean;
+}
+
+export interface AdminStaffRecord {
+  id: number;
+  username: string;
+  email: string;
+  first_name: string;
+  last_name: string;
+  is_active: boolean;
+  is_superuser: boolean;
+  role: "super_admin" | "administrator" | "editor" | "content_manager" | "read_only";
+  role_label: string;
+  mfa_enabled: boolean;
+  last_login: string | null;
+  date_joined: string | null;
+  role_updated_at: string | null;
 }
 
 export type AdminLoginResponse =
@@ -1006,11 +1023,38 @@ export const adminApi = {
       { method: "PATCH" }
     ) as Promise<{ status: string; is_active: boolean }>;
   },
-  deleteUser: async (id: number): Promise<{ ok: boolean; id: number }> => {
+  deleteUser: async (id: number, userType?: string): Promise<{ ok: boolean; id: number }> => {
+    const q = userType ? `?user_type=${encodeURIComponent(userType)}` : "";
     return adminRequest<{ ok: boolean; id: number }>(
-      `/users/${id}`,
+      `/users/${id}${q}`,
       { method: "DELETE" }
-      ) as Promise<{ ok: boolean; id: number }>;
+    ) as Promise<{ ok: boolean; id: number }>;
+  },
+
+  // Staff Roles & RBAC Management (Super Admin only)
+  getStaff: async (): Promise<{
+    results: AdminStaffRecord[];
+    count: number;
+    available_roles: Array<{ key: string; label: string }>;
+  }> => {
+    const res = await adminRequest<{
+      results: AdminStaffRecord[];
+      count: number;
+      available_roles: Array<{ key: string; label: string }>;
+    }>("/staff/");
+    return res || { results: [], count: 0, available_roles: [] };
+  },
+
+  updateStaffRole: async (
+    userId: number,
+    role: string
+  ): Promise<{ detail: string; user_id: number; role: string; role_label: string }> => {
+    const res = await adminRequest<{ detail: string; user_id: number; role: string; role_label: string }>(
+      `/staff/${userId}/role/`,
+      { method: "PATCH", body: JSON.stringify({ role }) }
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
   },
 
   // System Health

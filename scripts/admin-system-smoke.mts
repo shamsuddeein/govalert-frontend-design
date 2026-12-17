@@ -609,6 +609,84 @@ check("same-name institutions across states preserved without overwrite",
   matchedStates.join(",") === "Kaduna,Kano,Lagos",
   `states=${matchedStates.join(",")} disambiguated=${collisionImport.json?.disambiguated}`);
 
+// 31. Phase D: Server-enforced RBAC across all 5 admin roles.
+const superMe = await api("/api/v1/admin/auth/me/", { headers: { cookie: phaseBCookies } });
+const staffListRes = await api("/api/v1/admin/staff/", { headers: { cookie: phaseBCookies } });
+const editorStaffRow = (staffListRes.json?.results || []).find((s: any) => s.username === "editor_staff");
+check("owner resolves to super_admin and can list staff roles",
+  superMe.status === 200 && superMe.json?.role === "super_admin" && staffListRes.status === 200 && Boolean(editorStaffRow),
+  `role=${superMe.json?.role} staffCount=${staffListRes.json?.count}`);
+
+// Owner cannot self-demote
+const selfDemote = await api(`/api/v1/admin/staff/${superMe.json?.id}/role/`, {
+  method: "PATCH",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ role: "editor" }),
+});
+check("super_admin cannot self-demote (400)", selfDemote.status === 400, `status=${selfDemote.status}`);
+
+// Role: read_only -> GET allowed, mutations return 403
+const setReadOnly = await api(`/api/v1/admin/staff/${editorStaffRow?.id}/role/`, {
+  method: "PATCH",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ role: "read_only" }),
+});
+const roAlertsGet = await api("/api/v1/admin/alerts/", { headers: { cookie: editorCookies } });
+const roAlertPost = await api("/api/v1/admin/alerts/", {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({ ...baseJob, title: "RO Blocked", source_url: "https://recruitment.customs.gov.ng/ro-test" }),
+});
+const roBroadcast = await api("/api/v1/admin/broadcast/", {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({ text: "Unauthorized broadcast" }),
+});
+check("read_only role can read alerts (200) but cannot create alerts or broadcast (403)",
+  setReadOnly.status === 200 && roAlertsGet.status === 200 && roAlertPost.status === 403 && roBroadcast.status === 403,
+  `get=${roAlertsGet.status} post=${roAlertPost.status} broadcast=${roBroadcast.status}`);
+
+// Role: content_manager -> can create PENDING draft, blocked from publishing APPROVED or reading users
+await api(`/api/v1/admin/staff/${editorStaffRow?.id}/role/`, {
+  method: "PATCH",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ role: "content_manager" }),
+});
+const cmDraft = await api("/api/v1/admin/alerts/", {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({ ...baseJob, title: "CM Draft Test 2026", status: "PENDING", source_url: "https://recruitment.customs.gov.ng/cm-draft" }),
+});
+const cmPublishBlocked = await api("/api/v1/admin/alerts/", {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({ ...baseJob, title: "CM Publish Blocked 2026", status: "APPROVED", source_url: "https://recruitment.customs.gov.ng/cm-pub" }),
+});
+const cmUsersBlocked = await api("/api/v1/admin/users/", { headers: { cookie: editorCookies } });
+check("content_manager can save PENDING drafts (201) but cannot publish (403) or view users (403)",
+  cmDraft.status === 201 && cmPublishBlocked.status === 403 && cmUsersBlocked.status === 403,
+  `draft=${cmDraft.status} publish=${cmPublishBlocked.status} users=${cmUsersBlocked.status}`);
+
+// Role: administrator -> can view users & approve domains, blocked from managing staff roles & deleting users
+await api(`/api/v1/admin/staff/${editorStaffRow?.id}/role/`, {
+  method: "PATCH",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ role: "administrator" }),
+});
+const adminUsersOk = await api("/api/v1/admin/users/", { headers: { cookie: editorCookies } });
+const adminRoleBlocked = await api(`/api/v1/admin/staff/${superMe.json?.id}/role/`, {
+  method: "PATCH",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({ role: "read_only" }),
+});
+const adminDeleteUserBlocked = await api("/api/v1/admin/users/99999/", {
+  method: "DELETE",
+  headers: { cookie: editorCookies },
+});
+check("administrator can view users (200) but cannot manage staff roles (403) or delete users (403)",
+  adminUsersOk.status === 200 && adminRoleBlocked.status === 403 && adminDeleteUserBlocked.status === 403,
+  `users=${adminUsersOk.status} rolePatch=${adminRoleBlocked.status} delUser=${adminDeleteUserBlocked.status}`);
+
 db.close();
 staticServer.close();
 try {

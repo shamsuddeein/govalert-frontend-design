@@ -11,12 +11,15 @@ import {
   Bell,
   RefreshCw,
   Loader2,
+  Shield,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
   adminApi,
-  AdminUserRecord,
-  AdminUserStats,
+  getAdminUser,
+  type AdminStaffRecord,
+  type AdminUserRecord,
+  type AdminUserStats,
 } from "../lib/adminApi";
 import { parseDateValue, safeFormatDate } from "../lib/formatDate";
 import { cn } from "../lib/utils";
@@ -58,6 +61,37 @@ function AdminUsersComponent() {
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [userToDelete, setUserToDelete] = useState<AdminUserRecord | null>(null);
+
+  // Staff RBAC management (Super Admin only)
+  const currentAdmin = getAdminUser();
+  const canManageRoles = Boolean(currentAdmin?.permissions?.includes("roles:manage") || currentAdmin?.role === "super_admin");
+  const [staffList, setStaffList] = useState<AdminStaffRecord[]>([]);
+  const [availableRoles, setAvailableRoles] = useState<Array<{ key: string; label: string }>>([]);
+  const [updatingRoleId, setUpdatingRoleId] = useState<number | null>(null);
+
+  const loadStaff = async () => {
+    if (!canManageRoles) return;
+    try {
+      const res = await adminApi.getStaff();
+      setStaffList(res.results || []);
+      setAvailableRoles(res.available_roles || []);
+    } catch {
+      // ignore if unauthorized
+    }
+  };
+
+  const handleRoleChange = async (staff: AdminStaffRecord, nextRole: string) => {
+    setUpdatingRoleId(staff.id);
+    try {
+      const res = await adminApi.updateStaffRole(staff.id, nextRole);
+      toast.success(res.detail || `Updated role for ${staff.username}.`);
+      await loadStaff();
+    } catch (err: any) {
+      toast.error(err?.data?.error || err?.message || "Failed to update staff role.");
+    } finally {
+      setUpdatingRoleId(null);
+    }
+  };
 
   // Filters
   const [search, setSearch] = useState("");
@@ -112,6 +146,7 @@ function AdminUsersComponent() {
 
   useEffect(() => {
     loadStats();
+    void loadStaff();
   }, []);
 
   useEffect(() => {
@@ -142,7 +177,7 @@ function AdminUsersComponent() {
     const user = userToDelete;
     setDeletingId(user.id);
     try {
-      await adminApi.deleteUser(user.raw_id);
+      await adminApi.deleteUser(user.raw_id, user.user_type);
       toast.success(`User '${user.display_name}' has been deleted.`);
       setUserToDelete(null);
       loadData();
@@ -235,6 +270,69 @@ function AdminUsersComponent() {
           <div className="text-[11px] text-muted-foreground font-sans">New web registrations</div>
         </div>
       </div>
+
+      {/* Staff Roles & RBAC Management (Super Admin only) */}
+      {canManageRoles && staffList.length > 0 && (
+        <section className="bg-card border border-border rounded-[8px] p-4 space-y-3 shadow-sm">
+          <div className="flex items-center gap-2">
+            <Shield className="h-4 w-4 text-primary" />
+            <div>
+              <h2 className="text-sm font-bold text-foreground">Admin Staff Roles &amp; Permissions</h2>
+              <p className="text-[11px] text-muted-foreground">
+                Server-enforced RBAC across all admin APIs. Roles are verified on every request.
+              </p>
+            </div>
+          </div>
+          <div className="divide-y divide-border rounded-md border border-border">
+            {staffList.map((staff) => (
+              <div key={staff.id} className="p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div className="space-y-0.5 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-foreground">{staff.username}</span>
+                    <span className="text-muted-foreground">{staff.email}</span>
+                    {staff.mfa_enabled ? (
+                      <span className="rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 text-[10px] font-semibold">
+                        MFA On
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 px-2 py-0.5 text-[10px] font-semibold">
+                        MFA Off
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">
+                    Last sign-in: {timeAgo(staff.last_login)}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <select
+                    aria-label={`Role for ${staff.username}`}
+                    value={staff.role}
+                    disabled={updatingRoleId === staff.id || staff.id === currentAdmin?.id}
+                    onChange={(e) => handleRoleChange(staff, e.target.value)}
+                    className="bg-background border border-border rounded-[6px] px-2.5 py-1.5 text-xs font-medium text-foreground disabled:opacity-50"
+                  >
+                    {(availableRoles.length > 0
+                      ? availableRoles
+                      : [
+                          { key: "super_admin", label: "Super Admin" },
+                          { key: "administrator", label: "Administrator" },
+                          { key: "editor", label: "Editor" },
+                          { key: "content_manager", label: "Content Manager" },
+                          { key: "read_only", label: "Read-only" },
+                        ]
+                    ).map((r) => (
+                      <option key={r.key} value={r.key}>
+                        {r.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* 2. Controls & Search Filter Bar */}
       <div className="bg-card border border-border rounded-[8px] p-4 space-y-4 shadow-sm font-sans">

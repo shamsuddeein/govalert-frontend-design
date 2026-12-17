@@ -137,55 +137,70 @@ function AdminLayout() {
     );
   }
 
+  const hasPerm = (perm?: string) => {
+    if (!perm) return true;
+    if (!user?.permissions) return true;
+    return user.permissions.includes(perm);
+  };
+
   const navItems = [
     {
       label: "Dashboard",
       to: "/admin",
       icon: LayoutDashboard,
       exact: true,
+      permission: "dashboard:read",
     },
     {
       label: "Analytics",
       to: "/admin/analytics",
       icon: BarChart3,
+      permission: "analytics:read",
     },
     {
       label: "Alert Queue",
       to: "/admin/alerts",
       icon: ShieldAlert,
       badge: pendingCount > 0 ? pendingCount : null,
+      permission: "alerts:read",
     },
     {
       label: "Post New Job",
       to: "/admin/jobs-create",
       icon: PlusCircle,
+      permission: "alerts:create",
     },
     {
       label: "Agencies",
       to: "/admin/agencies",
       icon: Building2,
+      permission: "agencies:read",
     },
     {
       label: "Institutions",
       to: "/admin/institutions",
       icon: Landmark,
+      permission: "institutions:read",
     },
     {
       label: "Blog Posts",
       to: "/admin/blog",
       icon: FileText,
+      permission: "blog:read",
     },
     {
       label: "Users",
       to: "/admin/users",
       icon: Users,
+      permission: "users:read",
     },
     {
       label: "Security",
       to: "/admin/security",
       icon: ShieldCheck,
+      permission: "security:self",
     },
-  ];
+  ].filter((item) => hasPerm(item.permission));
 
   return (
     <div className="min-h-screen bg-background dark:bg-[#0a2416] text-foreground font-sans antialiased flex flex-col">
@@ -282,9 +297,16 @@ function AdminLayout() {
           <div className="p-3 border-t border-border dark:border-white/10 bg-muted/30 dark:bg-white/5">
             <div className="flex items-center justify-between px-3 py-2 rounded-[6px] bg-card dark:bg-white/5 border border-border dark:border-white/10">
               <div className="overflow-hidden pr-2">
-                <span className="block text-xs font-semibold text-foreground dark:text-white truncate font-sans">
-                  {user?.username || "Staff Admin"}
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <span className="block text-xs font-semibold text-foreground dark:text-white truncate font-sans">
+                    {user?.username || "Staff Admin"}
+                  </span>
+                  {user?.role_label && (
+                    <span className="shrink-0 rounded bg-[#0e311d]/10 dark:bg-[#d3ab56]/20 text-[#0e311d] dark:text-[#d3ab56] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide">
+                      {user.role_label}
+                    </span>
+                  )}
+                </div>
                 {user?.email && (
                   <span
                     title={user.email}
