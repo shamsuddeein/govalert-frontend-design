@@ -3,6 +3,7 @@ import { db, agencies, alerts, blogPosts } from "../db/index";
 import { BLOG_SLUG_REDIRECTS } from "../src/lib/permanent-redirects";
 import { jobSlug } from "../src/lib/jobSlug";
 import { getAgencyStatusUpdate } from "../src/lib/agencyStatusUpdates";
+import { blogPosts as staticBlogPosts } from "../src/lib/blogData";
 
 const SITE_ORIGIN = "https://www.recruitmentalert.com.ng";
 
@@ -183,9 +184,22 @@ export async function handleSitemapRequest(): Promise<Response> {
     });
   }
 
-  // Every canonical article is a blog_posts row now (Admin System
-  // migration moved the static articles into the database), so the
-  // DB query above is the complete list. No hardcoded slugs.
+  // Static guides (src/lib/blogData.ts) render even before their
+  // blog_posts row exists: the content migration is one-time, so a
+  // newly added static guide has no DB row yet. List any static slug
+  // the DB query did not already cover.
+  for (const post of staticBlogPosts) {
+    if (!post.slug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(post.slug)) continue;
+    if (seenLocs.has(`/blog/${post.slug}`)) continue;
+    if (post.slug in BLOG_SLUG_REDIRECTS) continue;
+    seenLocs.add(`/blog/${post.slug}`);
+    urls.push({
+      loc: `/blog/${post.slug}`,
+      lastmod: toLastmod(post.published_date || post.date, today),
+      changefreq: "weekly",
+      priority: "0.85",
+    });
+  }
 
   const body =
     `<?xml version="1.0" encoding="UTF-8"?>\n` +
