@@ -332,8 +332,8 @@ function AdminLayout() {
         {/* Main Content Area */}
         <main id="main-content" tabIndex={-1} className="flex-1 min-w-0 bg-background dark:bg-[#0a2416] flex flex-col min-h-screen outline-none">
           {/* Top bar header */}
-          <header className="h-14 border-b border-border dark:border-[#0a2416] bg-card dark:bg-[#0e311d] px-6 flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-2 text-xs font-sans text-muted-foreground dark:text-emerald-100/70">
+          <header className="h-14 border-b border-border dark:border-[#0a2416] bg-card dark:bg-[#0e311d] px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0 min-w-0">
+            <div className="flex min-w-0 items-center gap-2 text-xs font-sans text-muted-foreground dark:text-emerald-100/70">
               <span className="text-muted-foreground dark:text-emerald-100/70 font-medium">Admin</span>
               <ChevronRight className="h-3.5 w-3.5 text-muted-foreground dark:text-emerald-100/70" />
               <span className="text-[#0e311d] dark:text-white font-semibold capitalize">
@@ -369,7 +369,7 @@ function AdminLayout() {
           </header>
 
           {/* Dynamic page content */}
-          <div className="p-4 md:p-6 flex-1">
+          <div className="min-w-0 p-4 md:p-6 flex-1">
             <Outlet />
           </div>
         </main>
