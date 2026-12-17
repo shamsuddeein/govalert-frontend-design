@@ -4761,6 +4761,32 @@ if (
   }
 
 
+  // Notification proof counts: web_notifications rows per alert plus the
+  // active-user total they should reach after dispatch. Admin UI shows no
+  // count, so this is how a dispatch is verified after Edit Save/publish.
+  if (pathname === "/api/v1/admin/notifications/counts" && method === "GET") {
+    try {
+      await ensureNotificationTables();
+      const ids = String(url.searchParams.get("alert_ids") || "")
+        .split(",")
+        .map((v) => parseInt(v.trim(), 10))
+        .filter((v) => Number.isFinite(v) && v > 0)
+        .slice(0, 100);
+      const active = await client.execute("SELECT count(*) AS c FROM auth_user WHERE is_active = 1");
+      const counts: Record<string, number> = {};
+      for (const id of ids) counts[String(id)] = 0;
+      if (ids.length > 0) {
+        const placeholders = ids.map(() => "?").join(",");
+        const rows = await client.execute({
+          sql: `SELECT alert_id, count(*) AS c, count(DISTINCT user_id) AS users FROM web_notifications WHERE alert_id IN (${placeholders}) GROUP BY alert_id`,
+          args: ids,
+        });
+        for (const row of rows.rows as any[]) counts[String(row.alert_id)] = Number(row.c || 0);
+      }
+      return jsonResponse({ active_users: Number((active.rows[0] as any)?.c || 0), counts });
+    } catch (err: any) { return serverError(err); }
+  }
+
   // Retry queued/failed job-alert emails (e.g. after RESEND_API_KEY is set).
   if (pathname === "/api/v1/admin/notifications/retry-email" && method === "POST") {
     try {
