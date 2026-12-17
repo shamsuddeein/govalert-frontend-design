@@ -9,7 +9,7 @@
  * 4. Web Push API: Receives and displays instant recruitment alerts.
  */
 
-const VERSION = "v2.7.0";
+const VERSION = "v2.7.1";
 const STATIC_CACHE = `recruitmentalert-static-${VERSION}`;
 const MEDIA_CACHE = `recruitmentalert-media-${VERSION}`;
 const PAGE_CACHE = `recruitmentalert-pages-${VERSION}`;

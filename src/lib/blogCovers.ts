@@ -96,6 +96,12 @@ const BLOG_COVERS: Record<string, { file: string; width: number; height: number 
     width: 1200,
     height: 600,
   },
+  // Man and woman comparing two documents, checkmark and warning.
+  "nin-name-mismatch-how-to-correct-it": {
+    file: "nin-name-mismatch-how-to-correct-it.svg",
+    width: 1200,
+    height: 600,
+  },
 };
 
 export interface BlogCover {
