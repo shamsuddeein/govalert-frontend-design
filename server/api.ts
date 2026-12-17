@@ -784,6 +784,14 @@ async function ensureAdminSecurityTables(): Promise<boolean> {
           )`,
           args: [],
         },
+        {
+          sql: `CREATE TABLE IF NOT EXISTS rate_limits (
+            bucket_key text PRIMARY KEY,
+            count integer NOT NULL DEFAULT 0,
+            reset_at integer NOT NULL
+          )`,
+          args: [],
+        },
       ]);
       return true;
     })().catch((err) => {
@@ -793,6 +801,82 @@ async function ensureAdminSecurityTables(): Promise<boolean> {
     });
   }
   return adminSecurityTablesPromise;
+}
+
+/**
+ * Shared DB-backed rate limiter (persists across serverless isolates via Turso/libSQL)
+ * with automatic fallback to in-memory sliding bucket if DB is unavailable.
+ */
+async function checkPersistentRateLimit(
+  key: string,
+  maxRequests: number,
+  windowMs: number,
+): Promise<boolean> {
+  const now = Date.now();
+  try {
+    await ensureAdminSecurityTables();
+    const res = await client.execute({
+      sql: "SELECT count, reset_at FROM rate_limits WHERE bucket_key = ? LIMIT 1",
+      args: [key],
+    });
+    const row: any = res.rows[0];
+    if (!row || Number(row.reset_at) <= now) {
+      await client.execute({
+        sql: `INSERT INTO rate_limits (bucket_key, count, reset_at)
+              VALUES (?, 1, ?)
+              ON CONFLICT(bucket_key) DO UPDATE SET count = 1, reset_at = excluded.reset_at`,
+        args: [key, now + windowMs],
+      });
+      return false;
+    }
+    const nextCount = Number(row.count) + 1;
+    await client.execute({
+      sql: "UPDATE rate_limits SET count = ? WHERE bucket_key = ?",
+      args: [nextCount, key],
+    });
+    return nextCount > maxRequests;
+  } catch {
+    return rateLimited(key, maxRequests, windowMs);
+  }
+}
+
+function getBodySizeLimitBytes(pathname: string): number {
+  if (pathname === "/api/v1/admin/institutions/import") return 6 * 1024 * 1024; // 6 MB bulk seed
+  if (
+    pathname.startsWith("/api/v1/admin/alerts") ||
+    pathname.startsWith("/api/v1/admin/agencies") ||
+    pathname.startsWith("/api/v1/admin/blog")
+  ) {
+    return 2.5 * 1024 * 1024; // 2.5 MB media-bearing JSON
+  }
+  return 256 * 1024; // 256 KB standard JSON endpoints
+}
+
+async function checkRequestBodySize(request: Request, pathname: string, method: string): Promise<Response | null> {
+  if (method !== "POST" && method !== "PUT" && method !== "PATCH") return null;
+  const maxBytes = getBodySizeLimitBytes(pathname);
+  const contentLengthHeader = request.headers.get("content-length");
+  if (contentLengthHeader) {
+    const declared = parseInt(contentLengthHeader, 10);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      return jsonResponse(
+        { error: `Payload too large. Maximum allowed size for this endpoint is ${Math.round(maxBytes / 1024)} KB.` },
+        413,
+      );
+    }
+  }
+  try {
+    const buf = await request.clone().arrayBuffer();
+    if (buf.byteLength > maxBytes) {
+      return jsonResponse(
+        { error: `Payload too large. Maximum allowed size for this endpoint is ${Math.round(maxBytes / 1024)} KB.` },
+        413,
+      );
+    }
+  } catch {
+    // non-readable or empty body
+  }
+  return null;
 }
 
 async function getEffectiveRoleForStaff(userId: number, isSuperuser: boolean): Promise<AdminRole> {
@@ -1510,6 +1594,10 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
   if (method === "OPTIONS") {
     return jsonResponse({ ok: true });
   }
+
+  // Enforce endpoint-appropriate request body size limits before parsing any payload
+  const sizeLimitError = await checkRequestBodySize(request, pathname, method);
+  if (sizeLimitError) return sizeLimitError;
 
   // Uploaded/migrated images stored in the database — fast path without
   // waiting on unrelated startup data patches.
@@ -2673,6 +2761,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       });
 
       const created = (insertRes.rows[0] as any) || {};
+      await recordAdminAudit("BLOG_CREATED", `blog:${created.id} slug:${slug}`, currentStaffAuth?.username || "admin", clientIp(request));
 
       return jsonResponse({
         id: created.id,
@@ -2697,39 +2786,47 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
   if (pathname.match(/^\/api\/v1\/admin\/blog\/(\d+)$/) && (method === "PUT" || method === "PATCH")) {
     const id = parseInt(pathname.match(/^\/api\/v1\/admin\/blog\/(\d+)$/)![1], 10);
     try {
-      const body = await request.json();
+      const [existingPost] = await db.select().from(blogPosts).where(eq(blogPosts.id, id)).limit(1);
+      if (!existingPost) return jsonResponse({ error: "Post not found" }, 404);
+      const body = await request.json().catch(() => ({}));
       const updateData: any = {};
-      if (body.title !== undefined) updateData.title = String(body.title).trim();
+      if (body.title !== undefined) {
+        const cleanedTitle = String(body.title).trim();
+        if (!cleanedTitle) return jsonResponse({ error: "Post title cannot be empty." }, 400);
+        updateData.title = cleanedTitle;
+      }
       if (body.slug !== undefined) {
         const cleaned = slugifyClean(String(body.slug).trim());
         if (!cleaned || !VALID_SLUG_RE.test(cleaned)) return jsonResponse({ error: "Blog slug must use letters, numbers, and hyphens only." }, 400);
         updateData.slug = cleaned;
       }
-      if (body.excerpt !== undefined) updateData.excerpt = body.excerpt;
+      if (body.excerpt !== undefined) updateData.excerpt = String(body.excerpt);
       if (body.content !== undefined) {
-        updateData.content = body.content;
-        updateData.body = body.content;
+        updateData.content = String(body.content);
+        updateData.body = String(body.content);
       }
-      if (body.category !== undefined) updateData.category = body.category;
-      if (body.author !== undefined) updateData.author = body.author;
-      if (body.read_time !== undefined) updateData.readTime = body.read_time;
-      if (body.published_date !== undefined) updateData.publishedDate = body.published_date;
-      if (body.is_published !== undefined) updateData.isPublished = body.is_published;
+      if (body.category !== undefined) updateData.category = String(body.category);
+      if (body.author !== undefined) updateData.author = String(body.author);
+      if (body.read_time !== undefined) updateData.readTime = String(body.read_time);
+      if (body.published_date !== undefined) updateData.publishedDate = String(body.published_date);
+      if (body.is_published !== undefined && body.is_published !== null) {
+        updateData.isPublished = Boolean(body.is_published);
+      }
       if (body.cover_image !== undefined) {
         const img = String(body.cover_image || "").trim() || null;
         if (img && !isSafeImageRef(img)) return jsonResponse({ error: "Invalid cover_image URL." }, 400);
         updateData.coverImageUrl = img;
       }
       if (body.cover_data_url) {
-        const [existingPost] = await db.select().from(blogPosts).where(eq(blogPosts.id, id)).limit(1);
         const parsed = parseUploadedImage(body.cover_data_url);
         if (!parsed.ok) return jsonResponse({ error: parsed.error }, 400);
-        const slugForCover = String(updateData.slug || existingPost?.slug || id);
+        const slugForCover = String(updateData.slug || existingPost.slug || id);
         updateData.coverImageUrl = await storeMedia("blog-cover", slugForCover, parsed.mimeType, parsed.dataBase64);
       }
       updateData.updatedAt = new Date().toISOString();
 
       await db.update(blogPosts).set(updateData).where(eq(blogPosts.id, id));
+      await recordAdminAudit("BLOG_UPDATED", `blog:${id} fields:${Object.keys(updateData).join(",")}`, currentStaffAuth?.username || "admin", clientIp(request));
       const [updated] = await db.select().from(blogPosts).where(eq(blogPosts.id, id)).limit(1);
       if (!updated) return jsonResponse({ error: "Post not found" }, 404);
       return jsonResponse({
@@ -2845,7 +2942,11 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
 
       const throttleKey = loginThrottleKey(request, rawUser);
       const acctThrottleKey = `acct_login|${rawUser}`;
-      if (isLoginThrottled(throttleKey) || isLoginThrottled(acctThrottleKey)) {
+      if (
+        isLoginThrottled(throttleKey) ||
+        isLoginThrottled(acctThrottleKey) ||
+        (await checkPersistentRateLimit(`login_ip|${clientIp(request)}`, 40, 15 * 60 * 1000))
+      ) {
         return jsonResponse({ detail: "Too many failed login attempts. Please try again later." }, 429);
       }
 
@@ -3019,7 +3120,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       const email = String(body.email || "").toLowerCase().trim();
       const password = String(body.password || "");
 
-      if (rateLimited(`register|${clientIp(request)}`, 5, 60 * 60 * 1000)) return jsonResponse({ detail: "Too many registration attempts. Please try again later." }, 429);
+      if (await checkPersistentRateLimit(`register|${clientIp(request)}`, 10, 60 * 60 * 1000)) return jsonResponse({ detail: "Too many registration attempts. Please try again later." }, 429);
       if (!isValidEmail(email) || name.length > 100) {
         return jsonResponse({ email: ["Please enter a valid email address."] }, 400);
       }
@@ -3092,7 +3193,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
   if (pathname === "/api/v1/admin/auth/mfa/verify" && method === "POST") {
     try {
       const ip = clientIp(request);
-      if (rateLimited(`admin_mfa_verify|${ip}`, 10, 15 * 60 * 1000)) {
+      if (await checkPersistentRateLimit(`admin_mfa_verify|${ip}`, 15, 15 * 60 * 1000)) {
         return jsonResponse({ detail: "Too many verification attempts. Please wait 15 minutes." }, 429);
       }
       const body = await request.json().catch(() => ({}));
@@ -4883,6 +4984,27 @@ if (
       if (!check.ok) return jsonResponse({ error: check.error }, 400);
       const missingPublish = missingEssentials(existing);
       if (missingPublish.length) return jsonResponse({ error: `Cannot publish: missing essential information: ${missingPublish.join(", ")}.` }, 400);
+      const actor = currentStaffAuth?.username || "admin";
+      const ip = clientIp(request);
+
+      // Dry-run guarantee: NEVER modify database status, NEVER broadcast, NEVER notify subscribers.
+      if (Boolean(body.dry_run)) {
+        const previewTelegram = body.broadcast === false
+          ? { sent: false, dryRun: true, messageId: null, detail: "Broadcast skipped by request (dry run)." }
+          : await broadcastAlert(existing.title, agencyName, jobPageUrl(id, existing.title), existing.trustScore, { dryRun: true, deadline: existing.deadline });
+        await recordAdminAudit("ALERT_PUBLISH_DRY_RUN", `alert:${id}`, actor, ip);
+        return jsonResponse({
+          detail: "Dry run completed. No database changes or broadcasts were made.",
+          dry_run: true,
+          would_publish: true,
+          ref: formatRef(id),
+          url: jobPageUrl(id, existing.title),
+          domain_review_needed: !check.domainMatched,
+          telegram: previewTelegram,
+          notifications: null,
+        });
+      }
+
       const trustOk = (existing.trustScore ?? 0) >= 90;
       const now = new Date().toISOString();
       await db.update(alerts).set({
@@ -4892,22 +5014,19 @@ if (
         lastCheckedAt: now,
         updatedAt: now,
       }).where(eq(alerts.id, id));
-      const actor = currentStaffAuth?.username || "admin";
-      const ip = clientIp(request);
       const telegram = body.broadcast === false
         ? { sent: false, dryRun: false, messageId: null, detail: "Broadcast skipped by request." }
-        : body.dry_run
-          ? await broadcastAlert(existing.title, agencyName, jobPageUrl(id, existing.title), existing.trustScore, { dryRun: true, deadline: existing.deadline })
-          : await broadcastOnce(id, existing.title, agencyName, jobPageUrl(id, existing.title), existing.trustScore, existing.deadline, Boolean(body.force_broadcast), actor, ip);
+        : await broadcastOnce(id, existing.title, agencyName, jobPageUrl(id, existing.title), existing.trustScore, existing.deadline, Boolean(body.force_broadcast), actor, ip);
       // Quietly publishing (broadcast: false) skips Telegram channel spam
       // while still notifying registered dashboard/email subscribers unless
-      // dry_run or notify_subscribers: false is explicitly requested.
-      const notifications = existing.status !== "APPROVED" && body.notify_subscribers !== false && !body.dry_run
+      // notify_subscribers: false is explicitly requested.
+      const notifications = existing.status !== "APPROVED" && body.notify_subscribers !== false
         ? await dispatchJobNotifications(existing, agencyName, actor, ip)
         : null;
-      await recordAdminAudit("ALERT_PUBLISHED", `alert:${id} dry_run:${Boolean(body.dry_run)}`, actor, ip);
+      await recordAdminAudit("ALERT_PUBLISHED", `alert:${id} broadcast:${body.broadcast !== false}`, actor, ip);
       return jsonResponse({
         detail: "Alert published.",
+        dry_run: false,
         ref: formatRef(id),
         url: jobPageUrl(id, existing.title),
         domain_review_needed: !check.domainMatched,
@@ -5148,6 +5267,7 @@ if (
       if (!updateData.isVerified) updateData.verifiedAt = null;
       updateData.updatedAt = new Date().toISOString();
       await db.update(alerts).set(updateData).where(eq(alerts.id, id));
+      await recordAdminAudit("ALERT_UPDATED", `alert:${id} status:${nextStatus}`, currentStaffAuth?.username || "admin", clientIp(request));
       if (existing.status !== "APPROVED" && nextStatus === "APPROVED") {
         const mergedAlert: any = { ...existing, ...updateData, id };
         let patchAgencyName = "Federal Agency";
@@ -6121,6 +6241,7 @@ if (
         return jsonResponse({ error: "No updatable fields provided" }, 400);
       }
       await db.update(portals).set(updateData).where(eq(portals.id, id));
+      await recordAdminAudit("PORTAL_UPDATED", `portal:${id}`, currentStaffAuth?.username || "admin", clientIp(request));
       const [updated] = await db.select().from(portals).where(eq(portals.id, id)).limit(1);
       if (!updated) {
         return jsonResponse({ error: "Portal not found" }, 404);
@@ -6648,6 +6769,61 @@ if (
         role: nextRole,
         role_label: ADMIN_ROLE_LABELS[nextRole],
         permissions: getPermissionsForRole(nextRole),
+      });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  // ─── 12c. Paginated Admin Audit Logs (audit:read) ───────────────────────────
+  if (pathname === "/api/v1/admin/audit-logs" && method === "GET") {
+    try {
+      const actionFilter = (url.searchParams.get("action") || "").trim();
+      const actorFilter = (url.searchParams.get("actor") || "").trim();
+      const searchFilter = (url.searchParams.get("search") || "").trim().toLowerCase();
+      const page = Math.max(1, parseInt(url.searchParams.get("page") || "1", 10) || 1);
+      const pageSize = Math.min(200, Math.max(1, parseInt(url.searchParams.get("page_size") || "50", 10) || 50));
+      const offset = (page - 1) * pageSize;
+
+      const clauses: string[] = [];
+      const args: any[] = [];
+      if (actionFilter) {
+        clauses.push("action = ?");
+        args.push(actionFilter);
+      }
+      if (actorFilter) {
+        clauses.push("LOWER(COALESCE(actor, '')) = LOWER(?)");
+        args.push(actorFilter);
+      }
+      if (searchFilter) {
+        const pat = `%${searchFilter}%`;
+        clauses.push("(LOWER(action) LIKE ? OR LOWER(COALESCE(details, '')) LIKE ? OR LOWER(COALESCE(actor, '')) LIKE ?)");
+        args.push(pat, pat, pat);
+      }
+      const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
+      const [countRes, rowsRes] = await Promise.all([
+        client.execute({ sql: `SELECT COUNT(*) AS c FROM audit_logs ${whereSql}`, args }),
+        client.execute({
+          sql: `SELECT id, action, details, actor, ip_address, created_at
+                FROM audit_logs ${whereSql}
+                ORDER BY id DESC LIMIT ? OFFSET ?`,
+          args: [...args, pageSize, offset],
+        }),
+      ]);
+      const total = Number((countRes.rows[0] as any)?.c || 0);
+      return jsonResponse({
+        results: (rowsRes.rows as any[]).map((r) => ({
+          id: Number(r.id),
+          action: String(r.action || ""),
+          details: String(r.details || ""),
+          actor: String(r.actor || "System"),
+          ip_address: r.ip_address ? String(r.ip_address) : null,
+          created_at: r.created_at || null,
+        })),
+        count: total,
+        page,
+        page_size: pageSize,
+        total_pages: Math.max(1, Math.ceil(total / pageSize)),
       });
     } catch (err: any) {
       return serverError(err);

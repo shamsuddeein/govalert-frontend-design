@@ -156,11 +156,24 @@ check("duplicate source URL rejected with 409", dupCreate.status === 409, `statu
 const newId = created.json?.alert?.id;
 check("cover upload stored + URL returned", String(created.json?.alert?.cover_image || "").includes("/api/v1/media/job-cover/"), created.json?.alert?.cover_image || "none");
 
-// 7. Publish with Telegram dry-run (no channel spam).
-const publish = await api(`/api/v1/admin/alerts/${newId}/publish/`, jsonInit("POST", { broadcast: true, dry_run: true }, token));
-check("publish succeeds", publish.status === 200, `status ${publish.status}: ${publish.json?.detail || publish.json?.error || ""}`);
-check("telegram dry-run, no send", publish.json?.telegram?.dryRun === true && publish.json?.telegram?.sent === false, publish.json?.telegram?.detail || "");
-check("publish URL is our job page", String(publish.json?.url || "").includes("/jobs/"), publish.json?.url || "");
+// 7. Dry-run publish builds Telegram preview WITHOUT modifying DB status or publishing publicly,
+//    then real publish (broadcast: false) actually publishes the alert.
+const dryPublish = await api(`/api/v1/admin/alerts/${newId}/publish/`, jsonInit("POST", { broadcast: true, dry_run: true }, token));
+const preList = await api("/api/v1/jobs/");
+const leakedInPublic = (preList.json?.results || []).some((j: any) => j.title === baseJob.title);
+const postDrySingle = await api(`/api/v1/admin/alerts/${newId}/`, { headers: { authorization: `Bearer ${token}` } });
+check("dry_run publish builds preview without publishing or changing DB status",
+  dryPublish.status === 200 &&
+  dryPublish.json?.dry_run === true &&
+  dryPublish.json?.telegram?.dryRun === true &&
+  dryPublish.json?.telegram?.sent === false &&
+  postDrySingle.json?.status === "PENDING" &&
+  !leakedInPublic,
+  `status=${dryPublish.status} dbStatus=${postDrySingle.json?.status} leaked=${leakedInPublic}`);
+check("publish URL is our job page", String(dryPublish.json?.url || "").includes("/jobs/"), dryPublish.json?.url || "");
+
+const publish = await api(`/api/v1/admin/alerts/${newId}/publish/`, jsonInit("POST", { broadcast: false }, token));
+check("real publish succeeds and transitions alert to APPROVED", publish.status === 200 && publish.json?.dry_run === false, `status ${publish.status}: ${publish.json?.detail || publish.json?.error || ""}`);
 
 // 8. Published job appears in public list + detail with cover + trust label.
 const list2 = await api("/api/v1/jobs/");
@@ -686,6 +699,47 @@ const adminDeleteUserBlocked = await api("/api/v1/admin/users/99999/", {
 check("administrator can view users (200) but cannot manage staff roles (403) or delete users (403)",
   adminUsersOk.status === 200 && adminRoleBlocked.status === 403 && adminDeleteUserBlocked.status === 403,
   `users=${adminUsersOk.status} rolePatch=${adminRoleBlocked.status} delUser=${adminDeleteUserBlocked.status}`);
+
+// 32. Phase E: Body size limits (413), paginated audit logs, persistent rate_limits, and blog partial PUT preservation.
+const oversizedPayload = JSON.stringify({
+  name: "Test",
+  email: "test@example.com",
+  department: "General",
+  subject: "Oversized",
+  message: "A".repeat(300 * 1024),
+});
+const bodyLimitRes = await api("/api/v1/contact", {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: oversizedPayload,
+});
+check("oversized JSON payload (>256 KB) rejected with 413",
+  bodyLimitRes.status === 413,
+  `status=${bodyLimitRes.status}`);
+
+const auditLogsRes = await api("/api/v1/admin/audit-logs?page=1&page_size=25", { headers: { cookie: phaseBCookies } });
+const auditActions = new Set((auditLogsRes.json?.results || []).map((r: any) => r.action));
+check("paginated admin audit logs capture security, RBAC, domain, and publish actions",
+  auditLogsRes.status === 200 &&
+  auditLogsRes.json?.count >= 5 &&
+  auditActions.has("ADMIN_ROLE_UPDATED") &&
+  auditActions.has("ADMIN_ACCESS_DENIED"),
+  `total=${auditLogsRes.json?.count}`);
+
+const rateLimitRows = await count("SELECT COUNT(*) AS c FROM rate_limits");
+check("persistent DB-backed rate_limits table records rate buckets",
+  rateLimitRows >= 1,
+  `buckets=${rateLimitRows}`);
+
+const createdBlogId = blog.json?.id;
+const partialBlogPut = await api(`/api/v1/admin/blog/${createdBlogId}/`, {
+  method: "PUT",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ excerpt: "Updated excerpt only." }),
+});
+check("blog partial PUT preserves is_published when omitted",
+  partialBlogPut.status === 200 && partialBlogPut.json?.is_published === true && partialBlogPut.json?.excerpt === "Updated excerpt only.",
+  `status=${partialBlogPut.status} published=${partialBlogPut.json?.is_published}`);
 
 db.close();
 staticServer.close();

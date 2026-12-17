@@ -236,3 +236,188 @@ export const institutions = sqliteTable("institutions", {
   createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
   updatedAt: text("updated_at").default(sql`(CURRENT_TIMESTAMP)`),
 }, (t) => [index("idx_institutions_category").on(t.categoryOrder), index("idx_institutions_state").on(t.state), index("idx_institutions_review").on(t.reviewStatus)]);
+
+// ─── Runtime Authentication, User & Notification Tables ───────────────────────
+
+export const authUser = sqliteTable("auth_user", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  username: text("username").notNull().unique(),
+  email: text("email").notNull().unique(),
+  password: text("password").notNull(),
+  firstName: text("first_name").notNull().default(""),
+  lastName: text("last_name").notNull().default(""),
+  isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+  isStaff: integer("is_staff", { mode: "boolean" }).notNull().default(false),
+  isSuperuser: integer("is_superuser", { mode: "boolean" }).notNull().default(false),
+  tokenVersion: integer("token_version").notNull().default(0),
+  lastLogin: text("last_login"),
+  dateJoined: text("date_joined").default(sql`(CURRENT_TIMESTAMP)`),
+});
+
+export const webUsers = sqliteTable("web_users", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  userId: integer("user_id").notNull().unique(),
+  phone: text("phone").default(""),
+  categoriesOfInterest: text("categories_of_interest").default("[]"),
+  authProvider: text("auth_provider").default("email"),
+  googleSub: text("google_sub").default(""),
+  emailAlertsEnabled: integer("email_alerts_enabled", { mode: "boolean" }).notNull().default(true),
+  createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
+  updatedAt: text("updated_at").default(sql`(CURRENT_TIMESTAMP)`),
+});
+
+export const webUsersSavedJobs = sqliteTable(
+  "web_users_saved_jobs",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    webuserId: integer("webuser_id").notNull(),
+    alertId: integer("alert_id").notNull(),
+    createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (t) => [uniqueIndex("idx_saved_jobs_user_alert").on(t.webuserId, t.alertId)],
+);
+
+export const webNotifications = sqliteTable(
+  "web_notifications",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: integer("user_id").notNull(),
+    alertId: integer("alert_id"),
+    title: text("title").notNull(),
+    body: text("body").notNull().default(""),
+    url: text("url").default(""),
+    isRead: integer("is_read", { mode: "boolean" }).notNull().default(false),
+    createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (t) => [index("idx_web_notif_user").on(t.userId, t.isRead)],
+);
+
+export const pushSubscriptions = sqliteTable("push_subscriptions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  userId: integer("user_id"),
+  endpoint: text("endpoint").notNull().unique(),
+  p256dh: text("p256dh").notNull(),
+  auth: text("auth").notNull(),
+  createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
+});
+
+export const telegramUsers = sqliteTable("users", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  telegramId: integer("telegram_id").unique(),
+  username: text("username"),
+  firstName: text("first_name"),
+  lastName: text("last_name"),
+  isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+  createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
+  updatedAt: text("updated_at").default(sql`(CURRENT_TIMESTAMP)`),
+});
+
+export const emailDeliveries = sqliteTable(
+  "email_deliveries",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    alertId: integer("alert_id"),
+    email: text("email").notNull(),
+    status: text("status").notNull().default("pending"),
+    errorDetail: text("error_detail"),
+    attempts: integer("attempts").notNull().default(0),
+    sentAt: text("sent_at"),
+    createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
+    updatedAt: text("updated_at").default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (t) => [index("idx_email_deliveries_status").on(t.status, t.alertId)],
+);
+
+export const analyticsEvents = sqliteTable(
+  "analytics_events",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    event: text("event").notNull(),
+    path: text("path").notNull(),
+    sessionHash: text("session_hash"),
+    visitorHash: text("visitor_hash"),
+    source: text("source"),
+    referrerHost: text("referrer_host"),
+    utmSource: text("utm_source"),
+    utmMedium: text("utm_medium"),
+    utmCampaign: text("utm_campaign"),
+    jobSlug: text("job_slug"),
+    category: text("category"),
+    createdAt: text("created_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (t) => [index("analytics_events_created_idx").on(t.createdAt, t.event)],
+);
+
+export const contentMigrations = sqliteTable("content_migrations", {
+  name: text("name").primaryKey(),
+  detail: text("detail"),
+  appliedAt: text("applied_at").notNull(),
+});
+
+// ─── Admin Security, Sessions, MFA, RBAC, Domain Verification & Rate Limits ──
+
+export const authSessions = sqliteTable(
+  "auth_sessions",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: integer("user_id").notNull(),
+    familyId: text("family_id").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    userAgent: text("user_agent").notNull().default(""),
+    ipAddress: text("ip_address").notNull().default(""),
+    expiresAt: text("expires_at").notNull(),
+    revokedAt: text("revoked_at"),
+    replacedByHash: text("replaced_by_hash"),
+    createdAt: text("created_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+    lastUsedAt: text("last_used_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (t) => [
+    index("idx_auth_sessions_user").on(t.userId),
+    index("idx_auth_sessions_family").on(t.familyId),
+  ],
+);
+
+export const staffMfa = sqliteTable("staff_mfa", {
+  userId: integer("user_id").primaryKey(),
+  secretEncrypted: text("secret_encrypted").notNull(),
+  isEnabled: integer("is_enabled", { mode: "boolean" }).notNull().default(false),
+  recoveryCodesJson: text("recovery_codes_json").notNull().default("[]"),
+  enabledAt: text("enabled_at"),
+  lastUsedStep: integer("last_used_step"),
+  updatedAt: text("updated_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+});
+
+export const staffRoles = sqliteTable("staff_roles", {
+  userId: integer("user_id").primaryKey(),
+  role: text("role").notNull(),
+  assignedBy: integer("assigned_by"),
+  updatedAt: text("updated_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+});
+
+export const agencyDomainVerifications = sqliteTable(
+  "agency_domain_verifications",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    agencyId: integer("agency_id").notNull(),
+    domain: text("domain").notNull(),
+    status: text("status").notNull().default("pending"),
+    submittedBy: text("submitted_by").notNull(),
+    submittedAt: text("submitted_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+    reviewedBy: text("reviewed_by"),
+    reviewedAt: text("reviewed_at"),
+    evidenceUrl: text("evidence_url"),
+    evidenceNotes: text("evidence_notes"),
+    reason: text("reason"),
+    updatedAt: text("updated_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (t) => [
+    uniqueIndex("idx_adv_agency_domain").on(t.agencyId, t.domain),
+    index("idx_adv_agency_status").on(t.agencyId, t.status),
+  ],
+);
+
+export const rateLimits = sqliteTable("rate_limits", {
+  bucketKey: text("bucket_key").primaryKey(),
+  count: integer("count").notNull().default(0),
+  resetAt: integer("reset_at").notNull(),
+});
