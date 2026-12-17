@@ -16,7 +16,6 @@ import {
 } from "lucide-react";
 import {
   adminApi,
-  isAdminAuthenticated,
   getAdminUser,
   type AdminUser,
 } from "../lib/adminApi";
@@ -39,24 +38,48 @@ function AdminLayout() {
   const [user, setUser] = useState<AdminUser | null>(null);
   const [authReady, setAuthReady] = useState<boolean>(false);
 
-  // 1. Auth Guard for all /admin/* except /admin/login (client-only so SSR never leaks shell)
+  // 1. Auth Guard for all /admin/* except /admin/login (verifies HttpOnly cookie session via /auth/me/)
   useEffect(() => {
     if (isLoginPage) {
       setAuthReady(true);
       return;
     }
-    if (!isAdminAuthenticated()) {
-      setAuthReady(false);
-      navigate({ to: "/admin/login" });
-      return;
+
+    let cancelled = false;
+    const cached = getAdminUser();
+    if (cached) {
+      setUser(cached);
     }
-    setUser(getAdminUser());
-    setAuthReady(true);
-  }, [isLoginPage, navigate, location.pathname]);
+
+    const verifySession = async () => {
+      try {
+        const me = await adminApi.getMe();
+        if (cancelled) return;
+        if (!me) {
+          setAuthReady(false);
+          setUser(null);
+          navigate({ to: "/admin/login" });
+          return;
+        }
+        setUser(me);
+        setAuthReady(true);
+      } catch {
+        if (cancelled) return;
+        setAuthReady(false);
+        setUser(null);
+        navigate({ to: "/admin/login" });
+      }
+    };
+
+    void verifySession();
+    return () => {
+      cancelled = true;
+    };
+  }, [isLoginPage, navigate]);
 
   // 2. Poll pending alerts count every 30 seconds
   useEffect(() => {
-    if (isLoginPage || !authReady || !isAdminAuthenticated()) return;
+    if (isLoginPage || !authReady || !user) return;
 
     const fetchStats = async () => {
       try {
@@ -73,11 +96,12 @@ function AdminLayout() {
     fetchStats();
     const interval = setInterval(fetchStats, 30000);
     return () => clearInterval(interval);
-  }, [isLoginPage, authReady]);
+  }, [isLoginPage, authReady, user]);
 
   // Sync user state & theme preference on navigation
   useEffect(() => {
-    setUser(getAdminUser());
+    const cached = getAdminUser();
+    if (cached) setUser(cached);
     try {
       const savedTheme = localStorage.getItem("theme");
       if (savedTheme === "dark") {

@@ -355,6 +355,107 @@ check("public jobs sort open jobs before closed jobs by default",
   urgencyList.status === 200 && urgencyResults.length > 0 && (firstClosedIdx === -1 || firstClosedIdx > lastOpenIdx),
   `firstClosed=${firstClosedIdx}, lastOpen=${lastOpenIdx}`);
 
+// 28. Phase A: HttpOnly cookie auth, refresh-token rotation + reuse detection, MFA lifecycle, and session revocation.
+const { generateTotpCode } = await import(pathToFileURL(join(process.cwd(), "server/auth-security.ts")).href);
+const extractCookies = (headers: Headers) => {
+  const list = typeof (headers as any).getSetCookie === "function"
+    ? (headers as any).getSetCookie() as string[]
+    : (headers.get("set-cookie") ? [headers.get("set-cookie")!] : []);
+  return list.map((c) => c.split(";")[0]).join("; ");
+};
+
+const cookieLogin = await api("/api/v1/admin/auth/login", jsonInit("POST", { email: "admin@local.test", password: "local-admin-pass" }));
+const cookieHeader1 = extractCookies(cookieLogin.headers);
+check("admin login sets HttpOnly access and refresh cookies",
+  cookieHeader1.includes("ra_admin_access=") && cookieHeader1.includes("ra_admin_refresh="),
+  cookieHeader1 ? "cookies present" : "missing cookies");
+
+const meViaCookie = await api("/api/v1/admin/auth/me/", { headers: { cookie: cookieHeader1 } });
+check("admin /auth/me authenticates via HttpOnly cookie without Bearer header",
+  meViaCookie.status === 200 && meViaCookie.json?.email === "admin@local.test",
+  `status=${meViaCookie.status}`);
+
+// Refresh rotation
+const refresh1 = await api("/api/v1/admin/auth/refresh/", { method: "POST", headers: { cookie: cookieHeader1, "content-type": "application/json" }, body: "{}" });
+const cookieHeader2 = extractCookies(refresh1.headers);
+const meAfterRotate = await api("/api/v1/admin/auth/me/", { headers: { cookie: cookieHeader2 } });
+check("admin refresh rotates cookies and new session works",
+  refresh1.status === 200 && Boolean(refresh1.json?.access) && meAfterRotate.status === 200,
+  `refresh=${refresh1.status}, me=${meAfterRotate.status}`);
+
+// Refresh reuse detection (replaying cookieHeader1 must revoke family and invalidate cookieHeader2)
+const replayRefresh = await api("/api/v1/admin/auth/refresh/", { method: "POST", headers: { cookie: cookieHeader1, "content-type": "application/json" }, body: "{}" });
+const meAfterReuse = await api("/api/v1/admin/auth/me/", { headers: { cookie: cookieHeader2 } });
+check("reusing rotated refresh token triggers family revocation",
+  replayRefresh.status === 401 && meAfterReuse.status === 401,
+  `replay=${replayRefresh.status}, postReuseMe=${meAfterReuse.status}`);
+
+// Fresh login for MFA + session tests
+const mfaLogin1 = await api("/api/v1/admin/auth/login", jsonInit("POST", { email: "admin@local.test", password: "local-admin-pass" }));
+const mfaCookies1 = extractCookies(mfaLogin1.headers);
+
+const mfaSetup = await api("/api/v1/admin/auth/mfa/setup/", { method: "POST", headers: { cookie: mfaCookies1 } });
+const totpSecret = mfaSetup.json?.secret || "";
+const totpCode1 = totpSecret ? generateTotpCode(totpSecret, Date.now()) : "";
+const mfaEnable = await api("/api/v1/admin/auth/mfa/enable/", {
+  method: "POST",
+  headers: { cookie: mfaCookies1, "content-type": "application/json" },
+  body: JSON.stringify({ code: totpCode1 }),
+});
+const recoveryCodes: string[] = mfaEnable.json?.recovery_codes || [];
+check("admin MFA setup and enable returns 10 recovery codes",
+  mfaSetup.status === 200 && mfaEnable.status === 200 && recoveryCodes.length === 10,
+  `setup=${mfaSetup.status}, enable=${mfaEnable.status}, codes=${recoveryCodes.length}`);
+
+// Login now demands MFA challenge
+const mfaChallengeLogin = await api("/api/v1/admin/auth/login", jsonInit("POST", { email: "admin@local.test", password: "local-admin-pass" }));
+check("MFA-enabled admin login returns challenge instead of tokens",
+  mfaChallengeLogin.status === 200 && mfaChallengeLogin.json?.mfa_required === true && Boolean(mfaChallengeLogin.json?.mfa_challenge) && !mfaChallengeLogin.json?.access,
+  `mfa_required=${mfaChallengeLogin.json?.mfa_required}`);
+
+// Complete login using a single-use recovery code
+const mfaVerifyRecovery = await api("/api/v1/admin/auth/mfa/verify/", jsonInit("POST", {
+  mfa_challenge: mfaChallengeLogin.json?.mfa_challenge,
+  code: recoveryCodes[0],
+}));
+const mfaAuthedCookies = extractCookies(mfaVerifyRecovery.headers);
+check("MFA verification succeeds with single-use recovery code",
+  mfaVerifyRecovery.status === 200 && mfaAuthedCookies.includes("ra_admin_access="),
+  `status=${mfaVerifyRecovery.status}`);
+
+// Reusing the same recovery code must fail
+const mfaChallenge2 = await api("/api/v1/admin/auth/login", jsonInit("POST", { email: "admin@local.test", password: "local-admin-pass" }));
+const mfaReuseRecovery = await api("/api/v1/admin/auth/mfa/verify/", jsonInit("POST", {
+  mfa_challenge: mfaChallenge2.json?.mfa_challenge,
+  code: recoveryCodes[0],
+}));
+check("reused recovery code is rejected",
+  mfaReuseRecovery.status === 401,
+  `status=${mfaReuseRecovery.status}`);
+
+// Active sessions listing + revoke
+const sessionsList = await api("/api/v1/admin/auth/sessions/", { headers: { cookie: mfaAuthedCookies } });
+check("active admin sessions endpoint lists tracked sessions",
+  sessionsList.status === 200 && Array.isArray(sessionsList.json?.results) && sessionsList.json.results.length >= 1,
+  `count=${sessionsList.json?.results?.length}`);
+
+// Disable MFA using another unused recovery code
+const mfaDisable = await api("/api/v1/admin/auth/mfa/disable/", {
+  method: "POST",
+  headers: { cookie: mfaAuthedCookies, "content-type": "application/json" },
+  body: JSON.stringify({ password: "local-admin-pass", code: recoveryCodes[1] }),
+});
+check("admin MFA disable succeeds with password + recovery code",
+  mfaDisable.status === 200 && mfaDisable.json?.enabled === false,
+  `status=${mfaDisable.status}`);
+
+// Logout clears cookies and revokes access
+const logoutRes = await api("/api/v1/admin/auth/logout/", { method: "POST", headers: { cookie: mfaAuthedCookies } });
+const meAfterLogout = await api("/api/v1/admin/auth/me/", { headers: { cookie: mfaAuthedCookies } });
+check("admin logout revokes session and clears cookies",
+  logoutRes.status === 200 && meAfterLogout.status === 401,
+  `logout=${logoutRes.status}, postLogoutMe=${meAfterLogout.status}`);
+
 db.close();
 staticServer.close();
 try {
