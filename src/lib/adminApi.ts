@@ -569,25 +569,50 @@ export const adminApi = {
   },
 
   refreshToken: async (): Promise<string | null> => {
-    const legacyRefresh = getAdminRefreshToken();
-    try {
-      const res = await fetch(`${ADMIN_API_BASE}/auth/refresh/`, {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(legacyRefresh ? { refresh: legacyRefresh } : {}),
-      });
-
-      if (!res.ok) return null;
-      const data = await res.json();
-      if (data?.access) {
-        setAdminTokens(data.access, data.refresh);
-        return data.access;
+    const runRefresh = async (): Promise<string | null> => {
+      // Cross-tab guard: if a sibling tab rotated HttpOnly cookies within the last 4s,
+      // reuse those fresh cookies instead of replaying an already-rotated refresh token.
+      if (typeof window !== "undefined") {
+        try {
+          const lastAt = Number(localStorage.getItem("ra_admin_last_refresh_at") || "0");
+          if (lastAt > 0 && Date.now() - lastAt < 4000) {
+            return "cookie-refreshed";
+          }
+        } catch {
+          // ignore storage errors
+        }
       }
-      return null;
-    } catch {
-      return null;
+      const legacyRefresh = getAdminRefreshToken();
+      try {
+        const res = await fetch(`${ADMIN_API_BASE}/auth/refresh/`, {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(legacyRefresh ? { refresh: legacyRefresh } : {}),
+        });
+
+        if (!res.ok) return null;
+        const data = await res.json();
+        if (data?.access) {
+          setAdminTokens(data.access, data.refresh);
+          try {
+            localStorage.setItem("ra_admin_last_refresh_at", String(Date.now()));
+          } catch {
+            // ignore
+          }
+          return data.access;
+        }
+        return null;
+      } catch {
+        return null;
+      }
+    };
+
+    // Coordinate concurrent multi-tab refreshes via Web Locks API when available
+    if (typeof navigator !== "undefined" && navigator.locks?.request) {
+      return navigator.locks.request("ra_admin_refresh_lock", runRefresh);
     }
+    return runRefresh();
   },
 
   getMe: async (): Promise<AdminUser | null> => {

@@ -445,3 +445,81 @@ export function validateStaffPassword(password: string): { ok: boolean; error?: 
   }
   return { ok: true };
 }
+
+// ─── CSRF & Origin Validation for Cookie-Authenticated Mutations ──────────────
+
+export interface OriginCheckResult {
+  ok: boolean;
+  status?: 403 | 415;
+  reason?: string;
+}
+
+const DISALLOWED_SIMPLE_CSRF_CONTENT_TYPES = [
+  "text/plain",
+  "application/x-www-form-urlencoded",
+  "multipart/form-data",
+];
+
+/**
+ * Validates Origin / Referer / Sec-Fetch-Site / Content-Type on mutating requests
+ * to defend HttpOnly-cookie-authenticated endpoints against cross-site CSRF.
+ */
+export function validateMutationOrigin(
+  request: Request,
+  allowedOrigins: ReadonlySet<string>,
+): OriginCheckResult {
+  const method = request.method.toUpperCase();
+  if (method === "GET" || method === "HEAD" || method === "OPTIONS") {
+    return { ok: true };
+  }
+
+  let requestOrigin = "";
+  try {
+    requestOrigin = new URL(request.url).origin;
+  } catch {
+    requestOrigin = "";
+  }
+
+  const secFetchSite = (request.headers.get("sec-fetch-site") || "").toLowerCase().trim();
+  if (secFetchSite === "cross-site") {
+    return { ok: false, status: 403, reason: "Cross-site state-changing request blocked (Sec-Fetch-Site: cross-site)." };
+  }
+
+  const originHeader = (request.headers.get("origin") || "").trim();
+  if (originHeader) {
+    const allowed = originHeader === requestOrigin || allowedOrigins.has(originHeader);
+    if (!allowed) {
+      return { ok: false, status: 403, reason: `Cross-origin request blocked (Origin: ${originHeader}).` };
+    }
+  } else {
+    const refererHeader = (request.headers.get("referer") || "").trim();
+    if (refererHeader) {
+      try {
+        const refOrigin = new URL(refererHeader).origin;
+        const allowed = refOrigin === requestOrigin || allowedOrigins.has(refOrigin);
+        if (!allowed) {
+          return { ok: false, status: 403, reason: `Cross-origin request blocked (Referer origin: ${refOrigin}).` };
+        }
+      } catch {
+        return { ok: false, status: 403, reason: "Malformed Referer header on mutating request." };
+      }
+    }
+  }
+
+  // If request relies on cookies (not Bearer header), reject browser simple-request
+  // form/text content types that bypass CORS preflight.
+  const hasAuthHeader = (request.headers.get("authorization") || "").startsWith("Bearer ");
+  const hasCookie = Boolean(request.headers.get("cookie"));
+  if (hasCookie && !hasAuthHeader) {
+    const contentType = (request.headers.get("content-type") || "").toLowerCase().split(";")[0].trim();
+    if (contentType && DISALLOWED_SIMPLE_CSRF_CONTENT_TYPES.includes(contentType)) {
+      return {
+        ok: false,
+        status: 415,
+        reason: `Unsupported Content-Type "${contentType}" for cookie-authenticated mutation. Use application/json.`,
+      };
+    }
+  }
+
+  return { ok: true };
+}

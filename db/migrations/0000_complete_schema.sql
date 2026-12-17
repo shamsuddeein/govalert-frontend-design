@@ -245,11 +245,13 @@ CREATE TABLE IF NOT EXISTS web_notifications (
   alert_id INTEGER,
   title TEXT NOT NULL,
   body TEXT NOT NULL DEFAULT '',
-  url TEXT DEFAULT '',
+  notification_type TEXT NOT NULL DEFAULT 'NEW_JOB',
+  target_url TEXT NOT NULL DEFAULT '',
   is_read INTEGER NOT NULL DEFAULT 0,
   created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_web_notif_user ON web_notifications(user_id, is_read);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_web_notifications_user_alert ON web_notifications(user_id, alert_id) WHERE alert_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS push_subscriptions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -266,7 +268,12 @@ CREATE TABLE IF NOT EXISTS users (
   username TEXT,
   first_name TEXT,
   last_name TEXT,
+  state TEXT NOT NULL DEFAULT 'ACTIVE',
+  is_admin INTEGER NOT NULL DEFAULT 0,
+  receive_alerts INTEGER NOT NULL DEFAULT 1,
   is_active INTEGER NOT NULL DEFAULT 1,
+  joined_at TEXT DEFAULT CURRENT_TIMESTAMP,
+  last_active_at TEXT,
   created_at TEXT DEFAULT CURRENT_TIMESTAMP,
   updated_at TEXT DEFAULT CURRENT_TIMESTAMP
 );

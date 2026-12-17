@@ -14,6 +14,7 @@ import {
   generateTotpSecret,
   parseCookies,
   validateJwtSecret,
+  validateMutationOrigin,
   validateStaffPassword,
   verifyMfaChallengeToken,
   verifyTotpCode,
@@ -121,5 +122,41 @@ describe("TOTP MFA, encryption, recovery codes, and challenge tokens", () => {
     expect(validateStaffPassword("alllowercase1234").ok).toBe(false);
     expect(validateStaffPassword("NoNumbersHereAtAll").ok).toBe(false);
     expect(validateStaffPassword("StrongStaffPass2026").ok).toBe(true);
+  });
+
+  it("blocks cross-site CSRF origins, Sec-Fetch-Site: cross-site, and form content-types on cookie mutations", () => {
+    const allowed = new Set(["https://www.recruitmentalert.com.ng"]);
+    const badOrigin = new Request("https://www.recruitmentalert.com.ng/api/v1/admin/alerts/", {
+      method: "POST",
+      headers: { origin: "https://evil.example", cookie: "ra_admin_access=abc", "content-type": "application/json" },
+    });
+    expect(validateMutationOrigin(badOrigin, allowed)).toMatchObject({ ok: false, status: 403 });
+
+    const crossSite = new Request("https://www.recruitmentalert.com.ng/api/v1/admin/alerts/", {
+      method: "POST",
+      headers: { "sec-fetch-site": "cross-site", cookie: "ra_admin_access=abc" },
+    });
+    expect(validateMutationOrigin(crossSite, allowed)).toMatchObject({ ok: false, status: 403 });
+
+    const textPlain = new Request("https://www.recruitmentalert.com.ng/api/v1/admin/alerts/", {
+      method: "POST",
+      headers: {
+        origin: "https://www.recruitmentalert.com.ng",
+        cookie: "ra_admin_access=abc",
+        "content-type": "text/plain",
+      },
+    });
+    expect(validateMutationOrigin(textPlain, allowed)).toMatchObject({ ok: false, status: 415 });
+
+    const validReq = new Request("https://preview-abc.vercel.app/api/v1/admin/alerts/", {
+      method: "POST",
+      headers: {
+        origin: "https://preview-abc.vercel.app",
+        "sec-fetch-site": "same-origin",
+        cookie: "ra_admin_access=abc",
+        "content-type": "application/json",
+      },
+    });
+    expect(validateMutationOrigin(validReq, allowed).ok).toBe(true);
   });
 });

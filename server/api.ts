@@ -39,6 +39,7 @@ import {
   hashToken,
   isSecureRequest,
   parseCookies,
+  validateMutationOrigin,
   validateStaffPassword,
   verifyMfaChallengeToken,
   verifyTotpCode,
@@ -687,6 +688,7 @@ interface TokenPayload {
   isStaff: boolean;
   isSuperuser: boolean;
   ver?: number;
+  fam?: string;
   jti?: string;
   iat?: number;
   exp: number;
@@ -804,8 +806,8 @@ async function ensureAdminSecurityTables(): Promise<boolean> {
 }
 
 /**
- * Shared DB-backed rate limiter (persists across serverless isolates via Turso/libSQL)
- * with automatic fallback to in-memory sliding bucket if DB is unavailable.
+ * Atomic shared DB-backed rate limiter (persists across serverless isolates via Turso/libSQL)
+ * with opportunistic expired-row pruning and in-memory fallback.
  */
 async function checkPersistentRateLimit(
   key: string,
@@ -813,28 +815,23 @@ async function checkPersistentRateLimit(
   windowMs: number,
 ): Promise<boolean> {
   const now = Date.now();
+  const nextReset = now + windowMs;
   try {
     await ensureAdminSecurityTables();
     const res = await client.execute({
-      sql: "SELECT count, reset_at FROM rate_limits WHERE bucket_key = ? LIMIT 1",
-      args: [key],
+      sql: `INSERT INTO rate_limits (bucket_key, count, reset_at)
+            VALUES (?, 1, ?)
+            ON CONFLICT(bucket_key) DO UPDATE SET
+              count = CASE WHEN reset_at <= ? THEN 1 ELSE count + 1 END,
+              reset_at = CASE WHEN reset_at <= ? THEN ? ELSE reset_at END
+            RETURNING count`,
+      args: [key, nextReset, now, now, nextReset],
     });
-    const row: any = res.rows[0];
-    if (!row || Number(row.reset_at) <= now) {
-      await client.execute({
-        sql: `INSERT INTO rate_limits (bucket_key, count, reset_at)
-              VALUES (?, 1, ?)
-              ON CONFLICT(bucket_key) DO UPDATE SET count = 1, reset_at = excluded.reset_at`,
-        args: [key, now + windowMs],
-      });
-      return false;
+    if (Math.random() < 0.02) {
+      await client.execute({ sql: "DELETE FROM rate_limits WHERE reset_at < ?", args: [now] }).catch(() => {});
     }
-    const nextCount = Number(row.count) + 1;
-    await client.execute({
-      sql: "UPDATE rate_limits SET count = ? WHERE bucket_key = ?",
-      args: [nextCount, key],
-    });
-    return nextCount > maxRequests;
+    const count = Number((res.rows[0] as any)?.count || 1);
+    return count > maxRequests;
   } catch {
     return rateLimited(key, maxRequests, windowMs);
   }
@@ -969,7 +966,7 @@ async function hashPassword(password: string): Promise<string> {
 
 function generateTokens(
   user: { id: number; email: string; username: string; is_staff?: boolean | number; is_superuser?: boolean | number; token_version?: number | null },
-  options: { isAdminSession?: boolean } = {},
+  options: { isAdminSession?: boolean; familyId?: string } = {},
 ) {
   const now = Math.floor(Date.now() / 1000);
   const isStaff = Boolean(user.is_staff);
@@ -985,6 +982,7 @@ function generateTokens(
     isStaff,
     isSuperuser,
     ver,
+    ...(options.familyId ? { fam: options.familyId } : {}),
     jti: crypto.randomBytes(12).toString("hex"),
     iat: now,
     exp: now + accessTtl,
@@ -998,6 +996,7 @@ function generateTokens(
     isStaff,
     isSuperuser,
     ver,
+    ...(options.familyId ? { fam: options.familyId } : {}),
     jti: crypto.randomBytes(16).toString("hex"),
     iat: now,
     exp: now + refreshTtl,
@@ -1026,8 +1025,8 @@ async function createTrackedAdminSession(
   existingFamilyId?: string,
 ) {
   await ensureAdminSecurityTables();
-  const tokens = generateTokens(user, { isAdminSession: true });
   const familyId = existingFamilyId || crypto.randomBytes(16).toString("hex");
+  const tokens = generateTokens(user, { isAdminSession: true, familyId });
   const tokenHash = hashToken(tokens.refresh);
   const nowIso = new Date().toISOString();
   const expiresIso = new Date(Date.now() + ADMIN_REFRESH_TTL_SECONDS * 1000).toISOString();
@@ -1158,6 +1157,16 @@ async function getAuthUser(request: Request): Promise<{ id: number; email: strin
     const u: any = res.rows[0];
     if (!u || u.is_active === 0) return null;
     if (hasVer && Number(u.token_version || 0) !== Number(payload.ver || 0)) return null;
+    // If access token is bound to a tracked admin session family, verify the family is still active
+    // so revoking a single session takes effect immediately (0s window) without affecting other devices.
+    if (payload.fam) {
+      await ensureAdminSecurityTables();
+      const famRes = await client.execute({
+        sql: "SELECT 1 FROM auth_sessions WHERE family_id = ? AND user_id = ? AND revoked_at IS NULL AND expires_at > ? LIMIT 1",
+        args: [payload.fam, Number(u.id), new Date().toISOString()],
+      });
+      if (famRes.rows.length === 0) return null;
+    }
     return { id: Number(u.id), email: String(u.email || ""), username: String(u.username || ""), isStaff: Boolean(u.is_staff), isSuperuser: Boolean(u.is_superuser) };
   } catch { return null; }
 }
@@ -1598,6 +1607,23 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
   // Enforce endpoint-appropriate request body size limits before parsing any payload
   const sizeLimitError = await checkRequestBodySize(request, pathname, method);
   if (sizeLimitError) return sizeLimitError;
+
+  // Enforce CSRF / Origin / Sec-Fetch-Site / Content-Type guard on state-changing
+  // admin and auth mutations (defends HttpOnly cookie auth against cross-site CSRF).
+  if (
+    method !== "GET" &&
+    method !== "HEAD" &&
+    (pathname.startsWith("/api/v1/admin/") ||
+      pathname === "/api/v1/auth/password/change" ||
+      pathname === "/api/v1/auth/logout" ||
+      pathname === "/api/auth/logout")
+  ) {
+    const csrfCheck = validateMutationOrigin(request, ALLOWED_CORS_ORIGINS);
+    if (!csrfCheck.ok) {
+      await recordAdminAudit("ADMIN_CSRF_BLOCKED", `${method} ${pathname} ${csrfCheck.reason || ""}`, "anonymous", clientIp(request));
+      return jsonResponse({ detail: csrfCheck.reason || "Cross-origin request blocked." }, csrfCheck.status || 403);
+    }
+  }
 
   // Uploaded/migrated images stored in the database — fast path without
   // waiting on unrelated startup data patches.
@@ -3552,7 +3578,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
     method === "POST"
   ) {
     try {
-      if (rateLimited(`refresh|${clientIp(request)}`, 60, 15 * 60 * 1000)) {
+      if (await checkPersistentRateLimit(`refresh|${clientIp(request)}`, 60, 15 * 60 * 1000)) {
         return jsonResponse({ detail: "Too many refresh requests. Please try again later." }, 429);
       }
       const isAdminRefresh = pathname === "/api/v1/admin/auth/refresh";
@@ -3627,10 +3653,31 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         const familyId = existingSess ? String(existingSess.family_id) : crypto.randomBytes(16).toString("hex");
         const rotated = await createTrackedAdminSession(user, request, familyId);
         if (existingSess) {
-          await client.execute({
-            sql: "UPDATE auth_sessions SET revoked_at = CURRENT_TIMESTAMP, replaced_by_hash = ?, last_used_at = CURRENT_TIMESTAMP WHERE id = ?",
+          // Atomic conditional rotation: prevents concurrent requests from minting duplicate tokens.
+          const updateRes = await client.execute({
+            sql: `UPDATE auth_sessions
+                  SET revoked_at = CURRENT_TIMESTAMP, replaced_by_hash = ?, last_used_at = CURRENT_TIMESTAMP
+                  WHERE id = ? AND revoked_at IS NULL AND replaced_by_hash IS NULL`,
             args: [rotated.tokenHash, existingSess.id],
           });
+          if ((updateRes.rowsAffected ?? 0) === 0) {
+            await client.execute({
+              sql: "UPDATE auth_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE family_id = ? AND revoked_at IS NULL",
+              args: [familyId],
+            });
+            if (hasVer) {
+              await client.execute({
+                sql: "UPDATE auth_user SET token_version = COALESCE(token_version, 0) + 1 WHERE id = ?",
+                args: [user.id],
+              });
+            }
+            await recordAdminAudit("AUTH_REFRESH_REUSE_DETECTED", `user:${user.id} family:${familyId} race:true`, String(user.username || user.email), clientIp(request));
+            return jsonResponseWithCookies(
+              { detail: "Refresh token reuse detected. Session revoked — please sign in again." },
+              401,
+              buildClearAdminSessionCookies(isSecureRequest(request)),
+            );
+          }
         } else {
           // Legacy pre-Phase-A refresh token: record it as already rotated so it cannot be replayed.
           await client.execute({
@@ -4111,7 +4158,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
   ) {
     try {
       const ip = clientIp(request);
-      if (rateLimited(`pwreset_ip|${ip}`, 5, 15 * 60 * 1000)) {
+      if (await checkPersistentRateLimit(`pwreset_ip|${ip}`, 5, 15 * 60 * 1000)) {
         return jsonResponse({ ok: false, detail: "Too many password reset requests. Please try again in 15 minutes." }, 429);
       }
       const body = await request.json().catch(() => ({}));
@@ -4219,7 +4266,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
   if (pathname === "/api/v1/contact" && method === "POST") {
     try {
       const ip = clientIp(request);
-      if (rateLimited(`contact|${ip}`, 5, 15 * 60 * 1000)) {
+      if (await checkPersistentRateLimit(`contact|${ip}`, 5, 15 * 60 * 1000)) {
         return jsonResponse({ ok: false, detail: "Too many messages submitted recently. Please wait 15 minutes or email contact@recruitmentalert.com.ng directly." }, 429);
       }
       const body = await request.json().catch(() => ({}));
@@ -6111,9 +6158,10 @@ if (
         updatedAt: nowIso,
       }).where(eq(agencies.id, agencyId));
 
+      const selfReviewed = String(row.submitted_by || "").toLowerCase() === reviewer.toLowerCase();
       await recordAdminAudit(
         `AGENCY_DOMAIN_${nextStatus.toUpperCase()}`,
-        `verification:${verificationId} agency:${agencyId} domain:${domain}${reason ? ` reason:${reason}` : ""}`,
+        `verification:${verificationId} agency:${agencyId} domain:${domain}${selfReviewed ? " self_reviewed:true" : ""}${reason ? ` reason:${reason}` : ""}`,
         reviewer,
         clientIp(request),
       );
@@ -6605,7 +6653,7 @@ if (
     const userType = (url.searchParams.get("user_type") || "WEB").toUpperCase().trim();
     try {
       if (userType === "TELEGRAM") {
-        const res = await client.execute({ sql: "DELETE FROM users WHERE id = ?", args: [userId] });
+        const res = await client.execute({ sql: "DELETE FROM users WHERE telegram_id = ? OR id = ?", args: [userId, userId] });
         if ((res.rowsAffected ?? 0) === 0) return jsonResponse({ error: "Telegram subscriber not found" }, 404);
         await recordAdminAudit("USER_DELETED", `telegram_user:${userId}`, currentStaffAuth?.username || "admin", clientIp(request));
         return jsonResponse({ ok: true, id: userId, user_type: "TELEGRAM" });

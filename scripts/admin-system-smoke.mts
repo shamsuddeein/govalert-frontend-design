@@ -741,6 +741,46 @@ check("blog partial PUT preserves is_published when omitted",
   partialBlogPut.status === 200 && partialBlogPut.json?.is_published === true && partialBlogPut.json?.excerpt === "Updated excerpt only.",
   `status=${partialBlogPut.status} published=${partialBlogPut.json?.is_published}`);
 
+// 33. Stage 3 Security Hardening: CSRF Origin guard (403/415) & immediate single-session access cookie revocation.
+const csrfBadOrigin = await api("/api/v1/admin/alerts/", {
+  method: "POST",
+  headers: {
+    cookie: phaseBCookies,
+    origin: "https://evil-attacker.example",
+    "content-type": "application/json",
+  },
+  body: JSON.stringify({ title: "CSRF Attempt" }),
+});
+const csrfTextPlain = await api("/api/v1/admin/alerts/", {
+  method: "POST",
+  headers: {
+    cookie: phaseBCookies,
+    origin: ORIGIN,
+    "content-type": "text/plain",
+  },
+  body: JSON.stringify({ title: "CSRF Text Plain Attempt" }),
+});
+check("CSRF guard blocks cross-origin (403) and simple text/plain cookie mutations (415)",
+  csrfBadOrigin.status === 403 && csrfTextPlain.status === 415,
+  `badOrigin=${csrfBadOrigin.status}, textPlain=${csrfTextPlain.status}`);
+
+// Immediate single-session revocation: create a second device session, revoke ONLY it,
+// verify its existing access cookie immediately returns 401 while the first session stays 200!
+const secondDeviceLogin = await api("/api/v1/admin/auth/login", jsonInit("POST", { email: "admin@local.test", password: "local-admin-pass" }));
+const secondDeviceCookies = extractCookies(secondDeviceLogin.headers);
+const secondDeviceSessions = await api("/api/v1/admin/auth/sessions/", { headers: { cookie: secondDeviceCookies } });
+const currentSecondSess = (secondDeviceSessions.json?.results || []).find((s: any) => s.is_current);
+const revokeSecond = await api(`/api/v1/admin/auth/sessions/${currentSecondSess?.id}/revoke/`, {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: "{}",
+});
+const secondMeAfterRevoke = await api("/api/v1/admin/auth/me/", { headers: { cookie: secondDeviceCookies } });
+const firstMeStillAlive = await api("/api/v1/admin/auth/me/", { headers: { cookie: phaseBCookies } });
+check("revoking a single session immediately invalidates its access cookie without affecting sibling sessions",
+  revokeSecond.status === 200 && secondMeAfterRevoke.status === 401 && firstMeStillAlive.status === 200,
+  `revoke=${revokeSecond.status}, revokedMe=${secondMeAfterRevoke.status}, siblingMe=${firstMeStillAlive.status}`);
+
 db.close();
 staticServer.close();
 try {
