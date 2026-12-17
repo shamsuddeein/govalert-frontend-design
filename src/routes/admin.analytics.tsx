@@ -34,6 +34,19 @@ function Page() {
   const t = data?.totals || {};
   const daily = data?.daily || [];
   const max = Math.max(1, ...daily.map((d: any) => Number(d.pageviews || 0)));
+  // Fill empty days so one active day never stretches into a solid block.
+  const dayCount = range === "24h" ? 1 : range === "30d" ? 30 : 7;
+  const byDay = new Map(daily.map((d: any) => [String(d.day), d]));
+  const endDay = daily.length
+    ? String(daily[daily.length - 1].day)
+    : new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date());
+  const series = Array.from({ length: dayCount }, (_, i) => {
+    const date = new Date(`${endDay}T12:00:00Z`);
+    date.setUTCDate(date.getUTCDate() - (dayCount - 1 - i));
+    const day = date.toISOString().slice(0, 10);
+    const row: any = byDay.get(day) || {};
+    return { day, pageviews: Number(row.pageviews || 0), visitors: Number(row.visitors || 0) };
+  });
   const cards = [
     ["Visitors", t.visitors],
     ["Sessions", t.sessions],
@@ -107,22 +120,30 @@ function Page() {
             <h2 className="text-xl font-semibold sm:text-2xl">Daily page views</h2>
             {daily.length > 0 ? (
               <div className="mt-5 overflow-x-auto pb-1">
-                <div
-                  className="flex h-44 items-end gap-1.5 border-b sm:gap-2"
-                  style={{ minWidth: `max(100%, ${daily.length * 34}px)` }}
-                >
-                  {daily.map((d: any) => (
+                <div className="flex w-max min-w-full items-end justify-start gap-1 border-b px-1 sm:gap-2">
+                  {series.map((d) => (
                     <div
                       key={d.day}
-                      className="min-w-0 flex-1"
+                      className="flex w-9 shrink-0 flex-col items-center justify-end sm:w-11"
                       title={`${d.day}: ${d.pageviews} views, ${d.visitors} visitors`}
                     >
+                      <span
+                        className={`mb-1 text-[11px] font-medium tabular-nums ${
+                          d.pageviews ? "text-foreground" : "text-muted-foreground/60"
+                        }`}
+                      >
+                        {d.pageviews}
+                      </span>
                       <div
-                        className="rounded-t-lg bg-emerald-600"
-                        style={{ height: `${Math.max(4, (Number(d.pageviews || 0) / max) * 140)}px` }}
+                        className={`w-[18px] rounded-t-md sm:w-5 ${
+                          d.pageviews ? "bg-emerald-600" : "bg-muted-foreground/25"
+                        }`}
+                        style={{
+                          height: `${d.pageviews ? Math.max(6, (d.pageviews / max) * 120) : 2}px`,
+                        }}
                       />
-                      <p className="mt-2 truncate text-center text-[10px] text-muted-foreground">
-                        {String(d.day).slice(5)}
+                      <p className="mt-2 whitespace-nowrap text-center text-[10px] text-muted-foreground">
+                        {d.day.slice(5)}
                       </p>
                     </div>
                   ))}
