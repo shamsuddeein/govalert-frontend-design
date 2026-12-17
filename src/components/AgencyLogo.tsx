@@ -100,14 +100,14 @@ export function AgencyLogo({
   // Cap horizontal banner logos in compact/feed rows so wide wordmarks
   // never crush long agency names on 320px screens or stagger desktop feeds.
   const resolvedMaxWidth =
-    maxWidth ?? (compact ? Math.round(size * 1.45) : Math.round(size * 2.1));
+    maxWidth ?? (compact ? Math.round(size * 1.45) : Math.round(size * 3));
 
   return (
     <span
-      className={`inline-flex shrink-0 items-center justify-center overflow-hidden border border-border p-1 ${
+      className={`inline-flex shrink-0 items-center justify-center overflow-hidden border border-border px-2 py-1 ${
         darkChip ? "bg-[#0a5c38]" : "bg-white dark:bg-white/92"
       } ${rounded} ${className}`}
-      style={{ height: size, width: compact ? size : undefined, minWidth: size, maxWidth: compact ? size : resolvedMaxWidth }}
+      style={{ height: size, width: compact ? size : "fit-content", minWidth: size, maxWidth: compact ? size : resolvedMaxWidth }}
     >
       <img
         src={src}
@@ -117,7 +117,7 @@ export function AgencyLogo({
         loading={priority ? "eager" : "lazy"}
         decoding="async"
         onError={() => setFailed(true)}
-        className="max-h-full max-w-full object-contain"
+        className="h-full w-auto max-w-full object-contain" style={{ maxWidth: compact ? size - 8 : resolvedMaxWidth - 16 }}
       />
     </span>
   );

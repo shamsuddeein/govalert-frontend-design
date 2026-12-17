@@ -38,6 +38,9 @@ export function cleanVisibleCopy(text: string | null | undefined): string {
     .replace(/\(\s*,\s*/g, "(")
     .replace(/,\s*\)/g, ")");
 
+  // Repeated small words are typos in DB copy ("the the email").
+  out = out.replace(/\b(the|a|an|to|of|and|in|on|for)\s+\1\b/gi, "$1");
+
   return out;
 }
 
@@ -78,7 +81,7 @@ const SKIP_KEYS = new Set([
 
 export function cleanVisibleValue<T>(value: T): T {
   if (typeof value === "string") {
-    return (value.includes("—") || value.includes(" – ")
+    return (value.includes("—") || value.includes(" – ") || /\b(the|a|an|to|of|and|in|on|for)\s+\1\b/i.test(value)
       ? cleanVisibleCopy(value)
       : value) as T;
   }

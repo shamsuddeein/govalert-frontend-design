@@ -39,6 +39,10 @@ describe("cleanVisibleCopy", () => {
     );
   });
 
+  it("fixes repeated small-word typos", () => {
+    expect(cleanVisibleCopy("Apply through the the email address")).toBe("Apply through the email address");
+  });
+
   it("cleans nested values but leaves urls and slugs alone", () => {
     const out = cleanVisibleValue({
       title: "Job — open now",

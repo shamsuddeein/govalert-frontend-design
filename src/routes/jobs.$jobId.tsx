@@ -20,6 +20,7 @@ import { advertStatesApplicationFree, classifyInstitution, detectApplicationMeth
 import { isNationwideScope, jobPostalAddress, normalizeDatePosted, normalizeValidThrough } from "../lib/jobPostingSchema";
 import { matchesSeoHub } from "../lib/seoHubs";
 import { trackEvent } from "../lib/analytics";
+import { extractFinalApplicationLinks } from "../lib/finalApplicationLinks";
 
 // Inline **bold** plus linkify (labelled form links stay labelled).
 function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
@@ -601,7 +602,8 @@ function JobDetailPage() {
   // eligibility (page stays up for readers), and an unconfirmed
   // deadline is never dressed up as a firm validThrough.
   const validThrough = isClosed ? undefined : normalizeValidThrough(job.closing_date);
-  const datePosted = normalizeDatePosted(job.published_at);
+  const advertPublishedDate = job.original_published_date || job.published_at;
+  const datePosted = normalizeDatePosted(advertPublishedDate);
   const jobPostingSchema = validThrough ? {
     "@context": "https://schema.org",
     "@type": "JobPosting",
@@ -738,6 +740,7 @@ function JobDetailPage() {
     })),
   };
 
+  const distinctRouteLinks = isClosed ? [] : extractFinalApplicationLinks(structuredDescription || "", [primaryActionHref, safeSourceHref]);
   const finalBodyEmails = [
     ...new Set(
       [...[structuredDescription, structuredJobDescriptions[job.ref], job.requirements].filter(Boolean).join("\n").matchAll(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g)]
@@ -803,9 +806,9 @@ function JobDetailPage() {
             src={cover.url}
             alt=""
             aria-hidden="true"
-            width={cover.width}
-            height={cover.height}
-            className="mt-6 h-auto w-full rounded-[16px] border border-border bg-muted/60 dark:bg-card object-cover"
+            width={712}
+            height={239}
+            className="mt-6 aspect-[712/239] max-h-[239px] w-full rounded-[16px] border border-border bg-muted/60 dark:bg-card object-cover object-center"
           />
         )}
 
@@ -910,8 +913,8 @@ function JobDetailPage() {
               <div className="mt-1 font-medium text-foreground">{positionsDisplay}</div>
             </div>
             <div>
-              <div className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Published</div>
-              <div className="mt-1 font-medium text-foreground">{safeFormatDate(job.published_at)}</div>
+              <div className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Advert published</div>
+              <div className="mt-1 font-medium text-foreground">{safeFormatDate(advertPublishedDate)}</div>
             </div>
           </div>
 
@@ -982,6 +985,18 @@ function JobDetailPage() {
               </button>
             </div>
 
+            {distinctRouteLinks.length > 1 && (
+              <div className="space-y-2">
+                <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+                  {distinctRouteLinks.map((link) => (
+                    <a key={link.href} data-analytics-event="apply_click" data-job-slug={canonicalSlug} href={link.href} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-primary px-5 text-[14px] font-semibold text-primary hover:bg-primary/5">
+                      {link.label} <span aria-hidden="true">›</span>
+                    </a>
+                  ))}
+                </div>
+                <p className="text-xs leading-relaxed text-muted-foreground">Choose the one route that fits you. Do not submit more than one application unless the advert says to.</p>
+              </div>
+            )}
             {!isClosed && appMethod.method === "paper" && (
               <p className="text-xs leading-relaxed text-muted-foreground">
                 <strong className="font-semibold text-foreground">Paper application:</strong> No online application portal. Follow the physical submission steps in Recruitment Details above.
@@ -990,7 +1005,7 @@ function JobDetailPage() {
             {!isClosed && appMethod.method === "online-and-paper" && (
               <p className="text-xs leading-relaxed text-muted-foreground">
                 <strong className="font-semibold text-foreground">Online form + hard copies:</strong>{" "}
-                Complete the official form using the Apply button above, then submit your hard copies to the address in Recruitment Details above. Both steps are required.
+                Complete the official form for your staff group below, then submit your hard copies to the address in Recruitment Details above. Both steps are required.
               </p>
             )}
             {!isClosed && appMethod.method === "email" && (
