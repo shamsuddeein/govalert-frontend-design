@@ -13,11 +13,10 @@ export function OfficialSourceLink({
   className = "",
   label = "Official source",
 }: OfficialSourceLinkProps) {
-  const isValidUrl =
-    typeof url === "string" &&
-    url.trim() !== "" &&
-    url.trim() !== "#" &&
-    (url.startsWith("http://") || url.startsWith("https://"));
+  const isValidUrl = (() => {
+    if (typeof url !== "string" || !url.trim() || url.trim() === "#") return false;
+    try { const u = new URL((url as string).trim()); return u.protocol === "https:" && !u.username && !u.password && u.hostname.includes(".") && !/^(localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(u.hostname); } catch { return false; }
+  })();
 
   if (!isValidUrl) {
     return (
@@ -47,7 +46,7 @@ export function OfficialSourceLink({
   const cleanLabel = label.replace(/\s*[›↗]+$/u, "").trim();
   const hostname = (() => {
     try {
-      return new URL(url.trim()).hostname.replace(/^www\./, "");
+      return new URL((url as string).trim()).hostname.replace(/^www\./, "");
     } catch {
       return "";
     }
@@ -57,7 +56,7 @@ export function OfficialSourceLink({
 
   return (
     <a
-      href={url.trim()}
+      href={(url as string).trim()}
       target="_blank"
       rel="noopener noreferrer"
       aria-label={accessibleLabel}

@@ -256,7 +256,7 @@ export const authUser = sqliteTable("auth_user", {
 
 export const webUsers = sqliteTable("web_users", {
   id: integer("id").primaryKey({ autoIncrement: true }),
-  userId: integer("user_id").notNull().unique(),
+  userId: integer("user_id").notNull().unique().references(() => authUser.id, { onDelete: "cascade" }),
   phone: text("phone").default(""),
   categoriesOfInterest: text("categories_of_interest").default("[]"),
   authProvider: text("auth_provider").default("email"),
@@ -270,8 +270,8 @@ export const webUsersSavedJobs = sqliteTable(
   "web_users_saved_jobs",
   {
     id: integer("id").primaryKey({ autoIncrement: true }),
-    webuserId: integer("webuser_id").notNull(),
-    alertId: integer("alert_id").notNull(),
+    webuserId: integer("webuser_id").notNull().references(() => webUsers.id, { onDelete: "cascade" }),
+    alertId: integer("alert_id").notNull().references(() => alerts.id, { onDelete: "cascade" }),
     createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
   },
   (t) => [uniqueIndex("idx_saved_jobs_user_alert").on(t.webuserId, t.alertId)],
@@ -281,8 +281,8 @@ export const webNotifications = sqliteTable(
   "web_notifications",
   {
     id: integer("id").primaryKey({ autoIncrement: true }),
-    userId: integer("user_id").notNull(),
-    alertId: integer("alert_id"),
+    userId: integer("user_id").notNull().references(() => authUser.id, { onDelete: "cascade" }),
+    alertId: integer("alert_id").references(() => alerts.id, { onDelete: "cascade" }),
     title: text("title").notNull(),
     body: text("body").notNull().default(""),
     notificationType: text("notification_type").notNull().default("NEW_JOB"),
@@ -295,7 +295,7 @@ export const webNotifications = sqliteTable(
 
 export const pushSubscriptions = sqliteTable("push_subscriptions", {
   id: integer("id").primaryKey({ autoIncrement: true }),
-  userId: integer("user_id"),
+  userId: integer("user_id").references(() => webUsers.id, { onDelete: "cascade" }),
   endpoint: text("endpoint").notNull().unique(),
   p256dh: text("p256dh").notNull(),
   auth: text("auth").notNull(),
@@ -322,7 +322,7 @@ export const emailDeliveries = sqliteTable(
   "email_deliveries",
   {
     id: integer("id").primaryKey({ autoIncrement: true }),
-    alertId: integer("alert_id"),
+    alertId: integer("alert_id").references(() => alerts.id, { onDelete: "cascade" }),
     email: text("email").notNull(),
     status: text("status").notNull().default("pending"),
     errorDetail: text("error_detail"),
@@ -366,7 +366,7 @@ export const authSessions = sqliteTable(
   "auth_sessions",
   {
     id: integer("id").primaryKey({ autoIncrement: true }),
-    userId: integer("user_id").notNull(),
+    userId: integer("user_id").notNull().references(() => authUser.id, { onDelete: "cascade" }),
     familyId: text("family_id").notNull(),
     tokenHash: text("token_hash").notNull().unique(),
     userAgent: text("user_agent").notNull().default(""),
@@ -386,6 +386,7 @@ export const authSessions = sqliteTable(
 export const staffMfa = sqliteTable("staff_mfa", {
   userId: integer("user_id").primaryKey(),
   secretEncrypted: text("secret_encrypted").notNull(),
+  pendingSecretEncrypted: text("pending_secret_encrypted"),
   isEnabled: integer("is_enabled", { mode: "boolean" }).notNull().default(false),
   recoveryCodesJson: text("recovery_codes_json").notNull().default("[]"),
   enabledAt: text("enabled_at"),
@@ -404,7 +405,7 @@ export const agencyDomainVerifications = sqliteTable(
   "agency_domain_verifications",
   {
     id: integer("id").primaryKey({ autoIncrement: true }),
-    agencyId: integer("agency_id").notNull(),
+    agencyId: integer("agency_id").notNull().references(() => agencies.id, { onDelete: "cascade" }),
     domain: text("domain").notNull(),
     status: text("status").notNull().default("pending"),
     submittedBy: text("submitted_by").notNull(),

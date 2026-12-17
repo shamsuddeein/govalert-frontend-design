@@ -95,12 +95,15 @@ function AdminSecurityPage() {
       return;
     }
     if (
-      newPassword.length < 12 ||
+      newPassword.length < 14 ||
       !/[a-z]/.test(newPassword) ||
       !/[A-Z]/.test(newPassword) ||
-      !/[0-9]/.test(newPassword)
+      !/[0-9]/.test(newPassword) ||
+      !/[^A-Za-z0-9]/.test(newPassword)
     ) {
-      setError("Staff passwords must be at least 12 characters with uppercase, lowercase, and a number.");
+      setError(
+        "Staff passwords must be at least 14 characters with uppercase, lowercase, a number, and a symbol.",
+      );
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -125,12 +128,30 @@ function AdminSecurityPage() {
   async function handleStartMfaSetup() {
     setMfaError("");
     setMfaMessage("");
+    // Setup requires the current password; replacing an existing
+    // authenticator also requires a current authenticator/recovery code.
+    // Both reuse the manage-MFA fields (mfaPassword / mfaActionCode).
+    if (!mfaPassword) {
+      setMfaError("Enter your current password to start MFA setup.");
+      return;
+    }
+    if (mfaStatus?.enabled && !mfaActionCode.trim()) {
+      setMfaError(
+        "Enter a current authenticator or recovery code to replace your existing authenticator.",
+      );
+      return;
+    }
     setRecoveryCodes(null);
     setMfaBusy(true);
     try {
-      const res = await adminApi.setupMfa();
+      const res = await adminApi.setupMfa(
+        mfaPassword,
+        mfaStatus?.enabled ? mfaActionCode.trim() : undefined,
+      );
       setMfaSetup(res);
       setMfaVerifyCode("");
+      // The current code is consumed; keep mfaPassword for the enable step.
+      setMfaActionCode("");
     } catch (err: any) {
       setMfaError(err?.message || "Failed to start MFA setup.");
     } finally {
@@ -146,12 +167,18 @@ function AdminSecurityPage() {
       setMfaError("Enter the 6-digit code from your authenticator app.");
       return;
     }
+    if (!mfaPassword) {
+      setMfaError("Enter your current password to enable MFA.");
+      return;
+    }
     setMfaBusy(true);
     try {
-      const res = await adminApi.enableMfa(mfaVerifyCode.trim());
+      const res = await adminApi.enableMfa(mfaVerifyCode.trim(), mfaPassword);
       setRecoveryCodes(res.recovery_codes);
       setMfaSetup(null);
       setMfaVerifyCode("");
+      setMfaPassword("");
+      setMfaActionCode("");
       setMfaMessage(res.detail || "Two-factor authentication enabled.");
       await loadSecurityData();
     } catch (err: any) {
@@ -317,15 +344,30 @@ function AdminSecurityPage() {
         )}
 
         {!mfaStatus?.enabled && !mfaSetup && (
-          <button
-            type="button"
-            onClick={handleStartMfaSetup}
-            disabled={mfaBusy}
-            className="inline-flex items-center gap-2 rounded-full bg-[#0e311d] dark:bg-[#d3ab56] px-5 py-2.5 text-sm font-semibold text-white dark:text-[#0c1015] transition hover:bg-[#0a2415] dark:hover:bg-[#d3ab56]/90 disabled:opacity-50 cursor-pointer"
-          >
-            <Smartphone className="h-4 w-4" />
-            {mfaBusy ? "Preparing..." : "Set up Authenticator App"}
-          </button>
+          <div className="space-y-3">
+            <div className="max-w-sm">
+              <label htmlFor="mfa-setup-password" className="mb-1 block text-xs font-medium text-foreground">
+                Current password (required to set up MFA)
+              </label>
+              <input
+                id="mfa-setup-password"
+                type="password"
+                autoComplete="current-password"
+                value={mfaPassword}
+                onChange={(e) => setMfaPassword(e.target.value)}
+                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={handleStartMfaSetup}
+              disabled={mfaBusy || !mfaPassword}
+              className="inline-flex items-center gap-2 rounded-full bg-[#0e311d] dark:bg-[#d3ab56] px-5 py-2.5 text-sm font-semibold text-white dark:text-[#0c1015] transition hover:bg-[#0a2415] dark:hover:bg-[#d3ab56]/90 disabled:opacity-50 cursor-pointer"
+            >
+              <Smartphone className="h-4 w-4" />
+              {mfaBusy ? "Preparing..." : "Set up Authenticator App"}
+            </button>
+          </div>
         )}
 
         {mfaSetup && (
@@ -359,27 +401,44 @@ function AdminSecurityPage() {
             </div>
 
             <form onSubmit={handleEnableMfa} className="space-y-3 pt-2 border-t border-border">
-              <p className="text-sm font-semibold text-foreground">Step 2: Enter the 6-digit code to activate</p>
+              <p className="text-sm font-semibold text-foreground">
+                Step 2: Enter the 6-digit code and your password to activate
+              </p>
               <div className="flex flex-wrap items-center gap-2">
                 <input
                   type="text"
                   inputMode="numeric"
                   autoComplete="one-time-code"
+                  aria-label="6-digit authenticator code"
                   value={mfaVerifyCode}
                   onChange={(e) => setMfaVerifyCode(e.target.value)}
                   placeholder="123456"
                   className="w-40 rounded-lg border border-border bg-background px-3 py-2 font-mono text-sm text-foreground focus:border-[#0e311d] dark:focus:border-[#3fb68e] focus:outline-none"
                 />
+                <input
+                  type="password"
+                  autoComplete="current-password"
+                  aria-label="Current password"
+                  value={mfaPassword}
+                  onChange={(e) => setMfaPassword(e.target.value)}
+                  placeholder="Current password"
+                  className="w-56 rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-[#0e311d] dark:focus:border-[#3fb68e] focus:outline-none"
+                />
                 <button
                   type="submit"
-                  disabled={mfaBusy}
+                  disabled={mfaBusy || !mfaPassword || !mfaVerifyCode.trim()}
                   className="inline-flex items-center gap-2 rounded-full bg-[#0e311d] dark:bg-[#d3ab56] px-4 py-2 text-xs font-semibold text-white dark:text-[#0c1015] disabled:opacity-50 cursor-pointer"
                 >
                   {mfaBusy ? "Verifying..." : "Confirm & Enable MFA"}
                 </button>
                 <button
                   type="button"
-                  onClick={() => setMfaSetup(null)}
+                  onClick={() => {
+                    setMfaSetup(null);
+                    setMfaVerifyCode("");
+                    setMfaPassword("");
+                    setMfaActionCode("");
+                  }}
                   className="rounded-full border border-border px-4 py-2 text-xs font-medium text-muted-foreground hover:text-foreground cursor-pointer"
                 >
                   Cancel
@@ -389,7 +448,7 @@ function AdminSecurityPage() {
           </div>
         )}
 
-        {mfaStatus?.enabled && (
+        {mfaStatus?.enabled && !mfaSetup && (
           <form onSubmit={handleRegenerateCodes} className="rounded-xl border border-border bg-muted/20 p-4 space-y-3">
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Manage Active MFA
@@ -431,6 +490,15 @@ function AdminSecurityPage() {
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 Regenerate Recovery Codes
+              </button>
+              <button
+                type="button"
+                onClick={handleStartMfaSetup}
+                disabled={mfaBusy || !mfaPassword || !mfaActionCode.trim()}
+                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-4 py-2 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-50 cursor-pointer"
+              >
+                <Smartphone className="h-3.5 w-3.5" />
+                Replace Authenticator
               </button>
               <button
                 type="button"
@@ -571,7 +639,7 @@ function AdminSecurityPage() {
               className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-[#0e311d] dark:focus:border-[#3fb68e] focus:outline-none"
             />
             <p className="mt-1 text-xs text-muted-foreground">
-              At least 12 characters, including uppercase, lowercase, and a number.
+              At least 14 characters, including uppercase, lowercase, a number, and a symbol.
             </p>
           </div>
           <div>

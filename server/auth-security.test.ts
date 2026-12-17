@@ -102,6 +102,7 @@ describe("TOTP MFA, encryption, recovery codes, and challenge tokens", () => {
   it("generates 10 single-use recovery codes and prevents reuse", () => {
     const { plain, hashed } = generateRecoveryCodes(10);
     expect(plain).toHaveLength(10);
+    expect(plain[0].replace(/-/g, "")).toHaveLength(32);
     expect(hashed).toHaveLength(10);
 
     const firstUse = consumeRecoveryCode(hashed, plain[0]);
@@ -121,7 +122,8 @@ describe("TOTP MFA, encryption, recovery codes, and challenge tokens", () => {
     expect(validateStaffPassword("short1A").ok).toBe(false);
     expect(validateStaffPassword("alllowercase1234").ok).toBe(false);
     expect(validateStaffPassword("NoNumbersHereAtAll").ok).toBe(false);
-    expect(validateStaffPassword("StrongStaffPass2026").ok).toBe(true);
+    expect(validateStaffPassword("StrongStaffPass2026").ok).toBe(false);
+    expect(validateStaffPassword("StrongStaffPass2026!").ok).toBe(true);
   });
 
   it("blocks cross-site CSRF origins, Sec-Fetch-Site: cross-site, and form content-types on cookie mutations", () => {

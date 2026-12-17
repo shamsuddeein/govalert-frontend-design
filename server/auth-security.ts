@@ -10,6 +10,10 @@ import crypto from "node:crypto";
 
 export const ADMIN_ACCESS_COOKIE = "ra_admin_access";
 export const ADMIN_REFRESH_COOKIE = "ra_admin_refresh";
+export const PUBLIC_ACCESS_COOKIE = "ra_access";
+export const PUBLIC_REFRESH_COOKIE = "ra_refresh";
+export const PUBLIC_ACCESS_TTL_SECONDS = 15 * 60;
+export const PUBLIC_REFRESH_TTL_SECONDS = 14 * 24 * 3600;
 export const ADMIN_ACCESS_TTL_SECONDS = 15 * 60; // 15 minutes
 export const ADMIN_REFRESH_TTL_SECONDS = 7 * 24 * 3600; // 7 days
 export const MFA_CHALLENGE_TTL_SECONDS = 5 * 60; // 5 minutes
@@ -69,6 +73,12 @@ export function validateJwtSecret(
   const isProd =
     options.isProduction ??
     (process.env.VERCEL_ENV === "production" || process.env.NODE_ENV === "production");
+  const freq = new Map<string, number>();
+  for (const ch of secret) freq.set(ch, (freq.get(ch) || 0) + 1);
+  const entropyPerChar = -[...freq.values()].reduce((sum, n) => { const q = n / secret.length; return sum + q * Math.log2(q); }, 0);
+  if (!(/^[0-9a-fA-F]{64,}$/.test(secret) || /^[A-Za-z0-9+/=_-]{43,}$/.test(secret)) && entropyPerChar * secret.length < 128 || /(.)\1{7,}/.test(secret) || /^(.{2,8})\1{3,}$/.test(secret)) {
+    return { ok: false, reason: "JWT_SECRET has insufficient estimated entropy. Generate a random 64-byte secret." };
+  }
   if (isProd) {
     if (uniqueChars < 12) {
       return {
@@ -193,6 +203,18 @@ export function buildClearAdminSessionCookies(secure: boolean): string[] {
   ];
 }
 
+export function buildPublicSessionCookies(accessToken: string, refreshToken: string, secure: boolean): string[] {
+  return [
+    serializeCookie(PUBLIC_ACCESS_COOKIE, accessToken, { maxAge: PUBLIC_ACCESS_TTL_SECONDS, path: "/api", httpOnly: true, secure, sameSite: "Lax" }),
+    serializeCookie(PUBLIC_REFRESH_COOKIE, refreshToken, { maxAge: PUBLIC_REFRESH_TTL_SECONDS, path: "/api", httpOnly: true, secure, sameSite: "Lax" }),
+  ];
+}
+export function buildClearPublicSessionCookies(secure: boolean): string[] {
+  return [
+    serializeCookie(PUBLIC_ACCESS_COOKIE, "", { maxAge: 0, path: "/api", httpOnly: true, secure, sameSite: "Lax" }),
+    serializeCookie(PUBLIC_REFRESH_COOKIE, "", { maxAge: 0, path: "/api", httpOnly: true, secure, sameSite: "Lax" }),
+  ];
+}
 export function appendSetCookies(headers: Headers, cookies: string[]): void {
   for (const c of cookies) {
     headers.append("Set-Cookie", c);
@@ -343,8 +365,8 @@ export function generateRecoveryCodes(count = 10): { plain: string[]; hashed: Re
   const plain: string[] = [];
   const hashed: RecoveryCodeEntry[] = [];
   for (let i = 0; i < count; i++) {
-    const raw = crypto.randomBytes(5).toString("hex").toUpperCase(); // 10 hex chars
-    const formatted = `${raw.slice(0, 5)}-${raw.slice(5)}`;
+    const raw = crypto.randomBytes(16).toString("hex").toUpperCase(); // 128-bit recovery code
+    const formatted = raw.match(/.{1,8}/g)!.join("-");
     const salt = crypto.randomBytes(8).toString("hex");
     const hash = crypto.createHash("sha256").update(`${salt}:${raw}`).digest("hex");
     plain.push(formatted);
@@ -358,7 +380,7 @@ export function consumeRecoveryCode(
   inputCode: string,
 ): { valid: boolean; updated: RecoveryCodeEntry[] } {
   const normalized = String(inputCode || "").toUpperCase().replace(/[^A-F0-9]/g, "");
-  if (normalized.length !== 10) return { valid: false, updated: entries };
+  if (normalized.length !== 10 && normalized.length !== 32) return { valid: false, updated: entries };
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];
     if (entry.usedAt) continue;
@@ -431,18 +453,16 @@ export function verifyMfaChallengeToken(token: string, jwtSecret: string): MfaCh
 // ─── Password Policy Helper ───────────────────────────────────────────────────
 
 export function validateStaffPassword(password: string): { ok: boolean; error?: string } {
-  if (!password || password.length < 12) {
-    return { ok: false, error: "Staff passwords must be at least 12 characters long." };
+  if (!password || password.length < 14) {
+    return { ok: false, error: "Staff passwords must be at least 14 characters long." };
   }
   if (password.length > 128) {
     return { ok: false, error: "Password must be at most 128 characters long." };
   }
-  if (!/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/\d/.test(password)) {
-    return {
-      ok: false,
-      error: "Staff passwords must include uppercase, lowercase, and at least one number.",
-    };
+  if (!/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/\d/.test(password) || !/[^A-Za-z0-9]/.test(password)) {
+    return { ok: false, error: "Staff passwords must include uppercase, lowercase, a number, and a symbol." };
   }
+  if (/(password|recruitment|admin|qwerty|letmein)/i.test(password)) return { ok: false, error: "Staff passwords must not contain common or site-related words." };
   return { ok: true };
 }
 

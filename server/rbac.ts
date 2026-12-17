@@ -172,7 +172,7 @@ export function isValidAdminRole(value: unknown): value is AdminRole {
  * Resolves the effective AdminRole for a staff account.
  * Owner guarantee: `isSuperuser === true` ALWAYS resolves to `super_admin` when no
  * explicit role row exists (and prevents accidental lockout).
- * Non-superuser staff default to `editor` if no explicit role row exists yet.
+ * Non-superuser staff default to `read_only` if no explicit role row exists yet.
  */
 export function resolveEffectiveAdminRole(params: {
   isSuperuser: boolean;
@@ -181,7 +181,7 @@ export function resolveEffectiveAdminRole(params: {
   if (params.storedRole && isValidAdminRole(params.storedRole)) {
     return params.storedRole;
   }
-  return params.isSuperuser ? "super_admin" : "editor";
+  return params.isSuperuser ? "super_admin" : "read_only";
 }
 
 export function getPermissionsForRole(role: AdminRole): AdminPermission[] {
@@ -287,7 +287,7 @@ export function resolveAdminRoutePermission(
 
   // Fail closed for any unknown /api/v1/admin/* path
   if (pathname.startsWith("/api/v1/admin/")) {
-    return m === "GET" ? "dashboard:read" : "roles:manage";
+    return "roles:manage";
   }
   return null;
 }

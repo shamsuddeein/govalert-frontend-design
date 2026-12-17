@@ -1,0 +1,114 @@
+// Shared security headers for the SSR/API entry (src/server.ts).
+// vercel.json mirrors these values for static/platform responses; keep both
+// in sync (securityHeaders.test.ts asserts the CSP match).
+//
+// CSP note: script-src/style-src still contain 'unsafe-inline'. That is not
+// removable from static config alone: TanStack Start emits inline hydration
+// scripts whose contents vary per route, and React/Radix emit inline style
+// attributes. Removing it safely needs per-request nonce plumbing through
+// the SSR renderer (script nonce + style nonce) and a report-only rollout.
+// Until then we tighten everything around it: no inline event handlers
+// (script-src-attr 'none'), no objects, no framing, restricted form/base,
+// and the two first-party inline scripts we controlled (theme init, GA
+// bootstrap) were moved out of inline HTML.
+
+export const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client https://www.googletagmanager.com https://va.vercel-scripts.com",
+  "script-src-attr 'none'",
+  "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
+  "style-src-attr 'unsafe-inline'",
+  "font-src 'self' data:",
+  "img-src 'self' data: blob: https:",
+  "connect-src 'self' https://accounts.google.com/gsi/ https://oauth2.googleapis.com https://www.google-analytics.com https://region1.google-analytics.com https://www.googletagmanager.com https://vitals.vercel-insights.com",
+  "worker-src 'self' blob:",
+  "manifest-src 'self'",
+  "media-src 'self' blob: data:",
+  "frame-src 'self' https://accounts.google.com/gsi/",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+  "upgrade-insecure-requests",
+].join("; ");
+
+export const PERMISSIONS_POLICY =
+  "camera=(), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=(), accelerometer=(), gyroscope=(), magnetometer=(), serial=(), hid=(), browsing-topics=(), interest-cohort=()";
+
+const SENSITIVE_PREFIXES = [
+  "/admin",
+  "/dashboard",
+  "/sign-in",
+  "/login",
+  "/register",
+  "/forgot-password",
+  "/unsubscribe",
+  "/api/auth",
+  "/api/v1/admin",
+  "/api/v1/auth",
+];
+
+export function isSensitivePath(pathname: string): boolean {
+  const path = pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname;
+  return SENSITIVE_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
+}
+
+/**
+ * Add security headers to a response without overriding stricter headers a
+ * handler already set (e.g. the media endpoint's `default-src 'none'; sandbox`
+ * CSP). Sensitive paths additionally get no-store + no-referrer so reset /
+ * session URLs are not cached or leaked via the Referer header.
+ */
+export function applySecurityHeaders(response: Response, requestUrl?: string): Response {
+  // Non-standard statuses (e.g. 101 Switching Protocols) cannot be rebuilt
+  // with the Response constructor; pass them through untouched.
+  if (response.status < 200 || response.status > 599) return response;
+  const headers = new Headers(response.headers);
+  let pathname = "/";
+  let isHttps = false;
+  try {
+    const url = new URL(requestUrl || "https://localhost/");
+    pathname = url.pathname;
+    isHttps = url.protocol === "https:";
+  } catch {
+    // Keep defaults.
+  }
+  const sensitive = isSensitivePath(pathname);
+
+  if (!headers.has("content-security-policy")) {
+    headers.set(
+      "content-security-policy",
+      isHttps
+        ? CONTENT_SECURITY_POLICY
+        : CONTENT_SECURITY_POLICY.replace("; upgrade-insecure-requests", ""),
+    );
+  }
+  if (!headers.has("x-content-type-options")) headers.set("x-content-type-options", "nosniff");
+  if (!headers.has("x-frame-options")) headers.set("x-frame-options", "DENY");
+  // Legacy XSS auditor is deprecated and can introduce its own issues; disable it.
+  if (!headers.has("x-xss-protection")) headers.set("x-xss-protection", "0");
+  if (!headers.has("permissions-policy")) headers.set("permissions-policy", PERMISSIONS_POLICY);
+  if (!headers.has("cross-origin-opener-policy")) {
+    // allow-popups keeps Google sign-in popup/iframe flows working.
+    headers.set("cross-origin-opener-policy", "same-origin-allow-popups");
+  }
+  if (isHttps && !headers.has("strict-transport-security")) {
+    headers.set("strict-transport-security", "max-age=63072000; includeSubDomains");
+  }
+  headers.set(
+    "referrer-policy",
+    sensitive ? "no-referrer" : headers.get("referrer-policy") || "strict-origin-when-cross-origin",
+  );
+  if (sensitive) {
+    headers.set("cache-control", "no-store");
+    if (!pathname.startsWith("/api/")) headers.set("x-robots-tag", "noindex, nofollow");
+  }
+  headers.delete("x-powered-by");
+
+  const nullBodyStatus = [204, 205, 304].includes(response.status);
+  return new Response(nullBodyStatus ? null : response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}

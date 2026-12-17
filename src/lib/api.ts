@@ -92,8 +92,9 @@ export interface ApiJobVerification {
 }
 
 export interface ApiAuthTokens {
+  // Access token only. The refresh token is an HttpOnly cookie and is
+  // never present in JSON or held by JS.
   access: string;
-  refresh: string;
 }
 
 export interface ApiUserProfile {
@@ -120,27 +121,87 @@ export function safeExternalUrl(raw?: string | null): string | null {
 }
 
 // ─── Auth helpers ──────────────────────────────────────────────────────────────
+//
+// Token storage (audit finding: public tokens in localStorage):
+// - Refresh token: HttpOnly cookie only. The server returns access-token
+//   JSON only; JS never receives, stores, or sends a refresh token.
+//   refreshToken()/logout() POST an empty body with
+//   `credentials: "include"` so the cookie does the work.
+// - Access token: memory + sessionStorage (tab-scoped, survives reload in
+//   the same tab, gone when the tab closes). Never localStorage.
+// - Legacy localStorage tokens: access is migrated once to sessionStorage,
+//   refresh is deleted without being replayed, so existing users keep
+//   their session for this tab without tokens staying persisted.
+// - A non-sensitive localStorage hint ("ra_has_session") only records that a
+//   session may exist, so a fresh tab can attempt one cookie refresh
+//   instead of every anonymous visit doing so. It carries no credential.
 
-function hasBrowserStorage(): boolean {
-  return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
+const ACCESS_SESSION_KEY = "recruitmentalert_access_token";
+const SESSION_HINT_KEY = "ra_has_session";
+const LEGACY_LOCAL_KEYS = [
+  "recruitmentalert_access_token",
+  "recruitmentalert_refresh_token",
+  "govalert_access_token",
+  "govalert_refresh_token",
+] as const;
+
+let memoryAccessToken: string | null = null;
+
+function browserStorage(kind: "localStorage" | "sessionStorage"): Storage | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window[kind];
+  } catch {
+    return null;
+  }
 }
 
-export const getAuthToken = (): string | null => {
-  if (!hasBrowserStorage()) return null;
+function purgeLegacyLocalTokens(migrate: boolean): void {
+  const local = browserStorage("localStorage");
+  if (!local) return;
   try {
-    return localStorage.getItem("recruitmentalert_access_token") || localStorage.getItem("govalert_access_token");
+    if (migrate) {
+      const legacyAccess =
+        local.getItem("recruitmentalert_access_token") || local.getItem("govalert_access_token");
+      const legacyRefresh =
+        local.getItem("recruitmentalert_refresh_token") || local.getItem("govalert_refresh_token");
+      if (legacyAccess && !memoryAccessToken) {
+        memoryAccessToken = legacyAccess;
+        browserStorage("sessionStorage")?.setItem(ACCESS_SESSION_KEY, legacyAccess);
+      }
+      // Legacy refresh tokens are purged below, never migrated or replayed:
+      // renewal is cookie-only now. The hint still lets a fresh tab try one
+      // cookie refresh.
+      if (legacyAccess || legacyRefresh) local.setItem(SESSION_HINT_KEY, "1");
+    }
+    for (const key of LEGACY_LOCAL_KEYS) local.removeItem(key);
   } catch {
-    return null;
+    // storage unavailable
   }
+}
+
+// Clean up persisted tokens from older builds as soon as this module loads
+// in the browser, even if no auth call happens on this page.
+purgeLegacyLocalTokens(true);
+
+export const getAuthToken = (): string | null => {
+  purgeLegacyLocalTokens(true);
+  if (memoryAccessToken) return memoryAccessToken;
+  try {
+    memoryAccessToken = browserStorage("sessionStorage")?.getItem(ACCESS_SESSION_KEY) || null;
+  } catch {
+    memoryAccessToken = null;
+  }
+  return memoryAccessToken;
 };
 
+/**
+ * @deprecated Refresh tokens are HttpOnly-cookie only and never held by JS.
+ * Kept for call-site compatibility; purges legacy storage, returns null.
+ */
 export const getRefreshToken = (): string | null => {
-  if (!hasBrowserStorage()) return null;
-  try {
-    return localStorage.getItem("recruitmentalert_refresh_token") || localStorage.getItem("govalert_refresh_token");
-  } catch {
-    return null;
-  }
+  purgeLegacyLocalTokens(true);
+  return null;
 };
 
 export const getAuthHeaders = (): Record<string, string> => {
@@ -152,31 +213,55 @@ export const getAuthHeaders = (): Record<string, string> => {
   return headers;
 };
 
-export const setAuthTokens = (tokens: ApiAuthTokens) => {
-  if (!hasBrowserStorage()) return;
+function setAccessToken(access: string): void {
+  memoryAccessToken = access || null;
   try {
-    localStorage.setItem("recruitmentalert_access_token", tokens.access);
-    localStorage.setItem("recruitmentalert_refresh_token", tokens.refresh);
+    const session = browserStorage("sessionStorage");
+    if (access) session?.setItem(ACCESS_SESSION_KEY, access);
+    else session?.removeItem(ACCESS_SESSION_KEY);
+    if (access) browserStorage("localStorage")?.setItem(SESSION_HINT_KEY, "1");
   } catch {
-    // storage unavailable
+    // storage unavailable; memory copy still works for this page
   }
+  purgeLegacyLocalTokens(false);
+}
+
+export const setAuthTokens = (tokens: ApiAuthTokens) => {
+  // Access token only. Any refresh field in a legacy response is ignored:
+  // renewal is via the HttpOnly cookie.
+  setAccessToken(tokens.access);
 };
 
 export const clearAuthTokens = () => {
-  if (!hasBrowserStorage()) return;
+  memoryAccessToken = null;
   try {
-    localStorage.removeItem("recruitmentalert_access_token");
-    localStorage.removeItem("recruitmentalert_refresh_token");
-    // Legacy keys are still read as fallback — clear them too, or
-    // logout silently keeps the old session alive.
-    localStorage.removeItem("govalert_access_token");
-    localStorage.removeItem("govalert_refresh_token");
+    browserStorage("sessionStorage")?.removeItem(ACCESS_SESSION_KEY);
+    browserStorage("localStorage")?.removeItem(SESSION_HINT_KEY);
   } catch {
     // storage unavailable
   }
+  purgeLegacyLocalTokens(false);
 };
 
 export const isAuthenticated = (): boolean => Boolean(getAuthToken());
+
+/**
+ * Restore a session in a fresh tab: if no access token is held but a prior
+ * login left the session hint, try one cookie refresh. Returns the access
+ * token or null.
+ */
+export async function restoreSession(): Promise<string | null> {
+  const existing = getAuthToken();
+  if (existing) return existing;
+  let hinted = false;
+  try {
+    hinted = browserStorage("localStorage")?.getItem(SESSION_HINT_KEY) === "1";
+  } catch {
+    hinted = false;
+  }
+  if (!hinted) return null;
+  return api.refreshToken();
+}
 
 // Shared in-flight refresh promise so concurrent 401 requests coalesce
 // into a single refresh call and all retry cleanly.
@@ -206,6 +291,8 @@ async function request<T>(
     const url = `${baseUrl}${endpoint}`;
     const res = await fetch(url, {
       ...options,
+      // Send HttpOnly auth cookies (refresh/session) with every API call.
+      credentials: options.credentials ?? "include",
       headers,
       signal: controller.signal,
     });
@@ -231,6 +318,7 @@ async function request<T>(
           delete cleanHeaders["Authorization"];
           const retryRes = await fetch(url, {
             ...options,
+            credentials: options.credentials ?? "include",
             headers: cleanHeaders,
           });
           if (retryRes.ok) {
@@ -532,6 +620,7 @@ export const api = {
     try {
       const res = await fetch(`${AUTH_BASE}/register/`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name, email, password }),
       });
@@ -553,7 +642,9 @@ export const api = {
         return { error: "Failed to create account. Please try again." };
       }
       setAuthTokens(data);
-      return { tokens: data };
+      // Never hand the refresh token back to callers; it stays in memory /
+      // the HttpOnly cookie only.
+      return { tokens: { access: data.access } };
     } catch (err: any) {
       return { error: "Network error. Please check your connection." };
     }
@@ -563,6 +654,7 @@ export const api = {
     try {
       const res = await fetch(`${AUTH_BASE}/token/`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
       });
@@ -582,7 +674,7 @@ export const api = {
         return { error: "Invalid response from server. Please try again." };
       }
       setAuthTokens(data);
-      return { tokens: data };
+      return { tokens: { access: data.access } };
     } catch (err: any) {
       return { error: "Network error. Please check your connection." };
     }
@@ -602,6 +694,7 @@ export const api = {
       try {
         const res = await fetch(url, {
           method: "POST",
+          credentials: "include",
           headers: {
             "Content-Type": "application/json",
             "Accept": "application/json",
@@ -626,7 +719,7 @@ export const api = {
           continue;
         }
         setAuthTokens(data);
-        return { tokens: data, user: data.user };
+        return { tokens: { access: data.access }, user: data.user };
       } catch (err: any) {
         lastError = err?.message || "Failed to reach authentication server";
       }
@@ -636,17 +729,16 @@ export const api = {
   },
 
   refreshToken: async (): Promise<string | null> => {
-    const refresh = getRefreshToken();
-    if (!refresh) return null;
+    // Cookie-only refresh: empty body, credentials included (request()
+    // sets credentials: "include"). JS never sends a refresh token.
+    purgeLegacyLocalTokens(true);
     const res = await request<{ access: string }>(
       "/token/refresh/",
-      { method: "POST", body: JSON.stringify({ refresh }) },
+      { method: "POST", body: JSON.stringify({}) },
       AUTH_BASE
     );
     if (res?.access) {
-      if (hasBrowserStorage()) {
-        try { localStorage.setItem("recruitmentalert_access_token", res.access); } catch { /* ignore */ }
-      }
+      setAccessToken(res.access);
       return res.access;
     }
     return null;
@@ -668,6 +760,7 @@ export const api = {
     try {
       const response = await fetch(`${AUTH_BASE}/password/change/`, {
         method: "POST",
+        credentials: "include",
         headers: getAuthHeaders(),
         body: JSON.stringify({ old_password, new_password }),
       });
@@ -675,8 +768,8 @@ export const api = {
       if (!response.ok) {
         return { ok: false, error: data?.detail || "Could not update password. Please verify your current password." };
       }
-      if (data?.access && data?.refresh) {
-        setAuthTokens({ access: data.access, refresh: data.refresh });
+      if (data?.access) {
+        setAuthTokens({ access: data.access });
       }
       return { ok: true };
     } catch {
@@ -688,6 +781,7 @@ export const api = {
     try {
       const response = await fetch(`${AUTH_BASE}/password-reset/request/`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email }),
       });
@@ -705,6 +799,7 @@ export const api = {
     try {
       const response = await fetch(`${AUTH_BASE}/password-reset/confirm/`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token, new_password }),
       });
@@ -728,6 +823,7 @@ export const api = {
     try {
       const response = await fetch(`${API_BASE}/contact`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
@@ -749,6 +845,7 @@ export const api = {
     try {
       const response = await fetch(`${AUTH_BASE}/me/`, {
         method: "DELETE",
+        credentials: "include",
         headers: getAuthHeaders(),
       });
       const data = await response.json().catch(() => null);
@@ -763,16 +860,37 @@ export const api = {
   },
 
   logout: async () => {
-    const refresh = getRefreshToken();
-    if (getAuthToken() || refresh) {
-      await request("/logout/", { method: "POST", body: JSON.stringify({ refresh: refresh || "" }) }, AUTH_BASE);
-    }
+    // Always call logout with an empty body and credentials included so
+    // the server can revoke the HttpOnly-cookie session.
+    await request("/logout/", { method: "POST", body: JSON.stringify({}) }, AUTH_BASE);
     clearAuthTokens();
+  },
+
+  // Unsubscribe links land on a confirmation page (GET must not act, so
+  // mail scanners/prefetch cannot unsubscribe anyone); only this explicit
+  // POST, from a user click, performs the unsubscribe.
+  confirmUnsubscribe: async (token: string, email?: string): Promise<{ ok: boolean; detail?: string }> => {
+    try {
+      const response = await fetch(`${API_BASE}/unsubscribe`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(email ? { token, email } : { token }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        return { ok: false, detail: data?.detail || "This unsubscribe link is invalid or expired." };
+      }
+      return { ok: Boolean(data?.ok ?? true), detail: data?.detail };
+    } catch {
+      return { ok: false, detail: "Could not reach the server. Please try again." };
+    }
   },
 
   subscribeKeyword: async (email: string, queryText: string): Promise<{ detail: string; email: string; query_text: string }> => {
     const response = await fetch(`${API_BASE}/keyword-subscriptions/`, {
       method: "POST",
+      credentials: "include",
       headers: getAuthHeaders(),
       body: JSON.stringify({ email, query_text: queryText }),
     });
@@ -785,7 +903,7 @@ export const api = {
 
   fetchVapidKey: async (): Promise<{ public_key: string } | null> => {
     try {
-      const response = await fetch(`${API_BASE}/push/vapid-key/`);
+      const response = await fetch(`${API_BASE}/push/vapid-key/`, { credentials: "include" });
       if (!response.ok) return null;
       return await response.json();
     } catch {
@@ -797,6 +915,7 @@ export const api = {
     try {
       const response = await fetch(`${API_BASE}/push/subscribe/`, {
         method: "POST",
+        credentials: "include",
         headers: getAuthHeaders(),
         body: JSON.stringify(payload),
       });

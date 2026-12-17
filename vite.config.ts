@@ -16,7 +16,10 @@ export default defineConfig({
     server: { entry: "server" },
   },
   vite: {
-    envPrefix: ['VITE_', 'NEXT_PUBLIC_'],
+    // Only VITE_* vars are exposed to the browser bundle. NEXT_PUBLIC_* was
+    // removed so a secret accidentally given that prefix cannot ship to
+    // clients; public values must use VITE_* names (see .env.example).
+    envPrefix: ['VITE_'],
     build: {
       rollupOptions: {
         output: {
