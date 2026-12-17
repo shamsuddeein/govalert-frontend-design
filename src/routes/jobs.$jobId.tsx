@@ -15,7 +15,6 @@ import { ShareButtons } from "../components/ShareButtons";
 import { linkifyText } from "../components/linkifyText";
 import { structuredJobDescriptions, jobPositionSummaries } from "../lib/jobStructuredContent";
 import { sanitizeEarlyOfficialLinks } from "../lib/jobBodySanitize";
-import { extractFinalApplicationLinks } from "../lib/finalApplicationLinks";
 import { jobSlug, extractJobRef } from "../lib/jobSlug";
 import { advertStatesApplicationFree, classifyInstitution, detectApplicationMethod } from "../lib/jobTruth";
 import { isNationwideScope, jobPostalAddress, normalizeDatePosted, normalizeValidThrough } from "../lib/jobPostingSchema";
@@ -739,16 +738,6 @@ function JobDetailPage() {
     })),
   };
 
-  // Distinct application routes named in the body (teaching vs
-  // non-teaching forms, per-track careers links, employer email) are
-  // listed only in the final section, since early body copy no longer
-  // names external domains/links.
-  const finalBodyLinks = extractFinalApplicationLinks(
-    [structuredDescription, structuredJobDescriptions[job.ref], job.requirements]
-      .filter(Boolean)
-      .join("\n"),
-    [safeApplyHref, safeSourceHref, primaryActionHref],
-  );
   const finalBodyEmails = [
     ...new Set(
       [...[structuredDescription, structuredJobDescriptions[job.ref], job.requirements].filter(Boolean).join("\n").matchAll(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g)]
@@ -1001,7 +990,7 @@ function JobDetailPage() {
             {!isClosed && appMethod.method === "online-and-paper" && (
               <p className="text-xs leading-relaxed text-muted-foreground">
                 <strong className="font-semibold text-foreground">Online form + hard copies:</strong>{" "}
-                Complete the correct form in the application links below, then submit your hard copies to the address in Recruitment Details above. Both steps are required.
+                Complete the official form using the Apply button above, then submit your hard copies to the address in Recruitment Details above. Both steps are required.
               </p>
             )}
             {!isClosed && appMethod.method === "email" && (
@@ -1059,25 +1048,6 @@ function JobDetailPage() {
                 ))}
                 . Follow the steps above.
               </p>
-            )}
-            {!isClosed && finalBodyLinks.length > 0 && !(appMethod.method === "google-form" && !appMethod.hasDistinctOfficialSource) && (
-              <div className="text-xs leading-relaxed text-muted-foreground">
-                <strong className="font-semibold text-foreground">Application links from the advert:</strong>
-                <span className="mt-1.5 flex flex-wrap gap-x-5 gap-y-1">
-                  {finalBodyLinks.map((link) => (
-                    <a
-                      key={link.href}
-                      data-analytics-event="apply_click" data-job-slug={canonicalSlug} data-job-category={job.category || ""}
-                      href={link.href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="font-semibold text-primary hover:underline underline-offset-2"
-                    >
-                      {link.label} ›
-                    </a>
-                  ))}
-                </span>
-              </div>
             )}
           </div>
         </div>
