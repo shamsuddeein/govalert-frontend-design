@@ -4979,7 +4979,6 @@ if (
       const approveCheck = validateOfficialSourceUrl(toApprove.sourceUrl, approveDomains);
       if (!approveCheck.ok) return jsonResponse({ error: approveCheck.error }, 400);
       const trustOk = (toApprove?.trustScore ?? 0) >= 90;
-      const wasApproved = toApprove.status === "APPROVED";
       const now = new Date().toISOString();
       const approvePatch: Record<string, any> = {
         status: "APPROVED",
@@ -4999,7 +4998,9 @@ if (
       let notifications: NotificationDispatchResult | null = null;
       if (alertRow) {
         telegram = await broadcastOnce(alertRow.id, alertRow.title, agencyName, jobPageUrl(alertRow.id, alertRow.title), alertRow.trustScore, alertRow.deadline, false, actor, ip);
-        if (!wasApproved) notifications = await dispatchJobNotifications(alertRow, agencyName, actor, ip);
+        // Deduped by (user_id, alert_id): re-approving an already-approved
+        // alert backfills notifications for users who never got one.
+        if (body.notify_subscribers !== false) notifications = await dispatchJobNotifications(alertRow, agencyName, actor, ip);
       }
       await recordAdminAudit("ALERT_APPROVED", `alert:${id}`, actor, ip);
 
@@ -5315,14 +5316,25 @@ if (
       updateData.updatedAt = new Date().toISOString();
       await db.update(alerts).set(updateData).where(eq(alerts.id, id));
       await recordAdminAudit("ALERT_UPDATED", `alert:${id} status:${nextStatus}`, currentStaffAuth?.username || "admin", clientIp(request));
-      if (existing.status !== "APPROVED" && nextStatus === "APPROVED") {
+      // Edit Save on an APPROVED alert must also dispatch: jobs first
+      // created without notify would otherwise never reach dashboards.
+      // dispatchJobNotifications is deduped by (user_id, alert_id) and
+      // UNIQUE(alert_id, email), so re-saving never double-notifies;
+      // it only backfills users/subscribers who have no record yet.
+      let notifications: NotificationDispatchResult | null = null;
+      if (nextStatus === "APPROVED" && body.notify_subscribers !== false) {
         const mergedAlert: any = { ...existing, ...updateData, id };
         let patchAgencyName = "Federal Agency";
         if (mergedAlert.agencyId) {
           const [agencyRow] = await db.select().from(agencies).where(eq(agencies.id, mergedAlert.agencyId)).limit(1);
           if (agencyRow) patchAgencyName = agencyRow.name;
         }
-        await dispatchJobNotifications(mergedAlert, patchAgencyName);
+        notifications = await dispatchJobNotifications(
+          mergedAlert,
+          patchAgencyName,
+          currentStaffAuth?.username || "admin",
+          clientIp(request),
+        );
       }
       const [a] = await db
         .select({
@@ -5405,6 +5417,7 @@ if (
         agency_id: a.agencyId || null,
         report_count: 0,
         created_at: a.createdAt,
+        notifications,
         recruitment_event: null,
       });
     } catch (err: any) {
