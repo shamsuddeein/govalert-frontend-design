@@ -179,6 +179,24 @@ export interface AdminAlertStats {
   oldest_pending_age_hours: number;
 }
 
+export interface AdminDomainVerification {
+  id: number;
+  agency_id: number;
+  agency_name: string;
+  agency_acronym: string;
+  agency_slug: string;
+  domain: string;
+  status: "pending" | "approved" | "rejected" | "revoked";
+  submitted_by: string;
+  submitted_at: string;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  evidence_url: string | null;
+  evidence_notes: string | null;
+  reason: string | null;
+  updated_at: string;
+}
+
 export interface AdminAgency {
   id: number;
   name: string;
@@ -797,6 +815,61 @@ export const adminApi = {
     return adminRequest<{ detail: string; is_active: boolean }>(`/agencies/${id}/`, {
       method: "DELETE",
     }) as Promise<{ detail: string; is_active: boolean }>;
+  },
+
+  // Independent Domain Verification
+  getDomainVerifications: async (params?: {
+    status?: string;
+    agency_id?: number;
+  }): Promise<{
+    results: AdminDomainVerification[];
+    count: number;
+    counts: { pending: number; approved: number; rejected: number; revoked: number };
+  }> => {
+    const q = new URLSearchParams();
+    if (params?.status) q.set("status", params.status);
+    if (params?.agency_id) q.set("agency_id", String(params.agency_id));
+    const res = await adminRequest<{
+      results: AdminDomainVerification[];
+      count: number;
+      counts: { pending: number; approved: number; rejected: number; revoked: number };
+    }>(`/domain-verifications/?${q.toString()}`);
+    return res || { results: [], count: 0, counts: { pending: 0, approved: 0, rejected: 0, revoked: 0 } };
+  },
+
+  submitAgencyDomain: async (
+    agencyId: number,
+    data: { domain: string; evidence_url?: string; evidence_notes?: string }
+  ): Promise<{ detail: string; verification: { id: number; agency_id: number; domain: string; status: string } }> => {
+    const res = await adminRequest<{
+      detail: string;
+      verification: { id: number; agency_id: number; domain: string; status: string };
+    }>(`/agencies/${agencyId}/domains/`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  reviewDomainVerification: async (
+    verificationId: number,
+    data: {
+      status: "approved" | "rejected" | "revoked";
+      reason?: string;
+      evidence_url?: string;
+      evidence_notes?: string;
+    }
+  ): Promise<{ detail: string; official_domains: string[] }> => {
+    const res = await adminRequest<{ detail: string; official_domains: string[] }>(
+      `/domain-verifications/${verificationId}/review/`,
+      {
+        method: "POST",
+        body: JSON.stringify(data),
+      }
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
   },
 
   // Portals

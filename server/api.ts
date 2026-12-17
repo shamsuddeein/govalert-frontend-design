@@ -39,6 +39,15 @@ import {
   type RecoveryCodeEntry,
 } from "./auth-security";
 import {
+  addApprovedDomain,
+  extractCandidateDomainFromSourceUrl,
+  normalizeOfficialDomainCandidate,
+  removeApprovedDomain,
+  VALID_DOMAIN_STATUSES,
+  VALID_REVIEW_TRANSITIONS,
+  type DomainVerificationStatus,
+} from "./domain-verification";
+import {
   ensureContentMigrated,
   extractRasterFromSvgWrapper,
   getMedia,
@@ -481,8 +490,11 @@ function validateOfficialSourceUrl(rawUrl: unknown, officialDomains: string[]): 
   }
   const domains = officialDomains.map((d) => d.toLowerCase().replace(/^www\./, "").trim()).filter(Boolean);
   const matched = [...domains, ...SHARED_OFFICIAL_HOSTS].some((d) => host === d || host.endsWith("." + d));
-  if (domains.length > 0 && !matched) {
-    return { ok: false, error: `Source host ${host} does not match this agency's registered official domains (${domains.join(", ")}). Register the domain on the agency first if it is genuinely official.` };
+  if (!matched) {
+    if (domains.length > 0) {
+      return { ok: false, error: `Source host ${host} does not match this agency's registered official domains (${domains.join(", ")}). Submit and approve the domain in Agency Domain Verification first if it is genuinely official.` };
+    }
+    return { ok: false, error: `This agency has no approved official domains yet (source host: ${host}). Save as a PENDING draft and have an authorized administrator approve the domain in Agency Domain Verification before publishing.` };
   }
   return { ok: true, url, domainMatched: matched };
 }
@@ -724,6 +736,28 @@ async function ensureAdminSecurityTables(): Promise<boolean> {
           )`,
           args: [],
         },
+        {
+          sql: `CREATE TABLE IF NOT EXISTS agency_domain_verifications (
+            id integer PRIMARY KEY AUTOINCREMENT,
+            agency_id integer NOT NULL,
+            domain text NOT NULL,
+            status text NOT NULL DEFAULT 'pending',
+            submitted_by text NOT NULL,
+            submitted_at text NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            reviewed_by text,
+            reviewed_at text,
+            evidence_url text,
+            evidence_notes text,
+            reason text,
+            updated_at text NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(agency_id, domain)
+          )`,
+          args: [],
+        },
+        {
+          sql: "CREATE INDEX IF NOT EXISTS idx_adv_agency_status ON agency_domain_verifications(agency_id, status)",
+          args: [],
+        },
       ]);
       return true;
     })().catch((err) => {
@@ -733,6 +767,57 @@ async function ensureAdminSecurityTables(): Promise<boolean> {
     });
   }
   return adminSecurityTablesPromise;
+}
+
+async function submitPendingDomainVerification(params: {
+  agencyId: number;
+  rawDomain: string;
+  submittedBy: string;
+  evidenceUrl?: string | null;
+  evidenceNotes?: string | null;
+}): Promise<{ ok: true; domain: string; status: DomainVerificationStatus; id: number } | { ok: false; error: string }> {
+  const norm = normalizeOfficialDomainCandidate(params.rawDomain);
+  if (!norm.ok) return norm;
+  await ensureAdminSecurityTables();
+  const domain = norm.domain;
+  const nowIso = new Date().toISOString();
+  const evidenceUrl = params.evidenceUrl ? String(params.evidenceUrl).trim().slice(0, 500) : null;
+  const evidenceNotes = params.evidenceNotes ? String(params.evidenceNotes).trim().slice(0, 1000) : null;
+
+  const existing = await client.execute({
+    sql: "SELECT id, status FROM agency_domain_verifications WHERE agency_id = ? AND domain = ? LIMIT 1",
+    args: [params.agencyId, domain],
+  });
+  const row: any = existing.rows[0];
+  if (row) {
+    if (String(row.status) === "approved") {
+      return { ok: true, domain, status: "approved", id: Number(row.id) };
+    }
+    await client.execute({
+      sql: `UPDATE agency_domain_verifications
+            SET status = 'pending',
+                submitted_by = ?,
+                submitted_at = ?,
+                reviewed_by = NULL,
+                reviewed_at = NULL,
+                evidence_url = COALESCE(?, evidence_url),
+                evidence_notes = COALESCE(?, evidence_notes),
+                reason = NULL,
+                updated_at = ?
+            WHERE id = ?`,
+      args: [params.submittedBy, nowIso, evidenceUrl, evidenceNotes, nowIso, Number(row.id)],
+    });
+    return { ok: true, domain, status: "pending", id: Number(row.id) };
+  }
+
+  const inserted = await client.execute({
+    sql: `INSERT INTO agency_domain_verifications
+            (agency_id, domain, status, submitted_by, submitted_at, evidence_url, evidence_notes, updated_at)
+          VALUES (?, ?, 'pending', ?, ?, ?, ?, ?)
+          RETURNING id`,
+    args: [params.agencyId, domain, params.submittedBy, nowIso, evidenceUrl, evidenceNotes, nowIso],
+  });
+  return { ok: true, domain, status: "pending", id: Number((inserted.rows[0] as any)?.id || 0) };
 }
 
 async function verifyPassword(password: string, encoded: string): Promise<boolean> {
@@ -4602,6 +4687,7 @@ if (
       let agencyName = String(body.custom_agency_name || "").trim() || "Federal Agency";
       let agencyAcronym = String(body.custom_agency_acronym || "").trim() || "MDA";
       let officialDomains: string[] = [];
+      let pendingDomainSubmitted: string | null = null;
 
       if (agencyId) {
         const [agencyRow] = await db.select().from(agencies).where(eq(agencies.id, agencyId)).limit(1);
@@ -4612,6 +4698,8 @@ if (
         }
       } else if (String(body.custom_agency_name || "").trim()) {
         // Persist custom/external agency so the alert doesn't lose its agency on reload.
+        // Security rule: custom agencies NEVER self-certify official domains from source_url.
+        // Any candidate hostname is queued as 'pending' for independent admin verification.
         const customName = String(body.custom_agency_name).trim();
         const customAcronym = String(body.custom_agency_acronym || customName.slice(0, 12)).trim();
         const customSlug = slugifyClean(customAcronym || customName) || `agency-${Date.now()}`;
@@ -4626,11 +4714,6 @@ if (
           agencyAcronym = existingCustom[0].acronym;
           officialDomains = parseOfficialDomains(existingCustom[0].officialDomains);
         } else {
-          let initialDomains: string[] = [];
-          try {
-            const u = new URL(String(body.source_url || "").trim());
-            if (u.protocol === "https:") initialDomains = [u.hostname.toLowerCase().replace(/^www\./, "")];
-          } catch { /* optional */ }
           const [createdAg] = await db
             .insert(agencies)
             .values({
@@ -4639,7 +4722,7 @@ if (
               slug: customSlug,
               category: String(body.custom_category || "OTHER").trim(),
               description: "",
-              officialDomains: JSON.stringify(initialDomains),
+              officialDomains: "[]",
               isActive: true,
               logoUrl: "",
               subscriberCount: 0,
@@ -4656,7 +4739,21 @@ if (
             agencyId = createdAg.id;
             agencyName = createdAg.name;
             agencyAcronym = createdAg.acronym;
-            officialDomains = initialDomains;
+            officialDomains = [];
+            const candidate = extractCandidateDomainFromSourceUrl(body.source_url);
+            if (candidate) {
+              const submitted = await submitPendingDomainVerification({
+                agencyId: createdAg.id,
+                rawDomain: candidate,
+                submittedBy: currentStaffAuth?.username || "admin",
+                evidenceUrl: String(body.source_url || "").trim(),
+                evidenceNotes: "Auto-queued from custom agency alert submission; requires independent verification before publishing.",
+              });
+              if (submitted.ok) {
+                pendingDomainSubmitted = submitted.domain;
+                await recordAdminAudit("AGENCY_DOMAIN_SUBMITTED", `agency:${createdAg.id} domain:${submitted.domain} source:custom_alert`, currentStaffAuth?.username || "admin", clientIp(request));
+              }
+            }
           }
         }
       }
@@ -4783,6 +4880,7 @@ if (
       return jsonResponse({
         detail: isVerified ? "Job post created and verified." : "Job post created. It is not labelled verified until approved with a trust score of 90 or more.",
         domain_review_needed: domainReviewNeeded,
+        pending_domain_verification: pendingDomainSubmitted,
         telegram,
         notifications,
         alert: {
@@ -4941,9 +5039,15 @@ if (
         if (!parsed.ok) return jsonResponse({ error: parsed.error }, 400);
         parsedLogo = parsed;
       }
-      const officialDomains = Array.isArray(body.official_domains)
-        ? JSON.stringify(body.official_domains.map((d: unknown) => String(d).trim()).filter(Boolean))
-        : JSON.stringify(parseOfficialDomains(String(body.official_domains || "")));
+      // Submitted domains are NEVER self-approved on agency creation.
+      // They are recorded as 'pending' in agency_domain_verifications for independent review.
+      const submittedDomainInputs = Array.isArray(body.official_domains)
+        ? body.official_domains.map((d: unknown) => String(d).trim()).filter(Boolean)
+        : parseOfficialDomains(String(body.official_domains || ""));
+      for (const candidate of submittedDomainInputs) {
+        const check = normalizeOfficialDomainCandidate(candidate);
+        if (!check.ok) return jsonResponse({ error: check.error }, 400);
+      }
 
       let logoUrl = rawLogoUrl;
       if (parsedLogo) {
@@ -4959,7 +5063,7 @@ if (
           slug,
           category,
           description,
-          officialDomains,
+          officialDomains: "[]",
           isActive: true,
           // Live tables have no column defaults, so supply every NOT NULL column.
           logoUrl,
@@ -4974,13 +5078,29 @@ if (
         })
         .returning();
 
+      const pendingDomains: string[] = [];
+      if (created && submittedDomainInputs.length > 0) {
+        const actor = currentStaffAuth?.username || "admin";
+        for (const candidate of submittedDomainInputs) {
+          const res = await submitPendingDomainVerification({
+            agencyId: created.id,
+            rawDomain: candidate,
+            submittedBy: actor,
+            evidenceUrl: createPortalUrl || null,
+            evidenceNotes: String(body.domain_evidence_notes || "Submitted during agency creation; awaiting independent verification.").trim(),
+          });
+          if (res.ok) pendingDomains.push(res.domain);
+        }
+      }
+
       // A Portal URL on create lands in the portals table, the same place
       // the public agency endpoints read it from.
       if (created && createPortalUrl) {
         await db.insert(portals).values(newPortalValues(name, createPortalUrl, created.id));
       }
+      await recordAdminAudit("AGENCY_CREATED", `agency:${created?.id} slug:${slug} pending_domains:${pendingDomains.join(",")}`, currentStaffAuth?.username || "admin", clientIp(request));
 
-      return jsonResponse(created, 201);
+      return jsonResponse({ ...created, pending_domains: pendingDomains }, 201);
     } catch (err: any) {
       return serverError(err);
     }
@@ -5000,14 +5120,34 @@ if (
       }
       if (body.category !== undefined) updateData.category = body.category;
       if (body.description !== undefined) updateData.description = body.description;
+      const queuedPendingDomains: string[] = [];
       if (body.official_domains !== undefined) {
-        // Keep the stored format as a JSON array string, e.g.
-        // '["customs.gov.ng", "updates.customs.gov.ng"]'.
-        updateData.officialDomains = JSON.stringify(
-          Array.isArray(body.official_domains)
-            ? body.official_domains.map((d: unknown) => String(d).trim()).filter(Boolean)
-            : parseOfficialDomains(String(body.official_domains))
+        // Security rule: PATCH /admin/agencies/:id never directly writes unverified
+        // official_domains. Any new domain not already approved is queued as 'pending'
+        // in agency_domain_verifications for independent review.
+        const [existingAgencyForDomains] = await db.select().from(agencies).where(eq(agencies.id, id)).limit(1);
+        const alreadyApproved = new Set(
+          parseOfficialDomains(existingAgencyForDomains?.officialDomains || "[]").map((d) => d.toLowerCase()),
         );
+        const incoming = Array.isArray(body.official_domains)
+          ? body.official_domains.map((d: unknown) => String(d).trim()).filter(Boolean)
+          : parseOfficialDomains(String(body.official_domains));
+        for (const candidate of incoming) {
+          const check = normalizeOfficialDomainCandidate(candidate);
+          if (!check.ok) return jsonResponse({ error: check.error }, 400);
+          if (!alreadyApproved.has(check.domain)) {
+            const sub = await submitPendingDomainVerification({
+              agencyId: id,
+              rawDomain: check.domain,
+              submittedBy: currentStaffAuth?.username || "admin",
+              evidenceUrl: body.domain_evidence_url ? String(body.domain_evidence_url).trim() : null,
+              evidenceNotes: body.domain_evidence_notes ? String(body.domain_evidence_notes).trim() : "Submitted via agency edit form; awaiting independent approval.",
+            });
+            if (sub.ok && sub.status === "pending") {
+              queuedPendingDomains.push(sub.domain);
+            }
+          }
+        }
       }
       if (body.is_active !== undefined) updateData.isActive = Boolean(body.is_active);
       if (body.vetted_score !== undefined) updateData.vettedScore = body.vetted_score;
@@ -5054,7 +5194,193 @@ if (
 
       const [updated] = await db.select().from(agencies).where(eq(agencies.id, id)).limit(1);
       if (!updated) return jsonResponse({ error: "Agency not found" }, 404);
-      return jsonResponse(updated);
+      await recordAdminAudit("AGENCY_UPDATED", `agency:${id} queued_domains:${queuedPendingDomains.join(",")}`, currentStaffAuth?.username || "admin", clientIp(request));
+      return jsonResponse({ ...updated, pending_domains_submitted: queuedPendingDomains });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  // ─── 10b. Independent Agency Domain Verification Workflow ───────────────────
+  if (pathname === "/api/v1/admin/domain-verifications" && method === "GET") {
+    try {
+      await ensureAdminSecurityTables();
+      const statusFilter = (url.searchParams.get("status") || "").toLowerCase().trim();
+      const agencyIdFilter = url.searchParams.get("agency_id") ? parseInt(url.searchParams.get("agency_id")!, 10) : null;
+      if (statusFilter && statusFilter !== "all" && !(VALID_DOMAIN_STATUSES as readonly string[]).includes(statusFilter)) {
+        return jsonResponse({ error: `Invalid domain verification status: ${statusFilter}` }, 400);
+      }
+      const rowsRes = await client.execute({
+        sql: `SELECT v.*, a.name AS agency_name, a.acronym AS agency_acronym, a.slug AS agency_slug
+              FROM agency_domain_verifications v
+              LEFT JOIN agencies a ON a.id = v.agency_id
+              ORDER BY CASE v.status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 WHEN 'revoked' THEN 2 ELSE 3 END,
+                       v.updated_at DESC`,
+        args: [],
+      });
+      const allRows = (rowsRes.rows as any[]).map((r) => ({
+        id: Number(r.id),
+        agency_id: Number(r.agency_id),
+        agency_name: String(r.agency_name || ""),
+        agency_acronym: String(r.agency_acronym || ""),
+        agency_slug: String(r.agency_slug || ""),
+        domain: String(r.domain),
+        status: String(r.status) as DomainVerificationStatus,
+        submitted_by: String(r.submitted_by || ""),
+        submitted_at: String(r.submitted_at || ""),
+        reviewed_by: r.reviewed_by ? String(r.reviewed_by) : null,
+        reviewed_at: r.reviewed_at ? String(r.reviewed_at) : null,
+        evidence_url: r.evidence_url ? String(r.evidence_url) : null,
+        evidence_notes: r.evidence_notes ? String(r.evidence_notes) : null,
+        reason: r.reason ? String(r.reason) : null,
+        updated_at: String(r.updated_at || ""),
+      }));
+      const counts = {
+        pending: allRows.filter((r) => r.status === "pending").length,
+        approved: allRows.filter((r) => r.status === "approved").length,
+        rejected: allRows.filter((r) => r.status === "rejected").length,
+        revoked: allRows.filter((r) => r.status === "revoked").length,
+      };
+      const filtered = allRows.filter(
+        (r) =>
+          (!statusFilter || statusFilter === "all" || r.status === statusFilter) &&
+          (!agencyIdFilter || r.agency_id === agencyIdFilter),
+      );
+      return jsonResponse({ results: filtered, count: filtered.length, counts });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/agencies\/(\d+)\/domains$/) && method === "POST") {
+    const agencyId = parseInt(pathname.match(/^\/api\/v1\/admin\/agencies\/(\d+)\/domains$/)![1], 10);
+    try {
+      const [ag] = await db.select().from(agencies).where(eq(agencies.id, agencyId)).limit(1);
+      if (!ag) return jsonResponse({ error: "Agency not found." }, 404);
+      const body = await request.json().catch(() => ({}));
+      const evidenceUrl = String(body.evidence_url || "").trim() || null;
+      if (evidenceUrl && !isSafeExternalHttpUrl(evidenceUrl)) {
+        return jsonResponse({ error: "evidence_url must be a valid http(s) URL." }, 400);
+      }
+      const submitted = await submitPendingDomainVerification({
+        agencyId,
+        rawDomain: String(body.domain || ""),
+        submittedBy: currentStaffAuth?.username || "admin",
+        evidenceUrl,
+        evidenceNotes: body.evidence_notes ? String(body.evidence_notes).trim() : null,
+      });
+      if (!submitted.ok) return jsonResponse({ error: submitted.error }, 400);
+      await recordAdminAudit(
+        "AGENCY_DOMAIN_SUBMITTED",
+        `agency:${agencyId} domain:${submitted.domain} status:${submitted.status}`,
+        currentStaffAuth?.username || "admin",
+        clientIp(request),
+      );
+      return jsonResponse({
+        detail: submitted.status === "approved"
+          ? `Domain ${submitted.domain} is already approved for ${ag.acronym}.`
+          : `Domain ${submitted.domain} submitted for independent verification.`,
+        verification: {
+          id: submitted.id,
+          agency_id: agencyId,
+          domain: submitted.domain,
+          status: submitted.status,
+        },
+      }, 201);
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/domain-verifications\/(\d+)\/review$/) && method === "POST") {
+    const verificationId = parseInt(pathname.match(/^\/api\/v1\/admin\/domain-verifications\/(\d+)\/review$/)![1], 10);
+    try {
+      // Independent verification gate: only superusers / authorized administrators may approve/reject/revoke.
+      if (!currentStaffAuth?.isSuperuser) {
+        await recordAdminAudit("AGENCY_DOMAIN_REVIEW_FORBIDDEN", `verification:${verificationId}`, currentStaffAuth?.username || "unknown", clientIp(request));
+        return jsonResponse({ detail: "Only authorized administrators may approve, reject, or revoke official agency domains." }, 403);
+      }
+      await ensureAdminSecurityTables();
+      const body = await request.json().catch(() => ({}));
+      const nextStatus = String(body.status || "").toLowerCase().trim() as DomainVerificationStatus;
+      if (!(VALID_REVIEW_TRANSITIONS as readonly string[]).includes(nextStatus)) {
+        return jsonResponse({ error: "status must be one of: approved, rejected, revoked." }, 400);
+      }
+      const evidenceUrl = body.evidence_url !== undefined ? (String(body.evidence_url || "").trim() || null) : undefined;
+      if (evidenceUrl && !isSafeExternalHttpUrl(evidenceUrl)) {
+        return jsonResponse({ error: "evidence_url must be a valid http(s) URL." }, 400);
+      }
+      const reason = String(body.reason || "").trim().slice(0, 500) || null;
+      if ((nextStatus === "rejected" || nextStatus === "revoked") && !reason) {
+        return jsonResponse({ error: `A reason is required when marking a domain as ${nextStatus}.` }, 400);
+      }
+      const evidenceNotes = body.evidence_notes !== undefined ? (String(body.evidence_notes || "").trim().slice(0, 1000) || null) : undefined;
+
+      const foundRes = await client.execute({
+        sql: "SELECT * FROM agency_domain_verifications WHERE id = ? LIMIT 1",
+        args: [verificationId],
+      });
+      const row: any = foundRes.rows[0];
+      if (!row) return jsonResponse({ error: "Domain verification record not found." }, 404);
+
+      const agencyId = Number(row.agency_id);
+      const domain = String(row.domain);
+      const [ag] = await db.select().from(agencies).where(eq(agencies.id, agencyId)).limit(1);
+      if (!ag) return jsonResponse({ error: "Associated agency not found." }, 404);
+
+      const reviewer = currentStaffAuth.username;
+      const nowIso = new Date().toISOString();
+      await client.execute({
+        sql: `UPDATE agency_domain_verifications
+              SET status = ?,
+                  reviewed_by = ?,
+                  reviewed_at = ?,
+                  evidence_url = COALESCE(?, evidence_url),
+                  evidence_notes = COALESCE(?, evidence_notes),
+                  reason = ?,
+                  updated_at = ?
+              WHERE id = ?`,
+        args: [
+          nextStatus,
+          reviewer,
+          nowIso,
+          evidenceUrl === undefined ? null : evidenceUrl,
+          evidenceNotes === undefined ? null : evidenceNotes,
+          reason,
+          nowIso,
+          verificationId,
+        ],
+      });
+
+      const currentDomains = parseOfficialDomains(ag.officialDomains);
+      const nextDomains = nextStatus === "approved"
+        ? addApprovedDomain(currentDomains, domain)
+        : removeApprovedDomain(currentDomains, domain);
+      await db.update(agencies).set({
+        officialDomains: JSON.stringify(nextDomains),
+        updatedAt: nowIso,
+      }).where(eq(agencies.id, agencyId));
+
+      await recordAdminAudit(
+        `AGENCY_DOMAIN_${nextStatus.toUpperCase()}`,
+        `verification:${verificationId} agency:${agencyId} domain:${domain}${reason ? ` reason:${reason}` : ""}`,
+        reviewer,
+        clientIp(request),
+      );
+
+      return jsonResponse({
+        detail: `Domain ${domain} marked as ${nextStatus}.`,
+        verification: {
+          id: verificationId,
+          agency_id: agencyId,
+          domain,
+          status: nextStatus,
+          reviewed_by: reviewer,
+          reviewed_at: nowIso,
+          reason,
+        },
+        official_domains: nextDomains,
+      });
     } catch (err: any) {
       return serverError(err);
     }

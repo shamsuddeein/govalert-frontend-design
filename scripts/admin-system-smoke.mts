@@ -456,6 +456,106 @@ check("admin logout revokes session and clears cookies",
   logoutRes.status === 200 && meAfterLogout.status === 401,
   `logout=${logoutRes.status}, postLogoutMe=${meAfterLogout.status}`);
 
+// 29. Phase B: Independent Agency Domain Verification (prevent self-certification).
+const phaseBLogin = await api("/api/v1/admin/auth/login", jsonInit("POST", { email: "admin@local.test", password: "local-admin-pass" }));
+const phaseBCookies = extractCookies(phaseBLogin.headers);
+
+// Seed a regular non-superuser staff editor to verify they cannot self-approve domains
+const editorSalt = crypto.randomBytes(16).toString("base64");
+const editorHash = crypto.pbkdf2Sync("EditorPass123456", editorSalt, 600000, 32, "sha256").toString("base64");
+await db.execute({
+  sql: "INSERT INTO auth_user (username, email, password, is_active, is_staff, is_superuser) VALUES ('editor_staff', 'editor@local.test', ?, 1, 1, 0)",
+  args: [`pbkdf2_sha256$600000$${editorSalt}$${editorHash}`],
+});
+const editorLogin = await api("/api/v1/admin/auth/login", jsonInit("POST", { email: "editor@local.test", password: "EditorPass123456" }));
+const editorCookies = extractCookies(editorLogin.headers);
+
+// Custom agency CANNOT self-certify domain to publish APPROVED immediately
+const customApprovedAttempt = await api("/api/v1/admin/alerts/", {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    ...baseJob,
+    agency_id: null,
+    custom_agency_name: "Independent Verification Test Commission",
+    custom_agency_acronym: "IVTC",
+    title: "IVTC Recruitment 2026",
+    source_url: "https://careers.ivtc.gov.ng/vacancies/2026",
+    status: "APPROVED",
+  }),
+});
+check("custom agency cannot self-certify official domain to publish APPROVED",
+  customApprovedAttempt.status === 400,
+  `status=${customApprovedAttempt.status}: ${customApprovedAttempt.json?.error || ""}`);
+
+// Verify domain was queued as 'pending' and NOT added to agencies.official_domains
+const dvList = await api("/api/v1/admin/domain-verifications/?status=pending", { headers: { cookie: phaseBCookies } });
+const ivtcPending = (dvList.json?.results || []).find((r: any) => r.domain === "careers.ivtc.gov.ng");
+check("custom agency candidate domain queued as pending verification",
+  dvList.status === 200 && Boolean(ivtcPending) && ivtcPending.status === "pending",
+  ivtcPending ? `id=${ivtcPending.id} status=${ivtcPending.status}` : "not queued");
+
+// Non-superuser staff cannot approve the domain
+const editorApproveAttempt = await api(`/api/v1/admin/domain-verifications/${ivtcPending?.id}/review/`, {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({ status: "approved", evidence_notes: "self-approval attempt" }),
+});
+check("ordinary staff cannot approve official domains (403)",
+  editorApproveAttempt.status === 403,
+  `status=${editorApproveAttempt.status}`);
+
+// Authorized administrator approves the domain with evidence
+const adminApproveDv = await api(`/api/v1/admin/domain-verifications/${ivtcPending?.id}/review/`, {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    status: "approved",
+    evidence_url: "https://careers.ivtc.gov.ng/about",
+    evidence_notes: "Verified against official federal gazette.",
+  }),
+});
+check("authorized admin approves pending domain and syncs official_domains",
+  adminApproveDv.status === 200 && Array.isArray(adminApproveDv.json?.official_domains) && adminApproveDv.json.official_domains.includes("careers.ivtc.gov.ng"),
+  `status=${adminApproveDv.status}`);
+
+// Now publishing on the verified domain succeeds
+const customPostApproval = await api("/api/v1/admin/alerts/", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    ...baseJob,
+    agency_id: ivtcPending?.agency_id,
+    title: "IVTC Recruitment 2026 Verified",
+    source_url: "https://careers.ivtc.gov.ng/vacancies/2026",
+    status: "APPROVED",
+  }),
+});
+check("alert publishes after independent domain approval",
+  customPostApproval.status === 201,
+  `status=${customPostApproval.status}`);
+
+// Revoking the domain removes it from official_domains and blocks subsequent APPROVED alerts
+const adminRevokeDv = await api(`/api/v1/admin/domain-verifications/${ivtcPending?.id}/review/`, {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ status: "revoked", reason: "Domain compromised or expired." }),
+});
+const blockedAfterRevoke = await api("/api/v1/admin/alerts/", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    ...baseJob,
+    agency_id: ivtcPending?.agency_id,
+    title: "IVTC Post-Revoke Attempt 2026",
+    source_url: "https://careers.ivtc.gov.ng/vacancies/2027",
+    status: "APPROVED",
+  }),
+});
+check("revoking a domain removes it and blocks new APPROVED alerts",
+  adminRevokeDv.status === 200 && !(adminRevokeDv.json?.official_domains || []).includes("careers.ivtc.gov.ng") && blockedAfterRevoke.status === 400,
+  `revoke=${adminRevokeDv.status}, blocked=${blockedAfterRevoke.status}`);
+
 db.close();
 staticServer.close();
 try {

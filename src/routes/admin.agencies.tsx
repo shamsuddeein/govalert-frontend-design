@@ -7,9 +7,11 @@ import {
   CheckCircle,
   XCircle,
   Loader2,
+  ShieldCheck,
+  ExternalLink,
 } from "lucide-react";
 import { toast } from "sonner";
-import { adminApi, AdminAgency } from "../lib/adminApi";
+import { adminApi, type AdminAgency, type AdminDomainVerification } from "../lib/adminApi";
 import { safeFormatDate } from "../lib/formatDate";
 import { AccessibleModal } from "../components/AccessibleModal";
 import { ConfirmDialog } from "../components/admin/ConfirmDialog";
@@ -47,6 +49,45 @@ function AdminAgenciesComponent() {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [deactivatingAgency, setDeactivatingAgency] = useState<AdminAgency | null>(null);
 
+  // Domain verification queue state
+  const [verifications, setVerifications] = useState<AdminDomainVerification[]>([]);
+  const [verificationCounts, setVerificationCounts] = useState({ pending: 0, approved: 0, rejected: 0, revoked: 0 });
+  const [verificationFilter, setVerificationFilter] = useState<string>("pending");
+  const [reviewingId, setReviewingId] = useState<number | null>(null);
+  const [showDomainQueue, setShowDomainQueue] = useState(false);
+
+  const loadDomainVerifications = async (statusFilter = verificationFilter) => {
+    try {
+      const res = await adminApi.getDomainVerifications({ status: statusFilter });
+      setVerifications(res.results || []);
+      setVerificationCounts(res.counts || { pending: 0, approved: 0, rejected: 0, revoked: 0 });
+    } catch {
+      // non-blocking
+    }
+  };
+
+  const handleDomainDecision = async (
+    v: AdminDomainVerification,
+    decision: "approved" | "rejected" | "revoked",
+  ) => {
+    let reason = "";
+    if (decision === "rejected" || decision === "revoked") {
+      const entered = window.prompt(`Enter reason for marking ${v.domain} as ${decision}:`);
+      if (!entered || !entered.trim()) return;
+      reason = entered.trim();
+    }
+    setReviewingId(v.id);
+    try {
+      const res = await adminApi.reviewDomainVerification(v.id, { status: decision, reason });
+      toast.success(res.detail || `Domain ${v.domain} marked ${decision}.`);
+      await Promise.all([loadDomainVerifications(), loadAgencies()]);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to review domain.");
+    } finally {
+      setReviewingId(null);
+    }
+  };
+
   const loadAgencies = async () => {
     setLoading(true);
     try {
@@ -62,6 +103,10 @@ function AdminAgenciesComponent() {
   useEffect(() => {
     loadAgencies();
   }, [category]);
+
+  useEffect(() => {
+    void loadDomainVerifications(verificationFilter);
+  }, [verificationFilter]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -97,14 +142,145 @@ function AdminAgenciesComponent() {
           </p>
         </div>
 
-        <button
-          onClick={() => setIsCreateModalOpen(true)}
-          className="px-4 py-2.5 bg-[#0a5c38] hover:bg-[#0f7a4a] dark:bg-[#3fb68e] dark:hover:bg-[#3fb68e]/90 text-white dark:text-[#0c1015] font-sans font-semibold text-xs rounded-[6px] transition-all flex items-center gap-2 shadow-sm cursor-pointer self-start md:self-auto"
-        >
-          <Plus className="h-4 w-4" />
-          <span>Add Agency</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
+          <button
+            type="button"
+            onClick={() => setShowDomainQueue((prev) => !prev)}
+            className="px-3.5 py-2.5 bg-card hover:bg-muted border border-border text-foreground font-sans font-semibold text-xs rounded-[6px] transition-all flex items-center gap-2 cursor-pointer"
+          >
+            <ShieldCheck className="h-4 w-4 text-primary" />
+            <span>Domain Verification</span>
+            {verificationCounts.pending > 0 && (
+              <span className="rounded-full bg-amber-500/20 text-amber-800 dark:text-amber-300 px-2 py-0.5 text-[10px] font-bold">
+                {verificationCounts.pending} pending
+              </span>
+            )}
+          </button>
+
+          <button
+            onClick={() => setIsCreateModalOpen(true)}
+            className="px-4 py-2.5 bg-[#0a5c38] hover:bg-[#0f7a4a] dark:bg-[#3fb68e] dark:hover:bg-[#3fb68e]/90 text-white dark:text-[#0c1015] font-sans font-semibold text-xs rounded-[6px] transition-all flex items-center gap-2 shadow-sm cursor-pointer"
+          >
+            <Plus className="h-4 w-4" />
+            <span>Add Agency</span>
+          </button>
+        </div>
       </div>
+
+      {/* Independent Domain Verification Queue */}
+      {(showDomainQueue || verificationCounts.pending > 0) && (
+        <section className="bg-card border border-border rounded-[8px] p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-foreground flex items-center gap-2">
+                <ShieldCheck className="h-4 w-4 text-primary" />
+                Independent Domain Verification Queue
+              </h2>
+              <p className="text-[11px] text-muted-foreground">
+                Submitted domains stay pending until an authorized administrator verifies official ownership and approves them.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1.5 text-[11px]">
+              {(["pending", "approved", "rejected", "revoked", "all"] as const).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setVerificationFilter(st)}
+                  className={`px-2.5 py-1 rounded-md border font-medium capitalize cursor-pointer ${
+                    verificationFilter === st
+                      ? "bg-primary text-primary-foreground border-primary"
+                      : "bg-background text-muted-foreground border-border hover:text-foreground"
+                  }`}
+                >
+                  {st}
+                  {st !== "all" ? ` (${verificationCounts[st]})` : ""}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {verifications.length === 0 ? (
+            <p className="text-xs text-muted-foreground py-3">
+              No {verificationFilter === "all" ? "" : verificationFilter} domain verification records.
+            </p>
+          ) : (
+            <div className="divide-y divide-border rounded-md border border-border">
+              {verifications.map((v) => (
+                <div key={v.id} className="p-3 flex flex-wrap items-start justify-between gap-3 text-xs">
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono font-bold text-foreground">{v.domain}</span>
+                      <span className="text-muted-foreground">
+                        → {v.agency_acronym || `#${v.agency_id}`} ({v.agency_name})
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                          v.status === "approved"
+                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                            : v.status === "pending"
+                              ? "bg-amber-500/15 text-amber-800 dark:text-amber-300"
+                              : "bg-red-500/15 text-red-700 dark:text-red-300"
+                        }`}
+                      >
+                        {v.status}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-muted-foreground">
+                      Submitted by <strong>{v.submitted_by}</strong> on {safeFormatDate(v.submitted_at, v.submitted_at)}
+                      {v.reviewed_by ? ` · Reviewed by ${v.reviewed_by} on ${safeFormatDate(v.reviewed_at || "", "")}` : ""}
+                    </p>
+                    {v.evidence_notes && <p className="text-[11px] text-foreground/80">Notes: {v.evidence_notes}</p>}
+                    {v.reason && <p className="text-[11px] text-red-700 dark:text-red-300">Reason: {v.reason}</p>}
+                    {v.evidence_url && (
+                      <a
+                        href={v.evidence_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline break-all"
+                      >
+                        <ExternalLink className="h-3 w-3 shrink-0" />
+                        {v.evidence_url}
+                      </a>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    {v.status !== "approved" && (
+                      <button
+                        type="button"
+                        disabled={reviewingId === v.id}
+                        onClick={() => handleDomainDecision(v, "approved")}
+                        className="px-2.5 py-1 rounded bg-[#0a5c38] hover:bg-[#0f7a4a] text-white text-[11px] font-semibold disabled:opacity-50 cursor-pointer"
+                      >
+                        Approve
+                      </button>
+                    )}
+                    {v.status === "pending" && (
+                      <button
+                        type="button"
+                        disabled={reviewingId === v.id}
+                        onClick={() => handleDomainDecision(v, "rejected")}
+                        className="px-2.5 py-1 rounded border border-red-300 dark:border-red-800 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/30 text-[11px] font-semibold disabled:opacity-50 cursor-pointer"
+                      >
+                        Reject
+                      </button>
+                    )}
+                    {v.status === "approved" && (
+                      <button
+                        type="button"
+                        disabled={reviewingId === v.id}
+                        onClick={() => handleDomainDecision(v, "revoked")}
+                        className="px-2.5 py-1 rounded border border-red-300 dark:border-red-800 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/30 text-[11px] font-semibold disabled:opacity-50 cursor-pointer"
+                      >
+                        Revoke
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Filter & Search Bar */}
       <div className="flex flex-col md:flex-row items-center justify-between gap-3 bg-card p-3.5 rounded-[8px] border border-border">
@@ -224,6 +400,7 @@ function AdminAgenciesComponent() {
           onSuccess={() => {
             setIsCreateModalOpen(false);
             loadAgencies();
+            void loadDomainVerifications();
           }}
         />
       )}
@@ -236,6 +413,7 @@ function AdminAgenciesComponent() {
           onSuccess={() => {
             setSelectedAgency(null);
             loadAgencies();
+            void loadDomainVerifications();
           }}
           onDeactivateRequest={() => setDeactivatingAgency(selectedAgency)}
         />
@@ -484,7 +662,7 @@ function AgencyFormModal({
 
 
         <div className="space-y-1">
-      <label className="block font-sans text-muted-foreground font-semibold">Official Domains</label>
+      <label className="block font-sans text-muted-foreground font-semibold">Official Domains (Approved / Submit New)</label>
       <input
         type="text"
         value={domainsText}
@@ -493,7 +671,7 @@ function AgencyFormModal({
         className="w-full px-3 py-2 bg-background border border-border rounded-[6px] text-foreground font-mono focus:outline-none focus:border-primary"
       />
       <p className="text-[10px] text-muted-foreground font-sans">
-        Comma-separated. Stored as a JSON array string.
+        New domains entered here are queued as <strong>pending</strong> in the Independent Domain Verification Queue and are not active until approved by an authorized administrator.
       </p>
     </div>
 
