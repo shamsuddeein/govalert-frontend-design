@@ -23,6 +23,115 @@ export interface BlogPost {
 
 export const blogPosts: BlogPost[] = [
   {
+    slug: "nin-name-mismatch-how-to-correct-it",
+    title: "NIN name mismatch: how to correct it before you apply",
+    excerpt: "If the name on your NIN record is different from your certificates, fix it early through NIMC. Here are the official documents, the official fee, and the safe way to do it.",
+    date: "17 December 2026",
+    published_date: "2026-12-17T19:11:00Z",
+    author: "Shamsuddeen Yusuf",
+    category: "recruitment",
+    category_display: "Recruitment Guides",
+    meta_description: "Correct a NIN name mismatch through the official NIMC self-service portal. Documents required, the N2,000 official fee, and how to avoid fake modification sites.",
+    content: `Your certificate says one name. Your NIN record says another spelling, or the names are in a different order.
+
+This is a common problem, and it is better to fix it before a recruitment portal opens. At screening, officers compare your documents. A name that does not match can raise questions and delay you, even when the documents are truly yours.
+
+The good news: you correct your NIN record yourself through NIMC. You do not need an agent.
+
+### First, check what is wrong
+
+Put these side by side and compare them letter by letter:
+
+- Your NIN slip or NIN record
+- Your academic certificates
+- Your birth certificate or declaration of age
+- Your NYSC certificate, if you have one
+
+Note the exact difference. Is it one letter? A missing middle name? Names in a different order? Knowing the exact problem helps you prepare the right documents.
+
+Also decide which spelling is correct. The corrected NIN name should match the name on your main certificates, because those are the documents screening officers will hold in their hands.
+
+### The official way to correct it
+
+The National Identity Management Commission (NIMC) runs an online Self-Service Modifications portal. NIMC says the portal handles change of name, phone number, date of birth and address requests.
+
+The official address is selfservicemodification.nimc.gov.ng. Type it yourself. Do not follow a modification link a stranger sent you on WhatsApp or social media.
+
+### Documents NIMC asks for a name change
+
+NIMC lists these documents for change of name modification:
+
+- Court affidavit
+- Newspaper extract (the newspaper publication announcing the change)
+- Marriage certificate, where the change is because of marriage
+- Another government ID
+
+Prepare clear scans or clear photos of each document before you start. The names on the affidavit, the newspaper extract and your other ID should agree with the corrected name you will type on the portal.
+
+### What it costs
+
+NIMC publishes its fees openly. Modification costs N2,000 per updatable field. Date of birth is separate and carries its own fee of N28,574.
+
+So if anybody asks you for a large amount to "correct your NIN name", be careful. Compare what they ask with the official fee first.
+
+### Steps on the portal
+
+1. Go to selfservicemodification.nimc.gov.ng and verify your NIN to log in.
+2. On your dashboard, select the name modification option.
+3. Complete the payment on the portal.
+4. Type the corrected name exactly as it appears on your certificates.
+5. Upload your supporting documents.
+6. Preview the change and read it slowly. This is the version that will go on your record.
+7. Tick the attestation box and submit your request.
+8. Save your modification transaction slip from the modification table.
+
+After approval, NIMC sends a notification, and your updated NIN slip is sent to your email. You can also print the slip from your dashboard.
+
+### If your date of birth is also wrong
+
+Date of birth correction is stricter than a name correction. NIMC requires:
+
+- A digitised National Population Commission (NPC) Birth Certificate for those born after 1992, or
+- A digitised NPC Attestation Certificate for those born before 1992
+
+The fee is N28,574. Because age limits matter in recruitment, check your date of birth against your birth certificate early, not in the closing week of an advert.
+
+### Mistakes to avoid
+
+- Paying an agent to use a lookalike website. Fake portals steal money and identity documents.
+- Uploading an affidavit whose name spelling differs from what you typed on the portal.
+- Correcting your NIN to a new spelling that still does not match your certificates.
+- Waiting until you are shortlisted. Correction takes time, and screening dates do not wait.
+- Editing a certificate or NIN slip yourself. That is forgery, and it can end your application and more.
+
+### After the correction
+
+1. Download or print your updated NIN slip.
+2. Compare it again with your certificates, letter by letter.
+3. Keep the transaction slip and your supporting documents in your document folder.
+4. Then apply with confidence. See our checklist of [documents to prepare before any government recruitment](/blog/documents-to-prepare-before-government-recruitment).
+
+When you are ready, check the [latest verified jobs](/jobs) and the [agency directory](/agencies) for official portal addresses.
+
+### Questions people ask
+
+**Can I apply while my correction is still processing?**
+Read the advert first. If the advert asks for a NIN that matches your documents, a pending correction is a risk at screening. Start the correction early so you are not deciding under pressure.
+
+**My name changed after marriage. What extra document do I need?**
+NIMC asks for your marriage certificate in that case, together with the court affidavit, newspaper extract and another government ID.
+
+**Somebody offered to correct it for me for a big fee. Should I pay?**
+Check the official fee first: N2,000 per updatable field on NIMC's published fee list. The portal is self-service, so you can do it yourself on the official address.
+
+### Sources
+
+- National Identity Management Commission (NIMC), Self-Service Modifications: https://nimc.gov.ng/self-service-modifications/
+- National Identity Management Commission (NIMC), Fees: https://nimc.gov.ng/fees/
+
+Last verified: 17 December 2026.`
+  },
+  {
     slug: "documents-to-prepare-before-government-recruitment",
     title: "Documents to prepare before any government recruitment",
     excerpt: "Many people miss a government job before the test because one document is missing, expired, or carrying a different name. Gather these early and follow the official advert first.",
