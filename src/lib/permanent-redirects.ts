@@ -17,6 +17,16 @@ export const PATH_REDIRECTS: Record<string, string> = {
   "/agencies/%24agencyShort": "/agencies",
   "/agencies/undefined": "/agencies",
   "/agencies/null": "/agencies",
+  // Legacy job URLs Google indexed before canonical ref slugs. Closed
+  // exercises go to the living agency status page; open/closed job
+  // records go to their canonical ref URL (loader then 301s to title).
+  "/jobs/cdcfib-recruitment-2025": "/agencies/cdcfib",
+  "/jobs/federal-fire-service-recruitment-2025": "/agencies/ffs",
+  "/jobs/nigeria-army-recruitment-2025-2026": "/agencies/army",
+  "/jobs/ogun-teach-recruitment-2026": "/jobs/ogunteach-recruitment-2026-0042-ga",
+  "/jobs/asceta-recruitment-2026": "/jobs/asceta-arochukwu-recruitment-2026-0036-ga",
+  "/jobs/unizik-recruitment-2026": "/jobs/unizik-awka-recruitment-2026-0038-ga",
+  "/jobs/uduth-recruitment-2026": "/jobs/uduth-recruitment-2026-0034-ga",
 };
 export const BLOG_SLUG_REDIRECTS: Record<string, string> = {
   // Duplicate copies of articles whose canonical slug is the other one.
