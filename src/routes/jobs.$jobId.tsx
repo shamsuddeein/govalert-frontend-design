@@ -665,16 +665,20 @@ function JobDetailPage() {
   };
 
   const positionsCountMatch = (structuredDescription || "").match(/there are\s+(\d[\d,]*)\s+open\s+roles/i);
+  // An explicit open-roles count in the advert text (e.g. UNIZIK's
+  // 381) wins over a generic summary, so the Ready card never hides
+  // the real number behind "5 position groups".
   const positionsDisplay = sanitizeEarlyOfficialLinks(
+    (positionsCountMatch
+      ? `${positionsCountMatch[1]} open roles`
+      : null) ||
     job.positions_summary ||
     jobPositionSummaries[job.ref] ||
-    (positionsCountMatch
-      ? `${positionsCountMatch[1]} open roles (see breakdown below)`
-      : positionItems.length >= 2
-        ? `${positionItems.length} position groups listed below`
-        : job.positions && job.positions.length <= 60
-          ? job.positions
-          : "See positions below"),
+    (positionItems.length >= 2
+      ? `${positionItems.length} position groups listed below`
+      : job.positions && job.positions.length <= 60
+        ? job.positions
+        : "See positions below"),
   );
 
   const freeQuickAnswer =
@@ -1067,7 +1071,7 @@ function JobDetailPage() {
           </div>
         </div>
 
-          <div className="mt-4 flex flex-wrap items-center gap-4">
+          <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1">
             <a
               href="https://t.me/RecruitmentAlertch"
               target="_blank"
@@ -1077,6 +1081,30 @@ function JobDetailPage() {
               <span>Get alerts on Telegram</span>
               <span aria-hidden="true">›</span>
             </a>
+            <Link
+              to="/agencies/$agencyShort"
+              params={{ agencyShort: job.agency_slug || job.agency_acronym.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "agencies" }}
+              className="inline-flex min-h-[44px] items-center gap-1.5 text-[14px] font-semibold text-primary hover:underline underline-offset-4 cursor-pointer font-sans"
+            >
+              <span>{job.agency_acronym} recruitment status</span>
+              <span aria-hidden="true">›</span>
+            </Link>
+            {matchesSeoHub("university", job) ? (
+              <Link
+                to="/university-jobs"
+                className="inline-flex min-h-[44px] items-center gap-1.5 text-[14px] font-semibold text-primary hover:underline underline-offset-4 cursor-pointer font-sans"
+              >
+                <span>University jobs</span>
+                <span aria-hidden="true">›</span>
+              </Link>
+            ) : null}
+            <Link
+              to="/institutions"
+              className="inline-flex min-h-[44px] items-center gap-1.5 text-[14px] font-semibold text-primary hover:underline underline-offset-4 cursor-pointer font-sans"
+            >
+              <span>Browse institutions</span>
+              <span aria-hidden="true">›</span>
+            </Link>
           </div>
 
         </section>

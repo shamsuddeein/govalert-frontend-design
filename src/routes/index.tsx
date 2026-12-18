@@ -5,6 +5,7 @@ import { api, ApiJob, validateAndSanitizeJob } from "../lib/api";
 import { searchMatches } from "../lib/jobFilters";
 import { fetchJobsListForSsr } from "../lib/ssr-data";
 import { closingLabel, isJobClosed, daysLeftLabel , urgencyClass } from "../lib/formatDate";
+import { selectClosingSoonJobs } from "../lib/closingSoon";
 import { safeScrollBehavior } from "../lib/motion";
 import { AgencyLogo } from "../components/AgencyLogo";
 import { SeoHead } from "../components/SeoHead";
@@ -598,10 +599,7 @@ export function Index() {
     return matchesSearch && matchesCategory;
   });
 
-  const closingSoonJobs = jobs
-    .filter((j) => !isJobClosed(j.status, j.closingDate) && j.closingDate && /^\d{4}-\d{2}-\d{2}/.test(j.closingDate))
-    .sort((a, b) => (a.closingDate || "").localeCompare(b.closingDate || ""))
-    .slice(0, 3);
+  const closingSoonJobs = selectClosingSoonJobs(jobs, 3);
 
   const closingSoonIds = new Set(closingSoonJobs.map((j) => j.id));
 
