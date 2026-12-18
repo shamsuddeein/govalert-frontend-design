@@ -1096,6 +1096,15 @@ export const adminApi = {
     return res || { results: [], count: 0, available_roles: [] };
   },
 
+  promoteContactAdmin: async (): Promise<{ ok: boolean; user_id: number; username: string; email: string; role: string; role_label: string }> => {
+    const res = await adminRequest<{ ok: boolean; user_id: number; username: string; email: string; role: string; role_label: string }>(
+      "/staff/promote-contact-admin",
+      { method: "POST" }
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
   updateStaffRole: async (
     userId: number,
     role: string

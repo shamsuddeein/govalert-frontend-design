@@ -73,6 +73,7 @@ function AdminUsersComponent() {
   const [staffList, setStaffList] = useState<AdminStaffRecord[]>([]);
   const [availableRoles, setAvailableRoles] = useState<Array<{ key: string; label: string }>>([]);
   const [updatingRoleId, setUpdatingRoleId] = useState<number | null>(null);
+  const [promotingContact, setPromotingContact] = useState(false);
 
   const loadStaff = async () => {
     if (!canManageRoles) return;
@@ -95,6 +96,20 @@ function AdminUsersComponent() {
       toast.error(err?.data?.error || err?.message || "Failed to update staff role.");
     } finally {
       setUpdatingRoleId(null);
+    }
+  };
+
+  const handlePromoteContact = async () => {
+    if (!window.confirm("Promote contact@recruitmentalert.com.ng to Administrator?")) return;
+    setPromotingContact(true);
+    try {
+      const res = await adminApi.promoteContactAdmin();
+      toast.success(`${res.email} is now ${res.role_label}.`);
+      await Promise.all([loadStaff(), loadData()]);
+    } catch (err: any) {
+      toast.error(err?.data?.error || err?.message || "Failed to promote contact account.");
+    } finally {
+      setPromotingContact(false);
     }
   };
 
@@ -277,18 +292,32 @@ function AdminUsersComponent() {
       </div>
 
       {/* Staff Roles & RBAC Management (Super Admin only) */}
-      {canManageRoles && staffList.length > 0 && (
+      {canManageRoles && (
         <section className="bg-card border border-border rounded-[8px] p-4 space-y-3 shadow-sm">
-          <div className="flex items-center gap-2">
-            <Shield className="h-4 w-4 text-primary" />
-            <div>
-              <h2 className="text-sm font-bold text-foreground">Admin Staff Roles &amp; Permissions</h2>
-              <p className="text-[11px] text-muted-foreground">
-                Server-enforced RBAC across all admin APIs. Roles are verified on every request.
-              </p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Shield className="h-4 w-4 text-primary" />
+              <div>
+                <h2 className="text-sm font-bold text-foreground">Admin Staff Roles &amp; Permissions</h2>
+                <p className="text-[11px] text-muted-foreground">
+                  Server-enforced RBAC across all admin APIs. Roles are verified on every request.
+                </p>
+              </div>
             </div>
+            <button
+              type="button"
+              onClick={handlePromoteContact}
+              disabled={promotingContact}
+              className="min-h-11 px-4 py-2 bg-primary text-primary-foreground text-xs font-semibold rounded-[6px] transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+            >
+              {promotingContact ? <Loader2 className="h-4 w-4 animate-spin" /> : <Shield className="h-4 w-4" />}
+              <span>Promote contact to Administrator</span>
+            </button>
           </div>
           <div className="divide-y divide-border rounded-md border border-border">
+            {staffList.length === 0 && (
+              <p className="p-3 text-xs text-muted-foreground">No staff accounts loaded yet. Use the promotion button above for the contact account.</p>
+            )}
             {staffList.map((staff) => (
               <div key={staff.id} className="p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
                 <div className="space-y-0.5 min-w-0">
