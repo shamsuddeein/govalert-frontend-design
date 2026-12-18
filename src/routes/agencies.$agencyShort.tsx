@@ -15,6 +15,7 @@ import { BackButton } from "../components/BackButton";
 import { Breadcrumb } from "../components/Breadcrumb";
 import { jobSlug } from "../lib/jobSlug";
 import { ShareButtons } from "../components/ShareButtons";
+import { isRegistrationPaused } from "../lib/pausedRegistration";
 
 function mapAgencyJob(j: any) {
   return {
@@ -29,6 +30,7 @@ function mapAgencyJob(j: any) {
     createdAt: j.published_at,
     positions: j.positions || "Multiple Positions",
     closingDate: j.closing_date || null,
+    description: j.description || "",
   };
 }
 
@@ -180,6 +182,8 @@ function AgencyProfilePage() {
   const closedJobs = allJobs.filter((job) => isJobClosed(job.status === "new" ? "verified" : job.status, job.closingDate));
 
   const isRecruiting = openJobs.length > 0;
+  const pausedJobs = openJobs.filter((job) => isRegistrationPaused(job.description));
+  const registrationPaused = isRecruiting && pausedJobs.length === openJobs.length;
 
   // When a job is open, visitors must enter the job page first: no official
   // portal link/domain near the top of the agency page. Keep it when no job
@@ -211,6 +215,8 @@ function AgencyProfilePage() {
 
   const statusAnswer = statusUpdate
     ? statusUpdate.summary
+    : registrationPaused
+      ? `${agency.acronym} has listed roles, but registration is not yet open.${soonestClosing ? ` The roles are listed with a deadline of ${soonestClosing}.` : ""} Prepare your documents now and get an alert below. Do not pay anybody to register for you.`
     : isRecruiting
     ? institution.kind === "private-university"
       ? `${agency.name} is a private university, not a government job.${soonestClosing ? ` Closes ${soonestClosing}.` : ""} Follow the application steps on the job page below.`
@@ -223,8 +229,9 @@ function AgencyProfilePage() {
         ? `Not on RecruitmentAlert. ${agency.name} is a private company, not a government job. No open job is listed here right now.`
         : `Not on RecruitmentAlert. We have no opening to show you today. That is not the same as saying they will never recruit, nothing official has reached us yet.`;
 
-  const whatToDoNow =
-    applicationsOpen || isRecruiting
+  const whatToDoNow = registrationPaused
+    ? `Sign up below to save this agency keyword, and follow Telegram alerts. Email sending has not started yet; Telegram alerts continue.`
+    : applicationsOpen || isRecruiting
       ? ""
       : effectivePortalUrl
         ? `Sign up below to save this agency keyword. Email sending has not started yet; Telegram alerts continue. Check ${effectivePortalHostname} yourself from time to time.`
@@ -261,7 +268,7 @@ function AgencyProfilePage() {
           ]),
       { "@type": "Question", name: `Is ${agency.acronym} recruitment free?`, acceptedAnswer: { "@type": "Answer", text: freeAnswer } },
       ...(effectivePortalHostname
-        ? [{ "@type": "Question", name: `What is the official ${agency.acronym} portal?`, acceptedAnswer: { "@type": "Answer", text: isRecruiting ? `Open the ${agency.acronym} job on this page first and read the full advert. The employer link is at the end of the job page, apply only there, never through a WhatsApp number or anybody asking for money.` : `The official portal linked from this page is ${effectivePortalHostname}. Apply only there or through the employer link on a job page, never through a WhatsApp number or anybody asking for money.` } }]
+        ? [{ "@type": "Question", name: `What is the official ${agency.acronym} portal?`, acceptedAnswer: { "@type": "Answer", text: registrationPaused ? `Open the ${agency.acronym} job on this page first. Registration is not yet open, so prepare your documents and get an alert. When it opens, apply only through the official link at the end of the job page, never through a WhatsApp number or anybody asking for money.` : isRecruiting ? `Open the ${agency.acronym} job on this page first and read the full advert. The employer link is at the end of the job page, apply only there, never through a WhatsApp number or anybody asking for money.` : `The official portal linked from this page is ${effectivePortalHostname}. Apply only there or through the employer link on a job page, never through a WhatsApp number or anybody asking for money.` } }]
         : []),
     ],
   };
@@ -402,7 +409,7 @@ function AgencyProfilePage() {
         {/* ACTIVE RECRUITMENTS — strictly openJobs only */}
         <section>
           <h2 className="text-[22px] font-bold tracking-tight text-foreground">
-            Active Recruitments{openJobs.length > 0 ? ` (${openJobs.length})` : ""}
+            {registrationPaused ? "Listed roles, registration not yet open" : "Active Recruitments"}{openJobs.length > 0 ? ` (${openJobs.length})` : ""}
           </h2>
           {openJobs.length > 0 ? (
             <div className="mt-3 flex flex-col divide-y divide-border border-t border-b border-border">
@@ -455,6 +462,17 @@ function AgencyProfilePage() {
           )}
         </section>
 
+        {registrationPaused && (
+          <div className="mt-6 rounded-[16px] bg-muted/60 dark:bg-card border border-border/70 p-5 sm:p-6">
+            <h3 className="text-[17px] font-semibold text-foreground">Get an alert when {agency.acronym} registration opens</h3>
+            <p className="mt-1 mb-4 text-[14px] leading-relaxed text-muted-foreground">
+              Prepare your documents now. Sign up free to save this keyword, and follow Telegram alerts.
+              Email sending has not started yet; Telegram alerts continue.
+            </p>
+            <KeywordSubscriptionForm queryText={agency.acronym} headline="" description="" />
+          </div>
+        )}
+
         <Divider />
 
         {/* HOW TO CHECK THIS EMPLOYER SAFELY — unique to this agency:
@@ -473,6 +491,11 @@ function AgencyProfilePage() {
                   {agency.acronym} advert is announced there or on the employer link shown on the job
                   page above.
                 </>
+              ) : registrationPaused ? (
+                <>
+                  Open the job above first and prepare your documents. Registration is not yet open.
+                  When it opens, use only the employer link at the end of the job page, never a WhatsApp number.
+                </>
               ) : isRecruiting ? (
                 <>
                   Open the job above first and read the full advert. The employer link is at the end
@@ -487,7 +510,9 @@ function AgencyProfilePage() {
             </li>
             <li>
               Check the closing date before you start.{" "}
-              {isRecruiting
+              {registrationPaused
+                ? `The listed ${agency.acronym} roles show a deadline of ${soonestClosing}, but registration is not yet open. Prepare now and get an alert.`
+                : isRecruiting
                 ? `The open ${agency.acronym} job above closes ${soonestClosing}.`
                 : applicationsOpen
                   ? `${agency.acronym} applications are open now. ${statusUpdate?.headline} Apply only on ${effectivePortalHostname}.`
