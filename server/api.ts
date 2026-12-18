@@ -6575,6 +6575,52 @@ if (
   }
 
   // ─── 12b. Staff Role Management (Super Admin only) ─────────────────────────
+  // ONE-TIME (2026-12-18): promote the website contact account to Administrator.
+  // Hard-coded target, superuser-only, idempotent. Remove after use.
+  if (pathname === "/api/v1/admin/staff/promote-contact-admin" && method === "POST") {
+    try {
+      if (!currentStaffAuth?.isSuperuser) {
+        return jsonResponse({ error: "Only a Super Admin can run this one-time promotion." }, 403);
+      }
+      await ensureAdminSecurityTables();
+      const email = "contact@recruitmentalert.com.ng";
+      const username = "contact_635632";
+      const targetRes = await client.execute({
+        sql: "SELECT id, username, email FROM auth_user WHERE lower(email) = lower(?) AND username = ?",
+        args: [email, username],
+      });
+      if (targetRes.rows.length !== 1) {
+        return jsonResponse({ error: `Expected exactly one matching user, found ${targetRes.rows.length}.` }, 404);
+      }
+      const target: any = targetRes.rows[0];
+      const nowIso = new Date().toISOString();
+      await client.batch([
+        {
+          sql: "UPDATE auth_user SET is_staff = 1, is_active = 1 WHERE id = ? AND lower(email) = lower(?) AND username = ?",
+          args: [target.id, email, username],
+        },
+        {
+          sql: `INSERT INTO staff_roles (user_id, role, assigned_by, updated_at)
+                VALUES (?, 'administrator', ?, ?)
+                ON CONFLICT(user_id) DO UPDATE SET role = excluded.role,
+                  assigned_by = excluded.assigned_by, updated_at = excluded.updated_at`,
+          args: [target.id, currentStaffAuth.id, nowIso],
+        },
+      ], "write");
+      const verifyRes = await client.execute({
+        sql: `SELECT u.id, u.username, u.email, u.is_active, u.is_staff, u.is_superuser, r.role
+              FROM auth_user u LEFT JOIN staff_roles r ON r.user_id = u.id WHERE u.id = ?`,
+        args: [target.id],
+      });
+      const verified: any = verifyRes.rows[0];
+      if (!verified || Number(verified.is_staff) !== 1 || Number(verified.is_active) !== 1 || verified.role !== "administrator") {
+        return jsonResponse({ error: "Promotion verification failed." }, 500);
+      }
+      await recordAdminAudit("ADMIN_ROLE_UPDATED", `one-time promote ${username} -> administrator`, currentStaffAuth.username, clientIp(request));
+      return jsonResponse({ ok: true, user_id: Number(verified.id), username: verified.username, email: verified.email, is_staff: true, is_active: true, role: "administrator", role_label: ADMIN_ROLE_LABELS.administrator });
+    } catch (err: any) { return serverError(err); }
+  }
+
   if (pathname === "/api/v1/admin/staff" && method === "GET") {
     try {
       await ensureAdminSecurityTables();

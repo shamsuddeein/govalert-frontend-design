@@ -214,6 +214,7 @@ export function resolveAdminRoutePermission(
 
   // Staff role management (Super Admin only)
   if (pathname === "/api/v1/admin/staff" && m === "GET") return "roles:manage";
+  if (pathname === "/api/v1/admin/staff/promote-contact-admin" && m === "POST") return "roles:manage";
   if (/^\/api\/v1\/admin\/staff\/\d+\/role$/.test(pathname) && m === "PATCH") return "roles:manage";
   if (/^\/api\/v1\/admin\/users\/\d+\/role$/.test(pathname) && m === "PATCH") return "roles:manage";
 
