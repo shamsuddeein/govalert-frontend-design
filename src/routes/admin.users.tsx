@@ -74,6 +74,7 @@ function AdminUsersComponent() {
   const [availableRoles, setAvailableRoles] = useState<Array<{ key: string; label: string }>>([]);
   const [updatingRoleId, setUpdatingRoleId] = useState<number | null>(null);
   const [promotingContact, setPromotingContact] = useState(false);
+  const [showPromoteConfirm, setShowPromoteConfirm] = useState(false);
 
   const loadStaff = async () => {
     if (!canManageRoles) return;
@@ -100,14 +101,14 @@ function AdminUsersComponent() {
   };
 
   const handlePromoteContact = async () => {
-    if (!window.confirm("Promote contact@recruitmentalert.com.ng to Administrator?")) return;
+    setShowPromoteConfirm(false);
     setPromotingContact(true);
     try {
       const res = await adminApi.promoteContactAdmin();
       toast.success(`${res.email} is now ${res.role_label}.`);
       await Promise.all([loadStaff(), loadData()]);
     } catch (err: any) {
-      toast.error(err?.data?.error || err?.message || "Failed to promote contact account.");
+      toast.error(err?.data?.error || err?.data?.detail || err?.message || "Failed to promote contact account.");
     } finally {
       setPromotingContact(false);
     }
@@ -306,7 +307,7 @@ function AdminUsersComponent() {
             </div>
             <button
               type="button"
-              onClick={handlePromoteContact}
+              onClick={() => setShowPromoteConfirm(true)}
               disabled={promotingContact}
               className="min-h-11 px-4 py-2 bg-primary text-primary-foreground text-xs font-semibold rounded-[6px] transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
             >
@@ -614,6 +615,18 @@ function AdminUsersComponent() {
           </div>
         )}
       </div>
+
+      {showPromoteConfirm && (
+        <ConfirmDialog
+          title="Promote contact to Administrator?"
+          description="This grants contact@recruitmentalert.com.ng Administrator staff access so it can independently approve agency domains."
+          subtitle="Super Admin action. The contact account will appear in Admin Staff Roles."
+          confirmLabel="Promote to Administrator"
+          variant="primary"
+          onConfirm={handlePromoteContact}
+          onClose={() => setShowPromoteConfirm(false)}
+        />
+      )}
 
       {userToDelete && (
         <ConfirmDialog

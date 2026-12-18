@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { Loader2, Trash2 } from "lucide-react";
+import { Loader2, Shield, Trash2 } from "lucide-react";
 
 // Reusable in-app confirmation dialog for destructive admin actions.
 // Includes body scroll lock, Escape handling, focus trapping, and focus restoration.
@@ -8,6 +8,8 @@ export function ConfirmDialog({
   description,
   details,
   confirmLabel = "Delete Permanently",
+  variant = "destructive",
+  subtitle,
   onConfirm,
   onClose,
 }: {
@@ -15,6 +17,8 @@ export function ConfirmDialog({
   description?: string;
   details?: ReactNode;
   confirmLabel?: string;
+  variant?: "destructive" | "primary";
+  subtitle?: string;
   onConfirm: () => Promise<void> | void;
   onClose: () => void;
 }) {
@@ -92,15 +96,15 @@ export function ConfirmDialog({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="bg-card border border-destructive/30 rounded-[12px] p-6 max-w-md w-full space-y-4 shadow-xl text-foreground font-sans outline-none"
+        className={`bg-card border ${variant === "primary" ? "border-primary/30" : "border-destructive/30"} rounded-[12px] p-6 max-w-md w-full space-y-4 shadow-xl text-foreground font-sans outline-none`}
       >
-        <div className="flex items-center gap-3 text-destructive">
-          <div className="p-2 bg-destructive/10 rounded-full border border-destructive/20">
-            <Trash2 className="h-6 w-6" aria-hidden="true" />
+        <div className={`flex items-center gap-3 ${variant === "primary" ? "text-primary" : "text-destructive"}`}>
+          <div className={`p-2 rounded-full border ${variant === "primary" ? "bg-primary/10 border-primary/20" : "bg-destructive/10 border-destructive/20"}`}>
+            {variant === "primary" ? <Shield className="h-6 w-6" aria-hidden="true" /> : <Trash2 className="h-6 w-6" aria-hidden="true" />}
           </div>
           <div>
             <h2 id={titleId} className="text-base font-bold">{title}</h2>
-            <p className="text-xs text-muted-foreground">This action cannot be undone.</p>
+            <p className="text-xs text-muted-foreground">{subtitle || "This action cannot be undone."}</p>
           </div>
         </div>
 
@@ -127,7 +131,7 @@ export function ConfirmDialog({
             type="button"
             onClick={handleConfirm}
             disabled={busy}
-            className="min-h-[44px] px-5 py-2 bg-destructive hover:bg-destructive/90 text-destructive-foreground font-semibold rounded-[8px] text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className={`min-h-[44px] px-5 py-2 ${variant === "primary" ? "bg-primary hover:bg-primary/90 text-primary-foreground" : "bg-destructive hover:bg-destructive/90 text-destructive-foreground"} font-semibold rounded-[8px] text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50`}
           >
             {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : confirmLabel}
           </button>
