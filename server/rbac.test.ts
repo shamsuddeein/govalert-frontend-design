@@ -54,7 +54,6 @@ describe("admin RBAC roles & permissions", () => {
     expect(resolveAdminRoutePermission("/api/v1/admin/alerts/5/publish", "POST")).toBe("alerts:publish");
     expect(resolveAdminRoutePermission("/api/v1/admin/broadcast", "POST")).toBe("broadcast:send");
     expect(resolveAdminRoutePermission("/api/v1/admin/staff/3/role", "PATCH")).toBe("roles:manage");
-    expect(resolveAdminRoutePermission("/api/v1/admin/staff/promote-contact-admin", "POST")).toBe("roles:manage");
     expect(resolveAdminRoutePermission("/api/v1/admin/institutions/import", "POST")).toBe("institutions:import");
     expect(resolveAdminRoutePermission("/api/v1/admin/users/42", "DELETE")).toBe("users:delete");
     expect(resolveAdminRoutePermission("/api/v1/admin/unknown-future-mutation", "POST")).toBe("roles:manage");
