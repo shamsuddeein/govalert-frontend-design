@@ -11,6 +11,7 @@ import { keywordMatches, escapeHtml } from "../src/lib/notificationLogic";
 import { agencyLogoIsInitialsFallback } from "../src/lib/agencyLogos";
 import { blogPosts as staticBlogPosts } from "../src/lib/blogData";
 import { structuredJobDescriptions } from "../src/lib/jobStructuredContent";
+import { isRegistrationPaused } from "../src/lib/pausedRegistration";
 import institutionSeed from "../data/institutions.json";
 import {
   INSTITUTION_CATEGORIES,
@@ -2329,6 +2330,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           agencyLogoUrl: agencies.logoUrl,
           coverImageUrl: alerts.coverImageUrl,
           positionsSummary: alerts.positionsSummary,
+          description: alerts.description,
           portalStatus: portals.status,
           portalLastChecked: portals.lastCheckedAt,
           portalUptime: portals.uptimePercentage,
@@ -2506,6 +2508,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         cover_image: row.coverImageUrl || null,
         agency_logo_url: publicAgencyLogoUrl(row.agencyLogoUrl),
         positions_summary: row.positionsSummary || null,
+        registration_paused: isRegistrationPaused(row.description),
       }));
 
       return jsonResponse({ results, count: total, counts, facets });
@@ -2622,6 +2625,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         original_published_date: row.originalPublishedDate || null,
         last_checked_at: row.lastCheckedAt || null,
         positions_summary: row.positionsSummary || null,
+        registration_paused: isRegistrationPaused(row.description),
         official_url: row.sourceUrl,
         requirements: row.requirements ? row.requirements.split("\n").map((s) => s.trim()).filter(Boolean) : [],
       });

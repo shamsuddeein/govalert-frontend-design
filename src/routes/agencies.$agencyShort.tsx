@@ -31,6 +31,7 @@ function mapAgencyJob(j: any) {
     positions: j.positions || "Multiple Positions",
     closingDate: j.closing_date || null,
     description: j.description || "",
+    registrationPaused: Boolean(j.registration_paused),
   };
 }
 
@@ -182,7 +183,7 @@ function AgencyProfilePage() {
   const closedJobs = allJobs.filter((job) => isJobClosed(job.status === "new" ? "verified" : job.status, job.closingDate));
 
   const isRecruiting = openJobs.length > 0;
-  const pausedJobs = openJobs.filter((job) => isRegistrationPaused(job.description));
+  const pausedJobs = openJobs.filter((job) => job.registrationPaused || isRegistrationPaused(job.description));
   const registrationPaused = isRecruiting && pausedJobs.length === openJobs.length;
 
   // When a job is open, visitors must enter the job page first: no official
