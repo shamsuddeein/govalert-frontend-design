@@ -160,7 +160,7 @@ function AdminLoginComponent() {
                   setError(null);
                 }}
                 disabled={loading}
-                className="w-full min-h-[40px] py-2 px-3 border border-border hover:bg-muted text-xs font-medium text-muted-foreground hover:text-foreground rounded-[8px] transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                className="w-full min-h-[44px] py-2 px-3 border border-border hover:bg-muted text-xs font-medium text-muted-foreground hover:text-foreground rounded-[8px] transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Back to password sign-in</span>

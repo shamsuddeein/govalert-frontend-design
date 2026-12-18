@@ -36,6 +36,8 @@ interface PublicInstitutionsPayload {
 function InstitutionsDirectoryPage() {
   const [data, setData] = useState<PublicInstitutionsPayload | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [retryKey, setRetryKey] = useState(0);
   const [q, setQ] = useState("");
   const [debouncedQ, setDebouncedQ] = useState("");
   const [cat, setCat] = useState("");
@@ -53,6 +55,7 @@ function InstitutionsDirectoryPage() {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setError("");
     const params = new URLSearchParams();
     params.set("page", String(page));
     params.set("page_size", "50");
@@ -61,11 +64,11 @@ function InstitutionsDirectoryPage() {
     if (state) params.set("state", state);
 
     fetch(`/api/v1/institutions?${params.toString()}`)
-      .then((r) => r.json())
+      .then((r) => { if (!r.ok) throw new Error("load failed"); return r.json(); })
       .then((d: PublicInstitutionsPayload) => {
         if (!cancelled) setData(d);
       })
-      .catch(() => {})
+      .catch(() => { if (!cancelled) setError("We could not load institutions. Check your connection and try again."); })
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
@@ -73,7 +76,7 @@ function InstitutionsDirectoryPage() {
     return () => {
       cancelled = true;
     };
-  }, [debouncedQ, cat, state, page]);
+  }, [debouncedQ, cat, state, page, retryKey]);
 
   useEffect(() => {
     if (debouncedQ.length < 3 || !data) return;
@@ -159,6 +162,9 @@ function InstitutionsDirectoryPage() {
           : `${matchedCount.toLocaleString()} matching institutions (page ${page} of ${totalPages})`}
       </p>
 
+      {error && !loading ? (<div role="alert" className="mt-4 rounded-[16px] border border-border bg-muted/60 p-5"><p className="font-semibold">Institutions did not load</p><p className="mt-1 text-sm text-muted-foreground">{error}</p><button type="button" onClick={() => setRetryKey((k) => k + 1)} className="mt-4 min-h-[44px] rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground">Try again</button></div>) : null}
+      {!loading && !error && rows.length === 0 ? (<p className="mt-4 rounded-[16px] border border-border bg-muted/60 p-5 text-sm text-muted-foreground">No institutions match your search. Clear the filters and try again.</p>) : null}
+      {loading && rows.length === 0 ? (<div aria-label="Loading institutions" className="mt-4 space-y-4">{Array.from({length:5}).map((_,i)=>(<div key={i} className="animate-pulse border-b border-border py-5"><div className="h-5 w-2/3 rounded bg-muted"/><div className="mt-2 h-4 w-1/3 rounded bg-muted"/></div>))}</div>) : null}
       <div className="mt-4 divide-y">
         {rows.map((r) => (
           <article key={r.slug} className="py-5">
@@ -177,7 +183,7 @@ function InstitutionsDirectoryPage() {
                 )}
               </h2>
               <span className="text-xs uppercase tracking-wide text-muted-foreground">
-                {INSTITUTION_CATEGORIES.find((c) => c.key === r.category)?.label}
+                {INSTITUTION_CATEGORIES.find((c) => c.key === r.category)?.label || r.category || "Institution"}
               </span>
             </div>
             <p className="mt-1 text-sm text-muted-foreground">
@@ -190,7 +196,7 @@ function InstitutionsDirectoryPage() {
               {r.official_website && (
                 <a
                   className="text-primary hover:underline"
-                  href={r.official_website}
+                  href={/^https?:\/\//i.test(r.official_website) ? r.official_website : `https://${r.official_website}`}
                   rel="noopener noreferrer"
                   target="_blank"
                 >

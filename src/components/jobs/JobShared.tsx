@@ -536,7 +536,7 @@ export function JobListRow({
           to="/jobs/$jobId"
           params={{ jobId: slug }}
           aria-label={`${isClosed ? "See closed advert" : "See how to apply"} for ${job.title} (${job.agencyShort})`}
-          className="inline-flex items-center min-h-[36px] py-1.5 text-sm font-semibold text-primary hover:underline underline-offset-4"
+          className="inline-flex items-center min-h-[44px] py-1.5 text-sm font-semibold text-primary hover:underline underline-offset-4"
         >
           {isClosed ? "See closed advert" : "See how to apply"} <span aria-hidden="true" className="ml-1">›</span>
         </Link>

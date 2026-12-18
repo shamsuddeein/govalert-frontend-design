@@ -104,7 +104,7 @@ export function TermsOfServicePage() {
         <div className="mt-12 border-t border-border pt-8">
           <Link
             to="/privacy"
-            className="inline-flex min-h-[36px] items-center text-sm font-semibold text-foreground underline decoration-muted-foreground underline-offset-4 hover:text-primary"
+            className="inline-flex min-h-[44px] items-center text-sm font-semibold text-foreground underline decoration-muted-foreground underline-offset-4 hover:text-primary"
           >
             Read the Privacy Policy <span aria-hidden="true" className="ml-1">›</span>
           </Link>

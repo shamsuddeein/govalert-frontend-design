@@ -174,7 +174,7 @@ function Hero({
               </div>
               <button
                 type="submit"
-                className="min-h-[40px] px-4 rounded-full bg-background border border-border hover:bg-muted text-foreground text-xs font-semibold cursor-pointer transition-colors shrink-0 flex items-center justify-center font-sans"
+                className="min-h-[44px] px-4 rounded-full bg-background border border-border hover:bg-muted text-foreground text-xs font-semibold cursor-pointer transition-colors shrink-0 flex items-center justify-center font-sans"
               >
                 Search
               </button>
@@ -192,7 +192,7 @@ function Hero({
                   key={agency.slug}
                   to="/agencies/$agencyShort"
                   params={{ agencyShort: agency.slug }}
-                  className="shrink-0 min-h-[36px] bg-card text-foreground hover:bg-muted hover:text-primary text-[13px] font-medium rounded-full px-3.5 py-1.5 inline-flex items-center justify-center transition-colors border border-border font-sans"
+                  className="shrink-0 min-h-[44px] bg-card text-foreground hover:bg-muted hover:text-primary text-[13px] font-medium rounded-full px-3.5 py-1.5 inline-flex items-center justify-center transition-colors border border-border font-sans"
                 >
                   {agency.label}
                 </Link>
@@ -206,7 +206,7 @@ function Hero({
           <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
             Government agencies
           </h2>
-          <div className="mt-5 grid grid-cols-4 gap-x-3 gap-y-4">
+          <div className="mt-5 grid grid-cols-3 sm:grid-cols-4 gap-x-3 gap-y-4">
             {[
               ["NNPC", "NNPC", "nnpc"],
               ["NCS", "Customs", "ncs"],
@@ -237,7 +237,7 @@ function Hero({
           </div>
           <Link
             to="/agencies"
-            className="mt-5 inline-flex min-h-[36px] items-center py-1 text-sm font-semibold text-primary hover:underline underline-offset-4"
+            className="mt-5 inline-flex min-h-[44px] items-center py-1 text-sm font-semibold text-primary hover:underline underline-offset-4"
           >
             Browse all agencies <span aria-hidden="true" className="ml-1">›</span>
           </Link>
@@ -340,7 +340,7 @@ function LatestJobs({
         <div className="mb-6 flex flex-col justify-between gap-3 md:flex-row md:items-end">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Open now</p>
-            <h2 className="mt-1 text-[28px] sm:text-[32px] font-bold tracking-tight text-foreground">Job openings</h2>
+            <h2 className="mt-1 text-[28px] sm:text-[32px] font-bold tracking-tight text-foreground">More open jobs</h2><p className="mt-1 text-sm text-muted-foreground">Jobs closing soonest are shown above.</p>
             <p className="mt-1 text-sm text-muted-foreground">
               {hasFilters ? (
                 <span>
@@ -360,7 +360,7 @@ function LatestJobs({
               <button
                 type="button"
                 onClick={handleClearFilters}
-                className="inline-flex min-h-[36px] items-center py-1 text-xs font-semibold text-muted-foreground underline decoration-1 underline-offset-4 hover:text-primary cursor-pointer font-sans"
+                className="inline-flex min-h-[44px] items-center py-1 text-xs font-semibold text-muted-foreground underline decoration-1 underline-offset-4 hover:text-primary cursor-pointer font-sans"
               >
                 Clear filters
               </button>
@@ -368,7 +368,7 @@ function LatestJobs({
 
             <Link
               to="/jobs"
-              className="inline-flex min-h-[36px] items-center py-1 text-sm font-semibold text-primary hover:underline underline-offset-4 cursor-pointer font-sans"
+              className="inline-flex min-h-[44px] items-center py-1 text-sm font-semibold text-primary hover:underline underline-offset-4 cursor-pointer font-sans"
             >
               View all listings <span aria-hidden="true" className="ml-1">›</span>
             </Link>
@@ -385,7 +385,7 @@ function LatestJobs({
               type="button"
               aria-pressed={selectedCategory === null}
               onClick={() => setSelectedCategory(null)}
-              className={`shrink-0 min-h-[38px] rounded-full px-4 py-1.5 text-[13px] font-medium border transition-colors cursor-pointer ${
+              className={`shrink-0 min-h-[44px] rounded-full px-4 py-1.5 text-[13px] font-medium border transition-colors cursor-pointer ${
                 selectedCategory === null
                   ? "bg-primary text-primary-foreground border-primary"
                   : "bg-card text-foreground border-border hover:bg-muted"
@@ -399,7 +399,7 @@ function LatestJobs({
                 type="button"
                 aria-pressed={selectedCategory === category}
                 onClick={() => setSelectedCategory(selectedCategory === category ? null : category)}
-                className={`shrink-0 min-h-[38px] rounded-full px-4 py-1.5 text-[13px] font-medium border transition-colors cursor-pointer ${
+                className={`shrink-0 min-h-[44px] rounded-full px-4 py-1.5 text-[13px] font-medium border transition-colors cursor-pointer ${
                   selectedCategory === category
                     ? "bg-primary text-primary-foreground border-primary"
                     : "bg-card text-foreground border-border hover:bg-muted"
@@ -458,7 +458,7 @@ function GuidesSection() {
           </div>
           <Link
             to="/blog"
-            className="inline-flex min-h-[36px] items-center py-1 text-sm font-semibold text-primary hover:underline underline-offset-4 shrink-0"
+            className="inline-flex min-h-[44px] items-center py-1 text-sm font-semibold text-primary hover:underline underline-offset-4 shrink-0"
           >
             All guides <span aria-hidden="true" className="ml-1">›</span>
           </Link>
@@ -533,13 +533,13 @@ function FreeNotice() {
               params={{
                 slug: "why-legitimate-nigerian-government-jobs-never-ask-for-payment",
               }}
-              className="inline-flex min-h-[36px] items-center py-1 text-sm font-semibold text-primary hover:underline underline-offset-4"
+              className="inline-flex min-h-[44px] items-center py-1 text-sm font-semibold text-primary hover:underline underline-offset-4"
             >
               Why government jobs are free <span aria-hidden="true" className="ml-1">›</span>
             </Link>
             <Link
               to="/contact"
-              className="inline-flex min-h-[36px] items-center py-1 text-sm font-semibold text-muted-foreground hover:text-foreground hover:underline underline-offset-4"
+              className="inline-flex min-h-[44px] items-center py-1 text-sm font-semibold text-muted-foreground hover:text-foreground hover:underline underline-offset-4"
             >
               Report a fake portal <span aria-hidden="true" className="ml-1">›</span>
             </Link>

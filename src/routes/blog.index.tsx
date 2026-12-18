@@ -214,7 +214,7 @@ function BlogIndexPage() {
                 type="button"
                 aria-pressed={activeCategory === "all"}
                 onClick={() => setActiveCategory("all")}
-                className={`min-h-[40px] px-4 py-2 text-xs font-semibold rounded-full transition-colors cursor-pointer ${
+                className={`min-h-[44px] px-4 py-2 text-xs font-semibold rounded-full transition-colors cursor-pointer ${
                   activeCategory === "all"
                     ? "bg-primary text-primary-foreground"
                     : "bg-card text-muted-foreground hover:bg-muted hover:text-foreground border border-border"
@@ -226,7 +226,7 @@ function BlogIndexPage() {
                 type="button"
                 aria-pressed={activeCategory === "recruitment"}
                 onClick={() => setActiveCategory("recruitment")}
-                className={`min-h-[40px] px-4 py-2 text-xs font-semibold rounded-full transition-colors cursor-pointer ${
+                className={`min-h-[44px] px-4 py-2 text-xs font-semibold rounded-full transition-colors cursor-pointer ${
                   activeCategory === "recruitment"
                     ? "bg-primary text-primary-foreground"
                     : "bg-card text-muted-foreground hover:bg-muted hover:text-foreground border border-border"
@@ -238,7 +238,7 @@ function BlogIndexPage() {
                 type="button"
                 aria-pressed={activeCategory === "tech"}
                 onClick={() => setActiveCategory("tech")}
-                className={`min-h-[40px] px-4 py-2 text-xs font-semibold rounded-full transition-colors cursor-pointer ${
+                className={`min-h-[44px] px-4 py-2 text-xs font-semibold rounded-full transition-colors cursor-pointer ${
                   activeCategory === "tech"
                     ? "bg-primary text-primary-foreground"
                     : "bg-card text-muted-foreground hover:bg-muted hover:text-foreground border border-border"
@@ -259,7 +259,7 @@ function BlogIndexPage() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search guides..."
-                className="min-h-[40px] w-full rounded-full border border-border bg-card px-4 text-base sm:text-xs text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-primary focus:border-primary"
+                className="min-h-[44px] w-full rounded-full border border-border bg-card px-4 text-base sm:text-xs text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-primary focus:border-primary"
               />
             </div>
           </div>
@@ -276,7 +276,7 @@ function BlogIndexPage() {
                   setActiveCategory("all");
                   setSearchQuery("");
                 }}
-                className="min-h-[40px] px-4 rounded-full border border-border bg-background text-xs font-semibold text-foreground hover:bg-muted cursor-pointer"
+                className="min-h-[44px] px-4 rounded-full border border-border bg-background text-xs font-semibold text-foreground hover:bg-muted cursor-pointer"
               >
                 Show all articles
               </button>
@@ -339,10 +339,10 @@ function BlogIndexPage() {
 
         <div className="pt-4 border-t border-border flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
           <span>Spotted a fake recruitment site?</span>
-          <Link to="/contact" className="inline-flex min-h-[36px] items-center text-primary font-semibold hover:underline underline-offset-4">
+          <Link to="/contact" className="inline-flex min-h-[44px] items-center text-primary font-semibold hover:underline underline-offset-4">
             Report a fake portal <span aria-hidden="true" className="ml-1">›</span>
           </Link>
-          <Link to="/agencies" className="inline-flex min-h-[36px] items-center text-muted-foreground hover:text-foreground font-semibold hover:underline underline-offset-4">
+          <Link to="/agencies" className="inline-flex min-h-[44px] items-center text-muted-foreground hover:text-foreground font-semibold hover:underline underline-offset-4">
             Check official portals <span aria-hidden="true" className="ml-1">›</span>
           </Link>
         </div>

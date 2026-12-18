@@ -147,7 +147,7 @@ function SignInPage() {
                 <Link
                   to="/forgot-password"
                   search={{ token: "" }}
-                  className="inline-flex min-h-[32px] items-center text-xs text-primary hover:underline font-medium"
+                  className="inline-flex min-h-[44px] items-center text-xs text-primary hover:underline font-medium"
                 >
                   Forgot password? ›
                 </Link>

@@ -190,7 +190,7 @@ function FaqPage() {
                       <p>
                         <Link
                           to="/contact"
-                          className="inline-flex min-h-[36px] items-center text-sm font-semibold text-primary hover:underline underline-offset-4"
+                          className="inline-flex min-h-[44px] items-center text-sm font-semibold text-primary hover:underline underline-offset-4"
                         >
                           Go to Contact page <span aria-hidden="true" className="ml-1">›</span>
                         </Link>

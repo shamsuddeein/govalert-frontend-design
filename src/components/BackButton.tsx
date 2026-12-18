@@ -26,7 +26,7 @@ export function BackButton({
     }
   };
 
-  const baseClass = `inline-flex min-h-[36px] items-center gap-1.5 px-3 py-1.5 rounded-[8px] text-xs font-semibold text-muted-foreground hover:text-foreground bg-muted/60 hover:bg-muted border border-border/70 transition-colors cursor-pointer group select-none ${className}`;
+  const baseClass = `inline-flex min-h-[44px] items-center gap-1.5 px-3 py-1.5 rounded-[8px] text-xs font-semibold text-muted-foreground hover:text-foreground bg-muted/60 hover:bg-muted border border-border/70 transition-colors cursor-pointer group select-none ${className}`;
 
   if (to) {
     return (

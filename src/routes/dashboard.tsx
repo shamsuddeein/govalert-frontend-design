@@ -356,7 +356,7 @@ function DashboardPage() {
               {isStaff && (
                 <Link
                   to="/admin"
-                  className="inline-flex min-h-[32px] items-center rounded-full bg-primary px-3.5 py-1 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+                  className="inline-flex min-h-[44px] items-center rounded-full bg-primary px-3.5 py-1 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
                 >
                   Admin
                 </Link>
@@ -370,7 +370,7 @@ function DashboardPage() {
             <button
               type="button"
               onClick={handleSignOut}
-              className="inline-flex min-h-[40px] items-center justify-center rounded-full border border-border bg-card px-4 text-xs font-semibold text-foreground transition-colors hover:border-destructive/50 hover:text-destructive cursor-pointer"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-full border border-border bg-card px-4 text-xs font-semibold text-foreground transition-colors hover:border-destructive/50 hover:text-destructive cursor-pointer"
             >
               Sign out
             </button>
@@ -560,7 +560,7 @@ function DashboardPage() {
                               type="button"
                               aria-label={`Remove ${job.title} from saved jobs`}
                               onClick={() => handleRemoveSaved(ref)}
-                              className="inline-flex min-h-[38px] items-center justify-center rounded-[10px] border border-border bg-background px-3.5 text-xs font-semibold text-foreground hover:text-destructive hover:border-destructive/50 cursor-pointer"
+                              className="inline-flex min-h-[44px] items-center justify-center rounded-[10px] border border-border bg-background px-3.5 text-xs font-semibold text-foreground hover:text-destructive hover:border-destructive/50 cursor-pointer"
                             >
                               Remove
                             </button>
@@ -568,7 +568,7 @@ function DashboardPage() {
                               to="/jobs/$jobId"
                               params={{ jobId: jobSlug(job.title || "", ref) }}
                               aria-label={`See how to apply for ${job.title}`}
-                              className="inline-flex min-h-[38px] items-center text-[13px] text-primary hover:underline font-semibold"
+                              className="inline-flex min-h-[44px] items-center text-[13px] text-primary hover:underline font-semibold"
                             >
                               See how to apply ›
                             </Link>
@@ -616,7 +616,7 @@ function DashboardPage() {
                     href="https://t.me/RecruitmentAlertch"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-full bg-primary px-5 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
+                    className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-full bg-primary px-5 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
                   >
                     Join Telegram
                   </a>
@@ -681,7 +681,7 @@ function DashboardPage() {
                           aria-label={`Remove keyword alert for ${w.keyword}`}
                           onClick={() => handleRemoveWatcher(w.id)}
                           disabled={removingWatcherId === w.id}
-                          className="inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-[10px] border border-border bg-background px-3.5 text-xs font-semibold text-foreground hover:text-destructive hover:border-destructive/50 disabled:opacity-50 cursor-pointer"
+                          className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-[10px] border border-border bg-background px-3.5 text-xs font-semibold text-foreground hover:text-destructive hover:border-destructive/50 disabled:opacity-50 cursor-pointer"
                         >
                           {removingWatcherId === w.id ? "Removing…" : "Remove"}
                         </button>
@@ -722,7 +722,7 @@ function DashboardPage() {
                     <button
                       type="button"
                       onClick={handleMarkAllRead}
-                      className="inline-flex min-h-[36px] items-center text-xs font-semibold text-primary hover:underline cursor-pointer"
+                      className="inline-flex min-h-[44px] items-center text-xs font-semibold text-primary hover:underline cursor-pointer"
                     >
                       Mark all as read
                     </button>
@@ -1097,7 +1097,7 @@ function DashboardPage() {
               type="button"
               disabled={deletingAccount}
               onClick={() => setDeleteOpen(false)}
-              className="inline-flex min-h-[40px] items-center rounded-full border border-border bg-background px-4 text-xs font-semibold text-foreground hover:bg-muted cursor-pointer"
+              className="inline-flex min-h-[44px] items-center rounded-full border border-border bg-background px-4 text-xs font-semibold text-foreground hover:bg-muted cursor-pointer"
             >
               Cancel
             </button>
@@ -1105,7 +1105,7 @@ function DashboardPage() {
               type="button"
               disabled={deletingAccount || deleteConfirmText.trim().toUpperCase() !== "DELETE"}
               onClick={handleDeleteAccount}
-              className="inline-flex min-h-[40px] items-center rounded-full bg-destructive px-5 text-xs font-semibold text-destructive-foreground hover:opacity-90 disabled:opacity-40 cursor-pointer"
+              className="inline-flex min-h-[44px] items-center rounded-full bg-destructive px-5 text-xs font-semibold text-destructive-foreground hover:opacity-90 disabled:opacity-40 cursor-pointer"
             >
               {deletingAccount ? "Deleting..." : "Permanently Delete"}
             </button>

@@ -121,7 +121,7 @@ function ShamsuddeenProfilePage() {
         <section className="border-t border-border pt-8">
           <Link
             to="/about"
-            className="inline-flex min-h-[36px] items-center text-sm text-primary hover:underline underline-offset-4 font-semibold"
+            className="inline-flex min-h-[44px] items-center text-sm text-primary hover:underline underline-offset-4 font-semibold"
           >
             <span aria-hidden="true" className="mr-1">‹</span> About RecruitmentAlert
           </Link>

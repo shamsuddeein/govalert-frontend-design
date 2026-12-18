@@ -176,7 +176,7 @@ export function PrivacyPolicyPage() {
             </Link>
             <Link
               to="/terms"
-              className="inline-flex min-h-[36px] items-center text-sm font-semibold text-foreground underline decoration-muted-foreground underline-offset-4 hover:text-primary"
+              className="inline-flex min-h-[44px] items-center text-sm font-semibold text-foreground underline decoration-muted-foreground underline-offset-4 hover:text-primary"
             >
               Read the Terms of Service <span aria-hidden="true" className="ml-1">›</span>
             </Link>

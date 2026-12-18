@@ -135,14 +135,14 @@ export function PwaInstallPrompt() {
         <button
           type="button"
           onClick={handleDismiss}
-          className="min-h-[36px] px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground cursor-pointer rounded-[6px]"
+          className="min-h-[44px] px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground cursor-pointer rounded-[6px]"
         >
           Not now
         </button>
         <button
           type="button"
           onClick={handleInstallClick}
-          className="min-h-[36px] px-4 py-1.5 text-xs font-semibold text-primary-foreground bg-primary hover:bg-primary/90 rounded-[6px] transition-colors cursor-pointer shadow-sm flex items-center gap-1.5"
+          className="min-h-[44px] px-4 py-1.5 text-xs font-semibold text-primary-foreground bg-primary hover:bg-primary/90 rounded-[6px] transition-colors cursor-pointer shadow-sm flex items-center gap-1.5"
         >
           <span>Add to Home Screen</span>
         </button>

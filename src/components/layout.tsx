@@ -407,7 +407,7 @@ export function Footer() {
                   <li key={l.label}>
                     <Link
                       to={l.to}
-                      className="inline-flex min-h-[32px] items-center py-1 transition-colors hover:text-foreground hover:underline underline-offset-2"
+                      className="inline-flex min-h-[44px] items-center py-1 transition-colors hover:text-foreground hover:underline underline-offset-2"
                     >
                       {l.label}
                     </Link>

@@ -427,7 +427,7 @@ function AgencyProfilePage() {
                       <StatusBadge status={job.status} />
                     </div>
                     <h3 className="text-[17px] font-semibold text-foreground leading-snug group-hover:text-primary group-hover:underline underline-offset-4">
-                      {job.title}
+                      View job: {job.title}
                     </h3>
                   </div>
                   <div className="shrink-0 md:pl-6 md:text-right">
