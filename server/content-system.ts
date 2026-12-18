@@ -24,6 +24,7 @@ import {
   structuredJobDescriptions,
   jobPositionSummaries,
 } from "../src/lib/jobStructuredContent";
+import { jobFactCorrections } from "../src/lib/jobFactCorrections";
 
 export const MEDIA_KINDS = ["logo", "job-cover", "blog-cover"] as const;
 export type MediaKind = (typeof MEDIA_KINDS)[number];
@@ -469,10 +470,49 @@ async function runMigration(): Promise<string> {
 // and concurrent first requests share one promise per instance. The
 // migration itself is idempotent, so a race across instances is
 // harmless (INSERT ... ON CONFLICT, insert-missing-only).
+// Verified fact corrections (src/lib/jobFactCorrections.ts): each
+// version applies once, recorded in content_migrations, updating the
+// alerts row so every surface reads the corrected facts. Runs even
+// when the one-time admin-system migration already applied.
+async function applyJobFactCorrections(): Promise<void> {
+  for (const correction of jobFactCorrections) {
+    const done = await client.execute({
+      sql: "SELECT name FROM content_migrations WHERE name = ? LIMIT 1",
+      args: [correction.version],
+    }).catch(() => ({ rows: [] as any[] }));
+    if (done.rows.length > 0) continue;
+    const updated = await client.execute({
+      sql: `UPDATE alerts
+            SET description = ?, closing_date = ?, deadline = ?,
+                positions_summary = ?, last_checked_at = ?,
+                updated_at = ?
+            WHERE id = ?`,
+      args: [
+        correction.description,
+        correction.closingDate,
+        correction.deadline,
+        correction.positionsSummary,
+        correction.lastCheckedAt,
+        nowIso(),
+        correction.alertId,
+      ],
+    }).catch((err) => {
+      console.warn("Job fact correction failed (will retry):", correction.version, err);
+      return null;
+    });
+    if (!updated) continue;
+    await client.execute({
+      sql: "INSERT INTO content_migrations (name, detail, applied_at) VALUES (?, ?, ?) ON CONFLICT(name) DO NOTHING",
+      args: [correction.version, `alert ${correction.alertId} corrected`, nowIso()],
+    }).catch(() => undefined);
+  }
+}
+
 export function ensureContentMigrated(_origin?: string): Promise<{ migrated: boolean; detail: string }> {
   if (!migrationPromise) {
     migrationPromise = (async () => {
       await ensureContentSchema();
+      await applyJobFactCorrections();
       const done = await client.execute({
         sql: "SELECT name, detail FROM content_migrations WHERE name = ? LIMIT 1",
         args: [MIGRATION_NAME],
