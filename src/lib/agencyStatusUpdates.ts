@@ -255,7 +255,7 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
     checkedDate: "2026-12-15",
     checkedLabel: "Checked 15 Dec 2026",
     headline: "CDCFIB final stage closed 28 Nov 2026. Final list awaited.",
-    summary: "CDCFIB recruitment for NSCDC, NIS, NCoS and FFS is closed to new applicants. The final-stage window for shortlisted candidates to confirm documents and book the free NDLEA Drug Integrity Test closed at 11:59pm on 28 Nov 2026. No final list or final-list date was shown on the official portal checked.",
+    summary: "CDCFIB final list awaited. Recruitment is closed to new applicants and the final-stage window closed 28 Nov 2026. Existing NSCDC, NIS, NCoS and FFS candidates should check their status on the official portal.",
     lastExercise: "2024/2025 exercise: applications in 2025; final-stage window closed 28 Nov 2026.",
     officialPortalLabel: "recruitment.cdcfib.gov.ng",
     officialPortalUrl: "https://recruitment.cdcfib.gov.ng",

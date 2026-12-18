@@ -74,6 +74,16 @@ export default {
     // Permanent redirects for retired URLs. This runs before the SSR
     // handler so crawlers (and any direct request) see a real 301, not
     // the SPA shell or a client-side navigation.
+    // Empty WordPress-style ?s= URLs from old crawls are duplicates of
+    // the clean page (GSC other-4xx bucket). Strip only that parameter.
+    if (url.searchParams.get("s") === "") {
+      const clean = new URL(url);
+      clean.searchParams.delete("s");
+      return new Response(null, {
+        status: 301,
+        headers: { location: clean.pathname + clean.search },
+      });
+    }
     const redirectTarget = resolvePermanentRedirect(url.pathname);
     if (redirectTarget) {
       return applySecurityHeaders(

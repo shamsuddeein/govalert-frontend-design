@@ -46,3 +46,11 @@ describe("resolveSocialImage", () => {
     expect(resolveSocialImage("")).toBe("https://www.recruitmentalert.com.ng/og-share.png");
   });
 });
+
+import { PATH_REDIRECTS } from "./permanent-redirects";
+describe("legacy indexed job redirects", () => {
+  it("sends CDCFIB legacy URL to living status page, not 404", () => {
+    expect(PATH_REDIRECTS["/jobs/cdcfib-recruitment-2025"]).toBe("/agencies/cdcfib");
+    expect(PATH_REDIRECTS["/jobs/ogun-teach-recruitment-2026"]).toContain("0042-ga");
+  });
+});
