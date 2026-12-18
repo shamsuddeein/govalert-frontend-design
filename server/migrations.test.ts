@@ -2,6 +2,12 @@ import { describe, it, expect } from "vitest";
 import { createClient } from "@libsql/client";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { applySqlMigrations, reconcileAdditiveSchemaColumns } from "./schema-migrations";
+
+async function getColumnNames(client: ReturnType<typeof createClient>, table: string): Promise<Set<string>> {
+  const res = await client.execute(`PRAGMA table_info(${table})`);
+  return new Set((res.rows as Array<{ name?: unknown }>).map((r) => String(r.name || "")));
+}
 
 describe("database SQL migrations", () => {
   it("bootstraps a brand-new database with all runtime and admin security tables idempotently", async () => {
@@ -11,9 +17,9 @@ describe("database SQL migrations", () => {
       .filter((f) => f.endsWith(".sql"))
       .sort();
 
-    expect(files.length).toBeGreaterThanOrEqual(2);
+    expect(files.length).toBeGreaterThanOrEqual(4);
 
-    // Run twice to prove idempotency
+    // Raw SQL files alone must be idempotent when executed twice
     for (let pass = 0; pass < 2; pass++) {
       for (const file of files) {
         const sqlText = await readFile(join(migrationsDir, file), "utf8");
@@ -22,7 +28,7 @@ describe("database SQL migrations", () => {
     }
 
     const res = await client.execute("SELECT name FROM sqlite_master WHERE type = 'table'");
-    const tableNames = new Set((res.rows as any[]).map((r) => String(r.name)));
+    const tableNames = new Set((res.rows as Array<{ name?: unknown }>).map((r) => String(r.name || "")));
 
     const requiredTables = [
       "agencies",
@@ -54,6 +60,135 @@ describe("database SQL migrations", () => {
     for (const table of requiredTables) {
       expect(tableNames.has(table), `Missing table ${table}`).toBe(true);
     }
+
+    client.close();
+  });
+
+  it("reconciles email_deliveries and staff_mfa columns cleanly via applySqlMigrations on a fresh database", async () => {
+    const client = createClient({ url: ":memory:" });
+
+    const first = await applySqlMigrations(client);
+    expect(first.filesApplied.length).toBeGreaterThanOrEqual(4);
+    expect(first.reconciliation.addedColumns).toContain("email_deliveries.keyword");
+    expect(first.reconciliation.addedColumns).toContain("email_deliveries.detail");
+    expect(first.reconciliation.addedColumns).toContain("staff_mfa.pending_secret_encrypted");
+
+    // Second run must be a complete no-op for additive columns
+    const second = await applySqlMigrations(client);
+    expect(second.reconciliation.addedColumns).toEqual([]);
+
+    const emailCols = await getColumnNames(client, "email_deliveries");
+    for (const col of [
+      "id",
+      "alert_id",
+      "email",
+      "keyword",
+      "status",
+      "detail",
+      "error_detail",
+      "attempts",
+      "sent_at",
+      "created_at",
+      "updated_at",
+    ]) {
+      expect(emailCols.has(col), `Missing email_deliveries.${col}`).toBe(true);
+    }
+
+    const mfaCols = await getColumnNames(client, "staff_mfa");
+    for (const col of [
+      "user_id",
+      "secret_encrypted",
+      "pending_secret_encrypted",
+      "is_enabled",
+      "recovery_codes_json",
+      "enabled_at",
+      "last_used_step",
+      "updated_at",
+    ]) {
+      expect(mfaCols.has(col), `Missing staff_mfa.${col}`).toBe(true);
+    }
+
+    client.close();
+  });
+
+  it("upgrades legacy 0000/0001 tables without losing existing email_deliveries or staff_mfa rows", async () => {
+    const client = createClient({ url: ":memory:" });
+    const migrationsDir = join(process.cwd(), "db", "migrations");
+
+    // Simulate pre-0003 database bootstrapped only from 0000 + 0001
+    await client.executeMultiple(await readFile(join(migrationsDir, "0000_complete_schema.sql"), "utf8"));
+    await client.executeMultiple(await readFile(join(migrationsDir, "0001_admin_security_rbac_domains.sql"), "utf8"));
+
+    await client.execute({
+      sql: "INSERT INTO email_deliveries (alert_id, email, status, error_detail, attempts) VALUES (42, 'legacy@example.com', 'pending', 'temporary error', 2)",
+      args: [],
+    });
+    await client.execute({
+      sql: "INSERT INTO staff_mfa (user_id, secret_encrypted, is_enabled, recovery_codes_json) VALUES (7, 'enc:v1:abc', 1, '[]')",
+      args: [],
+    });
+
+    const pass1 = await applySqlMigrations(client);
+    expect(pass1.reconciliation.addedColumns).toEqual(
+      expect.arrayContaining(["email_deliveries.keyword", "email_deliveries.detail", "staff_mfa.pending_secret_encrypted"]),
+    );
+
+    const pass2 = await applySqlMigrations(client);
+    expect(pass2.reconciliation.addedColumns).toEqual([]);
+
+    const savedEmail = await client.execute("SELECT alert_id, email, status, error_detail, attempts, keyword, detail FROM email_deliveries WHERE alert_id = 42");
+    expect(savedEmail.rows.length).toBe(1);
+    expect(savedEmail.rows[0].email).toBe("legacy@example.com");
+    expect(savedEmail.rows[0].status).toBe("pending");
+    expect(savedEmail.rows[0].error_detail).toBe("temporary error");
+    expect(Number(savedEmail.rows[0].attempts)).toBe(2);
+
+    const savedMfa = await client.execute("SELECT user_id, secret_encrypted, pending_secret_encrypted, is_enabled FROM staff_mfa WHERE user_id = 7");
+    expect(savedMfa.rows.length).toBe(1);
+    expect(savedMfa.rows[0].secret_encrypted).toBe("enc:v1:abc");
+    expect(savedMfa.rows[0].pending_secret_encrypted).toBeNull();
+    expect(Number(savedMfa.rows[0].is_enabled)).toBe(1);
+
+    client.close();
+  });
+
+  it("upgrades legacy runtime-created email_deliveries table without losing rows", async () => {
+    const client = createClient({ url: ":memory:" });
+
+    // Simulate table originally created by runtime ensureNotificationTables()
+    await client.execute(`CREATE TABLE email_deliveries (
+      id integer NOT NULL PRIMARY KEY AUTOINCREMENT,
+      alert_id integer NOT NULL,
+      email text NOT NULL,
+      keyword text,
+      status text NOT NULL DEFAULT 'queued',
+      detail text,
+      created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      sent_at datetime,
+      UNIQUE(alert_id, email)
+    )`);
+    await client.execute({
+      sql: "INSERT INTO email_deliveries (alert_id, email, keyword, status, detail) VALUES (99, 'runtime@example.com', 'customs', 'queued', 'RESEND_API_KEY not set')",
+      args: [],
+    });
+
+    const first = await reconcileAdditiveSchemaColumns(client);
+    expect(first.addedColumns).toEqual(
+      expect.arrayContaining([
+        "email_deliveries.error_detail",
+        "email_deliveries.attempts",
+        "email_deliveries.updated_at",
+      ]),
+    );
+
+    const second = await reconcileAdditiveSchemaColumns(client);
+    expect(second.addedColumns).toEqual([]);
+
+    const row = (await client.execute("SELECT alert_id, email, keyword, status, detail, attempts FROM email_deliveries WHERE alert_id = 99")).rows[0];
+    expect(row.email).toBe("runtime@example.com");
+    expect(row.keyword).toBe("customs");
+    expect(row.detail).toBe("RESEND_API_KEY not set");
+    expect(Number(row.attempts)).toBe(0);
 
     client.close();
   });

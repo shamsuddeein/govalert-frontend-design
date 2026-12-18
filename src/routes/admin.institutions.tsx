@@ -24,6 +24,7 @@ import {
   STICKY_ACTIONS_TD_CLASS,
   STICKY_ACTIONS_TH_CLASS,
 } from "../components/admin/AdminTableWrapper";
+import { ConfirmDialog } from "../components/admin/ConfirmDialog";
 
 export const Route = createFileRoute("/admin/institutions")({
   component: AdminInstitutionsPage,
@@ -41,6 +42,7 @@ function AdminInstitutionsPage() {
   const [page, setPage] = useState(1);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [importing, setImporting] = useState(false);
+  const [confirmImportOpen, setConfirmImportOpen] = useState(false);
 
   const loadInstitutions = async () => {
     setLoading(true);
@@ -89,24 +91,16 @@ function AdminInstitutionsPage() {
   };
 
   const handleImportBundled = async () => {
-    // Explicit approval: importing the bundled seed also approves the
-    // imported records, so confirm before sending {source, approve:true}.
-    if (
-      !window.confirm(
-        "Import the bundled institution seed data and approve the imported records? Held/pending records will need review afterwards.",
-      )
-    ) {
-      return;
-    }
     setImporting(true);
     try {
       const res = await adminApi.importInstitutions({ source: "bundled", approve: true });
       toast.success(
         `Import finished: ${res.imported} imported, ${res.held} held, ${res.disambiguated} slug collisions disambiguated.`,
       );
+      setConfirmImportOpen(false);
       await loadInstitutions();
-    } catch (err: any) {
-      toast.error(err?.message || "Failed to import institutions.");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to import institutions.");
     } finally {
       setImporting(false);
     }
@@ -135,7 +129,7 @@ function AdminInstitutionsPage() {
 
         <button
           type="button"
-          onClick={handleImportBundled}
+          onClick={() => setConfirmImportOpen(true)}
           disabled={importing}
           className="px-4 py-2.5 bg-[#0a5c38] hover:bg-[#0f7a4a] dark:bg-[#3fb68e] dark:hover:bg-[#3fb68e]/90 text-white dark:text-[#0c1015] font-semibold text-xs rounded-[6px] transition-all flex items-center gap-2 shadow-sm cursor-pointer disabled:opacity-50 self-start md:self-auto"
         >
@@ -360,6 +354,17 @@ function AdminInstitutionsPage() {
             </div>
           )}
         </div>
+      )}
+      {confirmImportOpen && (
+        <ConfirmDialog
+          variant="primary"
+          title="Import Bundled Institution Seed?"
+          subtitle="Explicit approval required before importing."
+          description="This imports the bundled institution seed data and marks eligible records as approved. Held or pending records will still require manual review afterwards."
+          confirmLabel="Import & Approve"
+          onConfirm={handleImportBundled}
+          onClose={() => setConfirmImportOpen(false)}
+        />
       )}
     </div>
   );

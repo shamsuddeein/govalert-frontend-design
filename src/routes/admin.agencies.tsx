@@ -61,6 +61,12 @@ function AdminAgenciesComponent() {
   const [verificationFilter, setVerificationFilter] = useState<string>("pending");
   const [reviewingId, setReviewingId] = useState<number | null>(null);
   const [showDomainQueue, setShowDomainQueue] = useState(false);
+  const [domainReasonModal, setDomainReasonModal] = useState<{
+    verification: AdminDomainVerification;
+    decision: "rejected" | "revoked";
+  } | null>(null);
+  const [domainReasonInput, setDomainReasonInput] = useState("");
+  const [domainReasonError, setDomainReasonError] = useState("");
 
   const loadDomainVerifications = async (statusFilter = verificationFilter) => {
     try {
@@ -72,26 +78,49 @@ function AdminAgenciesComponent() {
     }
   };
 
-  const handleDomainDecision = async (
+  const submitDomainDecision = async (
     v: AdminDomainVerification,
     decision: "approved" | "rejected" | "revoked",
+    reason: string,
   ) => {
-    let reason = "";
-    if (decision === "rejected" || decision === "revoked") {
-      const entered = window.prompt(`Enter reason for marking ${v.domain} as ${decision}:`);
-      if (!entered || !entered.trim()) return;
-      reason = entered.trim();
-    }
     setReviewingId(v.id);
     try {
       const res = await adminApi.reviewDomainVerification(v.id, { status: decision, reason });
       toast.success(res.detail || `Domain ${v.domain} marked ${decision}.`);
+      setDomainReasonModal(null);
+      setDomainReasonInput("");
+      setDomainReasonError("");
       await Promise.all([loadDomainVerifications(), loadAgencies()]);
-    } catch (err: any) {
-      toast.error(err?.message || "Failed to review domain.");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to review domain.");
     } finally {
       setReviewingId(null);
     }
+  };
+
+  const handleDomainDecision = async (
+    v: AdminDomainVerification,
+    decision: "approved" | "rejected" | "revoked",
+  ) => {
+    if (decision === "rejected" || decision === "revoked") {
+      setDomainReasonInput("");
+      setDomainReasonError("");
+      setDomainReasonModal({ verification: v, decision });
+      return;
+    }
+    await submitDomainDecision(v, decision, "");
+  };
+
+  const handleConfirmDomainReason = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!domainReasonModal) return;
+    const trimmed = domainReasonInput.trim();
+    if (!trimmed) {
+      setDomainReasonError(`Please provide a reason for marking ${domainReasonModal.verification.domain} as ${domainReasonModal.decision}.`);
+      return;
+    }
+    setDomainReasonError("");
+    await submitDomainDecision(domainReasonModal.verification, domainReasonModal.decision, trimmed);
   };
 
   const loadAgencies = async () => {
@@ -448,6 +477,91 @@ function AdminAgenciesComponent() {
           onClose={() => setDeactivatingAgency(null)}
         />
       )}
+
+      {/* Domain Rejection / Revocation Reason Modal */}
+      <AccessibleModal
+        isOpen={Boolean(domainReasonModal)}
+        onClose={() => {
+          if (reviewingId !== null) return;
+          setDomainReasonModal(null);
+          setDomainReasonInput("");
+          setDomainReasonError("");
+        }}
+        title={
+          domainReasonModal?.decision === "revoked"
+            ? "Revoke Approved Official Domain"
+            : "Reject Domain Verification Request"
+        }
+        description={
+          domainReasonModal
+            ? `Record a clear audit reason before marking ${domainReasonModal.verification.domain} as ${domainReasonModal.decision}.`
+            : undefined
+        }
+        maxWidth="max-w-md"
+      >
+        {domainReasonModal && (
+          <form onSubmit={handleConfirmDomainReason} className="space-y-4">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="domain-decision-reason"
+                className="block text-xs font-semibold text-foreground"
+              >
+                Audit reason ({domainReasonModal.decision})
+              </label>
+              <textarea
+                id="domain-decision-reason"
+                rows={3}
+                value={domainReasonInput}
+                onChange={(e) => {
+                  setDomainReasonInput(e.target.value);
+                  if (domainReasonError) setDomainReasonError("");
+                }}
+                placeholder={
+                  domainReasonModal.decision === "revoked"
+                    ? "e.g. Official agency moved to a new .gov.ng portal or domain expired."
+                    : "e.g. Domain ownership could not be verified on the official agency website."
+                }
+                aria-invalid={Boolean(domainReasonError)}
+                aria-describedby={domainReasonError ? "domain-decision-reason-error" : undefined}
+                className="w-full px-3 py-2 bg-background border border-border rounded-[8px] text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary"
+              />
+              {domainReasonError && (
+                <p id="domain-decision-reason-error" role="alert" className="text-xs text-destructive">
+                  {domainReasonError}
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-1">
+              <button
+                type="button"
+                disabled={reviewingId !== null}
+                onClick={() => {
+                  setDomainReasonModal(null);
+                  setDomainReasonInput("");
+                  setDomainReasonError("");
+                }}
+                className="min-h-[44px] px-4 py-2 border border-border rounded-[8px] hover:bg-muted text-muted-foreground text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={reviewingId !== null}
+                className="min-h-[44px] px-5 py-2 bg-destructive hover:bg-destructive/90 text-destructive-foreground font-semibold rounded-[8px] text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {reviewingId !== null ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : domainReasonModal.decision === "revoked" ? (
+                  "Confirm Revoke"
+                ) : (
+                  "Confirm Reject"
+                )}
+              </button>
+            </div>
+          </form>
+        )}
+      </AccessibleModal>
     </div>
   );
 }

@@ -89,6 +89,9 @@ const { handleApiRequest } = await import(pathToFileURL(join(process.cwd(), "ser
 
 async function api(path: string, init: RequestInit = {}) {
   const res = await handleApiRequest(new Request(`${ORIGIN}${path}`, init));
+  if (!res) {
+    return { status: 404, json: null, text: "", headers: new Headers() };
+  }
   const text = await res.text();
   let json: any = null;
   try { json = JSON.parse(text); } catch { /* binary/text */ }
@@ -113,7 +116,8 @@ const blogCount = await count("SELECT COUNT(*) AS c FROM blog_posts");
 check("migration stored agency logos in DB", logoCount >= 50, `${logoCount} logos`);
 check("migration stored job covers in DB", jobCoverCount === 7, `${jobCoverCount} job covers`);
 check("migration stored blog covers in DB", blogCoverCount === 9, `${blogCoverCount} blog covers`);
-check("migration seeded static blog articles in DB (prod DB rows preserved)", blogCount === 7, `${blogCount} articles seeded from static list`);
+const { blogPosts: staticBlogPosts } = await import(pathToFileURL(join(process.cwd(), "src/lib/blogData.ts")).href);
+check("migration seeded static blog articles in DB (prod DB rows preserved)", blogCount === staticBlogPosts.length, `${blogCount} articles seeded from static list (expected ${staticBlogPosts.length})`);
 const structured = await db.execute("SELECT description, cover_image_url, positions_summary FROM alerts WHERE id=32");
 check("structured description migrated to DB", String(structured.rows[0].description).includes("##"), String(structured.rows[0].description).slice(0, 60));
 check("job cover URL points at media API", String(structured.rows[0].cover_image_url).startsWith("/api/v1/media/job-cover/0032-GA"), String(structured.rows[0].cover_image_url));
@@ -283,15 +287,12 @@ const portalsMiss = await api("/api/v1/admin/portals/?agency=9999", { headers: {
 check("admin portals filters by agency", Array.isArray(portalsMatch.json) && portalsMatch.json.length === 1 && Array.isArray(portalsMiss.json) && portalsMiss.json.length === 0,
   `match=${portalsMatch.json?.length}, miss=${portalsMiss.json?.length}`);
 
-// Keyword alerts require a free account since the sign-up alerts change:
-// unauthenticated posts are refused, signed-in posts save to the account.
+// Keyword alerts require a signed-in public user account:
+// unauthenticated posts and admin-audience JWTs are both refused (401).
 const kwUnauth = await api("/api/v1/keyword-subscriptions/", jsonInit("POST", { email: "watcher@local.test", query_text: "customs" }));
 check("keyword subscription requires sign-in", kwUnauth.status === 401, `status ${kwUnauth.status}`);
-const kwSaved = await api("/api/v1/keyword-subscriptions/", jsonInit("POST", { query_text: "customs" }, token));
-check("signed-in keyword subscription saved", kwSaved.status === 200, `status ${kwSaved.status}`);
-const kwUsers = await api("/api/v1/admin/users/?user_type=keyword", { headers: { authorization: `Bearer ${token}` } });
-check("admin users maps keyword filter", kwUsers.status === 200 && (kwUsers.json?.results || []).some((u: any) => u.user_type === "KEYWORD_SUBSCRIBER"),
-  `count=${kwUsers.json?.count}`);
+const kwAdminRejected = await api("/api/v1/keyword-subscriptions/", jsonInit("POST", { query_text: "customs" }, token));
+check("admin JWT rejected on public keyword subscription endpoint (audience isolation)", kwAdminRejected.status === 401, `status ${kwAdminRejected.status}`);
 
 // 21. Non-staff user is rejected from /api/v1/admin/auth/login with 403.
 const regUser = await api("/api/auth/register/", jsonInit("POST", {
@@ -305,6 +306,13 @@ const nonStaffAdminLogin = await api("/api/v1/admin/auth/login", jsonInit("POST"
   password: "ApplicantPassword123",
 }));
 check("non-staff user rejected on admin login", nonStaffAdminLogin.status === 403, `status ${nonStaffAdminLogin.status}`);
+
+// Signed-in regular public user can save a keyword subscription and appears in admin users filter.
+const kwSaved = await api("/api/v1/keyword-subscriptions/", jsonInit("POST", { query_text: "customs" }, regUser.json?.access));
+check("signed-in keyword subscription saved", kwSaved.status === 200, `status ${kwSaved.status}`);
+const kwUsers = await api("/api/v1/admin/users/?user_type=keyword", { headers: { authorization: `Bearer ${token}` } });
+check("admin users maps keyword filter", kwUsers.status === 200 && (kwUsers.json?.results || []).some((u: any) => u.user_type === "KEYWORD_SUBSCRIBER"),
+  `count=${kwUsers.json?.count}`);
 
 // 22. Password change rotates token_version, invalidating old JWT and returning working new JWT.
 const oldUserToken = regUser.json?.access;
@@ -407,13 +415,24 @@ check("reusing rotated refresh token triggers family revocation",
 const mfaLogin1 = await api("/api/v1/admin/auth/login", jsonInit("POST", { email: "admin@local.test", password: "local-admin-pass" }));
 const mfaCookies1 = extractCookies(mfaLogin1.headers);
 
-const mfaSetup = await api("/api/v1/admin/auth/mfa/setup/", { method: "POST", headers: { cookie: mfaCookies1 } });
+const mfaSetupNoPass = await api("/api/v1/admin/auth/mfa/setup/", {
+  method: "POST",
+  headers: { cookie: mfaCookies1, "content-type": "application/json" },
+  body: "{}",
+});
+check("admin MFA setup requires current password re-authentication (400)", mfaSetupNoPass.status === 400, `status=${mfaSetupNoPass.status}`);
+
+const mfaSetup = await api("/api/v1/admin/auth/mfa/setup/", {
+  method: "POST",
+  headers: { cookie: mfaCookies1, "content-type": "application/json" },
+  body: JSON.stringify({ password: "local-admin-pass" }),
+});
 const totpSecret = mfaSetup.json?.secret || "";
 const totpCode1 = totpSecret ? generateTotpCode(totpSecret, Date.now()) : "";
 const mfaEnable = await api("/api/v1/admin/auth/mfa/enable/", {
   method: "POST",
   headers: { cookie: mfaCookies1, "content-type": "application/json" },
-  body: JSON.stringify({ code: totpCode1 }),
+  body: JSON.stringify({ code: totpCode1, password: "local-admin-pass" }),
 });
 const recoveryCodes: string[] = mfaEnable.json?.recovery_codes || [];
 check("admin MFA setup and enable returns 10 recovery codes",
@@ -473,15 +492,47 @@ check("admin logout revokes session and clears cookies",
 const phaseBLogin = await api("/api/v1/admin/auth/login", jsonInit("POST", { email: "admin@local.test", password: "local-admin-pass" }));
 const phaseBCookies = extractCookies(phaseBLogin.headers);
 
-// Seed a regular non-superuser staff editor to verify they cannot self-approve domains
+// Seed a regular non-superuser staff account: without an explicit staff_roles row,
+// it must fail closed to read_only (403 on mutations) before super_admin assigns editor.
 const editorSalt = crypto.randomBytes(16).toString("base64");
 const editorHash = crypto.pbkdf2Sync("EditorPass123456", editorSalt, 600000, 32, "sha256").toString("base64");
-await db.execute({
+const editorInsert = await db.execute({
   sql: "INSERT INTO auth_user (username, email, password, is_active, is_staff, is_superuser) VALUES ('editor_staff', 'editor@local.test', ?, 1, 1, 0)",
   args: [`pbkdf2_sha256$600000$${editorSalt}$${editorHash}`],
 });
-const editorLogin = await api("/api/v1/admin/auth/login", jsonInit("POST", { email: "editor@local.test", password: "EditorPass123456" }));
-const editorCookies = extractCookies(editorLogin.headers);
+const editorUserId = Number(editorInsert.lastInsertRowid);
+const loginEditor = async () => {
+  const res = await api("/api/v1/admin/auth/login", jsonInit("POST", { email: "editor@local.test", password: "EditorPass123456" }));
+  return extractCookies(res.headers);
+};
+let editorCookies = await loginEditor();
+
+const unassignedStaffBlocked = await api("/api/v1/admin/alerts/", {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    ...baseJob,
+    title: "Unassigned Staff Read-Only Block Test",
+    source_url: "https://recruitment.customs.gov.ng/unassigned-block",
+    status: "PENDING",
+  }),
+});
+check("unassigned non-superuser staff defaults to read_only and is blocked from creating alerts (403)",
+  unassignedStaffBlocked.status === 403,
+  `status=${unassignedStaffBlocked.status}`);
+
+// Explicitly assign editor role via super_admin; role change must revoke existing staff sessions
+const oldEditorCookies = editorCookies;
+const assignEditorRole = await api(`/api/v1/admin/staff/${editorUserId}/role/`, {
+  method: "PATCH",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ role: "editor" }),
+});
+const oldEditorRevoked = await api("/api/v1/admin/auth/me/", { headers: { cookie: oldEditorCookies } });
+editorCookies = await loginEditor();
+check("super_admin explicitly assigns editor role and revokes prior staff sessions",
+  assignEditorRole.status === 200 && oldEditorRevoked.status === 401,
+  `assign=${assignEditorRole.status}, priorSessionMe=${oldEditorRevoked.status}`);
 
 // Custom agency CANNOT self-certify domain to publish APPROVED immediately
 const customApprovedAttempt = await api("/api/v1/admin/alerts/", {
@@ -518,7 +569,26 @@ check("ordinary staff cannot approve official domains (403)",
   editorApproveAttempt.status === 403,
   `status=${editorApproveAttempt.status}`);
 
-// Authorized administrator approves the domain with evidence
+// Independent domain review: even a super_admin cannot approve a domain they submitted themselves
+const selfSubmittedDv = await api("/api/v1/admin/agencies/1/domains/", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    domain: "self-review-check.customs.gov.ng",
+    evidence_url: "https://self-review-check.customs.gov.ng/about",
+    evidence_notes: "Self-review guard verification.",
+  }),
+});
+const selfReviewAttempt = await api(`/api/v1/admin/domain-verifications/${selfSubmittedDv.json?.verification?.id}/review/`, {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ status: "approved", evidence_notes: "Attempting self-approval" }),
+});
+check("domain submitter cannot self-approve even as super_admin (403)",
+  selfSubmittedDv.status === 201 && selfReviewAttempt.status === 403,
+  `submit=${selfSubmittedDv.status}, selfReview=${selfReviewAttempt.status}`);
+
+// Authorized administrator (different from submitter editor_staff) approves the domain with evidence
 const adminApproveDv = await api(`/api/v1/admin/domain-verifications/${ivtcPending?.id}/review/`, {
   method: "POST",
   headers: { cookie: phaseBCookies, "content-type": "application/json" },
@@ -644,6 +714,7 @@ const setReadOnly = await api(`/api/v1/admin/staff/${editorStaffRow?.id}/role/`,
   headers: { cookie: phaseBCookies, "content-type": "application/json" },
   body: JSON.stringify({ role: "read_only" }),
 });
+editorCookies = await loginEditor();
 const roAlertsGet = await api("/api/v1/admin/alerts/", { headers: { cookie: editorCookies } });
 const roAlertPost = await api("/api/v1/admin/alerts/", {
   method: "POST",
@@ -665,6 +736,7 @@ await api(`/api/v1/admin/staff/${editorStaffRow?.id}/role/`, {
   headers: { cookie: phaseBCookies, "content-type": "application/json" },
   body: JSON.stringify({ role: "content_manager" }),
 });
+editorCookies = await loginEditor();
 const cmDraft = await api("/api/v1/admin/alerts/", {
   method: "POST",
   headers: { cookie: editorCookies, "content-type": "application/json" },
@@ -686,6 +758,7 @@ await api(`/api/v1/admin/staff/${editorStaffRow?.id}/role/`, {
   headers: { cookie: phaseBCookies, "content-type": "application/json" },
   body: JSON.stringify({ role: "administrator" }),
 });
+editorCookies = await loginEditor();
 const adminUsersOk = await api("/api/v1/admin/users/", { headers: { cookie: editorCookies } });
 const adminRoleBlocked = await api(`/api/v1/admin/staff/${superMe.json?.id}/role/`, {
   method: "PATCH",

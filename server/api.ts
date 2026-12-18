@@ -24,6 +24,7 @@ import {
   institutionStateQueryVariants,
 } from "../src/lib/institutions";
 import { sendJobEmail, sendContactEmail, sendPasswordResetEmail } from "./email";
+import { reconcileAdditiveSchemaColumns } from "./schema-migrations";
 import {
   ADMIN_ACCESS_COOKIE,
   ADMIN_ACCESS_TTL_SECONDS,
@@ -344,10 +345,14 @@ async function ensureNotificationTables() {
         keyword text,
         status text NOT NULL DEFAULT 'queued',
         detail text,
+        error_detail text,
+        attempts integer NOT NULL DEFAULT 0,
         created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at datetime DEFAULT CURRENT_TIMESTAMP,
         sent_at datetime,
         UNIQUE(alert_id, email)
       )`);
+      await reconcileAdditiveSchemaColumns(client);
     })().catch((err) => {
       notificationTablesPromise = null;
       throw err;
@@ -443,20 +448,20 @@ async function dispatchJobNotifications(
             if (sent.sent) {
               result.email_sent += 1;
               await client.execute({
-                sql: "UPDATE email_deliveries SET status = 'sent', detail = ?, sent_at = CURRENT_TIMESTAMP WHERE alert_id = ? AND email = ?",
+                sql: "UPDATE email_deliveries SET status = 'sent', detail = ?, error_detail = NULL, attempts = COALESCE(attempts, 0) + 1, sent_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE alert_id = ? AND email = ?",
                 args: [sent.id || "sent", alert.id, email],
               }).catch(() => {});
             } else if (!sent.configured) {
               result.email_queued += 1;
               await client.execute({
-                sql: "UPDATE email_deliveries SET status = 'queued', detail = ? WHERE alert_id = ? AND email = ?",
+                sql: "UPDATE email_deliveries SET status = 'queued', detail = ?, updated_at = CURRENT_TIMESTAMP WHERE alert_id = ? AND email = ?",
                 args: [sent.detail, alert.id, email],
               }).catch(() => {});
             } else {
               result.email_failed += 1;
               await client.execute({
-                sql: "UPDATE email_deliveries SET status = 'failed', detail = ? WHERE alert_id = ? AND email = ?",
-                args: [sent.detail, alert.id, email],
+                sql: "UPDATE email_deliveries SET status = 'failed', detail = ?, error_detail = ?, attempts = COALESCE(attempts, 0) + 1, updated_at = CURRENT_TIMESTAMP WHERE alert_id = ? AND email = ?",
+                args: [sent.detail, sent.detail, alert.id, email],
               }).catch(() => {});
             }
           }),
@@ -742,6 +747,7 @@ async function ensureAdminSecurityTables(): Promise<boolean> {
           sql: `CREATE TABLE IF NOT EXISTS staff_mfa (
             user_id integer PRIMARY KEY,
             secret_encrypted text NOT NULL,
+            pending_secret_encrypted text,
             is_enabled integer NOT NULL DEFAULT 0,
             recovery_codes_json text NOT NULL DEFAULT '[]',
             enabled_at text,
@@ -790,8 +796,7 @@ async function ensureAdminSecurityTables(): Promise<boolean> {
           args: [],
         },
       ]);
-      const mfaCols = await client.execute("PRAGMA table_info(staff_mfa)");
-      if (!mfaCols.rows.some((r: any) => r.name === "pending_secret_encrypted")) await client.execute("ALTER TABLE staff_mfa ADD COLUMN pending_secret_encrypted text");
+      await reconcileAdditiveSchemaColumns(client);
       return true;
     })().catch((err) => {
       adminSecurityTablesPromise = null;
@@ -1888,6 +1893,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       const items = Array.isArray(body.items) ? body.items : institutionSeed;
       if (items.length > 5000) return jsonResponse({ error: "Import limited to 5000 institutions per request." }, 400);
       const importStatements: { sql: string; args: any[] }[] = [];
+      const seenInBatch = new Map<string, { stateKey: string; category: string }>();
       let imported = 0;
       let held = 0;
       let disambiguated = 0;
@@ -1907,31 +1913,42 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         const incomingStateKey = normalizeStateKey(x.state);
         let slug = String(x.slug || "").trim() || institutionSlug(x.name, x.state);
 
-        // Collision safety: NEVER overwrite an existing institution that belongs
-        // to a different state or category. Disambiguate slug instead.
-        const existingSlugRes = await client.execute({
-          sql: "SELECT id, name, state, category FROM institutions WHERE slug = ? LIMIT 1",
-          args: [slug],
-        });
-        const existingRow: any = existingSlugRes.rows[0];
+        // Collision safety: NEVER overwrite an existing institution (either already in DB
+        // or earlier in this same import batch) that belongs to a different state or category.
+        const batchMatch = seenInBatch.get(slug);
+        const existingRow: { stateKey: string; category: string } | null = batchMatch
+          ? batchMatch
+          : await (async () => {
+              const res = await client.execute({
+                sql: "SELECT id, name, state, category FROM institutions WHERE slug = ? LIMIT 1",
+                args: [slug],
+              });
+              const r: any = res.rows[0];
+              return r ? { stateKey: normalizeStateKey(r.state), category: String(r.category || "") } : null;
+            })();
         if (existingRow) {
-          const existingStateKey = normalizeStateKey(existingRow.state);
-          const sameState = existingStateKey === incomingStateKey;
-          const sameCategory = String(existingRow.category || "") === x.category;
+          const sameState = existingRow.stateKey === incomingStateKey;
+          const sameCategory = existingRow.category === x.category;
           if (!sameState || !sameCategory) {
             const candidate = institutionSlug(x.name, x.state, sameCategory ? null : x.category);
             let finalSlug = candidate !== slug ? candidate : `${slug}-${x.category}`;
             let suffix = 2;
             while (true) {
-              const checkRes = await client.execute({
-                sql: "SELECT id, state, category FROM institutions WHERE slug = ? LIMIT 1",
-                args: [finalSlug],
-              });
-              const collisionRow: any = checkRes.rows[0];
+              const batchCheck = seenInBatch.get(finalSlug);
+              const collisionRow: { stateKey: string; category: string } | null = batchCheck
+                ? batchCheck
+                : await (async () => {
+                    const checkRes = await client.execute({
+                      sql: "SELECT id, state, category FROM institutions WHERE slug = ? LIMIT 1",
+                      args: [finalSlug],
+                    });
+                    const r: any = checkRes.rows[0];
+                    return r ? { stateKey: normalizeStateKey(r.state), category: String(r.category || "") } : null;
+                  })();
               if (!collisionRow) break;
               if (
-                normalizeStateKey(collisionRow.state) === incomingStateKey &&
-                String(collisionRow.category || "") === x.category
+                collisionRow.stateKey === incomingStateKey &&
+                collisionRow.category === x.category
               ) {
                 break;
               }
@@ -1941,6 +1958,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
             disambiguated++;
           }
         }
+        seenInBatch.set(slug, { stateKey: incomingStateKey, category: x.category });
 
         const quality =
           40 +
@@ -4658,7 +4676,7 @@ if (
   if (pathname === "/api/v1/admin/notifications/retry-email" && method === "POST") {
     try {
       await ensureNotificationTables();
-      const pending = await client.execute("SELECT d.id, d.alert_id, d.email, d.keyword, a.title, a.deadline, ag.name AS agency_name FROM email_deliveries d JOIN alerts a ON a.id = d.alert_id LEFT JOIN agencies ag ON ag.id = a.agency_id WHERE d.status IN ('queued','failed') ORDER BY d.id ASC LIMIT 100").catch(() => ({ rows: [] as any[] }));
+      const pending = await client.execute("SELECT d.id, d.alert_id, d.email, d.keyword, a.title, a.deadline, ag.name AS agency_name FROM email_deliveries d JOIN alerts a ON a.id = d.alert_id LEFT JOIN agencies ag ON ag.id = a.agency_id WHERE d.status IN ('pending','queued','failed') ORDER BY d.id ASC LIMIT 100").catch(() => ({ rows: [] as any[] }));
       let sentCount = 0, failedCount = 0, attemptedCount = 0;
       const rows = pending.rows as any[];
       const deadlineMs = Date.now() + 15000;
@@ -4668,7 +4686,7 @@ if (
         await Promise.all(
           slice.map(async (row) => {
             const claim = await client.execute({
-              sql: "UPDATE email_deliveries SET status = 'sending' WHERE id = ? AND status IN ('queued','failed')",
+              sql: "UPDATE email_deliveries SET status = 'sending', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status IN ('pending','queued','failed')",
               args: [row.id],
             }).catch(() => ({ rowsAffected: 0 }));
             if (Number(claim.rowsAffected || 0) === 0) return;
@@ -4684,12 +4702,12 @@ if (
             });
             if (sent.sent) {
               sentCount += 1;
-              await client.execute({ sql: "UPDATE email_deliveries SET status='sent', detail=?, sent_at=CURRENT_TIMESTAMP WHERE id=?", args: [sent.id || "sent", row.id] }).catch(() => {});
+              await client.execute({ sql: "UPDATE email_deliveries SET status='sent', detail=?, error_detail=NULL, attempts=COALESCE(attempts, 0) + 1, sent_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP WHERE id=?", args: [sent.id || "sent", row.id] }).catch(() => {});
             } else if (sent.configured) {
               failedCount += 1;
-              await client.execute({ sql: "UPDATE email_deliveries SET status='failed', detail=? WHERE id=?", args: [sent.detail, row.id] }).catch(() => {});
+              await client.execute({ sql: "UPDATE email_deliveries SET status='failed', detail=?, error_detail=?, attempts=COALESCE(attempts, 0) + 1, updated_at=CURRENT_TIMESTAMP WHERE id=?", args: [sent.detail, sent.detail, row.id] }).catch(() => {});
             } else {
-              await client.execute({ sql: "UPDATE email_deliveries SET status='queued', detail=? WHERE id=?", args: [sent.detail, row.id] }).catch(() => {});
+              await client.execute({ sql: "UPDATE email_deliveries SET status='queued', detail=?, updated_at=CURRENT_TIMESTAMP WHERE id=?", args: [sent.detail, row.id] }).catch(() => {});
             }
           }),
         );
