@@ -435,10 +435,10 @@ function JobsPage() {
             {SITE_SELF_DESCRIPTION}
           </p>
           <p className="flex flex-wrap gap-x-5 gap-y-1 pt-1 text-sm font-semibold">
-            <Link to="/university-jobs" className="inline-flex min-h-[36px] items-center text-primary hover:underline underline-offset-4">
+            <Link to="/university-jobs" className="inline-flex min-h-[44px] items-center text-primary hover:underline underline-offset-4">
               University jobs <span aria-hidden="true" className="ml-1">›</span>
             </Link>
-            <Link to="/healthcare-jobs" className="inline-flex min-h-[36px] items-center text-primary hover:underline underline-offset-4">
+            <Link to="/healthcare-jobs" className="inline-flex min-h-[44px] items-center text-primary hover:underline underline-offset-4">
               Healthcare jobs <span aria-hidden="true" className="ml-1">›</span>
             </Link>
           </p>
@@ -488,7 +488,7 @@ function JobsPage() {
             <p id="jobs-search-hint" className="text-xs text-muted-foreground">Results update as you type.</p>
           </div>
           {/* Filter Dropdowns Grid */}
-          <div className="grid grid-cols-1 xs:grid-cols-2 gap-3 sm:grid-cols-4 font-sans">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 font-sans">
             <div>
               <label htmlFor="jobs-filter-agency" className="mb-1.5 block text-[11px] font-sans font-bold uppercase tracking-wider text-muted-foreground">
                 Filter by agency
@@ -565,9 +565,9 @@ function JobsPage() {
               >
                 <option value="">All Statuses{counts ? ` (${counts.total})` : ""}</option>
                 <option value="open">Open{counts ? ` (${counts.open})` : ""}</option>
-                <option value="new_opening">New Opening{counts ? ` (${counts.new_opening})` : ""}</option>
-                <option value="verified">Confirmed Source{counts ? ` (${counts.verified})` : ""}</option>
-                <option value="likely">Source Unconfirmed{counts ? ` (${counts.likely})` : ""}</option>
+                <option value="new_opening">Newly added{counts ? ` (${counts.new_opening})` : ""}</option>
+                <option value="verified">Verified source{counts ? ` (${counts.verified})` : ""}</option>
+                <option value="likely">Check source{counts ? ` (${counts.likely})` : ""}</option>
                 <option value="closing_soon">Closing Soon{counts ? ` (${counts.closing_soon})` : ""}</option>
                 <option value="closed">Closed{counts ? ` (${counts.closed})` : ""}</option>
               </select>
@@ -617,7 +617,7 @@ function JobsPage() {
                     <button
                       type="button"
                       onClick={handleClearFilters}
-                      className="inline-flex min-h-[32px] items-center px-1 text-xs font-semibold text-destructive hover:underline cursor-pointer font-mono"
+                      className="inline-flex min-h-[44px] items-center px-1 text-xs font-semibold text-destructive hover:underline cursor-pointer font-mono"
                     >
                       Reset Filters
                     </button>
@@ -632,7 +632,7 @@ function JobsPage() {
                     name="sort"
                     value={searchParams.sort}
                     onChange={(e) => updateUrlParams({ sort: e.target.value as SortKey, page: 1 })}
-                    className="min-h-[38px] bg-card border border-border rounded-[8px] px-3 py-1.5 text-base sm:text-xs font-semibold text-foreground cursor-pointer font-sans focus-visible:ring-2 focus-visible:ring-primary focus:border-primary"
+                    className="min-h-[44px] bg-card border border-border rounded-[8px] px-3 py-1.5 text-base sm:text-xs font-semibold text-foreground cursor-pointer font-sans focus-visible:ring-2 focus-visible:ring-primary focus:border-primary"
                   >
                     <option value="deadline" className="bg-card text-foreground">Closing Soonest</option>
                     <option value="recent" className="bg-card text-foreground">Newest Added</option>

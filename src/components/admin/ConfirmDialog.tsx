@@ -119,7 +119,7 @@ export function ConfirmDialog({
             type="button"
             onClick={onClose}
             disabled={busy}
-            className="min-h-[36px] px-4 py-2 border border-border rounded-[8px] hover:bg-muted text-muted-foreground text-xs font-semibold cursor-pointer disabled:opacity-50"
+            className="min-h-[44px] px-4 py-2 border border-border rounded-[8px] hover:bg-muted text-muted-foreground text-xs font-semibold cursor-pointer disabled:opacity-50"
           >
             Cancel
           </button>
@@ -127,7 +127,7 @@ export function ConfirmDialog({
             type="button"
             onClick={handleConfirm}
             disabled={busy}
-            className="min-h-[36px] px-5 py-2 bg-destructive hover:bg-destructive/90 text-destructive-foreground font-semibold rounded-[8px] text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="min-h-[44px] px-5 py-2 bg-destructive hover:bg-destructive/90 text-destructive-foreground font-semibold rounded-[8px] text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : confirmLabel}
           </button>

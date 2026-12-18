@@ -158,7 +158,7 @@ export function ImageUpload({
             type="button"
             disabled={processing}
             onClick={() => inputRef.current?.click()}
-            className="min-h-[38px] rounded-full border border-border bg-background text-foreground px-4 py-2 text-xs font-semibold hover:bg-muted disabled:opacity-50 cursor-pointer"
+            className="min-h-[44px] rounded-full border border-border bg-background text-foreground px-4 py-2 text-xs font-semibold hover:bg-muted disabled:opacity-50 cursor-pointer"
           >
             {processing ? "Optimising..." : shown ? "Replace image" : "Upload image"}
           </button>

@@ -125,10 +125,10 @@ function VerificationPage() {
           >
             Browse open jobs
           </Link>
-          <Link to="/agencies" className="inline-flex min-h-[36px] items-center font-semibold text-primary hover:underline underline-offset-4">
+          <Link to="/agencies" className="inline-flex min-h-[44px] items-center font-semibold text-primary hover:underline underline-offset-4">
             Official agency portals <span aria-hidden="true" className="ml-1">›</span>
           </Link>
-          <Link to="/contact" className="inline-flex min-h-[36px] items-center font-semibold text-primary hover:underline underline-offset-4">
+          <Link to="/contact" className="inline-flex min-h-[44px] items-center font-semibold text-primary hover:underline underline-offset-4">
             Report a fake portal <span aria-hidden="true" className="ml-1">›</span>
           </Link>
         </div>

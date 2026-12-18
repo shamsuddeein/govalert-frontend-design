@@ -1163,18 +1163,18 @@ function JobDetailPage() {
                 </div>
                 <div className="flex flex-wrap gap-x-5">
                   {matchesSeoHub("university", job) ? (
-                    <Link to="/university-jobs" className="inline-flex min-h-[36px] items-center py-1 text-sm font-semibold text-primary hover:underline underline-offset-4">
+                    <Link to="/university-jobs" className="inline-flex min-h-[44px] items-center py-1 text-sm font-semibold text-primary hover:underline underline-offset-4">
                       University jobs <span aria-hidden="true" className="ml-1">›</span>
                     </Link>
                   ) : null}
                   {matchesSeoHub("healthcare", job) ? (
-                    <Link to="/healthcare-jobs" className="inline-flex min-h-[36px] items-center py-1 text-sm font-semibold text-primary hover:underline underline-offset-4">
+                    <Link to="/healthcare-jobs" className="inline-flex min-h-[44px] items-center py-1 text-sm font-semibold text-primary hover:underline underline-offset-4">
                       Healthcare jobs <span aria-hidden="true" className="ml-1">›</span>
                     </Link>
                   ) : null}
                   <Link
                     to="/jobs"
-                    className="inline-flex min-h-[36px] items-center py-1 text-sm font-semibold text-primary hover:underline underline-offset-4"
+                    className="inline-flex min-h-[44px] items-center py-1 text-sm font-semibold text-primary hover:underline underline-offset-4"
                   >
                     View all open listings <span aria-hidden="true" className="ml-1">›</span>
                   </Link>

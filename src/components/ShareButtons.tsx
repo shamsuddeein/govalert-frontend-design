@@ -12,7 +12,7 @@ export function ShareButtons({ title, path }: { title: string; path: string }) {
     { label: "Facebook", href: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}` },
   ];
   const pill =
-    "inline-flex min-h-[40px] items-center rounded-full border border-border bg-card px-4 py-2 text-[13px] font-semibold text-foreground transition-colors hover:bg-muted hover:text-primary cursor-pointer";
+    "inline-flex min-h-[44px] items-center rounded-full border border-border bg-card px-4 py-2 text-[13px] font-semibold text-foreground transition-colors hover:bg-muted hover:text-primary cursor-pointer";
   const copyLink = async () => {
     try {
       await navigator.clipboard.writeText(url);

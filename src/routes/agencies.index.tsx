@@ -32,6 +32,7 @@ function AgenciesIndexPage() {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
   const [hiringOnly, setHiringOnly] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(24);
 
   const [agencies, setAgencies] = useState<ApiAgency[]>(initialAgencies ?? []);
   const [loading, setLoading] = useState(initialAgencies === null);
@@ -178,7 +179,7 @@ function AgenciesIndexPage() {
               type="button"
               aria-pressed={!hiringOnly}
               onClick={() => setHiringOnly(false)}
-              className={`min-h-[40px] rounded-full px-4 text-xs font-semibold transition-colors cursor-pointer ${
+              className={`min-h-[44px] rounded-full px-4 text-xs font-semibold transition-colors cursor-pointer ${
                 !hiringOnly
                   ? "bg-primary text-primary-foreground"
                   : "border border-border bg-background text-foreground hover:bg-muted"
@@ -190,7 +191,7 @@ function AgenciesIndexPage() {
               type="button"
               aria-pressed={hiringOnly}
               onClick={() => setHiringOnly(true)}
-              className={`min-h-[40px] rounded-full px-4 text-xs font-semibold transition-colors cursor-pointer ${
+              className={`min-h-[44px] rounded-full px-4 text-xs font-semibold transition-colors cursor-pointer ${
                 hiringOnly
                   ? "bg-primary text-primary-foreground"
                   : "border border-border bg-background text-foreground hover:bg-muted"
@@ -262,7 +263,7 @@ function AgenciesIndexPage() {
               <button
                 type="button"
                 onClick={handleClearFilters}
-                className="inline-flex min-h-[36px] items-center px-2 text-xs font-semibold text-muted-foreground hover:text-primary cursor-pointer"
+                className="inline-flex min-h-[44px] items-center px-2 text-xs font-semibold text-muted-foreground hover:text-primary cursor-pointer"
               >
                 Reset all filters
               </button>
@@ -297,9 +298,9 @@ function AgenciesIndexPage() {
               </p>
             </div>
 
-            {filteredAgencies.length > 0 ? (
+            {filteredAgencies.length > 0 ? (<>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {filteredAgencies.map((agency) => {
+                {filteredAgencies.slice(0, visibleCount).map((agency) => {
                   const slug = (agency.slug || agency.acronym).toLowerCase();
                   const profileDesc = getAgencyProfileDescription({
                     slug,
@@ -334,9 +335,9 @@ function AgenciesIndexPage() {
                           <h2 className="text-lg font-bold text-foreground font-sans leading-snug group-hover:text-primary transition-colors">
                             {agency.name}
                           </h2>
-                          {(profileDesc || agency.category) && (
+                          {((profileDesc && profileDesc.toLowerCase() !== agency.name.toLowerCase()) || agency.category) && (
                             <p className="mt-1.5 text-xs text-muted-foreground line-clamp-2 leading-relaxed font-sans">
-                              {profileDesc || `${agency.category} employer in the RecruitmentAlert directory.`}
+                              {profileDesc && profileDesc.toLowerCase() !== agency.name.toLowerCase() ? profileDesc : `${agency.category} employer in the RecruitmentAlert directory.`}
                             </p>
                           )}
                         </div>
@@ -363,6 +364,7 @@ function AgenciesIndexPage() {
                   );
                 })}
               </div>
+              {visibleCount < filteredAgencies.length && (<div className="mt-6 text-center"><button type="button" onClick={() => setVisibleCount((c) => c + 24)} className="min-h-[44px] rounded-full border border-border px-6 text-sm font-semibold">Show more agencies</button></div>)}</>
             ) : (
               <div className="flex flex-col items-center justify-center p-6 sm:p-10 text-center bg-muted/60 dark:bg-card border border-border rounded-[16px] space-y-4 my-6 font-sans">
                 <p className="text-sm text-muted-foreground leading-relaxed max-w-md">
@@ -374,7 +376,7 @@ function AgenciesIndexPage() {
                   <button
                     type="button"
                     onClick={handleClearFilters}
-                    className="min-h-[40px] px-4 rounded-full border border-border bg-background text-xs font-semibold text-foreground hover:bg-muted cursor-pointer"
+                    className="min-h-[44px] px-4 rounded-full border border-border bg-background text-xs font-semibold text-foreground hover:bg-muted cursor-pointer"
                   >
                     Clear search
                   </button>

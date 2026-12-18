@@ -82,7 +82,7 @@ function CodeBlock({ code, language }: { code: string; language: string }) {
         <button
           onClick={handleCopy}
           type="button"
-          className="inline-flex min-h-[32px] items-center gap-1.5 px-3 py-1 rounded bg-gray-800 hover:bg-gray-700 text-gray-200 text-[11px] font-medium transition-colors cursor-pointer"
+          className="inline-flex min-h-[44px] items-center gap-1.5 px-3 py-1 rounded bg-gray-800 hover:bg-gray-700 text-gray-200 text-[11px] font-medium transition-colors cursor-pointer"
         >
           {copied ? (
             <>
@@ -657,16 +657,16 @@ function BlogPostDetailPage() {
               Always check an agency&apos;s real portal address in our directory and do not pay anybody for a government job form or shortlist.
             </p>
             <div className="flex flex-wrap gap-4 pt-1 text-xs font-semibold">
-              <Link to="/jobs" className="inline-flex min-h-[32px] items-center text-primary hover:underline underline-offset-4">
+              <Link to="/jobs" className="inline-flex min-h-[44px] items-center text-primary hover:underline underline-offset-4">
                 See open jobs <span aria-hidden="true" className="ml-1">›</span>
               </Link>
-              <Link to="/agencies" className="inline-flex min-h-[32px] items-center text-primary hover:underline underline-offset-4">
+              <Link to="/agencies" className="inline-flex min-h-[44px] items-center text-primary hover:underline underline-offset-4">
                 Check Agency Directory <span aria-hidden="true" className="ml-1">›</span>
               </Link>
-              <Link to="/verification" className="inline-flex min-h-[32px] items-center text-primary hover:underline underline-offset-4">
+              <Link to="/verification" className="inline-flex min-h-[44px] items-center text-primary hover:underline underline-offset-4">
                 How to know a job is real <span aria-hidden="true" className="ml-1">›</span>
               </Link>
-              <Link to="/contact" className="inline-flex min-h-[32px] items-center text-primary hover:underline underline-offset-4">
+              <Link to="/contact" className="inline-flex min-h-[44px] items-center text-primary hover:underline underline-offset-4">
                 Report a fake site <span aria-hidden="true" className="ml-1">›</span>
               </Link>
             </div>
@@ -713,7 +713,7 @@ function BlogPostDetailPage() {
               <h2 className="text-[22px] font-bold tracking-tight text-foreground font-sans">Related Articles</h2>
               <Link
                 to="/blog"
-                className="inline-flex min-h-[36px] items-center text-xs font-semibold text-primary hover:underline font-sans"
+                className="inline-flex min-h-[44px] items-center text-xs font-semibold text-primary hover:underline font-sans"
               >
                 View all guides <span aria-hidden="true" className="ml-1">›</span>
               </Link>
@@ -751,7 +751,7 @@ function BlogPostDetailPage() {
         <div className="mt-10 pt-6 border-t border-border max-w-[680px] mx-auto">
           <Link
             to="/blog"
-            className="inline-flex min-h-[36px] items-center text-xs font-semibold text-primary hover:underline font-sans"
+            className="inline-flex min-h-[44px] items-center text-xs font-semibold text-primary hover:underline font-sans"
           >
             <span aria-hidden="true" className="mr-1">‹</span> Back to Blog
           </Link>

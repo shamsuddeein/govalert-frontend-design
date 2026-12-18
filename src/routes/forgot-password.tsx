@@ -270,7 +270,7 @@ function ForgotPasswordPage() {
               <button
                 type="button"
                 onClick={handleCopySupport}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-border bg-background px-3.5 text-xs font-semibold text-foreground hover:bg-muted cursor-pointer"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-border bg-background px-3.5 text-xs font-semibold text-foreground hover:bg-muted cursor-pointer"
               >
                 {copiedEmail ? <Check className="size-3.5 text-primary" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
                 <span>{copiedEmail ? "Copied email" : SUPPORT_EMAIL}</span>

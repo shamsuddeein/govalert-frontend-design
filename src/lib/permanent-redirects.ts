@@ -8,6 +8,8 @@ export const PATH_REDIRECTS: Record<string, string> = {
   // Retired routes Search Console still reports as 4xx. Send readers
   // (and crawlers) to the living equivalent instead of a dead end.
   "/portals": "/agencies",
+  "/states": "/jobs",
+  "/categories": "/jobs",
   "/status": "/jobs",
   "/audit-log": "/",
   "/login": "/sign-in",

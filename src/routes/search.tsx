@@ -581,7 +581,7 @@ function SearchPage() {
                 <button
                   type="button"
                   onClick={handleReset}
-                  className="min-h-[40px] px-4 rounded-full border border-border bg-background text-xs font-semibold text-foreground hover:bg-muted cursor-pointer transition-colors"
+                  className="min-h-[44px] px-4 rounded-full border border-border bg-background text-xs font-semibold text-foreground hover:bg-muted cursor-pointer transition-colors"
                 >
                   Clear Filters
                 </button>
@@ -642,7 +642,7 @@ function SearchPage() {
               aria-label="Sort search results"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as SortKey)}
-              className="min-h-[38px] bg-card border border-border rounded-[8px] px-3 py-1.5 text-base sm:text-xs font-semibold text-foreground cursor-pointer focus-visible:ring-2 focus-visible:ring-primary focus:border-primary"
+              className="min-h-[44px] bg-card border border-border rounded-[8px] px-3 py-1.5 text-base sm:text-xs font-semibold text-foreground cursor-pointer focus-visible:ring-2 focus-visible:ring-primary focus:border-primary"
             >
               <option value="deadline">Closing Soonest</option>
               <option value="recent">Newest Added</option>
