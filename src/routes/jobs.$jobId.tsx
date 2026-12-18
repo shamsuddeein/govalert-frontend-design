@@ -1,7 +1,7 @@
 import { createFileRoute, Link, notFound, redirect, useRouter } from "@tanstack/react-router";
 import React, { useState, useEffect } from "react";
 import { Nav, Footer, Divider } from "../components/layout";
-import { StatusBadge, type Status } from "../components/jobs/JobShared";
+import { KeywordSubscriptionForm, StatusBadge, type Status } from "../components/jobs/JobShared";
 import { Breadcrumb } from "../components/Breadcrumb";
 import { BackButton } from "../components/BackButton";
 import { safeFormatDate, closingLabel, daysLeftLabel, isJobClosed, unconfirmedApplyBefore , urgencyClass } from "../lib/formatDate";
@@ -21,6 +21,7 @@ import { isNationwideScope, jobPostalAddress, normalizeDatePosted, normalizeVali
 import { matchesSeoHub } from "../lib/seoHubs";
 import { trackEvent } from "../lib/analytics";
 import { extractFinalApplicationLinks } from "../lib/finalApplicationLinks";
+import { isRegistrationPaused } from "../lib/pausedRegistration";
 
 // Inline **bold** plus linkify (labelled form links stay labelled).
 function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
@@ -511,6 +512,7 @@ function JobDetailPage() {
     ? dbDescription
     : structuredJobDescriptions[job.ref] || dbDescription;
   const usingStructuredContent = structuredDescription !== dbDescription;
+  const registrationPaused = !isClosed && isRegistrationPaused(structuredDescription);
   const descriptionHasSections = /##\s+(positions|requirements|who can apply|how to apply|what to submit)/i.test(structuredDescription || "");
   const showSeparatePositionsRequirements = !usingStructuredContent && !descriptionHasSections;
   // Visible early copy never names the official domain/link — that
@@ -560,7 +562,9 @@ function JobDetailPage() {
   const daysLeft = daysLeftLabel(job.closing_date);
   const pageTitle = isClosed
     ? `${job.title} (Closed) | RecruitmentAlert`
-    : `${job.title} | Closing Date & How to Apply | RecruitmentAlert`;
+    : registrationPaused
+      ? `${job.title} | Registration Not Yet Open | RecruitmentAlert`
+      : `${job.title} | Closing Date & How to Apply | RecruitmentAlert`;
   const applyBefore = unconfirmedApplyBefore(job.closing_date, job.deadline);
   const statesFree = advertStatesApplicationFree(structuredDescription);
   const freeMetaSuffix =
@@ -575,6 +579,8 @@ function JobDetailPage() {
         : "Government recruitment is free.";
   const pageDescription = isClosed
     ? `${job.title} by ${job.agency_name} (${job.agency_acronym}) closed on ${closingLabel(job.closing_date, job.deadline)}. We leave it up so you can still see it.`
+    : registrationPaused
+      ? `${job.title} by ${job.agency_name} (${job.agency_acronym}): roles are listed, but registration is not yet open. Prepare your documents and get an alert. Listed deadline ${closingLabel(job.closing_date, job.deadline)}. ${freeMetaSuffix}`
     : applyBefore
       ? `${job.title} by ${job.agency_name} (${job.agency_acronym}): exact closing date unconfirmed, apply well before ${applyBefore}. Who can apply, positions and how to apply. ${freeMetaSuffix}`
       : `${job.title} by ${job.agency_name} (${job.agency_acronym}): closing date ${closingLabel(job.closing_date, job.deadline)}${daysLeft && !isClosed ? ` (${daysLeft})` : ""}, who can apply, positions and how to apply. ${freeMetaSuffix}`;
@@ -612,7 +618,7 @@ function JobDetailPage() {
     ...(datePosted ? { datePosted } : {}),
     validThrough,
     "employmentType": /\bintern(ship)?\b/i.test(`${job.title} ${job.positions || ""}`) ? "INTERN" : "FULL_TIME",
-    "directApply": Boolean(primaryActionHref),
+    "directApply": registrationPaused ? false : Boolean(primaryActionHref),
     ...(cover ? { image: toAbsoluteSiteUrl(cover.url) } : {}),
     "url": `https://www.recruitmentalert.com.ng/jobs/${canonicalSlug}`,
     "identifier": {
@@ -694,6 +700,8 @@ function JobDetailPage() {
 
   const howToApplyQuickAnswer = isClosed
     ? "No. Applications have closed. We leave this page up so you can still see it."
+    : registrationPaused
+      ? "Not yet. Registration is not yet open on the official portal. Prepare your documents now, join Telegram or sign up for an alert below, and apply only on the official portal when registration opens. Do not pay anybody to register for you."
     : appMethod.method === "online-and-paper"
       ? `Two steps, both required: complete the online application form linked at the end of this page, then submit your hard copies as described above. Check the employer's advert, also linked at the end of this page.`
       : appMethod.method === "paper"
@@ -713,7 +721,9 @@ function JobDetailPage() {
       q: `When ${isClosed ? "did" : "does"} ${job.title} close?`,
       a: isClosed
         ? `Applications are closed. The closing date was ${closingLabel(job.closing_date, job.deadline)}.`
-        : applyBefore
+        : registrationPaused
+          ? `The roles are listed with a deadline of ${closingLabel(job.closing_date, job.deadline)}, but registration is not yet open. Prepare now so you can apply as soon as it opens.`
+          : applyBefore
           ? `The exact closing date is unconfirmed. Apply well before ${applyBefore} and check the employer's advert. The advert says: ${displayDeadline}`
           : `It closes ${closingLabel(job.closing_date, job.deadline)}${daysLeft ? ` (${daysLeft.toLowerCase()})` : ""}. ${job.deadline && job.closing_date ? `The advert says: ${displayDeadline}` : "Check the date on the employer's advert before you apply."}`,
     },
@@ -722,15 +732,17 @@ function JobDetailPage() {
       a: freeQuickAnswer,
     },
     {
-      q: isClosed ? `Who could apply for ${job.title}?` : `Who can apply for ${job.title}?`,
+      q: isClosed ? `Who could apply for ${job.title}?` : registrationPaused ? `Who should prepare for ${job.title}?` : `Who can apply for ${job.title}?`,
       a: isClosed
         ? `Applications have closed. The requirements are still listed above so you can see them.`
+        : registrationPaused
+          ? `Qualified candidates for the exact role they choose. Registration is not yet open, so prepare your documents and Primary CV now.`
         : requirementLines.length > 0
           ? requirementLines.slice(0, 2).join(" ")
           : `See the positions and requirements above, then check them on the employer's own advert.`,
     },
     {
-      q: isClosed ? `Are applications still open?` : `How do I apply?`,
+      q: isClosed ? `Are applications still open?` : registrationPaused ? `Can I apply now?` : `How do I apply?`,
       a: howToApplyQuickAnswer,
     },
   ];
@@ -744,7 +756,7 @@ function JobDetailPage() {
     })),
   };
 
-  const distinctRouteLinks = isClosed ? [] : extractFinalApplicationLinks(structuredDescription || "", [primaryActionHref, safeSourceHref]);
+  const distinctRouteLinks = isClosed || registrationPaused ? [] : extractFinalApplicationLinks(structuredDescription || "", [primaryActionHref, safeSourceHref]);
   const finalBodyEmails = [
     ...new Set(
       [...[structuredDescription, structuredJobDescriptions[job.ref], job.requirements].filter(Boolean).join("\n").matchAll(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g)]
@@ -877,11 +889,13 @@ function JobDetailPage() {
 
         <Divider />
 
-        <section aria-label="Apply">
-          <h2 className="text-[22px] font-bold tracking-tight text-foreground">{isClosed ? "Applications closed" : "Ready to apply?"}</h2>
+        <section aria-label={registrationPaused ? "Registration not yet open" : "Apply"}>
+          <h2 className="text-[22px] font-bold tracking-tight text-foreground">{isClosed ? "Applications closed" : registrationPaused ? "Registration not yet open" : "Ready to apply?"}</h2>
           <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">
             {isClosed
               ? "Applications have closed. We leave this page up so you can still see it."
+              : registrationPaused
+                ? "You cannot apply yet. Prepare your documents now and get an alert below so you know when registration opens. Do not pay anybody to register for you."
               : appMethod.method === "email"
                 ? "You have read the full advert. Apply by email. The address is below. The official link is the advert source, not an application portal."
                 : appMethod.method === "online-and-paper"
@@ -932,6 +946,16 @@ function JobDetailPage() {
                 >
                   <span>Applications closed</span>
                 </button>
+              ) : registrationPaused ? (
+                <a
+                  href="https://t.me/RecruitmentAlertch"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-primary px-6 text-[15px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary"
+                >
+                  <span>Get alert on Telegram</span>
+                  <span aria-hidden="true">›</span>
+                </a>
               ) : isUnbackedExternalForm ? (
                 <Link
                   to="/agencies/$agencyShort"
@@ -989,6 +1013,25 @@ function JobDetailPage() {
               </button>
             </div>
 
+            {registrationPaused && (
+              <div className="rounded-[12px] border border-border bg-muted/60 px-4 py-4">
+                <KeywordSubscriptionForm
+                  queryText={job.agency_acronym}
+                  headline={`Get a ${job.agency_acronym} alert when registration opens.`}
+                  description="Sign up free to save this keyword. Email sending has not started yet, so Telegram above is the alert to use now."
+                />
+                {primaryActionHref && (
+                  <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+                    You can also check the official portal yourself:{" "}
+                    <a href={primaryActionHref} target="_blank" rel="noopener noreferrer" className="font-semibold text-primary hover:underline underline-offset-2">
+                      official {job.agency_acronym} portal
+                    </a>
+                    . Registration was not yet open when last checked.
+                  </p>
+                )}
+              </div>
+            )}
+
             {distinctRouteLinks.length > 1 && (
               <div className="space-y-2">
                 <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
@@ -1001,18 +1044,18 @@ function JobDetailPage() {
                 <p className="text-xs leading-relaxed text-muted-foreground">Choose the one route that fits you. Do not submit more than one application unless the advert says to.</p>
               </div>
             )}
-            {!isClosed && appMethod.method === "paper" && (
+            {!isClosed && !registrationPaused && appMethod.method === "paper" && (
               <p className="text-xs leading-relaxed text-muted-foreground">
                 <strong className="font-semibold text-foreground">Paper application:</strong> No online application portal. Follow the physical submission steps in Recruitment Details above.
               </p>
             )}
-            {!isClosed && appMethod.method === "online-and-paper" && (
+            {!isClosed && !registrationPaused && appMethod.method === "online-and-paper" && (
               <p className="text-xs leading-relaxed text-muted-foreground">
                 <strong className="font-semibold text-foreground">Online form + hard copies:</strong>{" "}
                 Complete the official form for your staff group below, then submit your hard copies to the address in Recruitment Details above. Both steps are required.
               </p>
             )}
-            {!isClosed && appMethod.method === "email" && (
+            {!isClosed && !registrationPaused && appMethod.method === "email" && (
               <div className="rounded-[12px] border border-border bg-muted/60 px-4 py-3">
                 <p className="text-xs leading-relaxed text-muted-foreground">
                   <strong className="font-semibold text-foreground">Email application:</strong>{" "}
@@ -1031,7 +1074,7 @@ function JobDetailPage() {
                 </p>
               </div>
             )}
-            {!isClosed && appMethod.method === "google-form" && (
+            {!isClosed && !registrationPaused && appMethod.method === "google-form" && (
               <div className="rounded-[12px] border border-border bg-muted/60 px-4 py-3 text-xs leading-relaxed text-muted-foreground">
                 {appMethod.hasDistinctOfficialSource && safeSourceHref ? (
                   <>
@@ -1055,7 +1098,7 @@ function JobDetailPage() {
                 )}
               </div>
             )}
-            {!isClosed && finalBodyEmails.length > 0 && appMethod.method !== "email" && (
+            {!isClosed && !registrationPaused && finalBodyEmails.length > 0 && appMethod.method !== "email" && (
               <p className="text-xs leading-relaxed text-muted-foreground">
                 <strong className="font-semibold text-foreground">Email application:</strong>{" "}
                 Send your application to{" "}
