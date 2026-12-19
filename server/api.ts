@@ -1559,7 +1559,7 @@ async function ensureInstitutionsSeededOnce(): Promise<void> {
   await client.execute("DELETE FROM analytics_events WHERE path = '/__analytics_test__'").catch(() => {});
 }
 
-const STARTUP_PATCH_MARKER = "startup-patches-v5";
+const STARTUP_PATCH_MARKER = "startup-patches-v6";
 let startupPatchesPromise: Promise<void> | null = null;
 function ensureStartupDataPatches(): Promise<void> {
   if (!startupPatchesPromise) {
