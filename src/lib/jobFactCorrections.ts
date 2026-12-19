@@ -22,29 +22,29 @@ export interface JobFactCorrection {
 
 const UNIZIK_DESCRIPTION = `Nnamdi Azikiwe University, Awka (UNIZIK) has listed roles on its official careers portal. There are 381 open roles listed, academic and non-teaching.
 
-Registration is not yet open. Prepare your documents now and get an alert so you can apply as soon as registration opens.
+Registration is open on the official portal. Apply for the exact role that matches your discipline before the deadline.
 
-> Update, 18 December 2026: the official portal now says applications are paused and applicant registration is not yet open. The roles are listed with a deadline of 29 January 2027. Prepare your documents and check the official portal for registration to open. Do not pay anybody to register for you.
+> Update, 19 December 2026: the official portal now shows Apply Now for the 381 open roles, with a deadline of 29 January 2027. Registration was paused when checked on 18 December. Do not pay anybody to register for you.
 
 ## Positions available
 
 - Academic staff, 353 roles, from Graduate Assistant to Reader, across many departments
 - Administrative, 11 roles
-- Technical, 7 roles
-- Support, 6 roles
-- Clerical, 4 roles
+- Clerical, 7 roles
+- Medical, 4 roles
+- Technical, 6 roles
 
 Each role has its own requirements. Check the role that matches your discipline and prepare what it asks for.
 
-## Who should prepare
+## Who can apply
 
 - Qualified candidates for the exact role they choose
 - You will need to verify your identity with your National Identification Number (NIN) before you can submit an application
 - Prepare a complete Primary CV: education, experience, publications and supporting documents
 
-## When registration opens
+## How to apply
 
-Registration is not yet open on the official portal. When it opens:
+Registration is open on the official portal:
 
 1. Open the official UNIZIK careers portal linked at the end of this page.
 2. Create your account with your email and verify it.
@@ -66,13 +66,13 @@ Uploads must be PDF, DOCX, JPG, JPEG or PNG, maximum 5 MB each. You do not need 
 ## Deadline
 
 - Applications close: **29 January 2027**, as listed on the official portal for the open roles
-- Registration was still paused when last checked, so prepare now and apply as soon as it opens
+- Registration is open when last checked on 19 December 2026
 
 ## Important
 
-The portal states no application fee. Government recruitment is free, never pay anyone to register for you. When registration opens, apply only on the official portal linked at the end of this page.
+The portal states no application fee. Government recruitment is free, never pay anyone to register for you. Apply only on the official portal linked at the end of this page.
 
-Source: official UNIZIK careers portal (the official portal linked at the end of this page). Last verified 18 December 2026.`;
+Source: official UNIZIK careers portal (the official portal linked at the end of this page). Last verified 19 December 2026.`;
 
 export const jobFactCorrections: JobFactCorrection[] = [
   {
@@ -80,12 +80,12 @@ export const jobFactCorrections: JobFactCorrection[] = [
     // roles (353 academic), deadline 29 Jan 2027, applications paused
     // and registration not yet open. Replaces the 4 Jan 2027 closing
     // date and "last verified 10 December" text.
-    version: "job-correction-0038-unizik-2026-12-18-v2",
+    version: "job-correction-0038-unizik-2026-12-19-v3",
     alertId: 38,
     description: UNIZIK_DESCRIPTION,
     closingDate: "2027-01-29",
     deadline: "29 January 2027",
     positionsSummary: "381 open roles",
-    lastCheckedAt: "2026-12-18",
+    lastCheckedAt: "2026-12-19",
   },
 ];
