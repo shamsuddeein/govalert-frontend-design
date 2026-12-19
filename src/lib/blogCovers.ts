@@ -30,6 +30,12 @@
 // are registered and map to the same cover file.
 
 const BLOG_COVERS: Record<string, { file: string; width: number; height: number }> = {
+  // Young man with warning phone, woman signalling wait and check first.
+  "nnpc-akk-training-2027-not-verified-yet": {
+    file: "nnpc-akk-training-2027-not-verified-yet.svg",
+    width: 1200,
+    height: 600,
+  },
   // Young man and woman learning at a laptop, emerald chat bubbles.
   "free-ai-course-dubai-s-one-million-prompters-is-open-certificate-included": {
     file: "free-ai-course-dubai-s-one-million-prompters-is-open-certificate-included-v3.svg",

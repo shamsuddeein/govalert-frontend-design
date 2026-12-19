@@ -23,6 +23,53 @@ export interface BlogPost {
 
 export const blogPosts: BlogPost[] = [
   {
+    slug: "nnpc-akk-training-2027-not-verified-yet",
+    title: "NNPC AKK Training 2027: what we know, what is not verified yet",
+    excerpt: "A flyer claims NNPC AKK training for HND and degree holders closes 15 January 2027. We checked NNPC and NCDMB official websites on 19 December 2026 and found no notice. Do not pay, and do not send your NIN or bank details.",
+    date: "19 December 2026",
+    published_date: "2026-12-19T08:45:00Z",
+    author: "Shamsuddeen Yusuf",
+    category: "recruitment",
+    category_display: "Recruitment Guides",
+    meta_description: "NNPC AKK Training 2027 is not verified yet. No official NNPC or NCDMB notice was found on 19 December 2026. Do not pay or send NIN, bank details or BVN to the flyer email.",
+    content: `A flyer is spreading on WhatsApp and Facebook about NNPC AKK training for HND and degree holders in 2027.
+
+Before you send your documents anywhere, read this first. As at 19 December 2026, this training is **not verified yet**. There is no official notice for this intake on the NNPC or NCDMB website.
+
+### What the flyer claims
+
+- Human Capacity Development training under the Ajaokuta-Kaduna-Kano (AKK) Gas Pipeline Project
+- Sponsors named: NNPC through NGIC, with BrentexCPP and NCDMB
+- HND or degree in Engineering or Physical Sciences
+- Age 23 to 35
+- A NOGIC JQS profile is required
+- Evidence should be sent to applications@akktraining.ng
+- Claimed deadline: 15 January 2027, with training from February 2027
+
+### What we checked on 19 December 2026
+
+- The AKK pipeline is real. NNPC announced first gas to Abuja on 14 December 2026.
+- NGIC, BrentexCPP, NCDMB and NOGIC JQS are all real.
+- We found no notice for this training intake on nnpcgroup.com, the official NNPC website.
+- We found no notice for this training intake on ncdmb.gov.ng, the official NCDMB website.
+- News sites sharing the flyer, including Legit.ng and Nigeria Startup Act, say independent confirmation from the sponsors is still outstanding.
+
+Real names on a flyer do not make the flyer real. Anybody can copy real names onto a design.
+
+### What to do now
+
+1. Do not pay anybody for a slot. Real government and NNPC programmes do not sell slots.
+2. Do not send your NIN, bank details or BVN to applications@akktraining.ng, or to any email on the flyer.
+3. Wait for NNPC, NCDMB, NGIC or BrentexCPP to confirm the training on an official website or verified channel.
+4. Sign up for a free NNPC alert on RecruitmentAlert, so you hear it first if the training becomes real.
+
+### Our promise
+
+If official confirmation comes, with a real publication date and closing date, RecruitmentAlert will publish the full requirements and the official application link here.
+
+Until then, treat this flyer as unverified, and warn anybody who sends it to you.`,
+  },
+  {
     slug: "nin-name-mismatch-how-to-correct-it",
     title: "NIN name mismatch: how to correct it before you apply",
     excerpt: "If the name on your NIN record is different from your certificates, fix it early through NIMC. Here are the official documents, the official fee, and the safe way to do it.",
