@@ -4,6 +4,7 @@ import { readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { applySqlMigrations, reconcileAdditiveSchemaColumns } from "./schema-migrations";
+import { MediaKeyConflictError, TursoMediaStorageAdapter } from "./media-storage";
 
 async function getColumnNames(client: ReturnType<typeof createClient>, table: string): Promise<Set<string>> {
   const res = await client.execute(`PRAGMA table_info(${table})`);
@@ -315,5 +316,89 @@ describe("database SQL migrations", () => {
         rm(`${dbFile}-shm`, { force: true }).catch(() => {}),
       ]);
     }
+  });
+
+  it("enforces unique (kind, owner_key) index on legacy media_assets without unique constraint, and fails closed on pre-existing duplicates without deleting bytes", async () => {
+    // Case A: Legacy media_assets table created WITHOUT UNIQUE(kind, owner_key) and clean rows
+    const cleanClient = createClient({ url: ":memory:" });
+    await cleanClient.execute(`CREATE TABLE media_assets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      kind TEXT NOT NULL,
+      owner_key TEXT NOT NULL,
+      mime_type TEXT NOT NULL,
+      data_base64 TEXT NOT NULL,
+      byte_size INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`);
+    await cleanClient.execute(
+      "INSERT INTO media_assets (kind, owner_key, mime_type, data_base64, byte_size) VALUES ('logo', 'legacy-clean', 'image/png', 'QUJDRA==', 4)",
+    );
+
+    const cleanRes = await applySqlMigrations(cleanClient);
+    expect(cleanRes.reconciliation.ensuredIndexes).toContain("idx_media_kind_key");
+
+    const idxList = await cleanClient.execute("PRAGMA index_list(media_assets)");
+    const uniqueIdx = (idxList.rows as Array<{ name?: unknown; unique?: unknown }>).find(
+      (r) => String(r.name) === "idx_media_kind_key",
+    );
+    expect(uniqueIdx).toBeDefined();
+    expect(Number(uniqueIdx?.unique)).toBe(1);
+
+    // Existing row preserved intact
+    const preserved = await cleanClient.execute("SELECT owner_key, data_base64 FROM media_assets WHERE owner_key = 'legacy-clean'");
+    expect(preserved.rows.length).toBe(1);
+    expect(preserved.rows[0].data_base64).toBe("QUJDRA==");
+
+    // Duplicate (kind, owner_key) insert MUST now be rejected at both raw SQL and adapter put() levels
+    let dupRejected = false;
+    try {
+      await cleanClient.execute(
+        "INSERT INTO media_assets (kind, owner_key, mime_type, data_base64, byte_size) VALUES ('logo', 'legacy-clean', 'image/png', 'WVlZWQ==', 4)",
+      );
+    } catch (err: unknown) {
+      dupRejected = /UNIQUE constraint failed/i.test(err instanceof Error ? err.message : String(err));
+    }
+    expect(dupRejected).toBe(true);
+
+    const adapter = new TursoMediaStorageAdapter(cleanClient);
+    await expect(
+      adapter.put({
+        kind: "logo",
+        ownerKey: "legacy-clean",
+        mimeType: "image/png",
+        dataBase64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+      }),
+    ).rejects.toBeInstanceOf(MediaKeyConflictError);
+
+    const countAfterPut = await cleanClient.execute("SELECT COUNT(*) AS c FROM media_assets WHERE kind = 'logo' AND owner_key = 'legacy-clean'");
+    expect(Number(countAfterPut.rows[0].c)).toBe(1);
+    cleanClient.close();
+
+    // Case B: Legacy media_assets table created WITHOUT UNIQUE(kind, owner_key) and pre-existing duplicate rows -> MUST fail closed & keep all rows intact
+    const dupClient = createClient({ url: ":memory:" });
+    await dupClient.execute(`CREATE TABLE media_assets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      kind TEXT NOT NULL,
+      owner_key TEXT NOT NULL,
+      mime_type TEXT NOT NULL,
+      data_base64 TEXT NOT NULL,
+      byte_size INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`);
+    await dupClient.execute(
+      "INSERT INTO media_assets (kind, owner_key, mime_type, data_base64, byte_size) VALUES ('logo', 'dup-key', 'image/png', 'QUJDRA==', 4), ('logo', 'dup-key', 'image/png', 'WVlZWQ==', 4)",
+    );
+
+    await expect(reconcileAdditiveSchemaColumns(dupClient)).rejects.toThrow(/duplicate key group/i);
+    await expect(applySqlMigrations(dupClient)).rejects.toThrow(/UNIQUE constraint failed|duplicate key group/i);
+
+    // Zero silent deletion: both original media rows must remain untouched for operator resolution
+    const remaining = await dupClient.execute("SELECT id, data_base64 FROM media_assets WHERE owner_key = 'dup-key' ORDER BY id ASC");
+    expect(remaining.rows.length).toBe(2);
+    expect(remaining.rows[0].data_base64).toBe("QUJDRA==");
+    expect(remaining.rows[1].data_base64).toBe("WVlZWQ==");
+    dupClient.close();
   });
 });

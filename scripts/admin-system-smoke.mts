@@ -1165,6 +1165,51 @@ check("indirect blog cover swap by editor (no media:delete) preserves old asset 
   (editorBlogCreate.status === 200 || editorBlogCreate.status === 201) && editorBlogSwap.status === 200 && Boolean(editorBlogOldCover) && oldBlogCoverAfterEditorSwap?.status === 200,
   `create=${editorBlogCreate.status} swap=${editorBlogSwap.status} oldCover=${oldBlogCoverAfterEditorSwap?.status}`);
 
+// Atomic alert creation with cover_data_url: failure-injection during cover attach must roll back alert, media_assets, and media_usages cleanly so retry succeeds without duplicates
+const assetsBeforeFailInject = await count("SELECT COUNT(*) AS c FROM media_assets");
+const usagesBeforeFailInject = await count("SELECT COUNT(*) AS c FROM media_usages");
+await db.execute(`CREATE TRIGGER fail_alert_cover_attach_smoke
+  BEFORE UPDATE OF cover_image_url ON alerts
+  WHEN NEW.title = 'Gate 2 Atomic Cover Failure Injection'
+  BEGIN
+    SELECT RAISE(ABORT, 'INJECTED_COVER_ATTACH_FAILURE');
+  END`);
+const failedAtomicCreate = await api("/api/v1/admin/alerts/", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    ...baseJob,
+    title: "Gate 2 Atomic Cover Failure Injection",
+    status: "PENDING",
+    source_url: "https://recruitment.customs.gov.ng/gate2-atomic-fail-inject",
+    cover_data_url: png1x1,
+  }),
+});
+const leakedAlertCount = await count("SELECT COUNT(*) AS c FROM alerts WHERE title = 'Gate 2 Atomic Cover Failure Injection'");
+const assetsAfterFailInject = await count("SELECT COUNT(*) AS c FROM media_assets");
+const usagesAfterFailInject = await count("SELECT COUNT(*) AS c FROM media_usages");
+await db.execute("DROP TRIGGER IF EXISTS fail_alert_cover_attach_smoke");
+const retryAtomicCreate = await api("/api/v1/admin/alerts/", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    ...baseJob,
+    title: "Gate 2 Atomic Cover Failure Injection",
+    status: "PENDING",
+    source_url: "https://recruitment.customs.gov.ng/gate2-atomic-fail-inject",
+    cover_data_url: png1x1,
+  }),
+});
+const retryCoverServe = await handleApiRequest(new Request(`${ORIGIN}${String(retryAtomicCreate.json?.alert?.cover_image || "")}`));
+check("alert creation with cover_data_url rolls back alert+media+usage on cover attach failure and retries cleanly without duplicate",
+  failedAtomicCreate.status === 500 &&
+  leakedAlertCount === 0 &&
+  assetsAfterFailInject === assetsBeforeFailInject &&
+  usagesAfterFailInject === usagesBeforeFailInject &&
+  retryAtomicCreate.status === 201 &&
+  retryCoverServe?.status === 200,
+  `failStatus=${failedAtomicCreate.status} leakedAlerts=${leakedAlertCount} assetDelta=${assetsAfterFailInject - assetsBeforeFailInject} usageDelta=${usagesAfterFailInject - usagesBeforeFailInject} retryStatus=${retryAtomicCreate.status} coverPub=${retryCoverServe?.status}`);
+
 // Verify media audit actions were recorded
 const mediaAuditRes = await api("/api/v1/admin/audit-logs?page=1&page_size=50", { headers: { cookie: phaseBCookies } });
 const mediaAuditActions = new Set((mediaAuditRes.json?.results || []).map((r: any) => r.action));

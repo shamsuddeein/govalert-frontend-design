@@ -6126,6 +6126,8 @@ if (
       const ip = clientIp(request);
 
       let created: any = {};
+      let coverImageUrl: string | null = null;
+      let coverOwnerKey: string | null = null;
       const txCreate = await client.transaction("write");
       try {
         const insertRes = await txCreate.execute({
@@ -6175,12 +6177,41 @@ if (
           ],
         });
         created = (insertRes.rows[0] as any) || {};
+        coverImageUrl = created.cover_image_url || null;
+
+        // Upload & attach cover inside the SAME atomic write transaction so any
+        // cover storage or attachment failure rolls back the alert, asset, and usages together.
+        if (created.id && parsedCover) {
+          coverOwnerKey = await mediaStorage.allocateUniqueOwnerKey(
+            "job-cover",
+            formatRef(Number(created.id)),
+            parsedCover.sha256,
+            txCreate,
+          );
+          const storedCover = await mediaStorage.put(
+            {
+              kind: "job-cover",
+              ownerKey: coverOwnerKey,
+              mimeType: parsedCover.mimeType,
+              dataBase64: parsedCover.dataBase64,
+              uploadedBy: actor,
+            },
+            txCreate,
+          );
+          coverImageUrl = storedCover.url;
+          await txCreate.execute({
+            sql: "UPDATE alerts SET cover_image_url = ? WHERE id = ?",
+            args: [coverImageUrl, created.id],
+          });
+          created.cover_image_url = coverImageUrl;
+        }
+
         if (created.id) {
           const usageStmts = buildEntityUsageSyncStatements({
             entityType: "alert",
             entityId: Number(created.id),
             dedicatedRole: "job_cover",
-            dedicatedUrl: parsedCover ? null : coverImageRaw,
+            dedicatedUrl: coverImageUrl,
             contentRole: "alert_content",
             contentTexts: [alertDescRaw, alertIntroRaw],
             now,
@@ -6198,39 +6229,7 @@ if (
         throw createErr;
       }
 
-      // Cover upload lands in media_assets keyed uniquely by the new ref, then binds atomically.
-      let coverImageUrl: string | null = created.cover_image_url || null;
-      if (created.id && parsedCover) {
-        const coverOwnerKey = await mediaStorage.allocateUniqueOwnerKey(
-          "job-cover",
-          formatRef(Number(created.id)),
-          parsedCover.sha256,
-        );
-        coverImageUrl = await storeMedia("job-cover", coverOwnerKey, parsedCover.mimeType, parsedCover.dataBase64, {
-          uploadedBy: actor,
-        });
-        const txCover = await client.transaction("write");
-        try {
-          await txCover.execute({
-            sql: "UPDATE alerts SET cover_image_url = ? WHERE id = ?",
-            args: [coverImageUrl, created.id],
-          });
-          const coverUsageStmts = buildEntityUsageSyncStatements({
-            entityType: "alert",
-            entityId: Number(created.id),
-            dedicatedRole: "job_cover",
-            dedicatedUrl: coverImageUrl,
-            now,
-          });
-          for (const stmt of coverUsageStmts) {
-            await txCover.execute(stmt);
-          }
-          await txCover.commit();
-        } catch (coverAttachErr) {
-          await txCover.rollback().catch(() => {});
-          await mediaStorage.quarantineByExactKey("job-cover", coverOwnerKey, actor, "Rollback: alert cover attach failed").catch(() => {});
-          throw coverAttachErr;
-        }
+      if (created.id && coverOwnerKey) {
         await recordAdminAudit("MEDIA_UPLOADED", `kind:job-cover key:${coverOwnerKey} entity:alert:${created.id}`, actor, ip);
       }
       let telegram: Awaited<ReturnType<typeof broadcastAlert>> | null = null;

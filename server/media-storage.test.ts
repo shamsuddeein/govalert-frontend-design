@@ -702,4 +702,88 @@ describe("TursoMediaStorageAdapter DB invariants, immutability, reconciliation &
       ]);
     }
   });
+
+  it("rolls back alert, uploaded cover, and media_usages atomically when cover attachment fails inside a single transaction", async () => {
+    const client = createClient({ url: ":memory:" });
+    await applySqlMigrations(client);
+    const adapter = new TursoMediaStorageAdapter(client);
+    await adapter.reconcileUsages();
+
+    // Inject a failure during cover_image_url attachment after INSERT alert + put(cover, tx)
+    await client.execute(`CREATE TRIGGER test_fail_cover_attach
+      BEFORE UPDATE OF cover_image_url ON alerts
+      WHEN NEW.title = 'Atomic Cover Fail Test'
+      BEGIN
+        SELECT RAISE(ABORT, 'INJECTED_COVER_ATTACH_FAILURE');
+      END`);
+
+    const tx = await client.transaction("write");
+    let threw = false;
+    try {
+      const ins = await tx.execute({
+        sql: "INSERT INTO alerts (title, status, source_url, cover_image_url) VALUES ('Atomic Cover Fail Test', 'PENDING', 'https://customs.gov.ng/atomic-fail', NULL) RETURNING id",
+        args: [],
+      });
+      const alertId = Number(ins.rows[0].id);
+      const key = await adapter.allocateUniqueOwnerKey("job-cover", `00${alertId}-GA`, "abcdef0123456789", tx);
+      const stored = await adapter.put(
+        { kind: "job-cover", ownerKey: key, mimeType: "image/png", dataBase64: PNG_1X1_B64, uploadedBy: "admin" },
+        tx,
+      );
+      await tx.execute({
+        sql: "UPDATE alerts SET cover_image_url = ? WHERE id = ?",
+        args: [stored.url, alertId],
+      });
+      for (const stmt of buildEntityUsageSyncStatements({
+        entityType: "alert",
+        entityId: alertId,
+        dedicatedRole: "job_cover",
+        dedicatedUrl: stored.url,
+      })) {
+        await tx.execute(stmt);
+      }
+      await tx.commit();
+    } catch (err: unknown) {
+      threw = /INJECTED_COVER_ATTACH_FAILURE/i.test(err instanceof Error ? err.message : String(err));
+      await tx.rollback().catch(() => {});
+    }
+
+    expect(threw).toBe(true);
+    // Zero committed partial alert, zero leaked media_assets row, zero leaked media_usages row
+    expect((await client.execute("SELECT id FROM alerts WHERE title = 'Atomic Cover Fail Test'")).rows.length).toBe(0);
+    expect((await client.execute("SELECT id FROM media_assets")).rows.length).toBe(0);
+    expect((await client.execute("SELECT id FROM media_usages")).rows.length).toBe(0);
+
+    // After removing the fault, the exact same atomic transaction commits cleanly
+    await client.execute("DROP TRIGGER test_fail_cover_attach");
+    const txRetry = await client.transaction("write");
+    const ins2 = await txRetry.execute({
+      sql: "INSERT INTO alerts (title, status, source_url, cover_image_url) VALUES ('Atomic Cover Fail Test', 'PENDING', 'https://customs.gov.ng/atomic-fail', NULL) RETURNING id",
+      args: [],
+    });
+    const retryId = Number(ins2.rows[0].id);
+    const retryKey = await adapter.allocateUniqueOwnerKey("job-cover", `00${retryId}-GA`, "abcdef0123456789", txRetry);
+    const retryStored = await adapter.put(
+      { kind: "job-cover", ownerKey: retryKey, mimeType: "image/png", dataBase64: PNG_1X1_B64, uploadedBy: "admin" },
+      txRetry,
+    );
+    await txRetry.execute({
+      sql: "UPDATE alerts SET cover_image_url = ? WHERE id = ?",
+      args: [retryStored.url, retryId],
+    });
+    for (const stmt of buildEntityUsageSyncStatements({
+      entityType: "alert",
+      entityId: retryId,
+      dedicatedRole: "job_cover",
+      dedicatedUrl: retryStored.url,
+    })) {
+      await txRetry.execute(stmt);
+    }
+    await txRetry.commit();
+
+    expect((await client.execute("SELECT id, cover_image_url FROM alerts WHERE title = 'Atomic Cover Fail Test'")).rows.length).toBe(1);
+    expect((await client.execute("SELECT id FROM media_assets")).rows.length).toBe(1);
+    expect((await client.execute("SELECT id FROM media_usages")).rows.length).toBe(1);
+    client.close();
+  });
 });

@@ -121,6 +121,28 @@ export async function reconcileAdditiveSchemaColumns(
       }
     }
 
+    // Enforce unique (kind, owner_key) on pre-existing legacy media_assets tables.
+    // Fail closed if duplicate keys already exist so media bytes are never silently deleted.
+    const dupAssetsRes = await dbClient.execute(
+      `SELECT kind, owner_key, COUNT(*) AS c
+       FROM media_assets
+       GROUP BY kind, owner_key
+       HAVING COUNT(*) > 1`,
+    );
+    if (dupAssetsRes.rows.length > 0) {
+      const sample = (dupAssetsRes.rows as Array<{ kind?: unknown; owner_key?: unknown; c?: unknown }>)
+        .slice(0, 5)
+        .map((r) => `${String(r.kind)}/${String(r.owner_key)} (x${Number(r.c)})`)
+        .join(", ");
+      throw new Error(
+        `Cannot enforce unique (kind, owner_key) index on legacy media_assets: found ${dupAssetsRes.rows.length} duplicate key group(s) [${sample}]. Resolve duplicates manually without losing media bytes before retrying migration.`,
+      );
+    }
+    await dbClient.execute(
+      "CREATE UNIQUE INDEX IF NOT EXISTS idx_media_kind_key ON media_assets(kind, owner_key)",
+    );
+    ensuredIndexes.push("idx_media_kind_key");
+
     await dbClient.execute("CREATE INDEX IF NOT EXISTS idx_media_assets_deleted_at ON media_assets(deleted_at)");
     ensuredIndexes.push("idx_media_assets_deleted_at");
 

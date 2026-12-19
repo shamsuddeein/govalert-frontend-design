@@ -33,6 +33,9 @@ CREATE TABLE IF NOT EXISTS media_assets (
   UNIQUE(kind, owner_key)
 );
 
+CREATE UNIQUE INDEX IF NOT EXISTS idx_media_kind_key
+  ON media_assets(kind, owner_key);
+
 CREATE TABLE IF NOT EXISTS media_usages (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   media_kind TEXT NOT NULL,

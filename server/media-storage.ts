@@ -1580,8 +1580,8 @@ export class TursoMediaStorageAdapter implements MediaStorageAdapter {
    * - Throws `MediaKeyConflictError` (409) if the exact key already exists (unless internal
    *   `allowIdempotentExisting` is set for legacy migration, which returns the existing active row untouched).
    */
-  public async put(input: MediaPutInput): Promise<MediaStoredAsset> {
-    await this.ensureSchema();
+  public async put(input: MediaPutInput, q: Queryable = this.dbClient): Promise<MediaStoredAsset> {
+    if (q === this.dbClient) await this.ensureSchema();
     if (!isMediaKind(input.kind)) {
       throw new MediaValidationError(`Unsupported media kind: ${String(input.kind)}`);
     }
@@ -1626,11 +1626,11 @@ export class TursoMediaStorageAdapter implements MediaStorageAdapter {
 
     const now = nowIso();
     const shouldMarkReconciled =
-      input.markReconciled !== undefined ? input.markReconciled : await this.isReconciled();
+      input.markReconciled !== undefined ? input.markReconciled : await this.isReconciled(q);
     const reconciledAt = shouldMarkReconciled ? now : null;
 
     try {
-      await this.dbClient.execute({
+      await q.execute({
         sql: `INSERT INTO media_assets (
                 kind, owner_key, mime_type, data_base64, byte_size,
                 sha256, width, height, alt_text, source_url,
@@ -1660,7 +1660,7 @@ export class TursoMediaStorageAdapter implements MediaStorageAdapter {
       const msg = err instanceof Error ? err.message : String(err);
       if (/UNIQUE constraint failed/i.test(msg)) {
         if (input.allowIdempotentExisting) {
-          const existing = await this.get(input.kind, input.ownerKey, { includeQuarantined: false });
+          const existing = await this.get(input.kind, input.ownerKey, { includeQuarantined: false }, q);
           if (existing) return existing;
         }
         throw new MediaKeyConflictError(
@@ -1670,7 +1670,7 @@ export class TursoMediaStorageAdapter implements MediaStorageAdapter {
       throw err;
     }
 
-    const stored = await this.get(input.kind, input.ownerKey, { includeQuarantined: true });
+    const stored = await this.get(input.kind, input.ownerKey, { includeQuarantined: true }, q);
     if (!stored) {
       throw new Error(`Failed to read back stored media asset ${input.kind}/${input.ownerKey}`);
     }
