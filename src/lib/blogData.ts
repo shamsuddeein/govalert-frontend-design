@@ -23,6 +23,58 @@ export interface BlogPost {
 
 export const blogPosts: BlogPost[] = [
   {
+    slug: "adsphcda-shortlist-interview-dates-2026",
+    title: "ADSPHCDA shortlist is out: interviews 21 to 23 December 2026",
+    excerpt: "The Adamawa State Primary Health Care Development Agency has released its interview shortlist. Interviews run Monday 21 to Wednesday 23 December 2026 by LGA at the agency headquarters in Jimeta, Yola.",
+    date: "20 December 2026",
+    published_date: "2026-12-19T23:31:00Z",
+    author: "Shamsuddeen Yusuf",
+    category: "recruitment",
+    category_display: "Recruitment Guides",
+    meta_description: "ADSPHCDA shortlist 2026 is out. Interview dates 21, 22 and 23 December 2026 by LGA, venue in Jimeta Yola, how to check your Application ID and print your invitation slip.",
+    content: `The interview shortlist is out. This is confirmed on the official ADSPHCDA recruitment portal, checked 20 December 2026.
+
+Applications have closed. They opened on 14 December 2026 and closed on 18 December 2026. There is no new application window.
+
+### Interview dates
+
+Interviews run for three days, by your LGA of origin:
+
+- **Day 1:** Monday, 21 December 2026
+- **Day 2:** Tuesday, 22 December 2026
+- **Day 3:** Wednesday, 23 December 2026
+
+Come only on your own LGA's day. Your invitation slip shows your day and time.
+
+### Venue
+
+ADSPHCDA Headquarters, Kofare Layout, Jimeta, Yola.
+
+### How to check if you are shortlisted
+
+1. Open the official portal linked at the end of this page.
+2. Choose your LGA of origin and open its list. The lists show Application IDs only, so find your own Application ID.
+3. You can also log in and check your status on the portal.
+4. If you are shortlisted, print your interview invitation slip. It shows your day and time.
+
+### What to bring
+
+- Your printed interview invitation slip
+- Your NIN slip
+- The **originals** of all documents you uploaded during application
+
+### Warning
+
+Recruitment is free. No one is authorised to collect money on behalf of the Agency. Do not pay anybody for shortlisting, interview or appointment.
+
+### Official portal
+
+- [https://recruitment.adsphcda.org.ng](https://recruitment.adsphcda.org.ng)
+
+See the original advert on our [ADSPHCDA Recruitment 2026 job page](/jobs/adsphcda-recruitment-2026-0043-ga).`,
+  },
+
+  {
     slug: "jamb-profile-code-epin-cbt-centres-2027",
     title: "JAMB profile code, e-PIN and CBT centres 2027",
     excerpt: "Generate JAMB profile code free, buy correct e-PIN by 15 January 2027, and complete registration only at an accredited CBT centre by 17 January.",

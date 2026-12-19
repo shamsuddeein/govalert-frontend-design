@@ -30,6 +30,7 @@
 // are registered and map to the same cover file.
 
 const BLOG_COVERS: Record<string, { file: string; width: number; height: number }> = {
+  "adsphcda-shortlist-interview-dates-2026": { file: "adsphcda-shortlist-interview-dates-2026.svg", width: 1200, height: 400 },
   "jamb-profile-code-epin-cbt-centres-2027": { file: "jamb-profile-code-epin-cbt-centres-2027.svg", width: 1200, height: 600 },
   "jamb-subject-combination-guide-2027": { file: "jamb-subject-combination-guide-2027.svg", width: 1200, height: 600 },
   "jamb-result-direct-entry-mock-2027": { file: "jamb-result-direct-entry-mock-2027.svg", width: 1200, height: 600 },
