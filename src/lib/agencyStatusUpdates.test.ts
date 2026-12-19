@@ -35,9 +35,9 @@ describe("getAgencyStatusUpdate", () => {
     ["nafdac", "nafdac.gov.ng"],
   ])("returns checked status for %s", (slug, portal) => {
     const update = getAgencyStatusUpdate(slug);
-    expect(update?.checkedLabel).toBe("Checked 15 Dec 2026");
-    // Sitemap lastmod floors at this ISO date.
-    expect(update?.checkedDate).toBe("2026-12-15");
+    const cluster=["cdcfib","nis","nscdc","ffs","ncos"].includes(slug);
+    expect(update?.checkedLabel).toBe(cluster?"Checked 19 Dec 2026":"Checked 15 Dec 2026");
+    expect(update?.checkedDate).toBe(cluster?"2026-12-19":"2026-12-15");
     expect(update?.officialPortalUrl).toContain(portal);
     expect(update?.faqs.length).toBeGreaterThanOrEqual(3);
   });
