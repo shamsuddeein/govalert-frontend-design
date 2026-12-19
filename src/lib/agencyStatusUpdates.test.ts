@@ -56,6 +56,16 @@ describe("getAgencyStatusUpdate", () => {
     expect(update?.coverImage).toContain("jamb-2027-utme");
     expect(update?.guideLinks).toHaveLength(6);
     expect(update?.faqs.length).toBeGreaterThanOrEqual(10);
+    expect(update?.candidateHub).toBe(true);
+    expect(update?.seoTitle).toContain("JAMB Portal 2027");
+    expect(update?.seoTitle).toContain("CAPS");
+    expect(update?.seoTitle).toContain("Profile Code");
+    expect(update?.seoTitle).toContain("Result");
+    expect(update?.seoTitle).not.toContain("Recruitment Status");
+    expect(update?.seoTitle).not.toContain("Shortlist");
+    const questions = update?.faqs.map((f) => f.question) ?? [];
+    expect(new Set(questions).size).toBe(questions.length);
+    expect(questions.join(" ")).not.toContain("recruitment");
   });
 
   it("marks NDA applications open with the checked fee, not free", () => {
