@@ -1,8 +1,10 @@
 import { describe, it, expect } from "vitest";
 import {
   ADMIN_ROLES,
+  INVITABLE_STAFF_ROLES,
   getPermissionsForRole,
   hasAdminPermission,
+  isInvitableStaffRole,
   resolveAdminRoutePermission,
   resolveEffectiveAdminRole,
 } from "./rbac";
@@ -128,5 +130,26 @@ describe("admin RBAC roles & permissions", () => {
     expect(resolveAdminRoutePermission("/api/v1/admin/redirects", "POST")).toBe("redirects:write");
     expect(resolveAdminRoutePermission("/api/v1/admin/redirects/5", "PATCH")).toBe("redirects:write");
     expect(resolveAdminRoutePermission("/api/v1/admin/redirects/5", "DELETE")).toBe("redirects:delete");
+  });
+
+  it("enforces Gate 5 staff invitation & promotion permissions and excludes super_admin from invitable roles", () => {
+    expect(INVITABLE_STAFF_ROLES).toEqual(["administrator", "editor", "content_manager", "read_only"]);
+    expect(isInvitableStaffRole("super_admin")).toBe(false);
+    expect(isInvitableStaffRole("editor")).toBe(true);
+
+    expect(hasAdminPermission("super_admin", "staff:read")).toBe(true);
+    expect(hasAdminPermission("super_admin", "staff:invite")).toBe(true);
+    expect(hasAdminPermission("super_admin", "staff:promote")).toBe(true);
+
+    expect(hasAdminPermission("administrator", "staff:invite")).toBe(false);
+    expect(hasAdminPermission("administrator", "staff:promote")).toBe(false);
+    expect(hasAdminPermission("editor", "staff:invite")).toBe(false);
+
+    expect(resolveAdminRoutePermission("/api/v1/admin/staff/invitations", "GET")).toBe("staff:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/staff/invitations", "POST")).toBe("staff:invite");
+    expect(resolveAdminRoutePermission("/api/v1/admin/staff/invitations/9/revoke", "POST")).toBe("staff:invite");
+    expect(resolveAdminRoutePermission("/api/v1/admin/users/12/promote", "POST")).toBe("staff:promote");
+    expect(resolveAdminRoutePermission("/api/v1/admin/auth/reauth", "POST")).toBe("security:self");
+    expect(resolveAdminRoutePermission("/api/v1/admin/auth/step-up-status", "GET")).toBe("security:self");
   });
 });

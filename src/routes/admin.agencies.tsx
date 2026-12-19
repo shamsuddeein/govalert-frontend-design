@@ -11,10 +11,11 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { toast } from "sonner";
-import { adminApi, type AdminAgency, type AdminDomainVerification } from "../lib/adminApi";
+import { adminApi, isStepUpRequiredError, type AdminAgency, type AdminDomainVerification } from "../lib/adminApi";
 import { safeFormatDate } from "../lib/formatDate";
 import { AccessibleModal } from "../components/AccessibleModal";
 import { ConfirmDialog } from "../components/admin/ConfirmDialog";
+import { StepUpModal } from "../components/admin/StepUpModal";
 import { ImageUpload } from "../components/admin/ImageUpload";
 import {
   AdminTableScrollContainer,
@@ -78,6 +79,13 @@ function AdminAgenciesComponent() {
     }
   };
 
+  const [stepUpState, setStepUpState] = useState<{
+    open: boolean;
+    mfaEnabled: boolean;
+    actionLabel: string;
+    retry: () => Promise<void>;
+  } | null>(null);
+
   const submitDomainDecision = async (
     v: AdminDomainVerification,
     decision: "approved" | "rejected" | "revoked",
@@ -92,6 +100,16 @@ function AdminAgenciesComponent() {
       setDomainReasonError("");
       await Promise.all([loadDomainVerifications(), loadAgencies()]);
     } catch (err: unknown) {
+      const stepUp = isStepUpRequiredError(err);
+      if (stepUp.required) {
+        setStepUpState({
+          open: true,
+          mfaEnabled: stepUp.mfaEnabled,
+          actionLabel: `${decision} official domain ${v.domain}`,
+          retry: () => submitDomainDecision(v, decision, reason),
+        });
+        return;
+      }
       toast.error(err instanceof Error ? err.message : "Failed to review domain.");
     } finally {
       setReviewingId(null);
@@ -562,6 +580,16 @@ function AdminAgenciesComponent() {
           </form>
         )}
       </AccessibleModal>
+
+      {stepUpState && (
+        <StepUpModal
+          isOpen={stepUpState.open}
+          mfaEnabled={stepUpState.mfaEnabled}
+          actionLabel={stepUpState.actionLabel}
+          onClose={() => setStepUpState(null)}
+          onVerified={stepUpState.retry}
+        />
+      )}
     </div>
   );
 }

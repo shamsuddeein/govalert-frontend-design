@@ -13,6 +13,23 @@ export const ADMIN_ROLES: readonly AdminRole[] = [
   "read_only",
 ] as const;
 
+export type InvitableStaffRole = Exclude<AdminRole, "super_admin">;
+
+/**
+ * Architectural Correction C: Staff invitations & web-user promotions may ONLY
+ * grant non-Super-Admin roles. `super_admin` is never an invitable option.
+ */
+export const INVITABLE_STAFF_ROLES: readonly InvitableStaffRole[] = [
+  "administrator",
+  "editor",
+  "content_manager",
+  "read_only",
+] as const;
+
+export function isInvitableStaffRole(value: unknown): value is InvitableStaffRole {
+  return typeof value === "string" && (INVITABLE_STAFF_ROLES as readonly string[]).includes(value);
+}
+
 export const ADMIN_ROLE_LABELS: Record<AdminRole, string> = {
   super_admin: "Super Admin",
   administrator: "Administrator",
@@ -53,6 +70,9 @@ export type AdminPermission =
   | "users:manage"
   | "users:delete"
   | "roles:manage"
+  | "staff:read"
+  | "staff:invite"
+  | "staff:promote"
   | "settings:read"
   | "settings:write"
   | "flags:write"
@@ -93,6 +113,9 @@ const ALL_PERMISSIONS: readonly AdminPermission[] = [
   "users:manage",
   "users:delete",
   "roles:manage",
+  "staff:read",
+  "staff:invite",
+  "staff:promote",
   "settings:read",
   "settings:write",
   "flags:write",
@@ -244,14 +267,24 @@ export function resolveAdminRoutePermission(
   if (
     pathname === "/api/v1/admin/auth/me" ||
     pathname.startsWith("/api/v1/admin/auth/mfa/") ||
+    pathname === "/api/v1/admin/auth/reauth" ||
+    pathname === "/api/v1/admin/auth/step-up-status" ||
     pathname === "/api/v1/admin/auth/sessions" ||
     pathname.startsWith("/api/v1/admin/auth/sessions/")
   ) {
     return "security:self";
   }
 
-  // Staff role management (Super Admin only)
+  // Staff role, invitation & web-user promotion management (Super Admin only)
   if (pathname === "/api/v1/admin/staff" && m === "GET") return "roles:manage";
+  if (pathname === "/api/v1/admin/staff/invitations" && m === "GET") return "staff:read";
+  if (pathname === "/api/v1/admin/staff/invitations" && m === "POST") return "staff:invite";
+  if (/^\/api\/v1\/admin\/staff\/invitations\/\d+\/revoke$/.test(pathname) && m === "POST") {
+    return "staff:invite";
+  }
+  if (/^\/api\/v1\/admin\/users\/\d+\/promote$/.test(pathname) && m === "POST") {
+    return "staff:promote";
+  }
   if (/^\/api\/v1\/admin\/staff\/\d+\/role$/.test(pathname) && m === "PATCH") return "roles:manage";
   if (/^\/api\/v1\/admin\/users\/\d+\/role$/.test(pathname) && m === "PATCH") return "roles:manage";
 

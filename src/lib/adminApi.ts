@@ -92,11 +92,64 @@ export interface AdminUserRecord {
   username?: string;
   telegram_id?: number | null;
   query_text?: string;
+  is_staff?: boolean;
+  is_superuser?: boolean;
   is_active: boolean;
   state?: string;
   email_alerts_enabled?: boolean;
   date_joined: string | null;
   last_login: string | null;
+}
+
+export interface AdminStaffInvitationRecord {
+  id: number;
+  email: string;
+  role: "administrator" | "editor" | "content_manager" | "read_only";
+  roleLabel: string;
+  status: "pending" | "accepted" | "revoked" | "expired";
+  invitedById: number;
+  invitedByUsername: string;
+  note: string;
+  expiresAt: string;
+  acceptedUserId: number | null;
+  acceptedAt: string | null;
+  revokedByUsername: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminStepUpStatus {
+  active: boolean;
+  mfa_enabled: boolean;
+  method: "mfa_totp" | "mfa_recovery" | "password" | null;
+  expires_at: string | null;
+}
+
+export interface AdminInvitePreview {
+  valid: true;
+  emailMasked: string;
+  role: "administrator" | "editor" | "content_manager" | "read_only";
+  roleLabel: string;
+  expiresAt: string;
+  invitedByUsername: string;
+  note: string;
+  existingAccount: boolean;
+}
+
+export function isStepUpRequiredError(
+  err: unknown,
+): { required: true; mfaEnabled: boolean; message: string } | { required: false } {
+  if (!err || typeof err !== "object") return { required: false };
+  const record = err as { status?: number; message?: string; data?: { code?: string; mfa_enabled?: boolean; error?: string; detail?: string } };
+  if (record.status === 403 && record.data?.code === "STEP_UP_REQUIRED") {
+    return {
+      required: true,
+      mfaEnabled: Boolean(record.data.mfa_enabled),
+      message: String(record.data.error || record.data.detail || record.message || "Recent re-authentication required."),
+    };
+  }
+  return { required: false };
 }
 
 export interface AdminBlogPostRecord {
@@ -1082,18 +1135,20 @@ export const adminApi = {
     ) as Promise<{ ok: boolean; id: number }>;
   },
 
-  // Staff Roles & RBAC Management (Super Admin only)
+  // Staff Roles, Invitations, Promotion & Step-Up Re-Auth
   getStaff: async (): Promise<{
     results: AdminStaffRecord[];
     count: number;
     available_roles: Array<{ key: string; label: string }>;
+    invitable_roles?: Array<{ key: string; label: string }>;
   }> => {
     const res = await adminRequest<{
       results: AdminStaffRecord[];
       count: number;
       available_roles: Array<{ key: string; label: string }>;
+      invitable_roles?: Array<{ key: string; label: string }>;
     }>("/staff/");
-    return res || { results: [], count: 0, available_roles: [] };
+    return res || { results: [], count: 0, available_roles: [], invitable_roles: [] };
   },
 
   updateStaffRole: async (
@@ -1106,6 +1161,144 @@ export const adminApi = {
     );
     if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
     return res;
+  },
+
+  getStepUpStatus: async (): Promise<AdminStepUpStatus> => {
+    const res = await adminRequest<AdminStepUpStatus>("/auth/step-up-status");
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  stepUpReauth: async (payload: {
+    password?: string;
+    code?: string;
+  }): Promise<{
+    ok: boolean;
+    method: "mfa_totp" | "mfa_recovery" | "password";
+    mfa_enabled: boolean;
+    expires_in_seconds: number;
+    expires_at: string;
+  }> => {
+    const res = await adminRequest<{
+      ok: boolean;
+      method: "mfa_totp" | "mfa_recovery" | "password";
+      mfa_enabled: boolean;
+      expires_in_seconds: number;
+      expires_at: string;
+    }>("/auth/reauth", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  getStaffInvitations: async (params: { status?: string; search?: string } = {}): Promise<{
+    results: AdminStaffInvitationRecord[];
+    count: number;
+    invitable_roles: Array<{ key: string; label: string }>;
+  }> => {
+    const qs = new URLSearchParams();
+    if (params.status && params.status !== "all") qs.set("status", params.status);
+    if (params.search?.trim()) qs.set("search", params.search.trim());
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    const res = await adminRequest<{
+      results: AdminStaffInvitationRecord[];
+      count: number;
+      invitable_roles: Array<{ key: string; label: string }>;
+    }>(`/staff/invitations${suffix}`);
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  createStaffInvitation: async (payload: {
+    email: string;
+    role: string;
+    expires_in_hours?: number;
+    note?: string;
+  }): Promise<{
+    invitation: AdminStaffInvitationRecord;
+    invite_token: string;
+    invite_path: string;
+    detail: string;
+  }> => {
+    const res = await adminRequest<{
+      invitation: AdminStaffInvitationRecord;
+      invite_token: string;
+      invite_path: string;
+      detail: string;
+    }>("/staff/invitations", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  revokeStaffInvitation: async (
+    invitationId: number,
+  ): Promise<{ invitation: AdminStaffInvitationRecord; detail: string }> => {
+    const res = await adminRequest<{ invitation: AdminStaffInvitationRecord; detail: string }>(
+      `/staff/invitations/${invitationId}/revoke`,
+      { method: "POST", body: JSON.stringify({}) },
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  promoteUserToStaff: async (
+    userId: number,
+    payload: { role: string; reason?: string },
+  ): Promise<{
+    detail: string;
+    user: { userId: number; username: string; email: string; role: string; roleLabel: string };
+  }> => {
+    const res = await adminRequest<{
+      detail: string;
+      user: { userId: number; username: string; email: string; role: string; roleLabel: string };
+    }>(`/users/${userId}/promote`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  previewStaffInvite: async (token: string): Promise<AdminInvitePreview> => {
+    const res = await fetch(`${ADMIN_API_BASE}/auth/invite-preview?token=${encodeURIComponent(token)}`, {
+      method: "GET",
+      credentials: "include",
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(data?.error || data?.detail || "Invalid or expired invitation link.");
+    }
+    return data as AdminInvitePreview;
+  },
+
+  acceptStaffInvite: async (payload: {
+    token: string;
+    password: string;
+    current_password?: string;
+    first_name?: string;
+    last_name?: string;
+    username?: string;
+  }): Promise<{
+    ok: boolean;
+    detail: string;
+    user: { id: number; username: string; email: string; role: string; role_label: string };
+  }> => {
+    const res = await fetch(`${ADMIN_API_BASE}/auth/invite-accept`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(data?.error || data?.detail || "Could not accept staff invitation.");
+    }
+    return data;
   },
 
   // System Health

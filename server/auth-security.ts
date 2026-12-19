@@ -7,15 +7,20 @@
  *  - AES-256-GCM encryption for MFA secrets at rest + hashed single-use recovery codes
  */
 import crypto from "node:crypto";
+import { promisify } from "node:util";
+
+const pbkdf2Async = promisify(crypto.pbkdf2);
 
 export const ADMIN_ACCESS_COOKIE = "ra_admin_access";
 export const ADMIN_REFRESH_COOKIE = "ra_admin_refresh";
+export const ADMIN_STEP_UP_COOKIE = "ra_admin_stepup";
 export const PUBLIC_ACCESS_COOKIE = "ra_access";
 export const PUBLIC_REFRESH_COOKIE = "ra_refresh";
 export const PUBLIC_ACCESS_TTL_SECONDS = 15 * 60;
 export const PUBLIC_REFRESH_TTL_SECONDS = 14 * 24 * 3600;
 export const ADMIN_ACCESS_TTL_SECONDS = 15 * 60; // 15 minutes
 export const ADMIN_REFRESH_TTL_SECONDS = 7 * 24 * 3600; // 7 days
+export const ADMIN_STEP_UP_TTL_SECONDS = 10 * 60; // 10 minutes step-up window
 export const MFA_CHALLENGE_TTL_SECONDS = 5 * 60; // 5 minutes
 
 const KNOWN_PLACEHOLDER_SECRETS = new Set([
@@ -200,7 +205,38 @@ export function buildClearAdminSessionCookies(secure: boolean): string[] {
       secure,
       sameSite: "Lax",
     }),
+    serializeCookie(ADMIN_STEP_UP_COOKIE, "", {
+      maxAge: 0,
+      path: "/api",
+      httpOnly: true,
+      secure,
+      sameSite: "Lax",
+    }),
   ];
+}
+
+export function buildAdminStepUpCookie(
+  stepUpToken: string,
+  secure: boolean,
+  maxAge = ADMIN_STEP_UP_TTL_SECONDS,
+): string {
+  return serializeCookie(ADMIN_STEP_UP_COOKIE, stepUpToken, {
+    maxAge,
+    path: "/api",
+    httpOnly: true,
+    secure,
+    sameSite: "Lax",
+  });
+}
+
+export function buildClearAdminStepUpCookie(secure: boolean): string {
+  return serializeCookie(ADMIN_STEP_UP_COOKIE, "", {
+    maxAge: 0,
+    path: "/api",
+    httpOnly: true,
+    secure,
+    sameSite: "Lax",
+  });
 }
 
 export function buildPublicSessionCookies(accessToken: string, refreshToken: string, secure: boolean): string[] {
@@ -450,7 +486,115 @@ export function verifyMfaChallengeToken(token: string, jwtSecret: string): MfaCh
   }
 }
 
-// ─── Password Policy Helper ───────────────────────────────────────────────────
+// ─── Step-Up Re-Authentication Token (Gate 5) ─────────────────────────────────
+
+export type StepUpMethod = "mfa_totp" | "mfa_recovery" | "password";
+
+export interface StepUpTokenPayload {
+  uid: number;
+  ver: number;
+  fam: string;
+  method: StepUpMethod;
+  mfaAtIssue: boolean;
+  iat: number;
+  exp: number;
+  jti: string;
+  purpose: "admin-stepup";
+}
+
+export function createStepUpToken(
+  params: {
+    userId: number;
+    tokenVersion: number;
+    familyId: string;
+    method: StepUpMethod;
+    mfaEnabledAtIssue?: boolean;
+    ttlSeconds?: number;
+  },
+  jwtSecret: string,
+): string {
+  const now = Math.floor(Date.now() / 1000);
+  const ttl = Math.max(30, Math.min(ADMIN_STEP_UP_TTL_SECONDS, params.ttlSeconds ?? ADMIN_STEP_UP_TTL_SECONDS));
+  const payload: StepUpTokenPayload = {
+    uid: params.userId,
+    ver: params.tokenVersion,
+    fam: params.familyId,
+    method: params.method,
+    mfaAtIssue: Boolean(params.mfaEnabledAtIssue),
+    iat: now,
+    exp: now + ttl,
+    jti: crypto.randomBytes(12).toString("hex"),
+    purpose: "admin-stepup",
+  };
+  const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  const sig = crypto
+    .createHmac("sha256", `${jwtSecret}:admin-stepup`)
+    .update(body)
+    .digest("base64url");
+  return `${body}.${sig}`;
+}
+
+export function verifyStepUpToken(token: string, jwtSecret: string): StepUpTokenPayload | null {
+  try {
+    if (!token || token.length > 768) return null;
+    const parts = token.split(".");
+    if (parts.length !== 2) return null;
+    const [body, sig] = parts;
+    const expectedSig = crypto
+      .createHmac("sha256", `${jwtSecret}:admin-stepup`)
+      .update(body)
+      .digest("base64url");
+    const a = Buffer.from(sig);
+    const b = Buffer.from(expectedSig);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+    const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as StepUpTokenPayload;
+    if (
+      payload.purpose !== "admin-stepup" ||
+      typeof payload.uid !== "number" ||
+      typeof payload.ver !== "number" ||
+      typeof payload.fam !== "string" ||
+      !payload.fam ||
+      (payload.method !== "mfa_totp" && payload.method !== "mfa_recovery" && payload.method !== "password") ||
+      typeof payload.iat !== "number" ||
+      typeof payload.exp !== "number" ||
+      payload.exp < Math.floor(Date.now() / 1000)
+    ) {
+      return null;
+    }
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+// ─── Password Hashing, Verification & Policy Helpers ──────────────────────────
+
+export async function verifyPassword(password: string, encoded: string): Promise<boolean> {
+  if (!encoded || password.length > 128) return false;
+  if (encoded.startsWith("pbkdf2_sha256$")) {
+    const parts = encoded.split("$");
+    if (parts.length !== 4) return false;
+    const [, iterationsStr, salt, hash] = parts;
+    const iterations = parseInt(iterationsStr, 10);
+    if (isNaN(iterations) || iterations < 1 || iterations > 2000000) return false;
+    const computed = (await pbkdf2Async(password, salt, iterations, 32, "sha256")).toString("base64");
+    try {
+      const a = Buffer.from(computed);
+      const b = Buffer.from(hash);
+      return a.length === b.length && crypto.timingSafeEqual(a, b);
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+export async function hashPassword(password: string): Promise<string> {
+  const iterations = 600000;
+  const salt = crypto.randomBytes(16).toString("base64").replace(/\+/g, ".").replace(/=/g, "");
+  const hash = (await pbkdf2Async(password, salt, iterations, 32, "sha256")).toString("base64");
+  return `pbkdf2_sha256$${iterations}$${salt}$${hash}`;
+}
 
 export function validateStaffPassword(password: string): { ok: boolean; error?: string } {
   if (!password || password.length < 14) {

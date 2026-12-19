@@ -16,6 +16,7 @@ import {
 import {
   adminApi,
   getAdminUser,
+  isStepUpRequiredError,
   type AdminFeatureFlagRecord,
   type AdminFeatureFlagVersionRecord,
   type AdminIntegrationStatusRecord,
@@ -25,6 +26,7 @@ import {
 } from "../lib/adminApi";
 import { AccessibleModal } from "../components/AccessibleModal";
 import { ConfirmDialog } from "../components/admin/ConfirmDialog";
+import { StepUpModal } from "../components/admin/StepUpModal";
 
 export const Route = createFileRoute("/admin/settings")({
   component: AdminSettingsPage,
@@ -140,6 +142,13 @@ function AdminSettingsPage() {
     void loadAll();
   }, [loadAll]);
 
+  const [stepUpState, setStepUpState] = useState<{
+    open: boolean;
+    mfaEnabled: boolean;
+    actionLabel: string;
+    retry: () => Promise<void>;
+  } | null>(null);
+
   const handleSaveSetting = async (item: AdminSettingRecord) => {
     setSavingSettingKey(item.key);
     setError("");
@@ -160,6 +169,16 @@ function AdminSettingsPage() {
       setSettingReasons((prev) => ({ ...prev, [item.key]: "" }));
       await loadAll();
     } catch (err: unknown) {
+      const stepUp = isStepUpRequiredError(err);
+      if (stepUp.required) {
+        setStepUpState({
+          open: true,
+          mfaEnabled: stepUp.mfaEnabled,
+          actionLabel: `Update Super Admin setting "${item.label}"`,
+          retry: () => handleSaveSetting(item),
+        });
+        return;
+      }
       const msg =
         err && typeof err === "object" && "message" in err
           ? String((err as { message: unknown }).message)
@@ -191,6 +210,16 @@ function AdminSettingsPage() {
       setFlagReasons((prev) => ({ ...prev, [item.key]: "" }));
       await loadAll();
     } catch (err: unknown) {
+      const stepUp = isStepUpRequiredError(err);
+      if (stepUp.required) {
+        setStepUpState({
+          open: true,
+          mfaEnabled: stepUp.mfaEnabled,
+          actionLabel: `Update Super Admin feature flag "${item.label}"`,
+          retry: () => handleSaveFlag(item),
+        });
+        return;
+      }
       const msg =
         err && typeof err === "object" && "message" in err
           ? String((err as { message: unknown }).message)
@@ -269,6 +298,16 @@ function AdminSettingsPage() {
       setHistoryTarget(null);
       await loadAll();
     } catch (err: unknown) {
+      const stepUp = isStepUpRequiredError(err);
+      if (stepUp.required) {
+        setStepUpState({
+          open: true,
+          mfaEnabled: stepUp.mfaEnabled,
+          actionLabel: `Rollback "${rollbackConfirm.label}" to v${rollbackConfirm.targetVersion}`,
+          retry: executeRollback,
+        });
+        return;
+      }
       const msg =
         err && typeof err === "object" && "message" in err
           ? String((err as { message: unknown }).message)
@@ -912,6 +951,16 @@ function AdminSettingsPage() {
           variant="primary"
           onConfirm={executeRollback}
           onClose={() => setRollbackConfirm(null)}
+        />
+      )}
+
+      {stepUpState && (
+        <StepUpModal
+          isOpen={stepUpState.open}
+          mfaEnabled={stepUpState.mfaEnabled}
+          actionLabel={stepUpState.actionLabel}
+          onClose={() => setStepUpState(null)}
+          onVerified={stepUpState.retry}
         />
       )}
     </div>

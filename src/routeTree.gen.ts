@@ -30,6 +30,7 @@ import { Route as TelegramRouteImport } from './routes/telegram'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as UniversityJobsRouteImport } from './routes/university-jobs'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
+import { Route as AdminAcceptInviteRouteImport } from './routes/admin.accept-invite'
 import { Route as AdminAgenciesRouteImport } from './routes/admin.agencies'
 import { Route as AdminAlertsRouteImport } from './routes/admin.alerts'
 import { Route as AdminAnalyticsRouteImport } from './routes/admin.analytics'
@@ -155,6 +156,11 @@ const AdminIndexRoute = AdminIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminAcceptInviteRoute = AdminAcceptInviteRouteImport.update({
+  id: '/accept-invite',
+  path: '/accept-invite',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminAgenciesRoute = AdminAgenciesRouteImport.update({
   id: '/agencies',
   path: '/agencies',
@@ -272,6 +278,7 @@ export interface FileRoutesByFullPath {
   '/telegram': typeof TelegramRoute
   '/terms': typeof TermsRoute
   '/university-jobs': typeof UniversityJobsRoute
+  '/admin/accept-invite': typeof AdminAcceptInviteRoute
   '/admin/agencies': typeof AdminAgenciesRoute
   '/admin/alerts': typeof AdminAlertsRoute
   '/admin/analytics': typeof AdminAnalyticsRoute
@@ -311,6 +318,7 @@ export interface FileRoutesByTo {
   '/telegram': typeof TelegramRoute
   '/terms': typeof TermsRoute
   '/university-jobs': typeof UniversityJobsRoute
+  '/admin/accept-invite': typeof AdminAcceptInviteRoute
   '/admin/agencies': typeof AdminAgenciesRoute
   '/admin/alerts': typeof AdminAlertsRoute
   '/admin/analytics': typeof AdminAnalyticsRoute
@@ -354,6 +362,7 @@ export interface FileRoutesById {
   '/telegram': typeof TelegramRoute
   '/terms': typeof TermsRoute
   '/university-jobs': typeof UniversityJobsRoute
+  '/admin/accept-invite': typeof AdminAcceptInviteRoute
   '/admin/agencies': typeof AdminAgenciesRoute
   '/admin/alerts': typeof AdminAlertsRoute
   '/admin/analytics': typeof AdminAnalyticsRoute
@@ -398,6 +407,7 @@ export interface FileRouteTypes {
     | '/telegram'
     | '/terms'
     | '/university-jobs'
+    | '/admin/accept-invite'
     | '/admin/agencies'
     | '/admin/alerts'
     | '/admin/analytics'
@@ -437,6 +447,7 @@ export interface FileRouteTypes {
     | '/telegram'
     | '/terms'
     | '/university-jobs'
+    | '/admin/accept-invite'
     | '/admin/agencies'
     | '/admin/alerts'
     | '/admin/analytics'
@@ -479,6 +490,7 @@ export interface FileRouteTypes {
     | '/telegram'
     | '/terms'
     | '/university-jobs'
+    | '/admin/accept-invite'
     | '/admin/agencies'
     | '/admin/alerts'
     | '/admin/analytics'
@@ -677,6 +689,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminIndexRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/accept-invite': {
+      id: '/admin/accept-invite'
+      path: '/accept-invite'
+      fullPath: '/admin/accept-invite'
+      preLoaderRoute: typeof AdminAcceptInviteRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/agencies': {
       id: '/admin/agencies'
       path: '/agencies'
@@ -814,6 +833,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AdminRouteChildren {
+  AdminAcceptInviteRoute: typeof AdminAcceptInviteRoute
   AdminAgenciesRoute: typeof AdminAgenciesRoute
   AdminAlertsRoute: typeof AdminAlertsRoute
   AdminAnalyticsRoute: typeof AdminAnalyticsRoute
@@ -829,6 +849,7 @@ interface AdminRouteChildren {
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
+  AdminAcceptInviteRoute: AdminAcceptInviteRoute,
   AdminAgenciesRoute: AdminAgenciesRoute,
   AdminAlertsRoute: AdminAlertsRoute,
   AdminAnalyticsRoute: AdminAnalyticsRoute,

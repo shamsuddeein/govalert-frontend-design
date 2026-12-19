@@ -12,18 +12,28 @@ import {
   RefreshCw,
   Loader2,
   Shield,
+  MailPlus,
+  UserPlus,
+  Copy,
+  Check,
+  XCircle,
+  Clock,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
   adminApi,
   getAdminUser,
+  isStepUpRequiredError,
+  type AdminStaffInvitationRecord,
   type AdminStaffRecord,
   type AdminUserRecord,
   type AdminUserStats,
 } from "../lib/adminApi";
 import { parseDateValue, safeFormatDate } from "../lib/formatDate";
 import { cn } from "../lib/utils";
+import { AccessibleModal } from "../components/AccessibleModal";
 import { ConfirmDialog } from "../components/admin/ConfirmDialog";
+import { StepUpModal } from "../components/admin/StepUpModal";
 import {
   AdminTableScrollContainer,
   STICKY_ACTIONS_TD_CLASS,
@@ -67,19 +77,85 @@ function AdminUsersComponent() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [userToDelete, setUserToDelete] = useState<AdminUserRecord | null>(null);
 
-  // Staff RBAC management (Super Admin only)
+  // Staff RBAC, Invitations & Web-User Promotion (Super Admin only)
   const currentAdmin = getAdminUser();
   const canManageRoles = Boolean(currentAdmin?.permissions?.includes("roles:manage") || currentAdmin?.role === "super_admin");
+  const canInviteStaff = Boolean(currentAdmin?.permissions?.includes("staff:invite") || canManageRoles);
+  const canPromoteUsers = Boolean(currentAdmin?.permissions?.includes("staff:promote") || canManageRoles);
   const [staffList, setStaffList] = useState<AdminStaffRecord[]>([]);
   const [availableRoles, setAvailableRoles] = useState<Array<{ key: string; label: string }>>([]);
+  const [invitableRoles, setInvitableRoles] = useState<Array<{ key: string; label: string }>>([
+    { key: "administrator", label: "Administrator" },
+    { key: "editor", label: "Editor" },
+    { key: "content_manager", label: "Content Manager" },
+    { key: "read_only", label: "Read-only" },
+  ]);
   const [updatingRoleId, setUpdatingRoleId] = useState<number | null>(null);
+
+  // Invitations state
+  const [invitations, setInvitations] = useState<AdminStaffInvitationRecord[]>([]);
+  const [inviteModalOpen, setInviteModalOpen] = useState(false);
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteRole, setInviteRole] = useState("editor");
+  const [inviteHours, setInviteHours] = useState(72);
+  const [inviteNote, setInviteNote] = useState("");
+  const [inviteSubmitting, setInviteSubmitting] = useState(false);
+  const [inviteError, setInviteError] = useState("");
+  const [createdInviteLink, setCreatedInviteLink] = useState<string | null>(null);
+  const [copiedInvite, setCopiedInvite] = useState(false);
+  const [inviteToRevoke, setInviteToRevoke] = useState<AdminStaffInvitationRecord | null>(null);
+
+  // Promote web user state
+  const [promoteTarget, setPromoteTarget] = useState<AdminUserRecord | null>(null);
+  const [promoteRole, setPromoteRole] = useState("editor");
+  const [promoteReason, setPromoteReason] = useState("");
+  const [promoteSubmitting, setPromoteSubmitting] = useState(false);
+  const [promoteError, setPromoteError] = useState("");
+
+  // Step-Up re-authentication modal state
+  const [stepUpState, setStepUpState] = useState<{
+    open: boolean;
+    mfaEnabled: boolean;
+    actionLabel: string;
+    retry: () => Promise<void>;
+  } | null>(null);
+
+  const runWithStepUp = async (
+    actionLabel: string,
+    fn: () => Promise<void>,
+    onError: (err: unknown) => void,
+  ) => {
+    try {
+      await fn();
+    } catch (err: unknown) {
+      const stepUp = isStepUpRequiredError(err);
+      if (stepUp.required) {
+        setStepUpState({
+          open: true,
+          mfaEnabled: stepUp.mfaEnabled,
+          actionLabel,
+          retry: fn,
+        });
+        return;
+      }
+      onError(err);
+    }
+  };
 
   const loadStaff = async () => {
     if (!canManageRoles) return;
     try {
-      const res = await adminApi.getStaff();
-      setStaffList(res.results || []);
-      setAvailableRoles(res.available_roles || []);
+      const [staffRes, invRes] = await Promise.all([
+        adminApi.getStaff(),
+        adminApi.getStaffInvitations().catch(() => ({ results: [], count: 0, invitable_roles: [] })),
+      ]);
+      setStaffList(staffRes.results || []);
+      setAvailableRoles(staffRes.available_roles || []);
+      const safeInvitable = (staffRes.invitable_roles || invRes.invitable_roles || []).filter(
+        (r) => r.key !== "super_admin",
+      );
+      if (safeInvitable.length > 0) setInvitableRoles(safeInvitable);
+      setInvitations(invRes.results || []);
     } catch {
       // ignore if unauthorized
     }
@@ -87,15 +163,87 @@ function AdminUsersComponent() {
 
   const handleRoleChange = async (staff: AdminStaffRecord, nextRole: string) => {
     setUpdatingRoleId(staff.id);
-    try {
-      const res = await adminApi.updateStaffRole(staff.id, nextRole);
-      toast.success(res.detail || `Updated role for ${staff.username}.`);
-      await loadStaff();
-    } catch (err: any) {
-      toast.error(err?.data?.error || err?.message || "Failed to update staff role.");
-    } finally {
-      setUpdatingRoleId(null);
-    }
+    await runWithStepUp(
+      `Change role for ${staff.username} to ${nextRole}`,
+      async () => {
+        const res = await adminApi.updateStaffRole(staff.id, nextRole);
+        toast.success(res.detail || `Updated role for ${staff.username}.`);
+        await loadStaff();
+      },
+      (err: unknown) => {
+        const e = err as { data?: { error?: string }; message?: string };
+        toast.error(e?.data?.error || e?.message || "Failed to update staff role.");
+      },
+    );
+    setUpdatingRoleId(null);
+  };
+
+  const submitInviteStaff = async () => {
+    setInviteError("");
+    setInviteSubmitting(true);
+    await runWithStepUp(
+      `Invite ${inviteEmail.trim()} as ${inviteRole}`,
+      async () => {
+        const res = await adminApi.createStaffInvitation({
+          email: inviteEmail.trim(),
+          role: inviteRole,
+          expires_in_hours: inviteHours,
+          note: inviteNote.trim(),
+        });
+        const origin = typeof window !== "undefined" ? window.location.origin : "";
+        setCreatedInviteLink(`${origin}${res.invite_path}`);
+        toast.success(res.detail || "Staff invitation created.");
+        await loadStaff();
+      },
+      (err: unknown) => {
+        const e = err as { data?: { error?: string }; message?: string };
+        setInviteError(e?.data?.error || e?.message || "Could not create staff invitation.");
+      },
+    );
+    setInviteSubmitting(false);
+  };
+
+  const confirmRevokeInvite = async () => {
+    if (!inviteToRevoke) return;
+    const target = inviteToRevoke;
+    await runWithStepUp(
+      `Revoke staff invitation for ${target.email}`,
+      async () => {
+        await adminApi.revokeStaffInvitation(target.id);
+        toast.success(`Revoked invitation for ${target.email}.`);
+        setInviteToRevoke(null);
+        await loadStaff();
+      },
+      (err: unknown) => {
+        const e = err as { data?: { error?: string }; message?: string };
+        toast.error(e?.data?.error || e?.message || "Could not revoke invitation.");
+      },
+    );
+  };
+
+  const submitPromoteUser = async () => {
+    if (!promoteTarget) return;
+    setPromoteError("");
+    setPromoteSubmitting(true);
+    const target = promoteTarget;
+    await runWithStepUp(
+      `Promote ${target.email || target.display_name} to ${promoteRole}`,
+      async () => {
+        const res = await adminApi.promoteUserToStaff(target.raw_id, {
+          role: promoteRole,
+          reason: promoteReason.trim(),
+        });
+        toast.success(res.detail || `Promoted ${target.email || target.display_name} to staff.`);
+        setPromoteTarget(null);
+        setPromoteReason("");
+        await Promise.all([loadStaff(), loadData()]);
+      },
+      (err: unknown) => {
+        const e = err as { data?: { error?: string }; message?: string };
+        setPromoteError(e?.data?.error || e?.message || "Failed to promote user to staff.");
+      },
+    );
+    setPromoteSubmitting(false);
   };
 
   // Filters
@@ -162,16 +310,20 @@ function AdminUsersComponent() {
 
   const handleToggleActive = async (user: AdminUserRecord) => {
     setTogglingId(user.id);
-    try {
-      const res = await adminApi.toggleUserActive(user.user_type, user.raw_id);
-      const newStatus = res.is_active ? "activated" : "suspended";
-      toast.success(`User '${user.display_name}' has been ${newStatus}.`);
-      loadData();
-    } catch (err: any) {
-      toast.error(err?.message || `Failed to update status for '${user.display_name}'.`);
-    } finally {
-      setTogglingId(null);
-    }
+    await runWithStepUp(
+      `${user.is_active ? "Suspend" : "Reactivate"} ${user.display_name}`,
+      async () => {
+        const res = await adminApi.toggleUserActive(user.user_type, user.raw_id);
+        const newStatus = res.is_active ? "activated" : "suspended";
+        toast.success(`User '${user.display_name}' has been ${newStatus}.`);
+        loadData();
+      },
+      (err: unknown) => {
+        const e = err as { data?: { error?: string }; message?: string };
+        toast.error(e?.data?.error || e?.message || `Failed to update status for '${user.display_name}'.`);
+      },
+    );
+    setTogglingId(null);
   };
   const handleDelete = (user: AdminUserRecord) => {
     setUserToDelete(user);
@@ -181,16 +333,20 @@ function AdminUsersComponent() {
     if (!userToDelete) return;
     const user = userToDelete;
     setDeletingId(user.id);
-    try {
-      await adminApi.deleteUser(user.raw_id, user.user_type);
-      toast.success(`User '${user.display_name}' has been deleted.`);
-      setUserToDelete(null);
-      loadData();
-    } catch (err: any) {
-      toast.error(err?.data?.error || err?.message || `Failed to delete user '${user.display_name}'.`);
-    } finally {
-      setDeletingId(null);
-    }
+    await runWithStepUp(
+      `Permanently delete user ${user.display_name}`,
+      async () => {
+        await adminApi.deleteUser(user.raw_id, user.user_type);
+        toast.success(`User '${user.display_name}' has been deleted.`);
+        setUserToDelete(null);
+        loadData();
+      },
+      (err: unknown) => {
+        const e = err as { data?: { error?: string }; message?: string };
+        toast.error(e?.data?.error || e?.message || `Failed to delete user '${user.display_name}'.`);
+      },
+    );
+    setDeletingId(null);
   };
 
   return (
@@ -276,66 +432,139 @@ function AdminUsersComponent() {
         </div>
       </div>
 
-      {/* Staff Roles & RBAC Management (Super Admin only) */}
-      {canManageRoles && staffList.length > 0 && (
-        <section className="bg-card border border-border rounded-[8px] p-4 space-y-3 shadow-sm">
-          <div className="flex items-center gap-2">
-            <Shield className="h-4 w-4 text-primary" />
-            <div>
-              <h2 className="text-sm font-bold text-foreground">Admin Staff Roles &amp; Permissions</h2>
-              <p className="text-[11px] text-muted-foreground">
-                Server-enforced RBAC across all admin APIs. Roles are verified on every request.
-              </p>
+      {/* Staff Roles, Invitations & RBAC Management (Super Admin only) */}
+      {canManageRoles && (
+        <section className="bg-card border border-border rounded-[8px] p-4 space-y-4 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Shield className="h-4 w-4 text-primary" />
+              <div>
+                <h2 className="text-sm font-bold text-foreground">Admin Staff Roles &amp; Invitations</h2>
+                <p className="text-[11px] text-muted-foreground">
+                  Server-enforced RBAC with step-up re-authentication. Super Admin cannot be granted via invites or web-user promotion.
+                </p>
+              </div>
             </div>
+            {canInviteStaff && (
+              <button
+                type="button"
+                onClick={() => {
+                  setInviteEmail("");
+                  setInviteRole("editor");
+                  setInviteHours(72);
+                  setInviteNote("");
+                  setInviteError("");
+                  setCreatedInviteLink(null);
+                  setCopiedInvite(false);
+                  setInviteModalOpen(true);
+                }}
+                className="px-3 py-1.5 rounded-[6px] bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <MailPlus className="h-3.5 w-3.5" />
+                <span>Invite Staff Member</span>
+              </button>
+            )}
           </div>
-          <div className="divide-y divide-border rounded-md border border-border">
-            {staffList.map((staff) => (
-              <div key={staff.id} className="p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
-                <div className="space-y-0.5 min-w-0">
+
+          {staffList.length > 0 && (
+            <div className="divide-y divide-border rounded-md border border-border">
+              {staffList.map((staff) => (
+                <div key={staff.id} className="p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <div className="space-y-0.5 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-semibold text-foreground">{staff.username}</span>
+                      <span className="text-muted-foreground">{staff.email}</span>
+                      {staff.mfa_enabled ? (
+                        <span className="rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 text-[10px] font-semibold">
+                          MFA On
+                        </span>
+                      ) : (
+                        <span className="rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 px-2 py-0.5 text-[10px] font-semibold">
+                          MFA Off
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-muted-foreground">
+                      Last sign-in: {timeAgo(staff.last_login)}
+                    </p>
+                  </div>
                   <div className="flex items-center gap-2">
-                    <span className="font-semibold text-foreground">{staff.username}</span>
-                    <span className="text-muted-foreground">{staff.email}</span>
-                    {staff.mfa_enabled ? (
-                      <span className="rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 text-[10px] font-semibold">
-                        MFA On
-                      </span>
-                    ) : (
-                      <span className="rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 px-2 py-0.5 text-[10px] font-semibold">
-                        MFA Off
-                      </span>
+                    <select
+                      aria-label={`Role for ${staff.username}`}
+                      value={staff.role}
+                      disabled={updatingRoleId === staff.id || staff.id === currentAdmin?.id}
+                      onChange={(e) => handleRoleChange(staff, e.target.value)}
+                      className="bg-background border border-border rounded-[6px] px-2.5 py-1.5 text-xs font-medium text-foreground disabled:opacity-50"
+                    >
+                      {(availableRoles.length > 0
+                        ? availableRoles
+                        : [
+                            { key: "super_admin", label: "Super Admin" },
+                            { key: "administrator", label: "Administrator" },
+                            { key: "editor", label: "Editor" },
+                            { key: "content_manager", label: "Content Manager" },
+                            { key: "read_only", label: "Read-only" },
+                          ]
+                      ).map((r) => (
+                        <option key={r.key} value={r.key}>
+                          {r.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {invitations.length > 0 && (
+            <div className="space-y-2 pt-1">
+              <h3 className="text-xs font-semibold text-foreground uppercase tracking-wider">
+                Staff Invitations ({invitations.length})
+              </h3>
+              <div className="divide-y divide-border rounded-md border border-border">
+                {invitations.map((inv) => (
+                  <div key={inv.id} className="p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+                    <div className="space-y-0.5 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-semibold text-foreground">{inv.email}</span>
+                        <span className="rounded bg-primary/10 text-primary px-1.5 py-0.5 text-[10px] font-semibold">
+                          {inv.roleLabel}
+                        </span>
+                        <span
+                          className={cn(
+                            "rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase",
+                            inv.status === "pending" && "bg-amber-500/15 text-amber-800 dark:text-amber-300",
+                            inv.status === "accepted" && "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+                            inv.status === "revoked" && "bg-destructive/15 text-destructive",
+                            inv.status === "expired" && "bg-muted text-muted-foreground",
+                          )}
+                        >
+                          {inv.status}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground flex items-center gap-1.5 flex-wrap">
+                        <Clock className="h-3 w-3 shrink-0" />
+                        <span>Invited by {inv.invitedByUsername}</span>
+                        <span>· Expires {safeFormatDate(inv.expiresAt, inv.expiresAt)}</span>
+                        {inv.note && <span>· {inv.note}</span>}
+                      </p>
+                    </div>
+                    {inv.status === "pending" && canInviteStaff && (
+                      <button
+                        type="button"
+                        onClick={() => setInviteToRevoke(inv)}
+                        className="px-2.5 py-1 rounded-[6px] border border-destructive/30 bg-destructive/10 text-destructive hover:bg-destructive/20 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <XCircle className="h-3 w-3" />
+                        <span>Revoke</span>
+                      </button>
                     )}
                   </div>
-                  <p className="text-[11px] text-muted-foreground">
-                    Last sign-in: {timeAgo(staff.last_login)}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <select
-                    aria-label={`Role for ${staff.username}`}
-                    value={staff.role}
-                    disabled={updatingRoleId === staff.id || staff.id === currentAdmin?.id}
-                    onChange={(e) => handleRoleChange(staff, e.target.value)}
-                    className="bg-background border border-border rounded-[6px] px-2.5 py-1.5 text-xs font-medium text-foreground disabled:opacity-50"
-                  >
-                    {(availableRoles.length > 0
-                      ? availableRoles
-                      : [
-                          { key: "super_admin", label: "Super Admin" },
-                          { key: "administrator", label: "Administrator" },
-                          { key: "editor", label: "Editor" },
-                          { key: "content_manager", label: "Content Manager" },
-                          { key: "read_only", label: "Read-only" },
-                        ]
-                    ).map((r) => (
-                      <option key={r.key} value={r.key}>
-                        {r.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                ))}
               </div>
-            ))}
-          </div>
+            </div>
+          )}
         </section>
       )}
 
@@ -538,6 +767,20 @@ function AdminUsersComponent() {
                             </>
                           )}
                         </button>
+                        {isWeb && canPromoteUsers && u.is_active && !u.is_staff && !u.is_superuser && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPromoteTarget(u);
+                              setPromoteRole("editor");
+                              setPromoteReason("");
+                              setPromoteError("");
+                            }}
+                            className="ml-1 px-2 md:px-2.5 py-1 rounded-[4px] text-[10px] md:text-[11px] font-semibold transition-all border cursor-pointer inline-flex items-center gap-1 bg-primary/10 text-primary border-primary/30 hover:bg-primary/20"
+                          >
+                            <UserPlus className="h-3 w-3" /> Promote
+                          </button>
+                        )}
                         {isWeb && (
                       <button
                         onClick={() => handleDelete(u)}
@@ -593,6 +836,241 @@ function AdminUsersComponent() {
           confirmLabel="Delete Permanently"
           onConfirm={confirmDeleteUser}
           onClose={() => setUserToDelete(null)}
+        />
+      )}
+
+      {inviteToRevoke && (
+        <ConfirmDialog
+          title={`Revoke invitation for ${inviteToRevoke.email}?`}
+          description="The invite link will stop working immediately and cannot be reused."
+          confirmLabel="Revoke Invitation"
+          onConfirm={confirmRevokeInvite}
+          onClose={() => setInviteToRevoke(null)}
+        />
+      )}
+
+      {/* Invite Staff Modal (non-super_admin roles only — Correction C) */}
+      <AccessibleModal
+        isOpen={inviteModalOpen}
+        onClose={() => !inviteSubmitting && setInviteModalOpen(false)}
+        title="Invite Staff Member"
+        description="Send a single-use staff onboarding link. Super Admin access cannot be assigned via invitations."
+      >
+        {createdInviteLink ? (
+          <div className="space-y-4">
+            <div className="rounded-[8px] border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-800 dark:text-emerald-200">
+              Invitation created for <strong>{inviteEmail}</strong>. Copy and deliver this one-time link securely — it will not be shown again.
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                readOnly
+                value={createdInviteLink}
+                aria-label="One-time staff invitation URL"
+                className="flex-1 min-h-[38px] rounded-[8px] border border-border bg-muted px-3 py-1.5 text-xs font-mono text-foreground"
+              />
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(createdInviteLink);
+                    setCopiedInvite(true);
+                    setTimeout(() => setCopiedInvite(false), 2000);
+                  } catch {
+                    // clipboard blocked
+                  }
+                }}
+                className="min-h-[38px] px-3 rounded-[8px] border border-border bg-background hover:bg-muted text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                {copiedInvite ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                <span>{copiedInvite ? "Copied" : "Copy"}</span>
+              </button>
+            </div>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setInviteModalOpen(false)}
+                className="min-h-[38px] px-4 rounded-[8px] bg-primary text-primary-foreground text-xs font-semibold cursor-pointer"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        ) : (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void submitInviteStaff();
+            }}
+            className="space-y-4"
+          >
+            {inviteError && (
+              <div role="alert" className="rounded-[8px] border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                {inviteError}
+              </div>
+            )}
+            <div>
+              <label htmlFor="invite-email" className="block text-xs font-semibold text-foreground mb-1">
+                Staff Email Address
+              </label>
+              <input
+                id="invite-email"
+                type="email"
+                value={inviteEmail}
+                onChange={(e) => setInviteEmail(e.target.value)}
+                placeholder="colleague@agency.gov.ng"
+                required
+                className="w-full min-h-[38px] rounded-[8px] border border-border bg-background px-3 py-1.5 text-sm text-foreground"
+              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="invite-role" className="block text-xs font-semibold text-foreground mb-1">
+                  Assigned Role
+                </label>
+                <select
+                  id="invite-role"
+                  value={inviteRole}
+                  onChange={(e) => setInviteRole(e.target.value)}
+                  className="w-full min-h-[38px] rounded-[8px] border border-border bg-background px-3 py-1.5 text-sm text-foreground"
+                >
+                  {invitableRoles.map((r) => (
+                    <option key={r.key} value={r.key}>
+                      {r.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="invite-expiry" className="block text-xs font-semibold text-foreground mb-1">
+                  Expires After
+                </label>
+                <select
+                  id="invite-expiry"
+                  value={inviteHours}
+                  onChange={(e) => setInviteHours(Number(e.target.value))}
+                  className="w-full min-h-[38px] rounded-[8px] border border-border bg-background px-3 py-1.5 text-sm text-foreground"
+                >
+                  <option value={24}>24 hours</option>
+                  <option value={72}>72 hours (3 days)</option>
+                  <option value={168}>168 hours (7 days)</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label htmlFor="invite-note" className="block text-xs font-semibold text-foreground mb-1">
+                Internal Note (optional)
+              </label>
+              <input
+                id="invite-note"
+                type="text"
+                value={inviteNote}
+                onChange={(e) => setInviteNote(e.target.value)}
+                placeholder="e.g. Editorial desk onboarding"
+                maxLength={200}
+                className="w-full min-h-[38px] rounded-[8px] border border-border bg-background px-3 py-1.5 text-sm text-foreground"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setInviteModalOpen(false)}
+                disabled={inviteSubmitting}
+                className="min-h-[38px] px-4 rounded-[8px] border border-border bg-background text-xs font-medium cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={inviteSubmitting}
+                className="min-h-[38px] px-4 rounded-[8px] bg-primary text-primary-foreground text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {inviteSubmitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                <span>Create Invitation</span>
+              </button>
+            </div>
+          </form>
+        )}
+      </AccessibleModal>
+
+      {/* Promote Web User to Staff Modal */}
+      <AccessibleModal
+        isOpen={Boolean(promoteTarget)}
+        onClose={() => !promoteSubmitting && setPromoteTarget(null)}
+        title={`Promote ${promoteTarget?.email || promoteTarget?.display_name || "User"} to Staff`}
+        description="Grants Admin console access with a least-privilege staff role (never Super Admin). Existing web sessions are revoked."
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submitPromoteUser();
+          }}
+          className="space-y-4"
+        >
+          {promoteError && (
+            <div role="alert" className="rounded-[8px] border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              {promoteError}
+            </div>
+          )}
+          <div>
+            <label htmlFor="promote-role" className="block text-xs font-semibold text-foreground mb-1">
+              Target Staff Role
+            </label>
+            <select
+              id="promote-role"
+              value={promoteRole}
+              onChange={(e) => setPromoteRole(e.target.value)}
+              className="w-full min-h-[38px] rounded-[8px] border border-border bg-background px-3 py-1.5 text-sm text-foreground"
+            >
+              {invitableRoles.map((r) => (
+                <option key={r.key} value={r.key}>
+                  {r.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="promote-reason" className="block text-xs font-semibold text-foreground mb-1">
+              Audit Reason
+            </label>
+            <input
+              id="promote-reason"
+              type="text"
+              value={promoteReason}
+              onChange={(e) => setPromoteReason(e.target.value)}
+              placeholder="e.g. Verified editorial contributor"
+              maxLength={200}
+              className="w-full min-h-[38px] rounded-[8px] border border-border bg-background px-3 py-1.5 text-sm text-foreground"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setPromoteTarget(null)}
+              disabled={promoteSubmitting}
+              className="min-h-[38px] px-4 rounded-[8px] border border-border bg-background text-xs font-medium cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={promoteSubmitting}
+              className="min-h-[38px] px-4 rounded-[8px] bg-primary text-primary-foreground text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              {promoteSubmitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              <span>Promote to Staff</span>
+            </button>
+          </div>
+        </form>
+      </AccessibleModal>
+
+      {stepUpState && (
+        <StepUpModal
+          isOpen={stepUpState.open}
+          mfaEnabled={stepUpState.mfaEnabled}
+          actionLabel={stepUpState.actionLabel}
+          onClose={() => setStepUpState(null)}
+          onVerified={stepUpState.retry}
         />
       )}
     </div>

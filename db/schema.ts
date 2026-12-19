@@ -556,3 +556,30 @@ export const redirects = sqliteTable(
     index("idx_redirects_target_path").on(t.targetPath),
   ],
 );
+
+export const staffInvitations = sqliteTable(
+  "staff_invitations",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    email: text("email").notNull(),
+    role: text("role").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    status: text("status").notNull().default("pending"),
+    invitedById: integer("invited_by_id").notNull(),
+    invitedByUsername: text("invited_by_username").notNull(),
+    note: text("note").notNull().default(""),
+    expiresAt: text("expires_at").notNull(),
+    acceptedUserId: integer("accepted_user_id"),
+    acceptedAt: text("accepted_at"),
+    revokedById: integer("revoked_by_id"),
+    revokedByUsername: text("revoked_by_username"),
+    revokedAt: text("revoked_at"),
+    createdAt: text("created_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+    updatedAt: text("updated_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (t) => [
+    index("idx_staff_invitations_email_status").on(t.email, t.status),
+    uniqueIndex("idx_staff_invitations_token_hash").on(t.tokenHash),
+    index("idx_staff_invitations_status_expires").on(t.status, t.expiresAt),
+  ],
+);

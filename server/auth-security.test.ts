@@ -1,12 +1,16 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   ADMIN_ACCESS_COOKIE,
   ADMIN_REFRESH_COOKIE,
+  ADMIN_STEP_UP_COOKIE,
   buildAdminSessionCookies,
+  buildAdminStepUpCookie,
   buildClearAdminSessionCookies,
+  buildClearAdminStepUpCookie,
   buildOtpAuthUri,
   consumeRecoveryCode,
   createMfaChallengeToken,
+  createStepUpToken,
   decryptSecret,
   encryptSecret,
   generateRecoveryCodes,
@@ -17,6 +21,7 @@ import {
   validateMutationOrigin,
   validateStaffPassword,
   verifyMfaChallengeToken,
+  verifyStepUpToken,
   verifyTotpCode,
 } from "./auth-security";
 
@@ -160,5 +165,70 @@ describe("TOTP MFA, encryption, recovery codes, and challenge tokens", () => {
       },
     });
     expect(validateMutationOrigin(validReq, allowed).ok).toBe(true);
+  });
+
+  it("issues and verifies session-bound HttpOnly step-up re-authentication tokens and clears them on logout", () => {
+    const jwtSecret = "c4a8d9e2f1b04387a6e5d4c3b2a10987654321fedcba0123456789abcdef1234";
+    const token = createStepUpToken(
+      {
+        userId: 7,
+        tokenVersion: 2,
+        familyId: "fam_abc123",
+        method: "mfa_totp",
+        mfaEnabledAtIssue: true,
+        ttlSeconds: 300,
+      },
+      jwtSecret,
+    );
+
+    const parsed = verifyStepUpToken(token, jwtSecret);
+    expect(parsed).toMatchObject({
+      uid: 7,
+      ver: 2,
+      fam: "fam_abc123",
+      method: "mfa_totp",
+      mfaAtIssue: true,
+      purpose: "admin-stepup",
+    });
+
+    // Rejects wrong secret or tampered body
+    expect(verifyStepUpToken(token, `${jwtSecret}x`)).toBeNull();
+    const [body, sig] = token.split(".");
+    const tamperedBody = Buffer.from(
+      JSON.stringify({ ...parsed, uid: 1 }),
+    ).toString("base64url");
+    expect(verifyStepUpToken(`${tamperedBody}.${sig}`, jwtSecret)).toBeNull();
+    expect(verifyStepUpToken(`${body}.bad_sig`, jwtSecret)).toBeNull();
+
+    // Rejects genuinely expired step-up token
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-19T12:00:00.000Z"));
+      const shortToken = createStepUpToken(
+        {
+          userId: 7,
+          tokenVersion: 2,
+          familyId: "fam_abc123",
+          method: "password",
+          ttlSeconds: 30,
+        },
+        jwtSecret,
+      );
+      expect(verifyStepUpToken(shortToken, jwtSecret)).not.toBeNull();
+      vi.advanceTimersByTime(31_000);
+      expect(verifyStepUpToken(shortToken, jwtSecret)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+
+    const stepCookie = buildAdminStepUpCookie(token, true);
+    expect(stepCookie).toContain(`${ADMIN_STEP_UP_COOKIE}=`);
+    expect(stepCookie).toContain("HttpOnly");
+    expect(stepCookie).toContain("SameSite=Lax");
+    expect(stepCookie).toContain("Secure");
+
+    const clearCookies = buildClearAdminSessionCookies(true);
+    expect(clearCookies.some((c) => c.startsWith(`${ADMIN_STEP_UP_COOKIE}=`) && c.includes("Max-Age=0"))).toBe(true);
+    expect(buildClearAdminStepUpCookie(true)).toContain("Max-Age=0");
   });
 });

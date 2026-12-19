@@ -1,5 +1,4 @@
 import crypto from "crypto";
-import { promisify } from "node:util";
 import { db, client, agencies, portals, alerts, blogPosts, auditLogs, keywordSubscriptions, snapshots, recruitmentEvents } from "../db/index";
 import { eq, desc, asc, like, and, sql, or } from "drizzle-orm";
 import { bot, broadcastAlert , broadcastMessage} from "./telegram";
@@ -30,9 +29,13 @@ import {
   ADMIN_ACCESS_TTL_SECONDS,
   ADMIN_REFRESH_COOKIE,
   ADMIN_REFRESH_TTL_SECONDS,
+  ADMIN_STEP_UP_COOKIE,
+  ADMIN_STEP_UP_TTL_SECONDS,
   appendSetCookies,
   buildAdminSessionCookies,
+  buildAdminStepUpCookie,
   buildClearAdminSessionCookies,
+  buildClearAdminStepUpCookie,
   buildClearPublicSessionCookies,
   buildPublicSessionCookies,
   PUBLIC_ACCESS_COOKIE,
@@ -42,19 +45,24 @@ import {
   buildOtpAuthUri,
   consumeRecoveryCode,
   createMfaChallengeToken,
+  createStepUpToken,
   decryptSecret,
   encryptSecret,
   generateRecoveryCodes,
   generateTotpSecret,
   getValidatedJwtSecret,
+  hashPassword,
   hashToken,
   isSecureRequest,
   parseCookies,
   validateMutationOrigin,
   validateStaffPassword,
   verifyMfaChallengeToken,
+  verifyPassword,
+  verifyStepUpToken,
   verifyTotpCode,
   type RecoveryCodeEntry,
+  type StepUpMethod,
 } from "./auth-security";
 import {
   addApprovedDomain,
@@ -68,6 +76,7 @@ import {
 import {
   ADMIN_ROLES,
   ADMIN_ROLE_LABELS,
+  INVITABLE_STAFF_ROLES,
   getPermissionsForRole,
   hasAdminPermission,
   isValidAdminRole,
@@ -76,6 +85,15 @@ import {
   type AdminPermission,
   type AdminRole,
 } from "./rbac";
+import {
+  StaffInviteError,
+  acceptStaffInvitation,
+  createStaffInvitation,
+  listStaffInvitations,
+  previewStaffInvitationByToken,
+  promoteWebUserToStaff,
+  revokeStaffInvitation,
+} from "./staff-invitations";
 import {
   ensureContentMigrated,
   extractRasterFromSvgWrapper,
@@ -102,6 +120,8 @@ import {
   SettingVersionConflictError,
   SettingsFlagsStore,
   assertNoSecretInSettingInput,
+  getFeatureFlagDefinition,
+  getSettingDefinition,
   type SettingCategory,
 } from "./settings-flags";
 import {
@@ -146,7 +166,6 @@ function handleSettingsFlagsError(err: unknown): Response | null {
   return null;
 }
 
-const pbkdf2Async = promisify(crypto.pbkdf2);
 const DUMMY_PBKDF2_HASH = `pbkdf2_sha256$600000$dummySalt00000000000000$${"A".repeat(43)}=`;
 const VALID_SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const VALID_ALERT_STATUSES = ["PENDING", "APPROVED", "REJECTED", "HELD", "SUPERSEDED"] as const;
@@ -867,6 +886,39 @@ async function ensureAdminSecurityTables(): Promise<boolean> {
           )`,
           args: [],
         },
+        {
+          sql: `CREATE TABLE IF NOT EXISTS staff_invitations (
+            id integer PRIMARY KEY AUTOINCREMENT,
+            email text NOT NULL,
+            role text NOT NULL CHECK (role IN ('administrator', 'editor', 'content_manager', 'read_only')),
+            token_hash text NOT NULL UNIQUE,
+            status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'revoked', 'expired')),
+            invited_by_id integer NOT NULL,
+            invited_by_username text NOT NULL,
+            note text NOT NULL DEFAULT '',
+            expires_at text NOT NULL,
+            accepted_user_id integer,
+            accepted_at text,
+            revoked_by_id integer,
+            revoked_by_username text,
+            revoked_at text,
+            created_at text NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at text NOT NULL DEFAULT CURRENT_TIMESTAMP
+          )`,
+          args: [],
+        },
+        {
+          sql: "CREATE INDEX IF NOT EXISTS idx_staff_invitations_email_status ON staff_invitations(email, status)",
+          args: [],
+        },
+        {
+          sql: "CREATE UNIQUE INDEX IF NOT EXISTS idx_staff_invitations_token_hash ON staff_invitations(token_hash)",
+          args: [],
+        },
+        {
+          sql: "CREATE INDEX IF NOT EXISTS idx_staff_invitations_status_expires ON staff_invitations(status, expires_at)",
+          args: [],
+        },
       ]);
       await reconcileAdditiveSchemaColumns(client);
       return true;
@@ -1010,33 +1062,6 @@ async function submitPendingDomainVerification(params: {
     args: [params.agencyId, domain, params.submittedBy, nowIso, evidenceUrl, evidenceNotes, nowIso],
   });
   return { ok: true, domain, status: "pending", id: Number((inserted.rows[0] as any)?.id || 0) };
-}
-
-async function verifyPassword(password: string, encoded: string): Promise<boolean> {
-  if (!encoded || password.length > 128) return false;
-  if (encoded.startsWith("pbkdf2_sha256$")) {
-    const parts = encoded.split("$");
-    if (parts.length !== 4) return false;
-    const [, iterationsStr, salt, hash] = parts;
-    const iterations = parseInt(iterationsStr, 10);
-    if (isNaN(iterations) || iterations < 1 || iterations > 2000000) return false;
-    const computed = (await pbkdf2Async(password, salt, iterations, 32, "sha256")).toString("base64");
-    try {
-      const a = Buffer.from(computed);
-      const b = Buffer.from(hash);
-      return a.length === b.length && crypto.timingSafeEqual(a, b);
-    } catch {
-      return false;
-    }
-  }
-  return false;
-}
-
-async function hashPassword(password: string): Promise<string> {
-  const iterations = 600000;
-  const salt = crypto.randomBytes(16).toString("base64").replace(/\+/g, ".").replace(/=/g, "");
-  const hash = (await pbkdf2Async(password, salt, iterations, 32, "sha256")).toString("base64");
-  return `pbkdf2_sha256$${iterations}$${salt}$${hash}`;
 }
 
 function generateTokens(
@@ -1211,7 +1236,7 @@ function verifyPasswordResetToken(token: string): PasswordResetPayload | null {
   }
 }
 
-async function getAuthUser(request: Request, audienceOverride?: "public" | "admin"): Promise<{ id: number; email: string; username: string; isStaff: boolean; isSuperuser: boolean } | null> {
+async function getAuthUser(request: Request, audienceOverride?: "public" | "admin"): Promise<{ id: number; email: string; username: string; isStaff: boolean; isSuperuser: boolean; fam: string; tokenVersion: number } | null> {
   const pathname = new URL(request.url).pathname.replace(/\/$/, "") || "/";
   const audience = audienceOverride || (pathname.startsWith("/api/v1/admin/") || false ? "admin" : "public");
   const authHeader = request.headers.get("authorization") || "";
@@ -1231,14 +1256,103 @@ async function getAuthUser(request: Request, audienceOverride?: "public" | "admi
     await ensureAdminSecurityTables();
     const famRes = await client.execute({ sql: "SELECT 1 FROM auth_sessions WHERE family_id = ? AND user_id = ? AND revoked_at IS NULL AND expires_at > ? LIMIT 1", args: [payload.fam!, Number(u.id), new Date().toISOString()] });
     if (famRes.rows.length === 0) return null;
-    return { id: Number(u.id), email: String(u.email || ""), username: String(u.username || ""), isStaff: audience === "admin" && Boolean(u.is_staff), isSuperuser: audience === "admin" && Boolean(u.is_superuser) };
+    return {
+      id: Number(u.id),
+      email: String(u.email || ""),
+      username: String(u.username || ""),
+      isStaff: audience === "admin" && Boolean(u.is_staff),
+      isSuperuser: audience === "admin" && Boolean(u.is_superuser),
+      fam: String(payload.fam || ""),
+      tokenVersion: Number(u.token_version || 0),
+    };
   } catch { return null; }
 }
-async function requireStaffAuth(request: Request): Promise<{ id: number; email: string; username: string; isStaff: boolean; isSuperuser: boolean } | Response> {
+async function requireStaffAuth(request: Request): Promise<{ id: number; email: string; username: string; isStaff: boolean; isSuperuser: boolean; fam: string; tokenVersion: number } | Response> {
   const authUser = await getAuthUser(request, "admin");
   if (!authUser) return jsonResponse({ error: "Authentication required." }, 401);
   if (!authUser.isStaff) return jsonResponse({ error: "Staff access required." }, 403);
   return authUser;
+}
+
+type StaffAuthContext = {
+  id: number;
+  email: string;
+  username: string;
+  isStaff: boolean;
+  isSuperuser: boolean;
+  fam: string;
+  tokenVersion: number;
+  role: AdminRole;
+  permissions: AdminPermission[];
+};
+
+async function requireStepUpAuth(
+  request: Request,
+  staffAuth: StaffAuthContext,
+  operationLabel: string,
+): Promise<Response | null> {
+  await ensureAdminSecurityTables();
+  const cookies = parseCookies(request.headers.get("cookie"));
+  const headerToken = String(request.headers.get("x-admin-step-up") || "").trim();
+  const cookieToken = String(cookies[ADMIN_STEP_UP_COOKIE] || "").trim();
+  const stepUpToken = headerToken || cookieToken;
+
+  const mfaRes = await client.execute({
+    sql: "SELECT is_enabled, enabled_at FROM staff_mfa WHERE user_id = ? LIMIT 1",
+    args: [staffAuth.id],
+  });
+  const mfaRow: any = mfaRes.rows[0];
+  const mfaEnabled = Boolean(mfaRow && Number(mfaRow.is_enabled) === 1);
+
+  const reject = async (reason: string) => {
+    await recordAdminAudit(
+      "ADMIN_STEP_UP_REQUIRED",
+      `op:${operationLabel} user:${staffAuth.id} mfa:${mfaEnabled}`,
+      staffAuth.username,
+      clientIp(request),
+    );
+    return jsonResponse(
+      {
+        error: reason,
+        detail: reason,
+        code: "STEP_UP_REQUIRED",
+        mfa_enabled: mfaEnabled,
+      },
+      403,
+    );
+  };
+
+  if (!stepUpToken) {
+    return reject("Recent re-authentication (step-up verification) is required for this sensitive operation.");
+  }
+  const payload = verifyStepUpToken(stepUpToken, requireJwtSecret());
+  if (
+    !payload ||
+    payload.uid !== staffAuth.id ||
+    payload.ver !== staffAuth.tokenVersion ||
+    payload.fam !== staffAuth.fam
+  ) {
+    return reject("Step-up verification has expired or is invalid for this session. Please verify again.");
+  }
+  if (mfaEnabled) {
+    if (!payload.mfaAtIssue || payload.method === "password") {
+      return reject("MFA step-up verification is required because two-factor authentication is enabled on your account.");
+    }
+    if (mfaRow?.enabled_at) {
+      const enabledEpoch = Math.floor(Date.parse(String(mfaRow.enabled_at)) / 1000);
+      if (Number.isFinite(enabledEpoch) && payload.iat < enabledEpoch) {
+        return reject("MFA configuration changed after your last verification. Please re-verify.");
+      }
+    }
+  }
+  return null;
+}
+
+function handleStaffInviteError(err: unknown): Response | null {
+  if (err instanceof StaffInviteError) {
+    return jsonResponse({ error: err.message, detail: err.message, code: err.code }, err.status);
+  }
+  return null;
 }
 async function getOrCreateWebUser(authUserId: number, _email: string) {
   const webUserRes = await client.execute({
@@ -1769,21 +1883,15 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
   await ensureStartupDataPatches();
 
   // Admin routes require a signed-in staff account + server-enforced RBAC permission.
-  let currentStaffAuth: {
-    id: number;
-    email: string;
-    username: string;
-    isStaff: boolean;
-    isSuperuser: boolean;
-    role: AdminRole;
-    permissions: AdminPermission[];
-  } | null = null;
+  let currentStaffAuth: StaffAuthContext | null = null;
   if (
     pathname.startsWith("/api/v1/admin/") &&
     pathname !== "/api/v1/admin/auth/login" &&
     pathname !== "/api/v1/admin/auth/refresh" &&
     pathname !== "/api/v1/admin/auth/mfa/verify" &&
-    pathname !== "/api/v1/admin/auth/logout"
+    pathname !== "/api/v1/admin/auth/logout" &&
+    pathname !== "/api/v1/admin/auth/invite-preview" &&
+    pathname !== "/api/v1/admin/auth/invite-accept"
   ) {
     const staffAuth = await requireStaffAuth(request);
     if (staffAuth instanceof Response) return staffAuth;
@@ -3917,7 +4025,11 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       const { plain: recoveryPlain, hashed: recoveryHashed } = generateRecoveryCodes(10);
       await client.execute({ sql: "UPDATE staff_mfa SET secret_encrypted = pending_secret_encrypted, pending_secret_encrypted = NULL, is_enabled = 1, enabled_at = ?, last_used_step = ?, recovery_codes_json = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?", args: [nowIso, check.matchedStep, JSON.stringify(recoveryHashed), currentStaffAuth!.id] });
       await recordAdminAudit("ADMIN_MFA_ENABLED", `user:${currentStaffAuth!.id}`, currentStaffAuth!.username, clientIp(request));
-      return jsonResponse({ enabled: true, enabled_at: nowIso, recovery_codes: recoveryPlain, detail: "MFA enabled. Save your recovery codes offline." });
+      return jsonResponseWithCookies(
+        { enabled: true, enabled_at: nowIso, recovery_codes: recoveryPlain, detail: "MFA enabled. Save your recovery codes offline." },
+        200,
+        [buildClearAdminStepUpCookie(isSecureRequest(request))],
+      );
     } catch (err: any) { return serverError(err); }
   }
   if (pathname === "/api/v1/admin/auth/mfa/disable" && method === "POST") {
@@ -3957,7 +4069,11 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       if (!ok) return jsonResponse({ detail: "Invalid authenticator or recovery code." }, 400);
       await client.execute({ sql: "DELETE FROM staff_mfa WHERE user_id = ?", args: [currentStaffAuth!.id] });
       await recordAdminAudit("ADMIN_MFA_DISABLED", `user:${currentStaffAuth!.id}`, currentStaffAuth!.username, clientIp(request));
-      return jsonResponse({ enabled: false, detail: "MFA has been disabled on your account." });
+      return jsonResponseWithCookies(
+        { enabled: false, detail: "MFA has been disabled on your account." },
+        200,
+        [buildClearAdminStepUpCookie(isSecureRequest(request))],
+      );
     } catch (err: any) {
       return serverError(err);
     }
@@ -3998,6 +4114,229 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       await recordAdminAudit("ADMIN_MFA_RECOVERY_ROTATED", `user:${currentStaffAuth!.id}`, currentStaffAuth!.username, clientIp(request));
       return jsonResponse({ recovery_codes: plain, detail: "New recovery codes generated. Save them offline." });
     } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  // 8.2c2 Admin Step-Up Re-Authentication & Status (Gate 5)
+  if (pathname === "/api/v1/admin/auth/step-up-status" && method === "GET") {
+    try {
+      await ensureAdminSecurityTables();
+      const cookies = parseCookies(request.headers.get("cookie"));
+      const headerToken = String(request.headers.get("x-admin-step-up") || "").trim();
+      const cookieToken = String(cookies[ADMIN_STEP_UP_COOKIE] || "").trim();
+      const token = headerToken || cookieToken;
+      const mfaRes = await client.execute({
+        sql: "SELECT is_enabled, enabled_at FROM staff_mfa WHERE user_id = ? LIMIT 1",
+        args: [currentStaffAuth!.id],
+      });
+      const mfaRow: any = mfaRes.rows[0];
+      const mfaEnabled = Boolean(mfaRow && Number(mfaRow.is_enabled) === 1);
+      const payload = token ? verifyStepUpToken(token, requireJwtSecret()) : null;
+      let active = Boolean(
+        payload &&
+        payload.uid === currentStaffAuth!.id &&
+        payload.ver === currentStaffAuth!.tokenVersion &&
+        payload.fam === currentStaffAuth!.fam,
+      );
+      if (active && mfaEnabled && payload) {
+        if (!payload.mfaAtIssue || payload.method === "password") active = false;
+        if (mfaRow?.enabled_at) {
+          const enabledEpoch = Math.floor(Date.parse(String(mfaRow.enabled_at)) / 1000);
+          if (Number.isFinite(enabledEpoch) && payload.iat < enabledEpoch) active = false;
+        }
+      }
+      return jsonResponse({
+        active,
+        mfa_enabled: mfaEnabled,
+        method: active && payload ? payload.method : null,
+        expires_at: active && payload ? new Date(payload.exp * 1000).toISOString() : null,
+      });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/auth/reauth" && method === "POST") {
+    const ip = clientIp(request);
+    try {
+      if (await checkPersistentRateLimit(`admin_reauth|${ip}|${currentStaffAuth!.id}`, 15, 15 * 60 * 1000)) {
+        return jsonResponse({ error: "Too many re-authentication attempts. Please wait 15 minutes." }, 429);
+      }
+      await ensureAdminSecurityTables();
+      const body = await request.json().catch(() => ({}));
+      const password = String(body.password || "");
+      const code = String(body.code || body.totp_code || body.recovery_code || "").trim();
+
+      const uRes = await client.execute({
+        sql: "SELECT id, password, token_version FROM auth_user WHERE id = ? LIMIT 1",
+        args: [currentStaffAuth!.id],
+      });
+      const uRow: any = uRes.rows[0];
+      if (!uRow) return jsonResponse({ error: "Account not found." }, 404);
+
+      if (password && !(await verifyPassword(password, String(uRow.password || "")))) {
+        await recordAdminAudit("ADMIN_STEP_UP_FAILED", `user:${currentStaffAuth!.id} reason:bad_password`, currentStaffAuth!.username, ip);
+        return jsonResponse({ error: "Current password is incorrect.", code: "INVALID_CREDENTIALS" }, 401);
+      }
+
+      const mRes = await client.execute({
+        sql: "SELECT secret_encrypted, is_enabled, recovery_codes_json, last_used_step FROM staff_mfa WHERE user_id = ? LIMIT 1",
+        args: [currentStaffAuth!.id],
+      });
+      const mRow: any = mRes.rows[0];
+      const mfaEnabled = Boolean(mRow && Number(mRow.is_enabled) === 1);
+
+      let verifiedMethod: StepUpMethod | null = null;
+      if (mfaEnabled) {
+        if (!code) {
+          return jsonResponse(
+            {
+              error: "Enter your 6-digit authenticator code or a single-use recovery code to complete step-up verification.",
+              code: "MFA_CODE_REQUIRED",
+              mfa_enabled: true,
+            },
+            400,
+          );
+        }
+        const secretPlain = decryptSecret(String(mRow.secret_encrypted || ""), getMfaEncryptionKey());
+        if (secretPlain) {
+          const totpCheck = verifyTotpCode(secretPlain, code, {
+            lastUsedStep: mRow.last_used_step === null || mRow.last_used_step === undefined ? null : Number(mRow.last_used_step),
+          });
+          if (totpCheck.valid && typeof totpCheck.matchedStep === "number") {
+            verifiedMethod = "mfa_totp";
+            await client.execute({
+              sql: "UPDATE staff_mfa SET last_used_step = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?",
+              args: [totpCheck.matchedStep, currentStaffAuth!.id],
+            });
+          }
+        }
+        if (!verifiedMethod) {
+          let entries: RecoveryCodeEntry[] = [];
+          try { entries = JSON.parse(String(mRow.recovery_codes_json || "[]")); } catch { entries = []; }
+          const recCheck = consumeRecoveryCode(entries, code);
+          if (recCheck.valid) {
+            verifiedMethod = "mfa_recovery";
+            await client.execute({
+              sql: "UPDATE staff_mfa SET recovery_codes_json = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?",
+              args: [JSON.stringify(recCheck.updated), currentStaffAuth!.id],
+            });
+          }
+        }
+        if (!verifiedMethod) {
+          await recordAdminAudit("ADMIN_STEP_UP_FAILED", `user:${currentStaffAuth!.id} reason:bad_mfa`, currentStaffAuth!.username, ip);
+          return jsonResponse({ error: "Invalid authenticator or recovery code.", code: "INVALID_MFA_CODE", mfa_enabled: true }, 401);
+        }
+      } else {
+        if (!password) {
+          return jsonResponse(
+            {
+              error: "Enter your current password to confirm your identity.",
+              code: "PASSWORD_REQUIRED",
+              mfa_enabled: false,
+            },
+            400,
+          );
+        }
+        if (!(await verifyPassword(password, String(uRow.password || "")))) {
+          await recordAdminAudit("ADMIN_STEP_UP_FAILED", `user:${currentStaffAuth!.id} reason:bad_password`, currentStaffAuth!.username, ip);
+          return jsonResponse({ error: "Current password is incorrect.", code: "INVALID_CREDENTIALS", mfa_enabled: false }, 401);
+        }
+        verifiedMethod = "password";
+      }
+
+      const stepUpToken = createStepUpToken(
+        {
+          userId: currentStaffAuth!.id,
+          tokenVersion: Number(uRow.token_version || 0),
+          familyId: currentStaffAuth!.fam,
+          method: verifiedMethod,
+          mfaEnabledAtIssue: mfaEnabled,
+        },
+        requireJwtSecret(),
+      );
+      const expiresAt = new Date(Date.now() + ADMIN_STEP_UP_TTL_SECONDS * 1000).toISOString();
+      await recordAdminAudit(
+        "ADMIN_STEP_UP_VERIFIED",
+        `user:${currentStaffAuth!.id} method:${verifiedMethod}`,
+        currentStaffAuth!.username,
+        ip,
+      );
+      return jsonResponseWithCookies(
+        {
+          ok: true,
+          method: verifiedMethod,
+          mfa_enabled: mfaEnabled,
+          expires_in_seconds: ADMIN_STEP_UP_TTL_SECONDS,
+          expires_at: expiresAt,
+          step_up_token: stepUpToken,
+        },
+        200,
+        [buildAdminStepUpCookie(stepUpToken, isSecureRequest(request))],
+      );
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  // 8.2c3 Public Staff Invitation Preview & Acceptance (Pre-auth, token-verified)
+  if (pathname === "/api/v1/admin/auth/invite-preview" && method === "GET") {
+    try {
+      const ip = clientIp(request);
+      if (await checkPersistentRateLimit(`invite_preview|${ip}`, 30, 15 * 60 * 1000)) {
+        return jsonResponse({ error: "Too many invitation lookups. Please wait and try again." }, 429);
+      }
+      const token = String(url.searchParams.get("token") || "").trim();
+      const preview = await previewStaffInvitationByToken(client, token);
+      return jsonResponse(preview);
+    } catch (err: any) {
+      const mapped = handleStaffInviteError(err);
+      if (mapped) return mapped;
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/auth/invite-accept" && method === "POST") {
+    const ip = clientIp(request);
+    try {
+      if (await checkPersistentRateLimit(`invite_accept|${ip}`, 10, 15 * 60 * 1000)) {
+        return jsonResponse({ error: "Too many acceptance attempts. Please try again later." }, 429);
+      }
+      await ensureAuthTokenVersionColumn();
+      await ensureAdminSecurityTables();
+      const body = await request.json().catch(() => ({}));
+      const accepted = await acceptStaffInvitation(client, {
+        rawToken: String(body.token || ""),
+        password: String(body.password || ""),
+        currentPassword: body.current_password !== undefined ? String(body.current_password) : undefined,
+        firstName: body.first_name !== undefined ? String(body.first_name) : undefined,
+        lastName: body.last_name !== undefined ? String(body.last_name) : undefined,
+        username: body.username !== undefined ? String(body.username) : undefined,
+      });
+      await recordAdminAudit(
+        "STAFF_INVITE_ACCEPTED",
+        `user:${accepted.userId} email:${accepted.email} role:${accepted.role} existed:${accepted.existedPreviously}`,
+        accepted.username,
+        ip,
+      );
+      return jsonResponse(
+        {
+          ok: true,
+          detail: `Staff account activated with ${accepted.roleLabel} access. Sign in at /admin/login and configure MFA immediately.`,
+          user: {
+            id: accepted.userId,
+            username: accepted.username,
+            email: accepted.email,
+            role: accepted.role,
+            role_label: accepted.roleLabel,
+          },
+        },
+        200,
+      );
+    } catch (err: any) {
+      const mapped = handleStaffInviteError(err);
+      if (mapped) return mapped;
       return serverError(err);
     }
   }
@@ -4773,7 +5112,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
             access: session.access,
           },
           200,
-          session.cookies,
+          [...session.cookies, buildClearAdminStepUpCookie(isSecureRequest(request))],
         );
       }
 
@@ -6896,6 +7235,8 @@ if (
         await recordAdminAudit("AGENCY_DOMAIN_REVIEW_FORBIDDEN", `verification:${verificationId}`, currentStaffAuth?.username || "unknown", clientIp(request));
         return jsonResponse({ detail: "Only authorized administrators may approve, reject, or revoke official agency domains." }, 403);
       }
+      const stepUpBlock = await requireStepUpAuth(request, currentStaffAuth, `domain_verification_review:${verificationId}`);
+      if (stepUpBlock) return stepUpBlock;
       await ensureAdminSecurityTables();
       const body = await request.json().catch(() => ({}));
       const nextStatus = String(body.status || "").toLowerCase().trim() as DomainVerificationStatus;
@@ -7300,6 +7641,8 @@ if (
           email: u.email || null,
           display_name: u.username || u.email || "Web Administrator",
           username: u.username,
+          is_staff: Boolean(u.is_staff),
+          is_superuser: Boolean(u.is_superuser),
           is_active: Boolean(u.is_active),
           state: Boolean(u.is_active) ? "ACTIVE" : "INACTIVE",
           email_alerts_enabled: true,
@@ -7400,12 +7743,46 @@ if (
         const cur = await client.execute({ sql: "SELECT is_active, is_staff, is_superuser FROM auth_user WHERE id = ? LIMIT 1", args: [rawId] });
         if (cur.rows.length === 0) return jsonResponse({ error: "User not found." }, 404);
         const target: any = cur.rows[0];
-        if ((target.is_staff || target.is_superuser) && !currentStaffAuth?.isSuperuser) {
-          return jsonResponse({ error: "Only superusers can suspend or reactivate staff accounts." }, 403);
+        if (target.is_staff || target.is_superuser) {
+          if (!currentStaffAuth?.isSuperuser) {
+            return jsonResponse({ error: "Only superusers can suspend or reactivate staff accounts." }, 403);
+          }
+          const stepUpBlock = await requireStepUpAuth(request, currentStaffAuth, `staff_toggle_active:${rawId}`);
+          if (stepUpBlock) return stepUpBlock;
         }
         const currentActive = Boolean(target.is_active);
         newActive = !currentActive;
-        await client.execute({ sql: "UPDATE auth_user SET is_active = ? WHERE id = ?", args: [newActive ? 1 : 0, rawId] });
+        if (!newActive && (target.is_staff || target.is_superuser)) {
+          const targetRole = await getEffectiveRoleForStaff(rawId, Boolean(target.is_superuser));
+          if (targetRole === "super_admin") {
+            const allStaffRes = await client.execute(
+              `SELECT u.id, u.is_superuser, r.role AS stored_role
+               FROM auth_user u
+               LEFT JOIN staff_roles r ON r.user_id = u.id
+               WHERE (u.is_staff = 1 OR u.is_superuser = 1) AND u.is_active != 0`,
+            );
+            const superAdminCount = (allStaffRes.rows as any[]).filter(
+              (row) =>
+                resolveEffectiveAdminRole({
+                  isSuperuser: Boolean(row.is_superuser),
+                  storedRole: row.stored_role ? String(row.stored_role) : null,
+                }) === "super_admin",
+            ).length;
+            if (superAdminCount <= 1) {
+              return jsonResponse({ error: "Cannot suspend the last active Super Admin." }, 400);
+            }
+          }
+        }
+        await ensureAuthTokenVersionColumn();
+        if (!newActive) {
+          await ensureAdminSecurityTables();
+          await client.batch([
+            { sql: "UPDATE auth_user SET is_active = 0, token_version = COALESCE(token_version,0)+1 WHERE id = ?", args: [rawId] },
+            { sql: "UPDATE auth_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE user_id = ? AND revoked_at IS NULL", args: [rawId] },
+          ]);
+        } else {
+          await client.execute({ sql: "UPDATE auth_user SET is_active = 1 WHERE id = ?", args: [rawId] });
+        }
       } else if (userType === "telegram") {
         const cur = await client.execute({ sql: "SELECT state FROM users WHERE telegram_id = ? LIMIT 1", args: [rawId] });
         if (cur.rows.length === 0) return jsonResponse({ error: "Telegram user not found." }, 404);
@@ -7432,6 +7809,8 @@ if (
     const userId = parseInt(pathname.match(/^\/api\/v1\/admin\/users\/(\d+)$/)![1], 10);
     const userType = (url.searchParams.get("user_type") || "WEB").toUpperCase().trim();
     try {
+      const stepUpBlock = await requireStepUpAuth(request, currentStaffAuth!, `user_delete:${userType}:${userId}`);
+      if (stepUpBlock) return stepUpBlock;
       if (userType === "TELEGRAM") {
         const res = await client.execute({ sql: "DELETE FROM users WHERE telegram_id = ? OR id = ?", args: [userId, userId] });
         if ((res.rowsAffected ?? 0) === 0) return jsonResponse({ error: "Telegram subscriber not found" }, 404);
@@ -7482,7 +7861,7 @@ if (
     }
   }
 
-  // ─── 12b. Staff Role Management (Super Admin only) ─────────────────────────
+  // ─── 12b. Staff Role Management, Invitations & Web-User Promotion (Super Admin only) ──
   if (pathname === "/api/v1/admin/staff" && method === "GET") {
     try {
       await ensureAdminSecurityTables();
@@ -7522,8 +7901,122 @@ if (
         results,
         count: results.length,
         available_roles: ADMIN_ROLES.map((r) => ({ key: r, label: ADMIN_ROLE_LABELS[r] })),
+        invitable_roles: INVITABLE_STAFF_ROLES.map((r) => ({ key: r, label: ADMIN_ROLE_LABELS[r] })),
       });
     } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/staff/invitations" && method === "GET") {
+    try {
+      await ensureAdminSecurityTables();
+      const status = String(url.searchParams.get("status") || "all").trim();
+      const search = String(url.searchParams.get("search") || "").trim();
+      const results = await listStaffInvitations(client, { status, search });
+      return jsonResponse({
+        results,
+        count: results.length,
+        invitable_roles: INVITABLE_STAFF_ROLES.map((r) => ({ key: r, label: ADMIN_ROLE_LABELS[r] })),
+      });
+    } catch (err: any) {
+      const mapped = handleStaffInviteError(err);
+      if (mapped) return mapped;
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/staff/invitations" && method === "POST") {
+    try {
+      await ensureAdminSecurityTables();
+      const stepUpBlock = await requireStepUpAuth(request, currentStaffAuth!, "staff_invite_create");
+      if (stepUpBlock) return stepUpBlock;
+      const body = await request.json().catch(() => ({}));
+      const created = await createStaffInvitation(client, {
+        email: String(body.email || ""),
+        role: body.role,
+        actor: {
+          id: currentStaffAuth!.id,
+          username: currentStaffAuth!.username,
+          email: currentStaffAuth!.email,
+        },
+        expiresInHours: body.expires_in_hours,
+        note: body.note,
+      });
+      await recordAdminAudit(
+        "STAFF_INVITED",
+        `invite:${created.invitation.id} email:${created.invitation.email} role:${created.invitation.role} expires:${created.invitation.expiresAt}`,
+        currentStaffAuth!.username,
+        clientIp(request),
+      );
+      return jsonResponse(
+        {
+          invitation: created.invitation,
+          // One-time invite secret returned only at creation; DB stores SHA-256 hash only.
+          invite_token: created.rawToken,
+          invite_path: `/admin/accept-invite?token=${encodeURIComponent(created.rawToken)}`,
+          detail: `Invitation created for ${created.invitation.email} (${created.invitation.roleLabel}). Share this one-time link securely.`,
+        },
+        201,
+      );
+    } catch (err: any) {
+      const mapped = handleStaffInviteError(err);
+      if (mapped) return mapped;
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/staff\/invitations\/(\d+)\/revoke$/) && method === "POST") {
+    const invitationId = parseInt(pathname.match(/^\/api\/v1\/admin\/staff\/invitations\/(\d+)\/revoke$/)![1], 10);
+    try {
+      await ensureAdminSecurityTables();
+      const stepUpBlock = await requireStepUpAuth(request, currentStaffAuth!, `staff_invite_revoke:${invitationId}`);
+      if (stepUpBlock) return stepUpBlock;
+      const revoked = await revokeStaffInvitation(client, {
+        invitationId,
+        actor: { id: currentStaffAuth!.id, username: currentStaffAuth!.username },
+      });
+      await recordAdminAudit(
+        "STAFF_INVITE_REVOKED",
+        `invite:${revoked.id} email:${revoked.email} role:${revoked.role}`,
+        currentStaffAuth!.username,
+        clientIp(request),
+      );
+      return jsonResponse({ invitation: revoked, detail: `Revoked invitation for ${revoked.email}.` });
+    } catch (err: any) {
+      const mapped = handleStaffInviteError(err);
+      if (mapped) return mapped;
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/users\/(\d+)\/promote$/) && method === "POST") {
+    const targetUserId = parseInt(pathname.match(/^\/api\/v1\/admin\/users\/(\d+)\/promote$/)![1], 10);
+    try {
+      await ensureAuthTokenVersionColumn();
+      await ensureAdminSecurityTables();
+      const stepUpBlock = await requireStepUpAuth(request, currentStaffAuth!, `user_promote:${targetUserId}`);
+      if (stepUpBlock) return stepUpBlock;
+      const body = await request.json().catch(() => ({}));
+      const promoted = await promoteWebUserToStaff(client, {
+        targetUserId,
+        role: body.role,
+        actor: { id: currentStaffAuth!.id, username: currentStaffAuth!.username },
+        reason: body.reason,
+      });
+      await recordAdminAudit(
+        "USER_PROMOTED_TO_STAFF",
+        `user:${promoted.userId} (${promoted.email}) role:${promoted.role}`,
+        currentStaffAuth!.username,
+        clientIp(request),
+      );
+      return jsonResponse({
+        detail: `Promoted ${promoted.email} to ${promoted.roleLabel}. Previous public sessions were revoked; ask them to sign in via /admin/login and enable MFA.`,
+        user: promoted,
+      });
+    } catch (err: any) {
+      const mapped = handleStaffInviteError(err);
+      if (mapped) return mapped;
       return serverError(err);
     }
   }
@@ -7542,6 +8035,12 @@ if (
       if (!isValidAdminRole(nextRole)) {
         return jsonResponse({ error: `Invalid role. Must be one of: ${ADMIN_ROLES.join(", ")}.` }, 400);
       }
+      // Prevent self role changes (demotion OR self-escalation).
+      if (targetUserId === currentStaffAuth?.id) {
+        return jsonResponse({ error: "You cannot modify your own staff role.", code: "SELF_ACTION_FORBIDDEN" }, 400);
+      }
+      const stepUpBlock = await requireStepUpAuth(request, currentStaffAuth!, `staff_role_update:${targetUserId}`);
+      if (stepUpBlock) return stepUpBlock;
       const targetRes = await client.execute({
         sql: "SELECT id, username, email, is_staff, is_superuser FROM auth_user WHERE id = ? LIMIT 1",
         args: [targetUserId],
@@ -7552,10 +8051,7 @@ if (
       }
       const currentTargetRole = await getEffectiveRoleForStaff(targetUserId, Boolean(target.is_superuser));
 
-      // Prevent owner self-lockout and ensure at least one Super Admin always exists
-      if (targetUserId === currentStaffAuth?.id && nextRole !== "super_admin") {
-        return jsonResponse({ error: "You cannot demote your own Super Admin role." }, 400);
-      }
+      // Preserve last active Super Admin protection
       if (currentTargetRole === "super_admin" && nextRole !== "super_admin") {
         const allStaffRes = await client.execute(
           `SELECT u.id, u.is_superuser, r.role AS stored_role
@@ -7802,6 +8298,11 @@ if (
     const rawKey = pathname.match(/^\/api\/v1\/admin\/settings\/([^/]+)\/rollback$/)![1];
     try {
       const key = decodeURIComponent(rawKey);
+      const def = getSettingDefinition(key);
+      if (def?.requiresSuperAdmin && currentStaffAuth?.role === "super_admin") {
+        const stepUpBlock = await requireStepUpAuth(request, currentStaffAuth, `setting_rollback:${key}`);
+        if (stepUpBlock) return stepUpBlock;
+      }
       const body = await request.json().catch(() => ({}));
       const targetVersion = Number(body.target_version ?? body.version);
       const expectedVersion =
@@ -7853,6 +8354,11 @@ if (
     const rawKey = pathname.match(/^\/api\/v1\/admin\/settings\/([^/]+)$/)![1];
     try {
       const key = decodeURIComponent(rawKey);
+      const def = getSettingDefinition(key);
+      if (def?.requiresSuperAdmin && currentStaffAuth?.role === "super_admin") {
+        const stepUpBlock = await requireStepUpAuth(request, currentStaffAuth, `setting_update:${key}`);
+        if (stepUpBlock) return stepUpBlock;
+      }
       const body = await request.json().catch(() => ({}));
       if (body.value === undefined) {
         return jsonResponse({ error: "Setting 'value' is required.", code: "INVALID_TYPE" }, 400);
@@ -7942,6 +8448,11 @@ if (
     const rawKey = pathname.match(/^\/api\/v1\/admin\/feature-flags\/([^/]+)\/rollback$/)![1];
     try {
       const key = decodeURIComponent(rawKey);
+      const def = getFeatureFlagDefinition(key);
+      if (def?.requiresSuperAdmin && currentStaffAuth?.role === "super_admin") {
+        const stepUpBlock = await requireStepUpAuth(request, currentStaffAuth, `flag_rollback:${key}`);
+        if (stepUpBlock) return stepUpBlock;
+      }
       const body = await request.json().catch(() => ({}));
       const targetVersion = Number(body.target_version ?? body.version);
       const expectedVersion =
@@ -7993,6 +8504,11 @@ if (
     const rawKey = pathname.match(/^\/api\/v1\/admin\/feature-flags\/([^/]+)$/)![1];
     try {
       const key = decodeURIComponent(rawKey);
+      const def = getFeatureFlagDefinition(key);
+      if (def?.requiresSuperAdmin && currentStaffAuth?.role === "super_admin") {
+        const stepUpBlock = await requireStepUpAuth(request, currentStaffAuth, `flag_update:${key}`);
+        if (stepUpBlock) return stepUpBlock;
+      }
       const body = await request.json().catch(() => ({}));
       const actor = currentStaffAuth?.username || "admin";
       const ip = clientIp(request);

@@ -385,6 +385,17 @@ const extractCookies = (headers: Headers) => {
     : (headers.get("set-cookie") ? [headers.get("set-cookie")!] : []);
   return list.map((c) => c.split(";")[0]).join("; ");
 };
+const mergeCookies = (base: string, next: string) => {
+  const map = new Map<string, string>();
+  for (const src of [base, next]) {
+    for (const part of src.split(";")) {
+      const idx = part.indexOf("=");
+      if (idx <= 0) continue;
+      map.set(part.slice(0, idx).trim(), part.slice(idx + 1).trim());
+    }
+  }
+  return Array.from(map.entries()).map(([k, v]) => `${k}=${v}`).join("; ");
+};
 
 const cookieLogin = await api("/api/v1/admin/auth/login", jsonInit("POST", { email: "admin@local.test", password: "local-admin-pass" }));
 const cookieHeader1 = extractCookies(cookieLogin.headers);
@@ -491,7 +502,7 @@ check("admin logout revokes session and clears cookies",
 
 // 29. Phase B: Independent Agency Domain Verification (prevent self-certification).
 const phaseBLogin = await api("/api/v1/admin/auth/login", jsonInit("POST", { email: "admin@local.test", password: "local-admin-pass" }));
-const phaseBCookies = extractCookies(phaseBLogin.headers);
+let phaseBCookies = extractCookies(phaseBLogin.headers);
 
 // Seed a regular non-superuser staff account: without an explicit staff_roles row,
 // it must fail closed to read_only (403 on mutations) before super_admin assigns editor.
@@ -521,6 +532,25 @@ const unassignedStaffBlocked = await api("/api/v1/admin/alerts/", {
 check("unassigned non-superuser staff defaults to read_only and is blocked from creating alerts (403)",
   unassignedStaffBlocked.status === 403,
   `status=${unassignedStaffBlocked.status}`);
+
+// Sensitive role assignment must fail closed (403 STEP_UP_REQUIRED) before step-up verification
+const preStepUpRoleBlocked = await api(`/api/v1/admin/staff/${editorUserId}/role/`, {
+  method: "PATCH",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ role: "editor" }),
+});
+const phaseBReauth = await api("/api/v1/admin/auth/reauth", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ password: "local-admin-pass" }),
+});
+phaseBCookies = mergeCookies(phaseBCookies, extractCookies(phaseBReauth.headers));
+check("sensitive role update blocks before step-up (403 STEP_UP_REQUIRED) and succeeds after /reauth",
+  preStepUpRoleBlocked.status === 403 &&
+  preStepUpRoleBlocked.json?.code === "STEP_UP_REQUIRED" &&
+  phaseBReauth.status === 200 &&
+  phaseBCookies.includes("ra_admin_stepup="),
+  `pre=${preStepUpRoleBlocked.status}/${preStepUpRoleBlocked.json?.code} reauth=${phaseBReauth.status}`);
 
 // Explicitly assign editor role via super_admin; role change must revoke existing staff sessions
 const oldEditorCookies = editorCookies;
@@ -1445,6 +1475,182 @@ check("server HTTP redirects preserve query strings, strip ?s=, toggle/delete cl
   gate4Actions.has("REDIRECT_TOGGLED") &&
   gate4Actions.has("REDIRECT_DELETED"),
   `legacyLoc=${legacyHttpRes.headers.get("location")} sLoc=${emptySRes.headers.get("location")} customLoc=${customHttpRes.headers.get("location")}`);
+
+// 37. Phase 1 Gate 5: Staff Invitations, Web-User Promotion, Step-Up Re-Auth & Self-Action Guards.
+const gate5Login = await api("/api/v1/admin/auth/login", jsonInit("POST", { email: "admin@local.test", password: "local-admin-pass" }));
+let gate5Cookies = extractCookies(gate5Login.headers);
+
+// Fresh login without step-up must block creating staff invitations (403 STEP_UP_REQUIRED)
+const inviteBlockedNoStepUp = await api("/api/v1/admin/staff/invitations", {
+  method: "POST",
+  headers: { cookie: gate5Cookies, "content-type": "application/json" },
+  body: JSON.stringify({ email: "blocked-no-stepup@agency.gov.ng", role: "editor" }),
+});
+const badReauth = await api("/api/v1/admin/auth/reauth", {
+  method: "POST",
+  headers: { cookie: gate5Cookies, "content-type": "application/json" },
+  body: JSON.stringify({ password: "wrong-password" }),
+});
+const goodReauth = await api("/api/v1/admin/auth/reauth", {
+  method: "POST",
+  headers: { cookie: gate5Cookies, "content-type": "application/json" },
+  body: JSON.stringify({ password: "local-admin-pass" }),
+});
+gate5Cookies = mergeCookies(gate5Cookies, extractCookies(goodReauth.headers));
+const stepUpStatusRes = await api("/api/v1/admin/auth/step-up-status", { headers: { cookie: gate5Cookies } });
+check("Gate 5 step-up blocks sensitive invite before verification (403), rejects bad password (401), and activates after /reauth",
+  inviteBlockedNoStepUp.status === 403 &&
+  inviteBlockedNoStepUp.json?.code === "STEP_UP_REQUIRED" &&
+  badReauth.status === 401 &&
+  goodReauth.status === 200 &&
+  stepUpStatusRes.json?.active === true &&
+  stepUpStatusRes.json?.method === "password",
+  `pre=${inviteBlockedNoStepUp.status} bad=${badReauth.status} ok=${goodReauth.status} active=${stepUpStatusRes.json?.active}`);
+
+// Architectural Correction C: super_admin cannot be invited & self-invite is blocked
+const superAdminInviteBlocked = await api("/api/v1/admin/staff/invitations", {
+  method: "POST",
+  headers: { cookie: gate5Cookies, "content-type": "application/json" },
+  body: JSON.stringify({ email: "attempted-super@agency.gov.ng", role: "super_admin" }),
+});
+const selfInviteBlocked = await api("/api/v1/admin/staff/invitations", {
+  method: "POST",
+  headers: { cookie: gate5Cookies, "content-type": "application/json" },
+  body: JSON.stringify({ email: "admin@local.test", role: "editor" }),
+});
+const createdInviteRes = await api("/api/v1/admin/staff/invitations", {
+  method: "POST",
+  headers: { cookie: gate5Cookies, "content-type": "application/json" },
+  body: JSON.stringify({ email: "invited.cm@agency.gov.ng", role: "content_manager", expires_in_hours: 48, note: "Gate 5 smoke hire" }),
+});
+const inviteToken = createdInviteRes.json?.invite_token || "";
+const previewRes = await api(`/api/v1/admin/auth/invite-preview?token=${encodeURIComponent(inviteToken)}`);
+const acceptRes = await api("/api/v1/admin/auth/invite-accept", jsonInit("POST", {
+  token: inviteToken,
+  password: "InvitedStaffStrong#2026!",
+  first_name: "Invited",
+  last_name: "Manager",
+}));
+const replayAcceptRes = await api("/api/v1/admin/auth/invite-accept", jsonInit("POST", {
+  token: inviteToken,
+  password: "InvitedStaffStrong#2026!",
+}));
+const invitedLoginRes = await api("/api/v1/admin/auth/login", jsonInit("POST", {
+  email: "invited.cm@agency.gov.ng",
+  password: "InvitedStaffStrong#2026!",
+}));
+check("staff invitations block super_admin (403) & self-invite (403), onboard single-use invite (201->200), block replay (410), and allow login",
+  superAdminInviteBlocked.status === 403 &&
+  selfInviteBlocked.status === 403 &&
+  createdInviteRes.status === 201 &&
+  Boolean(inviteToken) &&
+  previewRes.status === 200 &&
+  previewRes.json?.role === "content_manager" &&
+  acceptRes.status === 200 &&
+  replayAcceptRes.status === 410 &&
+  invitedLoginRes.status === 200 &&
+  invitedLoginRes.json?.user?.role === "content_manager",
+  `superBlk=${superAdminInviteBlocked.status} selfBlk=${selfInviteBlocked.status} create=${createdInviteRes.status} accept=${acceptRes.status} replay=${replayAcceptRes.status} role=${invitedLoginRes.json?.user?.role}`);
+
+// Revoke invitation flow
+const revokableRes = await api("/api/v1/admin/staff/invitations", {
+  method: "POST",
+  headers: { cookie: gate5Cookies, "content-type": "application/json" },
+  body: JSON.stringify({ email: "revoke.me@agency.gov.ng", role: "read_only" }),
+});
+const revokeActionRes = await api(`/api/v1/admin/staff/invitations/${revokableRes.json?.invitation?.id}/revoke`, {
+  method: "POST",
+  headers: { cookie: gate5Cookies, "content-type": "application/json" },
+  body: "{}",
+});
+const revokedPreviewRes = await api(`/api/v1/admin/auth/invite-preview?token=${encodeURIComponent(revokableRes.json?.invite_token || "")}`);
+check("revoking pending staff invitation blocks preview/acceptance (410)",
+  revokableRes.status === 201 && revokeActionRes.status === 200 && revokedPreviewRes.status === 410,
+  `create=${revokableRes.status} revoke=${revokeActionRes.status} preview=${revokedPreviewRes.status}`);
+
+// Web-user promotion flow + public session revocation + super_admin/self-promotion guard
+const webRegRes = await api("/api/v1/auth/register", jsonInit("POST", {
+  name: "Candidate Promote",
+  email: "promote.me@agency.gov.ng",
+  password: "WebCandidate99",
+}));
+const webRegCookies = extractCookies(webRegRes.headers);
+const promotedUserId = webRegRes.json?.user?.id;
+const superPromoteBlocked = await api(`/api/v1/admin/users/${promotedUserId}/promote`, {
+  method: "POST",
+  headers: { cookie: gate5Cookies, "content-type": "application/json" },
+  body: JSON.stringify({ role: "super_admin" }),
+});
+const selfPromoteBlocked = await api(`/api/v1/admin/users/${superMe.json?.id}/promote`, {
+  method: "POST",
+  headers: { cookie: gate5Cookies, "content-type": "application/json" },
+  body: JSON.stringify({ role: "editor" }),
+});
+const promoteOkRes = await api(`/api/v1/admin/users/${promotedUserId}/promote`, {
+  method: "POST",
+  headers: { cookie: gate5Cookies, "content-type": "application/json" },
+  body: JSON.stringify({ role: "editor", reason: "Verified agency liaison" }),
+});
+const oldWebMeAfterPromote = await api("/api/v1/auth/me", { headers: { cookie: webRegCookies } });
+const promotedAdminLogin = await api("/api/v1/admin/auth/login", jsonInit("POST", {
+  email: "promote.me@agency.gov.ng",
+  password: "WebCandidate99",
+}));
+check("web-user promotion blocks super_admin (403) & self-promote (403), promotes to editor, revokes web session (401), and permits admin login",
+  webRegRes.status === 201 &&
+  superPromoteBlocked.status === 403 &&
+  selfPromoteBlocked.status === 403 &&
+  promoteOkRes.status === 200 &&
+  oldWebMeAfterPromote.status === 401 &&
+  promotedAdminLogin.status === 200 &&
+  promotedAdminLogin.json?.user?.role === "editor",
+  `reg=${webRegRes.status} superBlk=${superPromoteBlocked.status} selfBlk=${selfPromoteBlocked.status} promote=${promoteOkRes.status} webMe=${oldWebMeAfterPromote.status} role=${promotedAdminLogin.json?.user?.role}`);
+
+// Last-Super-Admin suspension block + MFA step-up verification check + Gate 5 audit actions
+const suspendLastSuperBlocked = await api(`/api/v1/admin/users/web/${superMe.json?.id}/toggle-active`, {
+  method: "PATCH",
+  headers: { cookie: gate5Cookies, "content-type": "application/json" },
+  body: "{}",
+});
+// MFA step-up on owner: enable MFA, attempt password-only /reauth (400 MFA_CODE_REQUIRED), verify with TOTP (200), then restore MFA off cleanly
+const g5MfaStart = await api("/api/v1/admin/auth/mfa/setup/", {
+  method: "POST",
+  headers: { cookie: gate5Cookies, "content-type": "application/json" },
+  body: JSON.stringify({ password: "local-admin-pass" }),
+});
+const g5Secret = g5MfaStart.json?.secret || "";
+const g5MfaEnable = await api("/api/v1/admin/auth/mfa/enable/", {
+  method: "POST",
+  headers: { cookie: gate5Cookies, "content-type": "application/json" },
+  body: JSON.stringify({ password: "local-admin-pass", code: generateTotpCode(g5Secret) }),
+});
+gate5Cookies = mergeCookies(gate5Cookies, extractCookies(g5MfaEnable.headers));
+const g5PassOnlyBlocked = await api("/api/v1/admin/auth/reauth", {
+  method: "POST",
+  headers: { cookie: gate5Cookies, "content-type": "application/json" },
+  body: JSON.stringify({ password: "local-admin-pass" }),
+});
+const g5TotpReauth = await api("/api/v1/admin/auth/reauth", {
+  method: "POST",
+  headers: { cookie: gate5Cookies, "content-type": "application/json" },
+  body: JSON.stringify({ code: generateTotpCode(g5Secret, Date.now() + 30_000) }),
+});
+gate5Cookies = mergeCookies(gate5Cookies, extractCookies(g5TotpReauth.headers));
+const g5AuditRes = await api("/api/v1/admin/audit-logs?page=1&page_size=40", { headers: { cookie: gate5Cookies } });
+const g5Actions = new Set((g5AuditRes.json?.results || []).map((r: any) => r.action));
+check("MFA step-up rejects password-only (400), accepts valid TOTP (200), blocks suspending self/last super_admin, and records Gate 5 audits",
+  suspendLastSuperBlocked.status === 403 &&
+  g5MfaEnable.status === 200 &&
+  g5PassOnlyBlocked.status === 400 &&
+  g5PassOnlyBlocked.json?.code === "MFA_CODE_REQUIRED" &&
+  g5TotpReauth.status === 200 &&
+  g5TotpReauth.json?.method === "mfa_totp" &&
+  g5Actions.has("ADMIN_STEP_UP_VERIFIED") &&
+  g5Actions.has("STAFF_INVITED") &&
+  g5Actions.has("STAFF_INVITE_REVOKED") &&
+  g5Actions.has("STAFF_INVITE_ACCEPTED") &&
+  g5Actions.has("USER_PROMOTED_TO_STAFF"),
+  `selfSuspend=${suspendLastSuperBlocked.status} passOnly=${g5PassOnlyBlocked.status} totpReauth=${g5TotpReauth.status}`);
 
 db.close();
 staticServer.close();

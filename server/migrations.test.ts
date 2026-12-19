@@ -435,4 +435,25 @@ describe("database SQL migrations", () => {
 
     client.close();
   });
+
+  it("applies 0007 staff_invitations table, indexes, and non-super_admin CHECK constraint idempotently", async () => {
+    const client = createClient({ url: ":memory:" });
+    const first = await applySqlMigrations(client);
+    const second = await applySqlMigrations(client);
+
+    expect(first.filesApplied).toContain("0007_staff_invitations_and_reauth.sql");
+    expect(second.reconciliation.ensuredIndexes).toContain("idx_staff_invitations_email_status");
+    expect(second.reconciliation.ensuredIndexes).toContain("idx_staff_invitations_token_hash");
+    expect(second.reconciliation.ensuredIndexes).toContain("idx_staff_invitations_status_expires");
+
+    await expect(
+      client.execute({
+        sql: `INSERT INTO staff_invitations (email, role, token_hash, status, invited_by_id, invited_by_username, expires_at)
+              VALUES ('bad@example.com', 'super_admin', 'h1', 'pending', 1, 'owner', '2099-01-01T00:00:00.000Z')`,
+        args: [],
+      }),
+    ).rejects.toThrow(/CHECK constraint/i);
+
+    client.close();
+  });
 });
