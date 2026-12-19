@@ -53,6 +53,9 @@ export type AdminPermission =
   | "users:manage"
   | "users:delete"
   | "roles:manage"
+  | "settings:read"
+  | "settings:write"
+  | "flags:write"
   | "security:self";
 
 const ALL_PERMISSIONS: readonly AdminPermission[] = [
@@ -87,6 +90,9 @@ const ALL_PERMISSIONS: readonly AdminPermission[] = [
   "users:manage",
   "users:delete",
   "roles:manage",
+  "settings:read",
+  "settings:write",
+  "flags:write",
   "security:self",
 ];
 
@@ -122,6 +128,9 @@ const ROLE_PERMISSION_MATRIX: Record<AdminRole, ReadonlySet<AdminPermission>> = 
     "institutions:import",
     "users:read",
     "users:manage",
+    "settings:read",
+    "settings:write",
+    "flags:write",
     "security:self",
   ]),
   editor: new Set<AdminPermission>([
@@ -142,6 +151,7 @@ const ROLE_PERMISSION_MATRIX: Record<AdminRole, ReadonlySet<AdminPermission>> = 
     "media:write",
     "institutions:read",
     "institutions:review",
+    "settings:read",
     "security:self",
   ]),
   content_manager: new Set<AdminPermission>([
@@ -160,6 +170,7 @@ const ROLE_PERMISSION_MATRIX: Record<AdminRole, ReadonlySet<AdminPermission>> = 
     "media:write",
     "institutions:read",
     "institutions:review",
+    "settings:read",
     "security:self",
   ]),
   read_only: new Set<AdminPermission>([
@@ -174,6 +185,7 @@ const ROLE_PERMISSION_MATRIX: Record<AdminRole, ReadonlySet<AdminPermission>> = 
     "media:read",
     "institutions:read",
     "users:read",
+    "settings:read",
     "security:self",
   ]),
 };
@@ -308,6 +320,22 @@ export function resolveAdminRoutePermission(
     return "users:manage";
   }
   if (/^\/api\/v1\/admin\/users\/\d+$/.test(pathname) && m === "DELETE") return "users:delete";
+
+  // Typed Settings, Feature Flags & Read-Only Integration Status (Gate 3)
+  if (pathname === "/api/v1/admin/integrations/status" && m === "GET") return "settings:read";
+  if (pathname === "/api/v1/admin/settings" && m === "GET") return "settings:read";
+  if (pathname === "/api/v1/admin/settings" && m === "POST") return "settings:write";
+  if (/^\/api\/v1\/admin\/settings\/[^/]+\/history$/.test(pathname) && m === "GET") return "settings:read";
+  if (/^\/api\/v1\/admin\/settings\/[^/]+$/.test(pathname) && m === "GET") return "settings:read";
+  if (/^\/api\/v1\/admin\/settings\/[^/]+$/.test(pathname) && m === "PATCH") return "settings:write";
+  if (/^\/api\/v1\/admin\/settings\/[^/]+\/rollback$/.test(pathname) && m === "POST") return "settings:write";
+
+  if (pathname === "/api/v1/admin/feature-flags" && m === "GET") return "settings:read";
+  if (pathname === "/api/v1/admin/feature-flags" && m === "POST") return "flags:write";
+  if (/^\/api\/v1\/admin\/feature-flags\/[^/]+\/history$/.test(pathname) && m === "GET") return "settings:read";
+  if (/^\/api\/v1\/admin\/feature-flags\/[^/]+$/.test(pathname) && m === "GET") return "settings:read";
+  if (/^\/api\/v1\/admin\/feature-flags\/[^/]+$/.test(pathname) && m === "PATCH") return "flags:write";
+  if (/^\/api\/v1\/admin\/feature-flags\/[^/]+\/rollback$/.test(pathname) && m === "POST") return "flags:write";
 
   // Fail closed for any unknown /api/v1/admin/* path
   if (pathname.startsWith("/api/v1/admin/")) {

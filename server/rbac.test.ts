@@ -87,4 +87,26 @@ describe("admin RBAC roles & permissions", () => {
 
     expect(hasAdminPermission("super_admin", "media:delete")).toBe(true);
   });
+
+  it("enforces settings:read, settings:write, and flags:write permissions across roles and routes", () => {
+    expect(hasAdminPermission("read_only", "settings:read")).toBe(true);
+    expect(hasAdminPermission("read_only", "settings:write")).toBe(false);
+    expect(hasAdminPermission("read_only", "flags:write")).toBe(false);
+
+    expect(hasAdminPermission("editor", "settings:read")).toBe(true);
+    expect(hasAdminPermission("editor", "settings:write")).toBe(false);
+    expect(hasAdminPermission("editor", "flags:write")).toBe(false);
+
+    expect(hasAdminPermission("administrator", "settings:read")).toBe(true);
+    expect(hasAdminPermission("administrator", "settings:write")).toBe(true);
+    expect(hasAdminPermission("administrator", "flags:write")).toBe(true);
+
+    expect(resolveAdminRoutePermission("/api/v1/admin/settings", "GET")).toBe("settings:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/settings/site.closing_soon_window_days", "PATCH")).toBe("settings:write");
+    expect(resolveAdminRoutePermission("/api/v1/admin/settings/site.closing_soon_window_days/rollback", "POST")).toBe("settings:write");
+    expect(resolveAdminRoutePermission("/api/v1/admin/feature-flags", "GET")).toBe("settings:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/feature-flags/ui.closing_soon_strip", "PATCH")).toBe("flags:write");
+    expect(resolveAdminRoutePermission("/api/v1/admin/feature-flags/ui.closing_soon_strip/rollback", "POST")).toBe("flags:write");
+    expect(resolveAdminRoutePermission("/api/v1/admin/integrations/status", "GET")).toBe("settings:read");
+  });
 });

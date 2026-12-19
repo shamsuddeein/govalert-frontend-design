@@ -470,3 +470,66 @@ export const rateLimits = sqliteTable("rate_limits", {
   count: integer("count").notNull().default(0),
   resetAt: integer("reset_at").notNull(),
 });
+
+export const appSettings = sqliteTable("app_settings", {
+  settingKey: text("setting_key").primaryKey(),
+  category: text("category").notNull(),
+  valueType: text("value_type").notNull(),
+  valueJson: text("value_json").notNull(),
+  version: integer("version").notNull().default(1),
+  updatedBy: text("updated_by"),
+  updateReason: text("update_reason"),
+  createdAt: text("created_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+  updatedAt: text("updated_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+});
+
+export const appSettingVersions = sqliteTable(
+  "app_setting_versions",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    settingKey: text("setting_key").notNull(),
+    version: integer("version").notNull(),
+    valueType: text("value_type").notNull(),
+    valueJson: text("value_json").notNull(),
+    previousValueJson: text("previous_value_json"),
+    changedBy: text("changed_by").notNull(),
+    reason: text("reason").notNull().default(""),
+    createdAt: text("created_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (t) => [
+    uniqueIndex("idx_app_setting_versions_key_ver").on(t.settingKey, t.version),
+    index("idx_app_setting_versions_key").on(t.settingKey, t.id),
+  ],
+);
+
+export const featureFlags = sqliteTable("feature_flags", {
+  flagKey: text("flag_key").primaryKey(),
+  enabled: integer("enabled", { mode: "boolean" }).notNull().default(false),
+  rolloutMode: text("rollout_mode").notNull().default("off"),
+  description: text("description").notNull().default(""),
+  version: integer("version").notNull().default(1),
+  updatedBy: text("updated_by"),
+  updateReason: text("update_reason"),
+  createdAt: text("created_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+  updatedAt: text("updated_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+});
+
+export const featureFlagVersions = sqliteTable(
+  "feature_flag_versions",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    flagKey: text("flag_key").notNull(),
+    version: integer("version").notNull(),
+    enabled: integer("enabled", { mode: "boolean" }).notNull(),
+    rolloutMode: text("rollout_mode").notNull(),
+    previousEnabled: integer("previous_enabled", { mode: "boolean" }),
+    previousRolloutMode: text("previous_rollout_mode"),
+    changedBy: text("changed_by").notNull(),
+    reason: text("reason").notNull().default(""),
+    createdAt: text("created_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (t) => [
+    uniqueIndex("idx_feature_flag_versions_key_ver").on(t.flagKey, t.version),
+    index("idx_feature_flag_versions_key").on(t.flagKey, t.id),
+  ],
+);

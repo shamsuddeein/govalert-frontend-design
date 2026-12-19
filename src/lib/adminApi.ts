@@ -1422,4 +1422,199 @@ export const adminApi = {
     if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
     return res;
   },
+
+  // Operational Settings, Feature Flags & Read-Only Integration Status (Gate 3)
+  getSettings: async (category?: "site" | "editorial" | "notifications" | "seo" | "operations"): Promise<{
+    results: AdminSettingRecord[];
+    count: number;
+    categories: string[];
+    can_edit: boolean;
+    can_edit_super_admin_settings: boolean;
+  }> => {
+    const qs = category ? `?category=${encodeURIComponent(category)}` : "";
+    const res = await adminRequest<{
+      results: AdminSettingRecord[];
+      count: number;
+      categories: string[];
+      can_edit: boolean;
+      can_edit_super_admin_settings: boolean;
+    }>(`/settings${qs}`);
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  updateSetting: async (
+    key: string,
+    payload: { value: boolean | number | string | string[]; reason?: string; expected_version?: number },
+  ): Promise<{ setting: AdminSettingRecord; previous_value: unknown; changed: boolean }> => {
+    const res = await adminRequest<{ setting: AdminSettingRecord; previous_value: unknown; changed: boolean }>(
+      `/settings/${encodeURIComponent(key)}`,
+      { method: "PATCH", body: JSON.stringify(payload) },
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  getSettingHistory: async (key: string, limit = 50): Promise<{ results: AdminSettingVersionRecord[]; count: number }> => {
+    const res = await adminRequest<{ results: AdminSettingVersionRecord[]; count: number }>(
+      `/settings/${encodeURIComponent(key)}/history?limit=${limit}`,
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  rollbackSetting: async (
+    key: string,
+    payload: { target_version: number; reason?: string; expected_version?: number },
+  ): Promise<{ setting: AdminSettingRecord; rolled_back_from_version: number }> => {
+    const res = await adminRequest<{ setting: AdminSettingRecord; rolled_back_from_version: number }>(
+      `/settings/${encodeURIComponent(key)}/rollback`,
+      { method: "POST", body: JSON.stringify(payload) },
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  getFeatureFlags: async (): Promise<{
+    results: AdminFeatureFlagRecord[];
+    count: number;
+    can_edit: boolean;
+    can_edit_super_admin_flags: boolean;
+  }> => {
+    const res = await adminRequest<{
+      results: AdminFeatureFlagRecord[];
+      count: number;
+      can_edit: boolean;
+      can_edit_super_admin_flags: boolean;
+    }>("/feature-flags");
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  updateFeatureFlag: async (
+    key: string,
+    payload: { enabled?: boolean; rollout_mode?: "off" | "staff_only" | "all"; reason?: string; expected_version?: number },
+  ): Promise<{ flag: AdminFeatureFlagRecord; changed: boolean }> => {
+    const res = await adminRequest<{ flag: AdminFeatureFlagRecord; changed: boolean }>(
+      `/feature-flags/${encodeURIComponent(key)}`,
+      { method: "PATCH", body: JSON.stringify(payload) },
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  getFeatureFlagHistory: async (
+    key: string,
+    limit = 50,
+  ): Promise<{ results: AdminFeatureFlagVersionRecord[]; count: number }> => {
+    const res = await adminRequest<{ results: AdminFeatureFlagVersionRecord[]; count: number }>(
+      `/feature-flags/${encodeURIComponent(key)}/history?limit=${limit}`,
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  rollbackFeatureFlag: async (
+    key: string,
+    payload: { target_version: number; reason?: string; expected_version?: number },
+  ): Promise<{ flag: AdminFeatureFlagRecord; rolled_back_from_version: number }> => {
+    const res = await adminRequest<{ flag: AdminFeatureFlagRecord; rolled_back_from_version: number }>(
+      `/feature-flags/${encodeURIComponent(key)}/rollback`,
+      { method: "POST", body: JSON.stringify(payload) },
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  getIntegrationsStatus: async (): Promise<{
+    results: AdminIntegrationStatusRecord[];
+    count: number;
+    note: string;
+  }> => {
+    const res = await adminRequest<{
+      results: AdminIntegrationStatusRecord[];
+      count: number;
+      note: string;
+    }>("/integrations/status");
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
 };
+
+export interface AdminSettingRecord {
+  key: string;
+  label: string;
+  category: "site" | "editorial" | "notifications" | "seo" | "operations";
+  description: string;
+  valueType: "boolean" | "integer" | "string" | "enum" | "json_string_array";
+  value: boolean | number | string | string[];
+  defaultValue: boolean | number | string | string[];
+  isDefault: boolean;
+  publicReadable: boolean;
+  requiresSuperAdmin: boolean;
+  constraints: {
+    min?: number;
+    max?: number;
+    maxLength?: number;
+    maxItems?: number;
+    allowedValues?: string[];
+  };
+  version: number;
+  updatedBy: string | null;
+  updateReason: string | null;
+  updatedAt: string | null;
+}
+
+export interface AdminSettingVersionRecord {
+  id: number;
+  settingKey: string;
+  version: number;
+  valueType: "boolean" | "integer" | "string" | "enum" | "json_string_array";
+  value: boolean | number | string | string[];
+  previousValue: boolean | number | string | string[] | null;
+  changedBy: string;
+  reason: string;
+  createdAt: string;
+}
+
+export interface AdminFeatureFlagRecord {
+  key: string;
+  label: string;
+  description: string;
+  enabled: boolean;
+  rolloutMode: "off" | "staff_only" | "all";
+  defaultEnabled: boolean;
+  defaultRolloutMode: "off" | "staff_only" | "all";
+  isDefault: boolean;
+  publicReadable: boolean;
+  requiresSuperAdmin: boolean;
+  version: number;
+  updatedBy: string | null;
+  updateReason: string | null;
+  updatedAt: string | null;
+}
+
+export interface AdminFeatureFlagVersionRecord {
+  id: number;
+  flagKey: string;
+  version: number;
+  enabled: boolean;
+  rolloutMode: "off" | "staff_only" | "all";
+  previousEnabled: boolean | null;
+  previousRolloutMode: "off" | "staff_only" | "all" | null;
+  changedBy: string;
+  reason: string;
+  createdAt: string;
+}
+
+export interface AdminIntegrationStatusRecord {
+  id: string;
+  name: string;
+  provider: string;
+  configured: boolean;
+  status: "configured" | "not_configured" | "warning";
+  detail: string;
+  envVarsChecked: string[];
+  lastSuccessfulCheckAt: string | null;
+  secretsStoredInDatabase: false;
+}

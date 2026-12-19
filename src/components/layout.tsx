@@ -123,6 +123,7 @@ export function Nav() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [authed, setAuthed] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [announcement, setAnnouncement] = useState<{ text: string; href: string } | null>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
 
@@ -137,6 +138,33 @@ export function Nav() {
       setUnreadCount(0);
     }
   }, [pathname]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/v1/site-config", { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { settings?: Record<string, unknown> } | null) => {
+        if (cancelled || !data?.settings) return;
+        const enabled = data.settings["site.announcement_banner_enabled"] === true;
+        const text = typeof data.settings["site.announcement_banner_text"] === "string"
+          ? data.settings["site.announcement_banner_text"].trim()
+          : "";
+        const href = typeof data.settings["site.announcement_banner_href"] === "string"
+          ? data.settings["site.announcement_banner_href"].trim()
+          : "";
+        if (enabled && text) {
+          setAnnouncement({ text, href: href.startsWith("/") && !href.startsWith("//") ? href : "" });
+        } else {
+          setAnnouncement(null);
+        }
+      })
+      .catch(() => {
+        // Non-fatal fallback: omit banner
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     setMobileMenuOpen(false);
@@ -162,6 +190,21 @@ export function Nav() {
 
   return (
     <header className="sticky top-0 z-50 border-b border-border/60 bg-background/85 backdrop-blur-md">
+      {announcement && (
+        <div
+          role="region"
+          aria-label="Site announcement"
+          className="bg-[#0e311d] text-white dark:bg-[#d3ab56] dark:text-[#0e311d] px-4 py-1.5 text-center text-xs font-medium"
+        >
+          {announcement.href ? (
+            <Link to={announcement.href as "/"} className="underline underline-offset-2 hover:opacity-90">
+              {announcement.text}
+            </Link>
+          ) : (
+            <span>{announcement.text}</span>
+          )}
+        </div>
+      )}
       <nav aria-label="Primary" className="h-[52px]">
         <div className="mx-auto flex h-full max-w-[1184px] items-center justify-between gap-2 px-4 sm:px-6">
           <div className="flex items-center gap-3 lg:gap-8 min-w-0 shrink">

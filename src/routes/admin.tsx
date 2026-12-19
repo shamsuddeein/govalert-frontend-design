@@ -14,6 +14,7 @@ import {
   LayoutDashboard,
   BarChart3,
   Landmark,
+  SlidersHorizontal,
 } from "lucide-react";
 import {
   adminApi,
@@ -193,6 +194,12 @@ function AdminLayout() {
       to: "/admin/users",
       icon: Users,
       permission: "users:read",
+    },
+    {
+      label: "Settings & Flags",
+      to: "/admin/settings",
+      icon: SlidersHorizontal,
+      permission: "settings:read",
     },
     {
       label: "Security",

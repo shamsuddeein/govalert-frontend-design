@@ -38,6 +38,7 @@ import { Route as AdminInstitutionsRouteImport } from './routes/admin.institutio
 import { Route as AdminJobsCreateRouteImport } from './routes/admin.jobs-create'
 import { Route as AdminLoginRouteImport } from './routes/admin.login'
 import { Route as AdminSecurityRouteImport } from './routes/admin.security'
+import { Route as AdminSettingsRouteImport } from './routes/admin.settings'
 import { Route as AdminUsersRouteImport } from './routes/admin.users'
 import { Route as AgenciesIndexRouteImport } from './routes/agencies.index'
 import { Route as AgenciesAgencyShortRouteImport } from './routes/agencies.$agencyShort'
@@ -193,6 +194,11 @@ const AdminSecurityRoute = AdminSecurityRouteImport.update({
   path: '/security',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminSettingsRoute = AdminSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminUsersRoute = AdminUsersRouteImport.update({
   id: '/users',
   path: '/users',
@@ -268,6 +274,7 @@ export interface FileRoutesByFullPath {
   '/admin/jobs-create': typeof AdminJobsCreateRoute
   '/admin/login': typeof AdminLoginRoute
   '/admin/security': typeof AdminSecurityRoute
+  '/admin/settings': typeof AdminSettingsRoute
   '/admin/users': typeof AdminUsersRoute
   '/agencies/$agencyShort': typeof AgenciesAgencyShortRoute
   '/blog/$slug': typeof BlogSlugRoute
@@ -305,6 +312,7 @@ export interface FileRoutesByTo {
   '/admin/jobs-create': typeof AdminJobsCreateRoute
   '/admin/login': typeof AdminLoginRoute
   '/admin/security': typeof AdminSecurityRoute
+  '/admin/settings': typeof AdminSettingsRoute
   '/admin/users': typeof AdminUsersRoute
   '/agencies/$agencyShort': typeof AgenciesAgencyShortRoute
   '/blog/$slug': typeof BlogSlugRoute
@@ -346,6 +354,7 @@ export interface FileRoutesById {
   '/admin/jobs-create': typeof AdminJobsCreateRoute
   '/admin/login': typeof AdminLoginRoute
   '/admin/security': typeof AdminSecurityRoute
+  '/admin/settings': typeof AdminSettingsRoute
   '/admin/users': typeof AdminUsersRoute
   '/agencies/$agencyShort': typeof AgenciesAgencyShortRoute
   '/blog/$slug': typeof BlogSlugRoute
@@ -388,6 +397,7 @@ export interface FileRouteTypes {
     | '/admin/jobs-create'
     | '/admin/login'
     | '/admin/security'
+    | '/admin/settings'
     | '/admin/users'
     | '/agencies/$agencyShort'
     | '/blog/$slug'
@@ -425,6 +435,7 @@ export interface FileRouteTypes {
     | '/admin/jobs-create'
     | '/admin/login'
     | '/admin/security'
+    | '/admin/settings'
     | '/admin/users'
     | '/agencies/$agencyShort'
     | '/blog/$slug'
@@ -465,6 +476,7 @@ export interface FileRouteTypes {
     | '/admin/jobs-create'
     | '/admin/login'
     | '/admin/security'
+    | '/admin/settings'
     | '/admin/users'
     | '/agencies/$agencyShort'
     | '/blog/$slug'
@@ -709,6 +721,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminSecurityRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/settings': {
+      id: '/admin/settings'
+      path: '/settings'
+      fullPath: '/admin/settings'
+      preLoaderRoute: typeof AdminSettingsRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/users': {
       id: '/admin/users'
       path: '/users'
@@ -784,6 +803,7 @@ interface AdminRouteChildren {
   AdminJobsCreateRoute: typeof AdminJobsCreateRoute
   AdminLoginRoute: typeof AdminLoginRoute
   AdminSecurityRoute: typeof AdminSecurityRoute
+  AdminSettingsRoute: typeof AdminSettingsRoute
   AdminUsersRoute: typeof AdminUsersRoute
   AdminIndexRoute: typeof AdminIndexRoute
 }
@@ -797,6 +817,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminJobsCreateRoute: AdminJobsCreateRoute,
   AdminLoginRoute: AdminLoginRoute,
   AdminSecurityRoute: AdminSecurityRoute,
+  AdminSettingsRoute: AdminSettingsRoute,
   AdminUsersRoute: AdminUsersRoute,
   AdminIndexRoute: AdminIndexRoute,
 }

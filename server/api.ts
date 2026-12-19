@@ -96,6 +96,49 @@ import {
   type MediaVerificationStatus,
   type ValidatedImageUpload,
 } from "./media-storage";
+import {
+  SettingPermissionError,
+  SettingValidationError,
+  SettingVersionConflictError,
+  SettingsFlagsStore,
+  assertNoSecretInSettingInput,
+  type SettingCategory,
+} from "./settings-flags";
+
+const settingsFlagsStore = new SettingsFlagsStore(client);
+
+async function getVerifiedTrustThreshold(): Promise<number> {
+  try {
+    const rec = await settingsFlagsStore.getSetting("editorial.default_trust_threshold_verified");
+    const n = Number(rec.value);
+    if (Number.isInteger(n) && n >= 80 && n <= 100) return n;
+  } catch {
+    // Fallback to default verified floor
+  }
+  return 90;
+}
+
+async function isCoverRequiredForPublish(): Promise<boolean> {
+  try {
+    const rec = await settingsFlagsStore.getSetting("editorial.require_cover_for_publish");
+    return rec.value === true;
+  } catch {
+    return false;
+  }
+}
+
+function handleSettingsFlagsError(err: unknown): Response | null {
+  if (err instanceof SettingPermissionError) {
+    return jsonResponse({ error: err.message, code: err.code }, 403);
+  }
+  if (err instanceof SettingVersionConflictError) {
+    return jsonResponse({ error: err.message, code: err.code, current_version: err.currentVersion }, 409);
+  }
+  if (err instanceof SettingValidationError) {
+    return jsonResponse({ error: err.message, code: err.code }, err.status);
+  }
+  return null;
+}
 
 const pbkdf2Async = promisify(crypto.pbkdf2);
 const DUMMY_PBKDF2_HASH = `pbkdf2_sha256$600000$dummySalt00000000000000$${"A".repeat(43)}=`;
@@ -437,7 +480,12 @@ async function dispatchJobNotifications(
       if (Number(claim.rowsAffected || 0) > 0) toSend.push({ email, keyword });
     }
 
-    if (!process.env.RESEND_API_KEY) {
+    const emailDigestSetting = await settingsFlagsStore
+      .getSetting("notifications.email_digest_enabled")
+      .catch(() => null);
+    const emailDigestPaused = emailDigestSetting?.value === false;
+
+    if (!process.env.RESEND_API_KEY || emailDigestPaused) {
       result.email_queued = toSend.length;
     } else {
       const deadlineMs = Date.now() + 12000;
@@ -2443,6 +2491,13 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         // Their direct page stays reachable with its warning.
         filtered = filtered.filter((r) => ["verified", "closed"].includes(publicJobStatus(r)));
       }
+      const closingWindowSetting = await settingsFlagsStore
+        .getSetting("site.closing_soon_window_days")
+        .catch(() => null);
+      const closingSoonDays =
+        typeof closingWindowSetting?.value === "number" && closingWindowSetting.value >= 1 && closingWindowSetting.value <= 30
+          ? closingWindowSetting.value
+          : 14;
       if (statusFilter) {
         const today = lagosToday();
         const inDays = (iso: string | null, days: number) => {
@@ -2456,7 +2511,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           if (statusFilter === "open") return st === "verified"; // open = verified only; likely/updating are unconfirmed, not counted open
           if (statusFilter === "verified") return st === "verified";
           if (statusFilter === "likely") return st === "likely";
-          if (statusFilter === "closing_soon") return st !== "closed" && inDays(isoClosingDate(r.closingDate), 14);
+          if (statusFilter === "closing_soon") return st !== "closed" && inDays(isoClosingDate(r.closingDate), closingSoonDays);
           if (statusFilter === "new_opening") {
             if (st === "closed" || !r.createdAt) return false;
             return (Date.now() - Date.parse(r.createdAt)) / 86400000 <= 7;
@@ -2533,7 +2588,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         closed: rows.filter((r) => publicJobStatus(r) === "closed").length,
         verified: rows.filter((r) => publicJobStatus(r) === "verified").length,
         likely: rows.filter((r) => publicJobStatus(r) === "likely").length,
-        closing_soon: rows.filter((r) => publicJobStatus(r) === "verified" && withinDays(isoClosingDate(r.closingDate), 14)).length,
+        closing_soon: rows.filter((r) => publicJobStatus(r) === "verified" && withinDays(isoClosingDate(r.closingDate), closingSoonDays)).length,
         new_opening: rows.filter((r) => publicJobStatus(r) === "verified" && r.createdAt && (Date.now() - Date.parse(r.createdAt)) / 86400000 <= 7).length,
       };
       const facets = {
@@ -5339,7 +5394,11 @@ if (
       }
       const approveCheck = validateOfficialSourceUrl(toApprove.sourceUrl, approveDomains);
       if (!approveCheck.ok) return jsonResponse({ error: approveCheck.error }, 400);
-      const trustOk = (toApprove?.trustScore ?? 0) >= 90;
+      if ((await isCoverRequiredForPublish()) && !String(toApprove.coverImageUrl || "").trim()) {
+        return jsonResponse({ error: "Cannot publish: editorial policy requires a cover image before publishing." }, 400);
+      }
+      const trustThreshold = await getVerifiedTrustThreshold();
+      const trustOk = (toApprove?.trustScore ?? 0) >= trustThreshold;
       const now = new Date().toISOString();
       const approvePatch: Record<string, any> = {
         status: "APPROVED",
@@ -5393,6 +5452,9 @@ if (
       if (!check.ok) return jsonResponse({ error: check.error }, 400);
       const missingPublish = missingEssentials(existing);
       if (missingPublish.length) return jsonResponse({ error: `Cannot publish: missing essential information: ${missingPublish.join(", ")}.` }, 400);
+      if ((await isCoverRequiredForPublish()) && !String(existing.coverImageUrl || "").trim()) {
+        return jsonResponse({ error: "Cannot publish: editorial policy requires a cover image before publishing." }, 400);
+      }
       const actor = currentStaffAuth?.username || "admin";
       const ip = clientIp(request);
 
@@ -5414,7 +5476,8 @@ if (
         });
       }
 
-      const trustOk = (existing.trustScore ?? 0) >= 90;
+      const trustThreshold = await getVerifiedTrustThreshold();
+      const trustOk = (existing.trustScore ?? 0) >= trustThreshold;
       const now = new Date().toISOString();
       await db.update(alerts).set({
         status: "APPROVED",
@@ -5677,8 +5740,13 @@ if (
         const check = validateOfficialSourceUrl(nextSource, domains);
         if (!check.ok) return jsonResponse({ error: check.error }, 400);
         updateData.sourceUrl = check.url;
+        const nextCover = updateData.coverImageUrl !== undefined ? updateData.coverImageUrl : existing.coverImageUrl;
+        if ((await isCoverRequiredForPublish()) && !parsedPatchCover && !String(nextCover || "").trim()) {
+          return jsonResponse({ error: "Cannot publish: editorial policy requires a cover image before publishing." }, 400);
+        }
       }
-      updateData.isVerified = nextStatus === "APPROVED" && nextTrust >= 90;
+      const trustThreshold = await getVerifiedTrustThreshold();
+      updateData.isVerified = nextStatus === "APPROVED" && nextTrust >= trustThreshold;
       if (updateData.isVerified && !existing.verifiedAt) updateData.verifiedAt = new Date().toISOString();
       if (!updateData.isVerified) updateData.verifiedAt = null;
       updateData.updatedAt = new Date().toISOString();
@@ -6082,8 +6150,9 @@ if (
 
       const now = new Date().toISOString();
       // Editorial approval is not verification: is_verified requires
-      // APPROVED status AND trust >= 90 (see publicJobStatus).
-      const isVerified = status === "APPROVED" && trustScore >= 90;
+      // APPROVED status AND trust >= configured threshold (default 90).
+      const trustThreshold = await getVerifiedTrustThreshold();
+      const isVerified = status === "APPROVED" && trustScore >= trustThreshold;
 
       // Published (APPROVED) alerts must carry their exact official source
       // URL, validated against the agency's registered domains. Drafts may
@@ -6100,6 +6169,9 @@ if (
       if (status === "APPROVED") {
         const missingCreate = missingEssentials({ title, sourceUrl, closingDate: closingDateRaw, deadline: body.deadline, originalPublishedDate: origPubRaw, description: body.description, intro: body.intro });
         if (missingCreate.length) return jsonResponse({ error: `Cannot publish: missing essential information: ${missingCreate.join(", ")}. Save as PENDING/HELD draft instead.` }, 400);
+        if ((await isCoverRequiredForPublish()) && !parsedCover && !coverImageRaw) {
+          return jsonResponse({ error: "Cannot publish: editorial policy requires a cover image before publishing. Attach a cover or save as a PENDING draft." }, 400);
+        }
       }
       // Duplicate prevention: same official source, or same agency +
       // same normalised title, already in the system.
@@ -7650,6 +7722,311 @@ if (
         telegram_recipients_count: 1,
         email_recipients_count: 0,
         total_delivered: 1,
+      });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  // ─── 13. Public Site Config & Admin Settings / Feature Flags (Gate 3) ─────
+  if (pathname === "/api/v1/site-config" && method === "GET") {
+    try {
+      const staffAuth = await getAuthUser(request, "admin").catch(() => null);
+      const isStaff = Boolean(staffAuth?.isStaff);
+      const cfg = await settingsFlagsStore.getPublicSiteConfig({ isStaff });
+      return jsonResponse(cfg, 200, {
+        "Cache-Control": isStaff ? "private, no-store" : "public, max-age=15",
+      });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/settings" && method === "GET") {
+    try {
+      const catParam = String(url.searchParams.get("category") || "").trim() as SettingCategory | "";
+      const validCats = new Set<SettingCategory>(["site", "editorial", "notifications", "seo", "operations"]);
+      const category = catParam && validCats.has(catParam) ? catParam : undefined;
+      const results = await settingsFlagsStore.listSettings(category);
+      return jsonResponse({
+        results,
+        count: results.length,
+        categories: ["site", "editorial", "notifications", "seo", "operations"],
+        can_edit: currentStaffAuth ? hasAdminPermission(currentStaffAuth.role, "settings:write") : false,
+        can_edit_super_admin_settings: currentStaffAuth?.role === "super_admin",
+      });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/settings" && method === "POST") {
+    try {
+      const body = await request.json().catch(() => ({}));
+      assertNoSecretInSettingInput(String(body.key || body.setting_key || ""), body.value);
+      return jsonResponse(
+        {
+          error: "Arbitrary custom settings cannot be created at runtime. Only typed registry settings may be updated.",
+          code: "UNKNOWN_SETTING_KEY",
+        },
+        400,
+      );
+    } catch (err: any) {
+      const mapped = handleSettingsFlagsError(err);
+      if (mapped) return mapped;
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/settings\/([^/]+)\/history$/) && method === "GET") {
+    const rawKey = pathname.match(/^\/api\/v1\/admin\/settings\/([^/]+)\/history$/)![1];
+    try {
+      const key = decodeURIComponent(rawKey);
+      const limit = Math.min(200, Math.max(1, parseInt(url.searchParams.get("limit") || "50", 10) || 50));
+      const results = await settingsFlagsStore.getSettingHistory(key, limit);
+      return jsonResponse({ results, count: results.length });
+    } catch (err: any) {
+      const mapped = handleSettingsFlagsError(err);
+      if (mapped) return mapped;
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/settings\/([^/]+)\/rollback$/) && method === "POST") {
+    const rawKey = pathname.match(/^\/api\/v1\/admin\/settings\/([^/]+)\/rollback$/)![1];
+    try {
+      const key = decodeURIComponent(rawKey);
+      const body = await request.json().catch(() => ({}));
+      const targetVersion = Number(body.target_version ?? body.version);
+      const expectedVersion =
+        body.expected_version !== undefined ? Number(body.expected_version) : undefined;
+      const reason = body.reason !== undefined ? String(body.reason) : undefined;
+      const actor = currentStaffAuth?.username || "admin";
+      const ip = clientIp(request);
+
+      const res = await settingsFlagsStore.rollbackSetting({
+        key,
+        targetVersion,
+        actor,
+        actorRole: currentStaffAuth!.role,
+        reason,
+        expectedVersion,
+      });
+
+      await recordAdminAudit(
+        "SETTING_ROLLED_BACK",
+        `key:${res.setting.key} to_v:${res.rolledBackFromVersion} new_v:${res.setting.version} prev:${JSON.stringify(res.previousValue)} next:${JSON.stringify(res.setting.value)}`,
+        actor,
+        ip,
+      );
+      return jsonResponse({
+        setting: res.setting,
+        rolled_back_from_version: res.rolledBackFromVersion,
+      });
+    } catch (err: any) {
+      const mapped = handleSettingsFlagsError(err);
+      if (mapped) return mapped;
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/settings\/([^/]+)$/) && method === "GET") {
+    const rawKey = pathname.match(/^\/api\/v1\/admin\/settings\/([^/]+)$/)![1];
+    try {
+      const key = decodeURIComponent(rawKey);
+      const setting = await settingsFlagsStore.getSetting(key);
+      return jsonResponse({ setting });
+    } catch (err: any) {
+      const mapped = handleSettingsFlagsError(err);
+      if (mapped) return mapped;
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/settings\/([^/]+)$/) && method === "PATCH") {
+    const rawKey = pathname.match(/^\/api\/v1\/admin\/settings\/([^/]+)$/)![1];
+    try {
+      const key = decodeURIComponent(rawKey);
+      const body = await request.json().catch(() => ({}));
+      if (body.value === undefined) {
+        return jsonResponse({ error: "Setting 'value' is required.", code: "INVALID_TYPE" }, 400);
+      }
+      const actor = currentStaffAuth?.username || "admin";
+      const ip = clientIp(request);
+      const expectedVersion =
+        body.expected_version !== undefined ? Number(body.expected_version) : undefined;
+      const reason = body.reason !== undefined ? String(body.reason) : "";
+
+      const res = await settingsFlagsStore.updateSetting({
+        key,
+        value: body.value,
+        actor,
+        actorRole: currentStaffAuth!.role,
+        reason,
+        expectedVersion,
+      });
+
+      if (res.changed) {
+        await recordAdminAudit(
+          "SETTING_UPDATED",
+          `key:${res.setting.key} v:${res.setting.version} prev:${JSON.stringify(res.previousValue)} next:${JSON.stringify(res.setting.value)}`,
+          actor,
+          ip,
+        );
+      }
+      return jsonResponse({
+        setting: res.setting,
+        previous_value: res.previousValue,
+        changed: res.changed,
+      });
+    } catch (err: any) {
+      const mapped = handleSettingsFlagsError(err);
+      if (mapped) return mapped;
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/feature-flags" && method === "GET") {
+    try {
+      const results = await settingsFlagsStore.listFeatureFlags();
+      return jsonResponse({
+        results,
+        count: results.length,
+        can_edit: currentStaffAuth ? hasAdminPermission(currentStaffAuth.role, "flags:write") : false,
+        can_edit_super_admin_flags: currentStaffAuth?.role === "super_admin",
+      });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/feature-flags" && method === "POST") {
+    try {
+      const body = await request.json().catch(() => ({}));
+      assertNoSecretInSettingInput(String(body.key || body.flag_key || ""), body);
+      return jsonResponse(
+        {
+          error: "Arbitrary feature flags cannot be created at runtime. Only registered safe flags may be updated.",
+          code: "UNKNOWN_FLAG_KEY",
+        },
+        400,
+      );
+    } catch (err: any) {
+      const mapped = handleSettingsFlagsError(err);
+      if (mapped) return mapped;
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/feature-flags\/([^/]+)\/history$/) && method === "GET") {
+    const rawKey = pathname.match(/^\/api\/v1\/admin\/feature-flags\/([^/]+)\/history$/)![1];
+    try {
+      const key = decodeURIComponent(rawKey);
+      const limit = Math.min(200, Math.max(1, parseInt(url.searchParams.get("limit") || "50", 10) || 50));
+      const results = await settingsFlagsStore.getFeatureFlagHistory(key, limit);
+      return jsonResponse({ results, count: results.length });
+    } catch (err: any) {
+      const mapped = handleSettingsFlagsError(err);
+      if (mapped) return mapped;
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/feature-flags\/([^/]+)\/rollback$/) && method === "POST") {
+    const rawKey = pathname.match(/^\/api\/v1\/admin\/feature-flags\/([^/]+)\/rollback$/)![1];
+    try {
+      const key = decodeURIComponent(rawKey);
+      const body = await request.json().catch(() => ({}));
+      const targetVersion = Number(body.target_version ?? body.version);
+      const expectedVersion =
+        body.expected_version !== undefined ? Number(body.expected_version) : undefined;
+      const reason = body.reason !== undefined ? String(body.reason) : undefined;
+      const actor = currentStaffAuth?.username || "admin";
+      const ip = clientIp(request);
+
+      const res = await settingsFlagsStore.rollbackFeatureFlag({
+        key,
+        targetVersion,
+        actor,
+        actorRole: currentStaffAuth!.role,
+        reason,
+        expectedVersion,
+      });
+
+      await recordAdminAudit(
+        "FEATURE_FLAG_ROLLED_BACK",
+        `flag:${res.flag.key} to_v:${res.rolledBackFromVersion} new_v:${res.flag.version} enabled:${res.flag.enabled} mode:${res.flag.rolloutMode}`,
+        actor,
+        ip,
+      );
+      return jsonResponse({
+        flag: res.flag,
+        rolled_back_from_version: res.rolledBackFromVersion,
+      });
+    } catch (err: any) {
+      const mapped = handleSettingsFlagsError(err);
+      if (mapped) return mapped;
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/feature-flags\/([^/]+)$/) && method === "GET") {
+    const rawKey = pathname.match(/^\/api\/v1\/admin\/feature-flags\/([^/]+)$/)![1];
+    try {
+      const key = decodeURIComponent(rawKey);
+      const flag = await settingsFlagsStore.getFeatureFlag(key);
+      return jsonResponse({ flag });
+    } catch (err: any) {
+      const mapped = handleSettingsFlagsError(err);
+      if (mapped) return mapped;
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/feature-flags\/([^/]+)$/) && method === "PATCH") {
+    const rawKey = pathname.match(/^\/api\/v1\/admin\/feature-flags\/([^/]+)$/)![1];
+    try {
+      const key = decodeURIComponent(rawKey);
+      const body = await request.json().catch(() => ({}));
+      const actor = currentStaffAuth?.username || "admin";
+      const ip = clientIp(request);
+      const expectedVersion =
+        body.expected_version !== undefined ? Number(body.expected_version) : undefined;
+      const reason = body.reason !== undefined ? String(body.reason) : "";
+
+      const res = await settingsFlagsStore.updateFeatureFlag({
+        key,
+        enabled: body.enabled,
+        rolloutMode: body.rollout_mode ?? body.rolloutMode,
+        actor,
+        actorRole: currentStaffAuth!.role,
+        reason,
+        expectedVersion,
+      });
+
+      if (res.changed) {
+        await recordAdminAudit(
+          "FEATURE_FLAG_UPDATED",
+          `flag:${res.flag.key} v:${res.flag.version} enabled:${res.flag.enabled} mode:${res.flag.rolloutMode}`,
+          actor,
+          ip,
+        );
+      }
+      return jsonResponse({ flag: res.flag, changed: res.changed });
+    } catch (err: any) {
+      const mapped = handleSettingsFlagsError(err);
+      if (mapped) return mapped;
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/integrations/status" && method === "GET") {
+    try {
+      const results = await settingsFlagsStore.getIntegrationStatus();
+      return jsonResponse({
+        results,
+        count: results.length,
+        note: "Secrets remain exclusively in server environment variables and are never stored in the database or returned to Admin.",
       });
     } catch (err: any) {
       return serverError(err);

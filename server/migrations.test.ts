@@ -401,4 +401,25 @@ describe("database SQL migrations", () => {
     expect(remaining.rows[1].data_base64).toBe("WVlZWQ==");
     dupClient.close();
   });
+
+  it("applies 0005 settings and feature flags tables, indexes, and append-only history triggers idempotently", async () => {
+    const client = createClient({ url: ":memory:" });
+    const first = await applySqlMigrations(client);
+    const second = await applySqlMigrations(client);
+
+    expect(first.filesApplied).toContain("0005_settings_and_feature_flags.sql");
+    expect(second.reconciliation.ensuredIndexes).toContain("idx_app_setting_versions_key_ver");
+    expect(second.reconciliation.ensuredIndexes).toContain("idx_feature_flag_versions_key_ver");
+
+    const triggersRes = await client.execute(
+      "SELECT name FROM sqlite_master WHERE type = 'trigger' AND (name LIKE 'trg_app_setting_%' OR name LIKE 'trg_feature_flag_%')",
+    );
+    const triggerNames = new Set((triggersRes.rows as Array<{ name?: unknown }>).map((r) => String(r.name)));
+    expect(triggerNames.has("trg_app_setting_versions_no_update")).toBe(true);
+    expect(triggerNames.has("trg_app_setting_versions_no_delete")).toBe(true);
+    expect(triggerNames.has("trg_feature_flag_versions_no_update")).toBe(true);
+    expect(triggerNames.has("trg_feature_flag_versions_no_delete")).toBe(true);
+
+    client.close();
+  });
 });

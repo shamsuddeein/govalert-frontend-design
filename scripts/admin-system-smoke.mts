@@ -1217,6 +1217,140 @@ check("audit logs record MEDIA_UPLOADED, MEDIA_REPLACED, MEDIA_QUARANTINED, and 
   mediaAuditActions.has("MEDIA_UPLOADED") && mediaAuditActions.has("MEDIA_REPLACED") && mediaAuditActions.has("MEDIA_QUARANTINED") && mediaAuditActions.has("MEDIA_RESTORED"),
   `actions=${Array.from(mediaAuditActions).filter((a: any) => String(a).startsWith("MEDIA_")).join(",")}`);
 
+// 35. Phase 1 Gate 3: Typed settings, immutable version history, safe feature flags, and no-secrets posture.
+const publicSiteCfgBefore = await api("/api/v1/site-config");
+check("public /api/v1/site-config exposes only public-readable settings and public flags without auth",
+  publicSiteCfgBefore.status === 200 &&
+  publicSiteCfgBefore.json?.settings?.["site.closing_soon_window_days"] === 14 &&
+  publicSiteCfgBefore.json?.settings?.["editorial.default_trust_threshold_verified"] === undefined &&
+  publicSiteCfgBefore.json?.flags?.["ops.media_library_beta"] === undefined,
+  `status=${publicSiteCfgBefore.status}`);
+
+// Editor has settings:read (200) but is blocked from writing settings/flags (403)
+const editorSettingsRead = await api("/api/v1/admin/settings", { headers: { cookie: editorCookies } });
+const editorSettingsWriteBlocked = await api("/api/v1/admin/settings/site.closing_soon_window_days", {
+  method: "PATCH",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({ value: 5 }),
+});
+const editorFlagWriteBlocked = await api("/api/v1/admin/feature-flags/ui.closing_soon_strip", {
+  method: "PATCH",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({ enabled: false, rollout_mode: "off" }),
+});
+check("editor can read settings (200) but is blocked from mutating settings/flags (403)",
+  editorSettingsRead.status === 200 && editorSettingsWriteBlocked.status === 403 && editorFlagWriteBlocked.status === 403,
+  `read=${editorSettingsRead.status} setPatch=${editorSettingsWriteBlocked.status} flagPatch=${editorFlagWriteBlocked.status}`);
+
+// Administrator can update non-super-admin operational settings, but is blocked from requiresSuperAdmin settings
+await api(`/api/v1/admin/staff/${editorStaffRow?.id}/role/`, {
+  method: "PATCH",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ role: "administrator" }),
+});
+const adminRoleCookies = await loginEditor();
+const adminWindowPatch = await api("/api/v1/admin/settings/site.closing_soon_window_days", {
+  method: "PATCH",
+  headers: { cookie: adminRoleCookies, "content-type": "application/json" },
+  body: JSON.stringify({ value: 10, reason: "Administrator updates closing soon window", expected_version: 0 }),
+});
+const adminSuperSettingBlocked = await api("/api/v1/admin/settings/editorial.default_trust_threshold_verified", {
+  method: "PATCH",
+  headers: { cookie: adminRoleCookies, "content-type": "application/json" },
+  body: JSON.stringify({ value: 85 }),
+});
+check("administrator updates non-super-admin setting (200 v1) and is blocked from Super Admin editorial threshold (403)",
+  adminWindowPatch.status === 200 && adminWindowPatch.json?.setting?.version === 1 && adminSuperSettingBlocked.status === 403,
+  `patch=${adminWindowPatch.status} v=${adminWindowPatch.json?.setting?.version} superBlock=${adminSuperSettingBlocked.status}`);
+
+// Secret & validation guards block secret keys, secret values, and open redirect banner URLs
+const secretKeyBlocked = await api("/api/v1/admin/settings/JWT_SECRET", {
+  method: "PATCH",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ value: "attempt" }),
+});
+const secretValBlocked = await api("/api/v1/admin/settings/site.announcement_banner_text", {
+  method: "PATCH",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ value: "Leaked key re_1234567890abcdef123456" }),
+});
+const openRedirectBannerBlocked = await api("/api/v1/admin/settings/site.announcement_banner_href", {
+  method: "PATCH",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ value: "//evil.example/steal" }),
+});
+const arbitraryCreateBlocked = await api("/api/v1/admin/settings", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ key: "custom.unallowlisted", value: "x" }),
+});
+check("settings reject secret keys (400), secret values (400), external banner hrefs (400), and arbitrary keys (400)",
+  secretKeyBlocked.status === 400 && secretValBlocked.status === 400 && openRedirectBannerBlocked.status === 400 && arbitraryCreateBlocked.status === 400,
+  `key=${secretKeyBlocked.status} val=${secretValBlocked.status} href=${openRedirectBannerBlocked.status} post=${arbitraryCreateBlocked.status}`);
+
+// Super Admin updates closing_soon_window_days -> stale version conflict (409) -> rollback to v1 -> v3
+const superWindowV2 = await api("/api/v1/admin/settings/site.closing_soon_window_days", {
+  method: "PATCH",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ value: 5, reason: "Urgent 5-day highlight", expected_version: 1 }),
+});
+const staleVersionConflict = await api("/api/v1/admin/settings/site.closing_soon_window_days", {
+  method: "PATCH",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ value: 21, expected_version: 1 }),
+});
+const rollbackSettingV1 = await api("/api/v1/admin/settings/site.closing_soon_window_days/rollback", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ target_version: 1, expected_version: 2, reason: "Restore 10-day window" }),
+});
+const settingHistoryRes = await api("/api/v1/admin/settings/site.closing_soon_window_days/history", {
+  headers: { cookie: phaseBCookies },
+});
+const publicSiteCfgUpdated = await api("/api/v1/site-config");
+check("setting optimistic locking (409), immutable history (v3<-v1), and live /api/v1/site-config update work end-to-end",
+  superWindowV2.status === 200 &&
+  staleVersionConflict.status === 409 &&
+  rollbackSettingV1.status === 200 &&
+  rollbackSettingV1.json?.setting?.version === 3 &&
+  settingHistoryRes.json?.count === 3 &&
+  publicSiteCfgUpdated.json?.settings?.["site.closing_soon_window_days"] === 10,
+  `v2=${superWindowV2.status} conflict=${staleVersionConflict.status} rbV=${rollbackSettingV1.json?.setting?.version} live=${publicSiteCfgUpdated.json?.settings?.["site.closing_soon_window_days"]}`);
+
+// Feature flag staff_only scoping + rollback + integrations no-secret posture
+const flagStaffOnly = await api("/api/v1/admin/feature-flags/ui.closing_soon_strip", {
+  method: "PATCH",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ enabled: true, rollout_mode: "staff_only", reason: "Verify before public" }),
+});
+const anonSiteCfgFlag = await api("/api/v1/site-config");
+const staffSiteCfgFlag = await api("/api/v1/site-config", { headers: { cookie: phaseBCookies } });
+const flagRollback = await api("/api/v1/admin/feature-flags/ui.closing_soon_strip/rollback", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ target_version: 1, reason: "Keep staff_only via rollback" }),
+});
+const integrationsRes = await api("/api/v1/admin/integrations/status", { headers: { cookie: phaseBCookies } });
+const integrationsRaw = JSON.stringify(integrationsRes.json || {});
+check("feature flag staff_only gates anonymous vs staff site-config and integrations never expose secrets",
+  flagStaffOnly.status === 200 &&
+  anonSiteCfgFlag.json?.flags?.["ui.closing_soon_strip"] === false &&
+  staffSiteCfgFlag.json?.flags?.["ui.closing_soon_strip"] === true &&
+  flagRollback.status === 200 &&
+  integrationsRes.status === 200 &&
+  !integrationsRaw.includes(String(process.env.JWT_SECRET || "local-smoke-test")),
+  `flag=${flagStaffOnly.status} anon=${anonSiteCfgFlag.json?.flags?.["ui.closing_soon_strip"]} staff=${staffSiteCfgFlag.json?.flags?.["ui.closing_soon_strip"]} int=${integrationsRes.status}`);
+
+// Verify Gate 3 audit log actions were recorded
+const gate3AuditRes = await api("/api/v1/admin/audit-logs?page=1&page_size=50", { headers: { cookie: phaseBCookies } });
+const gate3Actions = new Set((gate3AuditRes.json?.results || []).map((r: any) => r.action));
+check("audit logs record SETTING_UPDATED, SETTING_ROLLED_BACK, FEATURE_FLAG_UPDATED, and FEATURE_FLAG_ROLLED_BACK",
+  gate3Actions.has("SETTING_UPDATED") &&
+  gate3Actions.has("SETTING_ROLLED_BACK") &&
+  gate3Actions.has("FEATURE_FLAG_UPDATED") &&
+  gate3Actions.has("FEATURE_FLAG_ROLLED_BACK"),
+  `actions=${Array.from(gate3Actions).filter((a: any) => String(a).startsWith("SETTING_") || String(a).startsWith("FEATURE_FLAG_")).join(",")}`);
+
 db.close();
 staticServer.close();
 try {
