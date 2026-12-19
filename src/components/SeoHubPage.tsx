@@ -44,7 +44,7 @@ const HUB_COPY = {
     checks: [
       "Check the professional licence or registration the advert asks for before you start.",
       "Confirm the state or local government eligibility rule. Some health adverts are only for indigenes.",
-      "Never pay for a form, screening slot or shortlist. Government recruitment is free.",
+      "Never pay for a form, screening slot or shortlist.",
     ],
     guideLabel: "Check how to know a job is real",
     guideSlug: null,
@@ -173,8 +173,11 @@ export function SeoHubPage({
           <div className="rounded-[18px] border border-border/70 bg-muted px-5 py-6 dark:bg-card sm:px-7">
             <h2 className="text-xl font-bold tracking-tight">Get the next advert early</h2>
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-              Create a free account to save this alert. Email sending has not started yet, so Telegram alerts continue.
+              Join Telegram for alerts now. Save a keyword alert here for when a matching advert opens.
             </p>
+            <Link to="/telegram" className="mt-2 inline-flex min-h-[44px] items-center text-sm font-semibold text-primary hover:underline underline-offset-4">
+              Telegram alerts <span aria-hidden="true" className="ml-1">›</span>
+            </Link>
             <div className="mt-5">
               <KeywordSubscriptionForm queryText={copy.alertKeyword} headline="" description="" />
             </div>

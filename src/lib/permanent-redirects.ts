@@ -13,6 +13,10 @@ export const PATH_REDIRECTS: Record<string, string> = {
   "/status": "/jobs",
   "/audit-log": "/",
   "/login": "/sign-in",
+  "/jobs/university": "/university-jobs",
+  "/jobs/healthcare": "/healthcare-jobs",
+  "/telegram-alerts": "/telegram",
+  "/about/shamsuddeen-yusuf": "/shamsuddeen",
   // Template/placeholder agency URLs that leaked into the crawl
   // (GSC: /agencies/$agencyShort). Never serve them again.
   "/agencies/$agencyShort": "/agencies",

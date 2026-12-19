@@ -284,7 +284,7 @@ function BlogIndexPage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredPosts.map((post) => {
+            {filteredPosts.map((post, index) => {
               const isTech = (post.category || "").toLowerCase().includes("tech");
               const categoryTag = isTech ? "Tech Guides" : "Recruitment Guides";
 
@@ -302,6 +302,7 @@ function BlogIndexPage() {
                       categoryDisplay={categoryTag}
                       variant="index"
                       title={post.title}
+                      priority={index < 3}
                       decorative
                     />
                   </div>

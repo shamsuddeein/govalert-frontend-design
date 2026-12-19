@@ -526,7 +526,7 @@ Before you send your documents anywhere, read this first. As at 19 December 2026
 - HND or degree in Engineering or Physical Sciences
 - Age 23 to 35
 - A NOGIC JQS profile is required
-- Evidence should be sent to applications@akktraining.ng
+- Evidence should be sent to applications@akktraining[.]ng
 - Claimed deadline: 15 January 2027, with training from February 2027
 
 ### What we checked on 19 December 2026
@@ -542,7 +542,7 @@ Real names on a flyer do not make the flyer real. Anybody can copy real names on
 ### What to do now
 
 1. Do not pay anybody for a slot. Real government and NNPC programmes do not sell slots.
-2. Do not send your NIN, bank details or BVN to applications@akktraining.ng, or to any email on the flyer.
+2. Do not send your NIN, bank details or BVN to applications@akktraining[.]ng, or to any email on the flyer.
 3. Wait for NNPC, NCDMB, NGIC or BrentexCPP to confirm the training on an official website or verified channel.
 4. Sign up for a free NNPC alert on RecruitmentAlert, so you hear it first if the training becomes real.
 
@@ -977,7 +977,7 @@ Last checked: 15 December 2026.`
     category: "tech",
     category_display: "Tech Guides",
     meta_description: "Step-by-step guide to building a simple Telegram bot with Python, Django REST Framework and PostgreSQL, BotFather setup, webhook handler, and channel posting.",
-    content: `I will show you how to build a simple Telegram bot with Python, Django REST Framework, and PostgreSQL.
+    content: `Job alerts only help if they reach people on time. This guide shows the bot pattern behind fast alerts, so you can build the same for your own community, or follow new verified jobs on our [latest jobs page](/jobs) and set a free job alert.
 
 This is the basic pattern we started with when setting up automated posts to our Telegram channel, @RecruitmentAlertch. It handles incoming \`/start\` and \`/help\` messages via a webhook, saves chat IDs in PostgreSQL, and posts new alerts to a channel.
 
@@ -1312,16 +1312,18 @@ Last checked: 15 December 2026.`
   {
     slug: "official-gov-ng-recruitment-portals-the-verified-list-for-2026",
     title: "Official Nigerian government recruitment portals for 2026",
-    excerpt: "Scammers copy government websites and change the address small-small. Twelve official portals checked for 2026, including non-.gov.ng exceptions like cdcfib.career and nnpcgroup.com.",
+    excerpt: "Scammers copy government websites and change the address small-small. Twelve official portals checked for 2026, including non-.gov.ng exceptions like recruitment.cdcfib.gov.ng and nnpcgroup.com.",
     date: "26 July 2026",
     published_date: "2026-07-26T10:00:00Z",
     author: "Shamsuddeen Yusuf",
     category: "recruitment",
     category_display: "Recruitment Guides",
     meta_description: "Scammers copy government websites and change the address small-small. Twelve official Nigerian agency portals checked for 2026.",
-    content: `Scammers copy government websites and change the address small-small, adding extra hyphens or swapping \`.gov.ng\` for \`.online\`, \`.site\`, or \`.com.ng\`.
+    content: `> Update, checked 19 December 2026: recruitment status changes fast. Any older list saying an agency is not recruiting is superseded where that employer has since opened applications, for example Nnamdi Azikiwe University, Awka (UNIZIK) with 381 roles closing 29 January 2027, and World Food Programme (WFP) Nigeria roles with the next closing date 27 December 2026 and others closing 31 December 2026. Always confirm the current status and closing date on the official portal of the employer before you apply.
 
-This page lists 12 official portals checked for 2026. Most Nigerian federal agencies use \`.gov.ng\`, while a few use their own official domains (like \`cdcfib.career\` and \`nnpcgroup.com\`). Both are marked clearly below.
+Scammers copy government websites and change the address small-small, adding extra hyphens or swapping \`.gov.ng\` for \`.online\`, \`.site\`, or \`.com.ng\`.
+
+This page lists 12 official portals checked for 2026. Most Nigerian federal agencies use \`.gov.ng\`, while a few use their own official domains (like \`recruitment.cdcfib.gov.ng\` and \`nnpcgroup.com\`). Both are marked clearly below.
 
 **Important:** HTTPS (the padlock icon in your browser) alone proves nothing. Fake sites use HTTPS too. Always read the actual domain name in the address bar.
 
@@ -1342,11 +1344,13 @@ This page lists 12 official portals checked for 2026. Most Nigerian federal agen
    - Note: Always check \`customs.gov.ng\` directly before trusting any WhatsApp link.
 
 4. **CDCFIB (NIS, NSCDC, NCoS & Federal Fire Service)**
-   - Official portal: [https://cdcfib.career](https://cdcfib.career)
+   - Official portal: [https://recruitment.cdcfib.gov.ng](https://recruitment.cdcfib.gov.ng)
    - Note: Non-\`.gov.ng\` exception: this is the joint board portal for Immigration, Civil Defence, Correctional Service, and Federal Fire Service.
 
 5. **National Drug Law Enforcement Agency (NDLEA)**
    - Official website: [https://www.ndlea.gov.ng](https://www.ndlea.gov.ng)
+   - Careers page: [https://www.ndlea.gov.ng/careers](https://www.ndlea.gov.ng/careers)
+   - Note: Real NDLEA recruitment appears on the careers page above. The late-2026 NDLEA drug test was for CDCFIB candidates, not NDLEA recruitment.
 
 ---
 
@@ -1359,9 +1363,11 @@ This page lists 12 official portals checked for 2026. Most Nigerian federal agen
 
 7. **Teachers' Registration Council of Nigeria (TRCN)**
    - Official website: [https://trcn.gov.ng](https://trcn.gov.ng)
+   - Note: TRCN registers and licences professional teachers. Confirm any vacancy or registration notice on trcn.gov.ng itself before applying or paying anything.
 
 8. **Universal Basic Education Commission (UBEC)**
    - Official website: [https://ubec.gov.ng](https://ubec.gov.ng)
+   - Note: UBEC coordinates funding and standards for primary and junior secondary schools. Confirm any vacancy on ubec.gov.ng itself before applying.
 
 ---
 
@@ -1380,12 +1386,13 @@ This page lists 12 official portals checked for 2026. Most Nigerian federal agen
 
 12. **Nigerian Ports Authority (NPA)**
     - Official website: [https://nigerianports.gov.ng](https://nigerianports.gov.ng)
+    - Note: NPA runs the seaports of Nigeria. Confirm any vacancy on nigerianports.gov.ng itself before applying.
 
 ---
 
 ### Need another agency?
 
-We keep 65 ministries, agencies, universities and employers in our [Agency Directory](/agencies). If you spot a broken link or a fake portal, [report it on our contact page](/contact).
+The 12 portals listed above are part of our wider [Agency Directory](/agencies) of ministries, agencies, universities and employers. If you spot a broken link or a fake portal, [report it on our contact page](/contact).
 
 ### Sources
 
@@ -1442,7 +1449,7 @@ Do not transfer money to any personal bank account, OPay, PalmPay, or third-part
 
 Real federal and state agencies announce recruitment through:
 
-- Their own \`.gov.ng\` website (or official domain like \`cdcfib.career\` or \`nnpcgroup.com\`).
+- Their own \`.gov.ng\` website (or official domain like \`recruitment.cdcfib.gov.ng\` or \`nnpcgroup.com\`).
 - National newspapers and Federal Character Commission notices.
 - Official social media accounts linked from their main website.
 

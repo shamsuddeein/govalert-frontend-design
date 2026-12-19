@@ -30,7 +30,7 @@ export function TermsOfServicePage() {
             Terms of Service
           </h1>
           <p className="mt-4 text-base sm:text-lg leading-relaxed text-muted-foreground">
-            Last Updated: December 15, 2026 · Terms governing the use of RecruitmentAlert.com.ng.
+            Last Updated: December 15, 2026 · Terms governing the use of RecruitmentAlert (recruitmentalert.com.ng).
           </p>
         </div>
 
@@ -38,7 +38,7 @@ export function TermsOfServicePage() {
           <div className="rounded-[16px] bg-muted/70 dark:bg-card border border-border/70 p-6">
             <h2 className="text-2xl font-bold tracking-tight text-foreground">Do not pay anybody</h2>
             <p className="mt-4 text-base leading-relaxed text-foreground">
-              <strong>Government recruitment in Nigeria is free.</strong> Real federal and state agencies do not ask for money, scratch cards, or bank transfers for job forms or shortlists. RecruitmentAlert.com.ng will never ask you to pay to see or apply for a job.
+              <strong>Government recruitment in Nigeria is free.</strong> Real federal and state agencies do not ask for money, scratch cards, or bank transfers for job forms or shortlists. RecruitmentAlert will never ask you to pay to see or apply for a job.
             </p>
           </div>
         </section>
@@ -67,7 +67,7 @@ export function TermsOfServicePage() {
         <section className="mt-10 border-t border-border pt-8">
           <h2 className="text-2xl font-bold tracking-tight text-foreground">3. Acceptable Use Policy</h2>
           <p className="mt-4 text-base leading-relaxed text-foreground">
-            You agree to use RecruitmentAlert.com.ng for legitimate job discovery and research. You must not:
+            You agree to use RecruitmentAlert for legitimate job discovery and research. You must not:
           </p>
           <ul className="mt-4 list-disc space-y-2.5 pl-5 text-base leading-relaxed text-muted-foreground">
             <li>Attempt to scrape, overload, or compromise our alert distribution system.</li>
@@ -79,7 +79,7 @@ export function TermsOfServicePage() {
         <section className="mt-10 border-t border-border pt-8">
           <h2 className="text-2xl font-bold tracking-tight text-foreground">4. Limitation of Liability</h2>
           <p className="mt-4 text-base leading-relaxed text-foreground">
-            RecruitmentAlert.com.ng provides recruitment summaries &quot;as is&quot; without warranties of any kind. In no event shall RecruitmentAlert or its operators be liable for any decision made or action taken by an applicant in reliance upon external websites or employer notices.
+            RecruitmentAlert provides recruitment summaries &quot;as is&quot; without warranties of any kind. In no event shall RecruitmentAlert or its operators be liable for any decision made or action taken by an applicant in reliance upon external websites or employer notices.
           </p>
         </section>
 

@@ -41,21 +41,86 @@ function slugPart(value: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
+// Dirty state values found in the seed/database mapped to the canonical
+// state name shown in filters. Cities (Ibadan, Yola) and typos (Jigwa,
+// Ogu, Plataeu) must never appear as their own "state" in the UI, and
+// every FCT spelling collapses to one entry.
+const STATE_ALIASES: Record<string, string> = {
+  fct: "FCT Abuja",
+  "fct abuja": "FCT Abuja",
+  abuja: "FCT Abuja",
+  "federal capital territory": "FCT Abuja",
+  "federal capital territory abuja": "FCT Abuja",
+  ibadan: "Oyo",
+  yola: "Adamawa",
+  jigwa: "Jigawa",
+  ogu: "Ogun",
+  plataeu: "Plateau",
+};
+
+function cleanedStateName(state?: string | null): string {
+  return String(state || "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .replace(/\s+state$/i, "")
+    .trim();
+}
+
+/**
+ * Canonical display name for a (possibly dirty) state value, e.g.
+ * "Federal Capital Territory" -> "FCT Abuja", "Ibadan" -> "Oyo",
+ * "Plataeu" -> "Plateau", "lagos state" -> "Lagos". Empty in, empty out.
+ */
+export function normalizeInstitutionState(state?: string | null): string {
+  const cleaned = cleanedStateName(state);
+  if (!cleaned) return "";
+  const alias = STATE_ALIASES[cleaned.toLowerCase()];
+  if (alias) return alias;
+  return cleaned
+    .toLowerCase()
+    .split(" ")
+    .map((word) => (word ? word[0].toUpperCase() + word.slice(1) : word))
+    .join(" ");
+}
+
+/** Deduped, sorted canonical state names for a filter dropdown. */
+export function normalizeInstitutionStates(
+  states: Iterable<string | null | undefined>,
+): string[] {
+  const set = new Set<string>();
+  for (const state of states) {
+    const canonical = normalizeInstitutionState(state);
+    if (canonical) set.add(canonical);
+  }
+  return Array.from(set).sort((a, b) => a.localeCompare(b));
+}
+
+/**
+ * Every raw (lowercase) database spelling that maps to the same canonical
+ * state as `state`, so a filter for "Oyo" also matches rows stored as
+ * "Ibadan" and a filter for "FCT Abuja" matches all FCT spellings.
+ */
+export function institutionStateQueryVariants(state?: string | null): string[] {
+  const canonical = normalizeInstitutionState(state);
+  if (!canonical) return [];
+  const variants = new Set<string>([canonical.toLowerCase()]);
+  for (const [raw, target] of Object.entries(STATE_ALIASES)) {
+    if (target === canonical) variants.add(raw);
+  }
+  // Rows are sometimes stored with a " State" suffix ("Lagos State").
+  variants.add(`${canonical.toLowerCase()} state`);
+  return Array.from(variants);
+}
+
 /**
  * Normalises Nigerian state names for consistent comparison and filtering
  * (e.g., FCT / FCT Abuja / Federal Capital Territory -> "fct").
  */
 export function normalizeStateKey(state?: string | null): string {
-  const cleaned = String(state || "")
-    .toLowerCase()
-    .replace(/\bstate\b/g, "")
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-  if (!cleaned) return "";
-  if (cleaned === "fct" || cleaned === "fct abuja" || cleaned === "abuja" || cleaned === "federal capital territory") {
-    return "fct";
-  }
-  return cleaned.replace(/\s+/g, "-");
+  const canonical = normalizeInstitutionState(state);
+  if (!canonical) return "";
+  if (canonical === "FCT Abuja") return "fct";
+  return canonical.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 }
 
 /**

@@ -143,7 +143,7 @@ function AgenciesIndexPage() {
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25 font-sans">
       <SeoHead
         title="Nigerian Government Recruitment Portals | RecruitmentAlert"
-        description="Official portal addresses for Nigerian federal and state agencies. Always apply on the agency's official site, government recruitment is free."
+        description="Official portal addresses for Nigerian agencies and employers. Always apply on the employer's official site and never pay anybody."
         canonicalUrl="/agencies"
         jsonLd={[breadcrumbSchema, itemListSchema]}
       />
@@ -335,11 +335,9 @@ function AgenciesIndexPage() {
                           <h2 className="text-lg font-bold text-foreground font-sans leading-snug group-hover:text-primary transition-colors">
                             {agency.name}
                           </h2>
-                          {((profileDesc && profileDesc.toLowerCase() !== agency.name.toLowerCase()) || agency.category) && (
-                            <p className="mt-1.5 text-xs text-muted-foreground line-clamp-2 leading-relaxed font-sans">
-                              {profileDesc && profileDesc.toLowerCase() !== agency.name.toLowerCase() ? profileDesc : `${agency.category} employer in the RecruitmentAlert directory.`}
-                            </p>
-                          )}
+                          <p className="mt-1.5 text-xs text-muted-foreground line-clamp-2 leading-relaxed font-sans">
+                            {profileDesc && profileDesc.toLowerCase() !== agency.name.toLowerCase() ? profileDesc : `${agency.category || "Employer"} in the RecruitmentAlert directory. Open jobs and closing dates are posted here when announced.`}
+                          </p>
                         </div>
 
                         <p className="text-[13px] font-sans">

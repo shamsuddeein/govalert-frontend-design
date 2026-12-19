@@ -179,7 +179,8 @@ function AgencyProfilePage() {
     description: agency.description,
   });
 
-  const openJobs = allJobs.filter((job) => !isJobClosed(job.status === "new" ? "verified" : job.status, job.closingDate));
+  const openJobs = allJobs.filter((job) => job.status === "verified" && !isJobClosed(job.status, job.closingDate));
+  const unconfirmedJobs = allJobs.filter((job) => job.status !== "verified" && !isJobClosed(job.status, job.closingDate));
   const closedJobs = allJobs.filter((job) => isJobClosed(job.status === "new" ? "verified" : job.status, job.closingDate));
 
   const isRecruiting = openJobs.length > 0;
@@ -199,6 +200,8 @@ function AgencyProfilePage() {
   });
   const soonestOpen = openJobs[0];
   const soonestClosing = soonestOpen ? closingLabel(soonestOpen.closingDate, soonestOpen.deadline) : "";
+  const closingDates = [...new Set(openJobs.map((j) => closingLabel(j.closingDate, j.deadline)).filter(Boolean))];
+  const closingRange = closingDates.length > 1 ? `Next closing ${closingDates[0]}, others close ${closingDates[closingDates.length - 1]}.` : soonestClosing ? `Closes ${soonestClosing}.` : "";
   const isNbPrivateFree =
     (agency.slug || "").toLowerCase() === "nigerian-breweries" ||
     advertStatesApplicationFree(agency.description);
@@ -222,8 +225,10 @@ function AgencyProfilePage() {
     ? institution.kind === "private-university"
       ? `${agency.name} is a private university, not a government job.${soonestClosing ? ` Closes ${soonestClosing}.` : ""} Follow the application steps on the job page below.`
       : institution.kind === "private-company"
-        ? `${agency.name} is a private company, not a government job.${soonestClosing ? ` Closes ${soonestClosing}.` : ""} Apply on their official careers page.`
-        : `Yes, ${agency.acronym} is recruiting.${soonestClosing ? ` Closes ${soonestClosing}.` : ""} Apply only through the official link on the job page, not through anybody's WhatsApp number.`
+        ? `${agency.name} is a private company, not a government job. ${closingRange} Apply on their official careers page.`
+        : institution.kind === "international"
+          ? `${agency.name} is an international organisation, not a Nigerian government agency. ${closingRange} Apply only through the official link on the job page below.`
+        : `Yes, ${agency.acronym} is recruiting. ${closingRange} Apply only through the official link on the job page, not through anybody's WhatsApp number.`
     : institution.kind === "private-university"
       ? `Not on RecruitmentAlert. ${agency.name} is a private university, not a government job. No open job is listed here right now.`
       : institution.kind === "private-company"
@@ -231,12 +236,12 @@ function AgencyProfilePage() {
         : `Not on RecruitmentAlert. We have no opening to show you today. That is not the same as saying they will never recruit, nothing official has reached us yet.`;
 
   const whatToDoNow = registrationPaused
-    ? `Sign up below to save this agency keyword, and follow Telegram alerts. Email sending has not started yet; Telegram alerts continue.`
+    ? `Join Telegram for alerts now, and sign up below to save this agency keyword.`
     : applicationsOpen || isRecruiting
       ? ""
       : effectivePortalUrl
-        ? `Sign up below to save this agency keyword. Email sending has not started yet; Telegram alerts continue. Check ${effectivePortalHostname} yourself from time to time.`
-        : `Sign up below to save this agency keyword. Email sending has not started yet; Telegram alerts continue.`;
+        ? `Join Telegram for alerts now, and sign up below to save this agency keyword. Check ${effectivePortalHostname} yourself from time to time.`
+        : `Join Telegram for alerts now, and sign up below to save this agency keyword.`;
 
   const freeAnswer = statusUpdate?.feeAnswer
     ? statusUpdate.feeAnswer
@@ -246,7 +251,9 @@ function AgencyProfilePage() {
         ? isNbPrivateFree
           ? `${agency.name} is a private company, not a government job. Application is free on the official careers page. Never pay anybody for this application.`
           : `${agency.name} is a private company, not a government job. Apply only on the official careers page and do not pay any third party.`
-        : "Do not pay anybody. Government recruitment is free. If somebody asks for money for a form, a slot or a shortlist, it is a scam. Walk away.";
+        : institution.kind === "international"
+          ? `${agency.name} is an international organisation, not a Nigerian government agency. Applying through its official careers page is free. Never pay anybody for a form, a slot or a shortlist.`
+          : "Do not pay anybody. Government recruitment is free. If somebody asks for money for a form, a slot or a shortlist, it is a scam. Walk away.";
 
   const candidateHub = Boolean(statusUpdate?.candidateHub);
   const pageTitle = statusUpdate?.seoTitle
@@ -338,8 +345,10 @@ function AgencyProfilePage() {
             alt={statusUpdate.coverAlt || `${agency.acronym} portal guide`}
             width={1200}
             height={600}
-            className="mt-6 aspect-[2/1] w-full rounded-[16px] border border-border/70 object-cover"
+            className="mt-6 aspect-[2/1] w-full rounded-[16px] border border-border/70 bg-muted/60 object-cover"
             loading="eager"
+            fetchPriority="high"
+            decoding="async"
           />
         )}
 
@@ -446,6 +455,7 @@ function AgencyProfilePage() {
           ) : (
             <div className="mt-4 rounded-[16px] bg-muted/70 dark:bg-card border border-border/70 px-5 py-5 sm:px-6">
               <p className="text-[15px] leading-relaxed text-muted-foreground">{statusAnswer}</p>
+              <p className="mt-2 text-[13px] text-muted-foreground">Checked 19 December 2026{effectivePortalHostname ? <> · Official portal: <span className="font-semibold text-foreground">{effectivePortalHostname}</span></> : null}</p>
               {statusUpdate && (
                 <div className="mt-4 space-y-3 text-[15px] leading-relaxed text-muted-foreground">
                   <p><span className="font-bold text-foreground">{statusUpdate.headline}</span> <span>{statusUpdate.checkedLabel}.</span></p>
@@ -470,7 +480,7 @@ function AgencyProfilePage() {
         {/* ACTIVE RECRUITMENTS — strictly openJobs only */}
         <section>
           <h2 className="text-[22px] font-bold tracking-tight text-foreground">
-            {candidateHub ? `${agency.acronym} candidate alerts` : registrationPaused ? "Listed roles, registration not yet open" : "Active Recruitments"}{openJobs.length > 0 ? ` (${openJobs.length})` : ""}
+            {candidateHub ? `${agency.acronym} candidate alerts` : registrationPaused ? "Listed roles, registration not yet open" : openJobs.length > 0 ? "Active Recruitments" : `Get ${agency.acronym} alerts`}{openJobs.length > 0 ? ` (${openJobs.length})` : ""}
           </h2>
           {openJobs.length > 0 ? (
             <div className="mt-3 flex flex-col divide-y divide-border border-t border-b border-border">
@@ -516,10 +526,10 @@ function AgencyProfilePage() {
                 </h3>
                 <p className="text-[14px] text-muted-foreground">
                   {candidateHub
-                    ? "Save JAMB to get candidate updates on registration, CAPS, admission and result. Email sending has not started yet; Telegram alerts continue."
+                    ? "Join Telegram for candidate updates on registration, CAPS, admission and result, and save JAMB below."
                     : applicationsOpen
                       ? `${statusUpdate?.headline} Apply only on the official portal in the status above. You can also save this agency for future alerts.`
-                      : "Create a free account to save this agency. Email sending has not started yet; Telegram alerts continue."}
+                      : "Join Telegram for alerts now. Create a free account to save this agency keyword."}
                 </p>
               </div>
               <KeywordSubscriptionForm queryText={agency.acronym} headline="" description="" />
@@ -532,7 +542,7 @@ function AgencyProfilePage() {
             <h3 className="text-[17px] font-semibold text-foreground">Get an alert when {agency.acronym} registration opens</h3>
             <p className="mt-1 mb-4 text-[14px] leading-relaxed text-muted-foreground">
               Prepare your documents now. Sign up free to save this keyword, and follow Telegram alerts.
-              Email sending has not started yet; Telegram alerts continue.
+              Join Telegram for alerts now.
             </p>
             <KeywordSubscriptionForm queryText={agency.acronym} headline="" description="" />
           </div>
@@ -599,6 +609,9 @@ function AgencyProfilePage() {
                 </Link>
               </>
             )}
+            <a href="https://t.me/RecruitmentAlertch" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline underline-offset-4">
+              Telegram alerts <span aria-hidden="true">›</span>
+            </a>
             <Link to="/agencies" className="text-primary hover:underline underline-offset-4">
               Other agencies and portals <span aria-hidden="true">›</span>
             </Link>
@@ -651,6 +664,27 @@ function AgencyProfilePage() {
             ))}
           </dl>
         </section>
+
+        {unconfirmedJobs.length > 0 && (
+          <>
+            <Divider />
+            <section>
+              <h2 className="text-[20px] font-bold tracking-tight text-foreground">Check the source first ({unconfirmedJobs.length})</h2>
+              <p className="mt-1 text-sm text-muted-foreground">We have not confirmed these from the official source yet, so they are not counted as open. Confirm on the official portal before you apply, and never pay anybody.</p>
+              <div className="mt-4 flex flex-col divide-y divide-border border-t border-b border-border">
+                {unconfirmedJobs.map((job) => (
+                  <Link key={job.id} to="/jobs/$jobId" params={{ jobId: jobSlug(job.title, job.id) }} className="group flex flex-col justify-between py-5 cursor-pointer md:flex-row md:items-center gap-3">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-3 mb-2"><div className="font-mono text-[11px] text-muted-foreground uppercase">REF: {job.id}</div><StatusBadge status={job.status} /></div>
+                      <h3 className="text-[17px] font-semibold leading-snug group-hover:text-primary group-hover:underline underline-offset-4">{job.title}</h3>
+                    </div>
+                    <div className="shrink-0 md:text-right"><div className="text-[11px] uppercase tracking-wide text-muted-foreground">Closing date</div><div className="mt-1 text-[15px] font-bold">{closingLabel(job.closingDate, job.deadline)}</div></div>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          </>
+        )}
 
         {/* PAST / CLOSED RECRUITMENTS — separated cleanly from active openings */}
         {closedJobs.length > 0 && (

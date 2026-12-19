@@ -4,7 +4,7 @@
  * never contradict the verified advert body.
  */
 
-export type InstitutionKind = "private-university" | "private-company" | "government";
+export type InstitutionKind = "private-university" | "private-company" | "international" | "government";
 
 export interface InstitutionInfo {
   isPrivate: boolean;
@@ -110,6 +110,14 @@ export function classifyInstitution(input: {
 
   if (isPrivateUni) {
     return { isPrivate: true, kind: "private-university", label: "Private university" };
+  }
+
+  const isInternational =
+    /^(wfp|unicef|unops|unfpa|undp|unhcr|who|ilo|iom|ipa)$/i.test(acronym) ||
+    /\b(world food programme|united nations|unicef|innovations for poverty action)\b/i.test(name) ||
+    /\binternational (?:organisation|organization|ngo|non-governmental)\b/i.test(combined);
+  if (isInternational) {
+    return { isPrivate: true, kind: "international", label: "International organisation" };
   }
 
   const isPrivateCompany =

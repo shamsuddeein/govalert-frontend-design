@@ -3,6 +3,8 @@ import { blogCover } from "../lib/blogCovers";
 // Blog cover visual for the blog index and article pages.
 // Respects natural aspect ratios so 3:1 (1200x400) panoramic editorial
 // covers never slice subjects' faces inside 16:9 cards or 2:1 headers.
+// A muted placeholder with the title initial sits behind the image, so a
+// pending/failed cover never leaves a blank box.
 export function BlogCover({
   categoryDisplay,
   coverImage,
@@ -10,6 +12,7 @@ export function BlogCover({
   variant = "article",
   title,
   decorative = false,
+  priority = false,
 }: {
   categoryDisplay: string;
   coverImage?: string | null;
@@ -17,29 +20,37 @@ export function BlogCover({
   variant?: "article" | "index";
   title?: string;
   decorative?: boolean;
+  /** Eager-load with high fetch priority (article hero / first index cards). */
+  priority?: boolean;
 }) {
   const url = (coverImage || "").trim();
   const meta = slug ? blogCover(slug) : null;
   const imgWidth = meta?.width ?? 1200;
   const imgHeight = meta?.height ?? 600;
   const isPanoramic = imgWidth / imgHeight >= 2.4;
+  const initial = (title || categoryDisplay || "R").trim().charAt(0).toUpperCase() || "R";
+  const eager = priority || variant === "article";
 
   if (url) {
     if (variant === "index") {
       return (
-        <div className="w-full aspect-[16/9] overflow-hidden rounded-[14px] border border-border bg-[#f8f9fa] dark:bg-white/[0.06] flex items-center justify-center">
+        <div className="relative w-full aspect-[16/9] overflow-hidden rounded-[14px] border border-border bg-muted dark:bg-white/[0.06] flex items-center justify-center">
+          <span aria-hidden="true" className="absolute inset-0 grid place-items-center text-4xl font-bold text-muted-foreground/40">
+            {initial}
+          </span>
           <img
             src={url}
             alt={decorative ? "" : title || `${categoryDisplay} article illustration`}
             aria-hidden={decorative ? "true" : undefined}
             width={imgWidth}
             height={imgHeight}
-            loading="lazy"
+            loading={eager ? "eager" : "lazy"}
+            fetchPriority={priority ? "high" : undefined}
             decoding="async"
             className={
               isPanoramic
-                ? "w-full h-full object-contain p-1.5"
-                : "w-full h-full object-cover"
+                ? "relative z-10 w-full h-full object-contain p-1.5 bg-[#f8f9fa] dark:bg-white/[0.06]"
+                : "relative z-10 w-full h-full object-cover bg-[#f8f9fa] dark:bg-white/[0.06]"
             }
           />
         </div>
@@ -48,10 +59,13 @@ export function BlogCover({
 
     return (
       <div
-        className={`w-full overflow-hidden rounded-[16px] border border-border bg-[#f8f9fa] dark:bg-white/[0.06] ${
+        className={`relative w-full overflow-hidden rounded-[16px] border border-border bg-muted dark:bg-white/[0.06] ${
           isPanoramic ? "aspect-[3/1]" : "aspect-[2/1]"
         }`}
       >
+        <span aria-hidden="true" className="absolute inset-0 grid place-items-center text-5xl font-bold text-muted-foreground/40">
+          {initial}
+        </span>
         <img
           src={url}
           alt={decorative ? "" : title || `${categoryDisplay} article illustration`}
@@ -59,8 +73,9 @@ export function BlogCover({
           width={imgWidth}
           height={imgHeight}
           loading="eager"
+          fetchPriority="high"
           decoding="async"
-          className="w-full h-full object-cover"
+          className="relative z-10 w-full h-full object-cover bg-[#f8f9fa] dark:bg-white/[0.06]"
         />
       </div>
     );

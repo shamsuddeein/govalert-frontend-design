@@ -118,13 +118,31 @@ function ShamsuddeenProfilePage() {
             </a>
           </div>
         </section>
-        <section className="border-t border-border pt-8">
-          <Link
-            to="/about"
-            className="inline-flex min-h-[44px] items-center text-sm text-primary hover:underline underline-offset-4 font-semibold"
-          >
-            <span aria-hidden="true" className="mr-1">‹</span> About RecruitmentAlert
-          </Link>
+        <section className="border-t border-border pt-8 space-y-3.5">
+          <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground font-sans">
+            RecruitmentAlert
+          </h2>
+          <p className="text-sm sm:text-base text-muted-foreground leading-relaxed max-w-2xl">
+            RecruitmentAlert posts Nigerian federal and state recruitment alerts, each linked to its official source.
+          </p>
+          <div className="flex flex-col divide-y divide-border border-t border-b border-border">
+            {([
+              { to: "/jobs", label: "See open jobs" },
+              { to: "/agencies", label: "Agency recruitment status" },
+              { to: "/telegram", label: "Telegram alerts" },
+              { to: "/blog", label: "Guides: how to apply, and how to avoid scams" },
+              { to: "/about", label: "About RecruitmentAlert" },
+            ] as const).map((item) => (
+              <Link
+                key={item.to}
+                to={item.to}
+                className="flex min-h-[52px] items-center justify-between gap-4 py-3 text-sm font-semibold text-foreground hover:text-primary hover:underline underline-offset-4"
+              >
+                <span>{item.label}</span>
+                <span aria-hidden="true" className="text-primary">›</span>
+              </Link>
+            ))}
+          </div>
         </section>
       </main>
       <Footer />

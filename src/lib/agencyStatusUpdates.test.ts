@@ -75,6 +75,23 @@ describe("getAgencyStatusUpdate", () => {
     expect(update?.feeAnswer).not.toContain("Government recruitment is free");
   });
 
+  it("aligns WFP and UNIZIK status and uses employer-specific fee wording for UN and NGO employers", () => {
+    const wfp = getAgencyStatusUpdate("wfp");
+    expect(wfp?.headline).toContain("27 Dec 2026");
+    expect(wfp?.headline).toContain("31 Dec 2026");
+    expect(wfp?.applicationsOpen).toBe(true);
+    const unizik = getAgencyStatusUpdate("unizik");
+    expect(unizik?.headline).toContain("381 roles");
+    expect(unizik?.headline).toContain("29 Jan 2027");
+    expect(unizik?.applicationsOpen).toBe(true);
+    for (const slug of ["wfp", "unicef", "unops", "ipa"]) {
+      const update = getAgencyStatusUpdate(slug);
+      expect(update?.feeAnswer).toContain("is free. Never pay anybody");
+      expect(update?.feeAnswer).not.toContain("Government recruitment is free");
+    }
+    expect(getAgencyStatusUpdate("nda")?.feeAnswer).not.toMatch(/^No\./);
+  });
+
   it("links related checked status pages without self-links", () => {
     const links = getRelatedAgencyStatusLinks("cdcfib");
     expect(links.map((l) => l.slug)).toEqual(["nis", "nscdc", "ffs", "ncos"]);
