@@ -23,6 +23,188 @@ export interface BlogPost {
 
 export const blogPosts: BlogPost[] = [
   {
+    slug: "kaduna-subeb-recruitment-2026-opens-21-december",
+    title: "Kaduna SUBEB recruitment 2026: opens 21 December, closes 3 January",
+    excerpt: "Kaduna SUBEB recruitment is not yet open. The official portal opens Monday 21 December 2026 at 12:00 a.m. and closes Sunday 3 January 2027 at 11:59 p.m. Prepare your documents now.",
+    date: "19 December 2026",
+    published_date: "2026-12-19T09:12:00Z",
+    author: "Shamsuddeen Yusuf",
+    category: "recruitment",
+    category_display: "Recruitment Guides",
+    meta_description: "Kaduna SUBEB recruitment 2026 opens 21 December 2026 and closes 3 January 2027. Assistant Education Officer, Education Officer II and Education Officer I requirements. Official portal.",
+    content: `Kaduna SUBEB recruitment is coming, but it is not yet open.
+
+We checked the official portal on 19 December 2026. Do not apply on any other website before the opening date.
+
+### Dates to remember
+
+- Opens: Monday 21 December 2026 at 12:00 a.m.
+- Closes: Sunday 3 January 2027 at 11:59 p.m.
+- Application window: 14 days.
+
+We are not publishing a vacancy number. The official information we checked did not give us a confirmed number of vacancies, so do not trust a number shared on social media.
+
+### Positions and requirements
+
+**Assistant Education Officer, GL07**
+
+- NCE.
+- Below 35 years.
+- Computer knowledge.
+- TRCN is an advantage.
+- NYSC was not listed for this position in the information we checked.
+
+**Education Officer II, GL08**
+
+- B.Ed.
+- NYSC.
+
+**Education Officer I, GL09**
+
+- M.Ed.
+- NYSC.
+
+### Prepare your documents now
+
+Keep these ready before the portal opens:
+
+1. Your NCE, B.Ed. or M.Ed. certificate, based on the position you want.
+2. Your NYSC certificate if you are applying for GL08 or GL09.
+3. Your TRCN certificate if you have it and you are applying for GL07.
+4. Evidence of computer knowledge if you have it.
+5. A valid means of identification.
+6. Your correct phone number and email address.
+
+This is a preparation list. Follow the exact document instructions on the official portal when it opens.
+
+### Warning
+
+Application is free. Do not pay anybody for a slot, form, shortlist or posting. Anybody asking for money is not helping you.
+
+Wait for Monday 21 December 2026, then apply only through the official portal below.
+
+### Official portal
+
+- [https://portal.subeb.kdsg.gov.ng](https://portal.subeb.kdsg.gov.ng)`,
+  },
+  {
+    slug: "nigerian-army-92rri-final-list-training-date-status-2026",
+    title: "Nigerian Army 92RRI final list and training date: status checked 19 December 2026",
+    excerpt: "92RRI screening held from 17 November to 1 December 2026. We found no official final list or training date on 19 December 2026, so do not travel on a forwarded notice.",
+    date: "19 December 2026",
+    published_date: "2026-12-19T09:13:00Z",
+    author: "Shamsuddeen Yusuf",
+    category: "recruitment",
+    category_display: "Recruitment Guides",
+    meta_description: "Nigerian Army 92RRI final list and training date status checked 19 December 2026. Screening was 17 November to 1 December 2026. No official final list or training date found.",
+    content: `Many 92RRI candidates are asking for the final list and training date. Here is the truth we checked on 19 December 2026.
+
+### Status today
+
+- Screening held from 17 November to 1 December 2026.
+- The official recruitment portal is recruit.army.mil.ng.
+- We found no official final list on 19 December 2026.
+- We found no official training date on 19 December 2026.
+
+That means a final list or training date shared on WhatsApp, Facebook or a blog is not confirmed until the Nigerian Army publishes it officially.
+
+### What to do now
+
+1. Keep your screening documents and identification together.
+2. Keep the phone number and email you used active.
+3. Check only the official portal below for the final list and training instructions.
+4. Do not travel for training based on a forwarded notice.
+5. Sign up for a free Army alert on RecruitmentAlert.
+
+### Warning
+
+Nigerian Army recruitment is free. Do not pay anybody for final list, training slot or posting.
+
+### Official portal
+
+- [https://recruit.army.mil.ng](https://recruit.army.mil.ng)`,
+  },
+  {
+    slug: "nigeria-customs-recruitment-second-batch-status-2026",
+    title: "Nigeria Customs recruitment second batch: status checked 19 December 2026",
+    excerpt: "The ASC II final list came out in July 2026 and screening held on 31 August 2026 in Gwagwalada. We found no second batch list, date or new advert on 19 December 2026.",
+    date: "19 December 2026",
+    published_date: "2026-12-19T09:14:00Z",
+    author: "Shamsuddeen Yusuf",
+    category: "recruitment",
+    category_display: "Recruitment Guides",
+    meta_description: "Nigeria Customs recruitment second batch status checked 19 December 2026. ASC II final list was in July 2026. No second batch list, date or new advert found on customs.gov.ng.",
+    content: `Many applicants are asking about Nigeria Customs recruitment second batch. Here is the truth we checked on 19 December 2026.
+
+### Status today
+
+- The ASC II final list came out in July 2026.
+- Screening held on 31 August 2026 in Gwagwalada.
+- We checked customs.gov.ng on 19 December 2026.
+- We found no second batch list.
+- We found no second batch date.
+- We found no new recruitment advert.
+
+That means any second batch list or date shared on WhatsApp, Facebook or a blog is not confirmed until Nigeria Customs Service publishes it officially.
+
+### What to do now
+
+1. Keep your application documents and identification together.
+2. Keep the phone number and email you used active.
+3. Check only the official website below for a new advert or list.
+4. Do not pay anybody for second batch, screening or appointment.
+5. Sign up for a free Customs alert on RecruitmentAlert.
+
+### Warning
+
+Nigeria Customs recruitment is free. Anybody asking for money for a slot or appointment letter is not helping you.
+
+### Official website
+
+- [https://customs.gov.ng](https://customs.gov.ng)`,
+  },
+  {
+    slug: "frsc-recruitment-shortlist-training-status-2026",
+    title: "FRSC recruitment shortlist and training: status checked 19 December 2026",
+    excerpt: "The FRSC recruitment portal is closed and existing applicants have been contacted. We found no official final list, training date, appointment notice or new advert on 19 December 2026.",
+    date: "19 December 2026",
+    published_date: "2026-12-19T09:15:00Z",
+    author: "Shamsuddeen Yusuf",
+    category: "recruitment",
+    category_display: "Recruitment Guides",
+    meta_description: "FRSC recruitment shortlist, training and appointment status checked 19 December 2026. Portal closed. No official final list, training date or new advert found.",
+    content: `Many FRSC applicants are asking for shortlist, training and appointment updates. Here is the truth we checked on 19 December 2026.
+
+### Status today
+
+- The FRSC recruitment portal is closed.
+- Existing applicants have been contacted.
+- We checked recruitment.frsc.gov.ng on 19 December 2026.
+- We found no official final list.
+- We found no official training date.
+- We found no official appointment notice.
+- We found no new recruitment advert.
+
+That means any final list, training date or appointment notice shared on WhatsApp, Facebook or a blog is not confirmed until FRSC publishes it officially.
+
+### What to do now
+
+1. Keep your application documents and identification together.
+2. Keep the phone number and email you used active.
+3. Check only the official portal below for updates.
+4. Do not travel for training based on a forwarded notice.
+5. Sign up for a free FRSC alert on RecruitmentAlert.
+
+### Warning
+
+FRSC recruitment is free. Do not pay anybody for shortlist, training slot or appointment letter.
+
+### Official portal
+
+- [https://recruitment.frsc.gov.ng](https://recruitment.frsc.gov.ng)`,
+  },
+
+  {
     slug: "inec-ad-hoc-staff-training-shortlist-status-2026",
     title: "INEC ad-hoc staff training and shortlist: status checked 19 December 2026",
     excerpt: "INECPRES registration is closed. Registered applicants can log in for their acknowledgement slip. We found no official INEC training timetable on 19 December 2026, so do not travel on a WhatsApp date.",

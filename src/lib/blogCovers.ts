@@ -30,6 +30,11 @@
 // are registered and map to the same cover file.
 
 const BLOG_COVERS: Record<string, { file: string; width: number; height: number }> = {
+  "kaduna-subeb-recruitment-2026-opens-21-december": { file: "kaduna-subeb-recruitment-2026-opens-21-december.svg", width: 1200, height: 600 },
+  "nigerian-army-92rri-final-list-training-date-status-2026": { file: "nigerian-army-92rri-final-list-training-date-status-2026.svg", width: 1200, height: 600 },
+  "nigeria-customs-recruitment-second-batch-status-2026": { file: "nigeria-customs-recruitment-second-batch-status-2026.svg", width: 1200, height: 600 },
+  "frsc-recruitment-shortlist-training-status-2026": { file: "frsc-recruitment-shortlist-training-status-2026.svg", width: 1200, height: 600 },
+
   "inec-ad-hoc-staff-training-shortlist-status-2026": { file: "inec-ad-hoc-staff-training-shortlist-status-2026.svg", width: 1200, height: 600 },
   "efcc-recruitment-shortlist-status-2026": { file: "efcc-recruitment-shortlist-status-2026.svg", width: 1200, height: 600 },
   "police-constables-training-date-status-2026": { file: "police-constables-training-date-status-2026.svg", width: 1200, height: 600 },
