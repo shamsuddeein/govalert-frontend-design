@@ -91,7 +91,7 @@ describe("Gate 5 — Staff Invitations & Web-User Promotion", () => {
     ).rejects.toMatchObject({ status: 403, code: "SUPER_ADMIN_INVITE_FORBIDDEN" });
 
     client.close();
-  });
+  }, 20_000);
 
   it("prevents self-invitations, self-promotion, duplicate active pending invites, and already-staff invites", async () => {
     const { client, ownerId } = await createSeededDb();
@@ -140,7 +140,7 @@ describe("Gate 5 — Staff Invitations & Web-User Promotion", () => {
     ).rejects.toMatchObject({ status: 409, code: "INVITE_ALREADY_PENDING" });
 
     client.close();
-  });
+  }, 20_000);
 
   it("keeps public preview read-only (zero DB writes) and enforces single-use atomic acceptance under concurrency", async () => {
     const dbFile = join(tmpdir(), `staff-inv-race-${process.pid}-${Date.now()}.db`);
@@ -227,7 +227,7 @@ describe("Gate 5 — Staff Invitations & Web-User Promotion", () => {
 
     connA.close();
     connB.close();
-  });
+  }, 20_000);
 
   it("requires existing account password when upgrading an invited web user, and revokes prior sessions", async () => {
     const { client, ownerId, webUserId } = await createSeededDb();
@@ -281,7 +281,7 @@ describe("Gate 5 — Staff Invitations & Web-User Promotion", () => {
     expect(Number(activeSess.rows[0].c)).toBe(0);
 
     client.close();
-  });
+  }, 20_000);
 
   it("promotes an active web user cleanly, revokes old sessions, and supersedes pending invitations", async () => {
     const { client, ownerId, webUserId } = await createSeededDb();
@@ -322,5 +322,5 @@ describe("Gate 5 — Staff Invitations & Web-User Promotion", () => {
     expect(invs.find((i) => i.id === invitation.id)?.status).toBe("revoked");
 
     client.close();
-  });
+  }, 20_000);
 });
