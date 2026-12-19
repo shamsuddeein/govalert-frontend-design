@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import {
+  agencyLogoIsWide,
   agencyLogoNeedsDarkChip,
   agencyLogoSlug,
   localAgencyLogoUrl,
@@ -113,19 +114,34 @@ export function AgencyLogo({
 
   // Cap horizontal banner logos in compact/feed rows so wide wordmarks
   // never crush long agency names on 320px screens or stagger desktop feeds.
+  // Exception: known very-wide wordmarks (WFP, FPE, AUN) get a much wider
+  // tile — at the normal 1.45x cap they render only a few pixels tall
+  // (FPE is ~8.3:1) and are illegible. The vw guard keeps the tile from
+  // crushing the agency name beside it on narrow phones.
+  const wide = agencyLogoIsWide(short);
   const resolvedMaxWidth =
-    maxWidth ?? (compact ? Math.round(size * 1.45) : Math.round(size * 3));
+    maxWidth ??
+    (wide
+      ? Math.round(size * (compact ? 3.8 : 3.4))
+      : compact
+        ? Math.round(size * 1.45)
+        : Math.round(size * 3));
+  const tileMaxWidth = wide
+    ? `min(${resolvedMaxWidth}px, 58vw)`
+    : resolvedMaxWidth;
 
-  // Compact tiles may grow to resolvedMaxWidth (1.45x size) so wide
-  // wordmarks (e.g. AUN) are contained at a readable height instead of
-  // being squeezed into a square sliver; height stays fixed at `size`
-  // and the image is centred with object-contain, never cropped.
+  // Compact tiles may grow to resolvedMaxWidth so wide wordmarks are
+  // contained at a readable height instead of being squeezed into a
+  // square sliver; height stays fixed at `size` and the image is
+  // centred with object-contain, never cropped or stretched.
   return (
     <span
-      className={`inline-flex shrink-0 items-center justify-center overflow-hidden border border-border px-2 py-1 ${
+      className={`inline-flex shrink-0 items-center justify-center overflow-hidden border border-border ${
+        wide ? "px-2.5 py-1.5" : "px-2 py-1"
+      } ${
         darkChip ? "bg-[#0a5c38]" : "bg-white dark:bg-white/92"
       } ${rounded} ${className}`}
-      style={{ height: size, width: "fit-content", minWidth: size, maxWidth: resolvedMaxWidth }}
+      style={{ height: size, width: "fit-content", minWidth: size, maxWidth: tileMaxWidth }}
     >
       <img
         ref={imgRef}
@@ -138,7 +154,12 @@ export function AgencyLogo({
         onLoad={() => setLoaded(true)}
         onError={() => setFailed(true)}
         className={imgClass()}
-        style={{ maxWidth: resolvedMaxWidth - 16, maxHeight: size - 8 }}
+        style={{
+          maxWidth: wide
+            ? `min(${resolvedMaxWidth - 20}px, calc(58vw - 20px))`
+            : resolvedMaxWidth - 16,
+          maxHeight: wide ? size - 12 : size - 8,
+        }}
       />
     </span>
   );

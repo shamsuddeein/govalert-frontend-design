@@ -102,6 +102,12 @@ const LOCAL_LOGO_SLUGS = new Set([
 // these sit on a dark emerald chip instead.
 const DARK_CHIP_SLUGS = new Set(["nscdc", "fmoe", "nuc"]);
 
+// Very wide wordmark logos: squeezed into the normal compact tile
+// (1.45x height) they render only a few pixels tall and illegible
+// (FPE is 192x23, ~8.3:1; WFP and AUN are wide banners too).
+// AgencyLogo gives these a much wider tile so the mark stays readable.
+const WIDE_LOGO_SLUGS = new Set(["wfp", "fpe", "aun"]);
+
 // Legacy/alternate acronym aliases that map to a genuine logo in the
 // central library so older acronyms (e.g. FIRS -> NRS) never fall back
 // to generic initials.
@@ -151,4 +157,10 @@ export function agencyLogoNeedsDarkChip(
   acronym: string | null | undefined,
 ): boolean {
   return DARK_CHIP_SLUGS.has(agencyLogoSlug(acronym));
+}
+
+export function agencyLogoIsWide(
+  acronym: string | null | undefined,
+): boolean {
+  return WIDE_LOGO_SLUGS.has(agencyLogoSlug(acronym));
 }
