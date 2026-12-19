@@ -248,10 +248,13 @@ function AgencyProfilePage() {
           : `${agency.name} is a private company, not a government job. Apply only on the official careers page and do not pay any third party.`
         : "Do not pay anybody. Government recruitment is free. If somebody asks for money for a form, a slot or a shortlist, it is a scam. Walk away.";
 
-  const pageTitle = statusUpdate
-    ? `${agency.acronym} Recruitment Status, Shortlist & Official Portal | RecruitmentAlert`
-    : `Is ${agency.acronym} Recruiting Now? ${agency.acronym} Recruitment & Official Portal | RecruitmentAlert`;
-  const pageMetaDescription = `${statusAnswer} ${agencyDescription}`.slice(0, 300);
+  const candidateHub = Boolean(statusUpdate?.candidateHub);
+  const pageTitle = statusUpdate?.seoTitle
+    ? statusUpdate.seoTitle
+    : statusUpdate
+      ? `${agency.acronym} Recruitment Status, Shortlist & Official Portal | RecruitmentAlert`
+      : `Is ${agency.acronym} Recruiting Now? ${agency.acronym} Recruitment & Official Portal | RecruitmentAlert`;
+  const pageMetaDescription = (statusUpdate?.seoDescription || `${statusAnswer} ${agencyDescription}`).slice(0, 300);
   const canonicalAgencySlug = agency.slug || agency.acronym.toLowerCase();
 
   const faqSchema = {
@@ -267,8 +270,10 @@ function AgencyProfilePage() {
         : [
             { "@type": "Question", name: `Is ${agency.acronym} recruiting now?`, acceptedAnswer: { "@type": "Answer", text: statusAnswer } },
           ]),
-      { "@type": "Question", name: `Is ${agency.acronym} recruitment free?`, acceptedAnswer: { "@type": "Answer", text: freeAnswer } },
-      ...(effectivePortalHostname
+      ...(candidateHub
+        ? []
+        : [{ "@type": "Question", name: `Is ${agency.acronym} recruitment free?`, acceptedAnswer: { "@type": "Answer", text: freeAnswer } }]),
+      ...(!candidateHub && effectivePortalHostname
         ? [{ "@type": "Question", name: `What is the official ${agency.acronym} portal?`, acceptedAnswer: { "@type": "Answer", text: registrationPaused ? `Open the ${agency.acronym} job on this page first. Registration is not yet open, so prepare your documents and get an alert. When it opens, apply only through the official link at the end of the job page, never through a WhatsApp number or anybody asking for money.` : isRecruiting ? `Open the ${agency.acronym} job on this page first and read the full advert. The employer link is at the end of the job page, apply only there, never through a WhatsApp number or anybody asking for money.` : `The official portal linked from this page is ${effectivePortalHostname}. Apply only there or through the employer link on a job page, never through a WhatsApp number or anybody asking for money.` } }]
         : []),
     ],
@@ -352,10 +357,10 @@ function AgencyProfilePage() {
         )}
 
         <div className="mt-5">
-          <ShareButtons title={`Is ${agency.acronym} recruiting now?`} path={`/agencies/${canonicalAgencySlug}`} />
+          <ShareButtons title={candidateHub ? pageTitle.replace(" | RecruitmentAlert", "") : `Is ${agency.acronym} recruiting now?`} path={`/agencies/${canonicalAgencySlug}`} />
         </div>
 
-        <section aria-label="Recruitment status" className="mt-7">
+        <section aria-label={candidateHub ? `${agency.acronym} candidate status` : "Recruitment status"} className="mt-7">
           <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">{statusUpdate?.statusHeading ? "Portal status" : "Recruitment status"}</p>
           <h2 className="mt-1 text-[24px] font-bold tracking-tight text-foreground">{statusUpdate?.statusHeading || `Is ${agency.acronym} recruiting now?`}</h2>
           {statusUpdate?.keyDates ? (
@@ -410,7 +415,7 @@ function AgencyProfilePage() {
               {statusUpdate.steps && (
                 <div>
                   <h3 className="text-[18px] font-bold tracking-tight">What to do now</h3>
-                  <ol className="mt-3 space-y-3">
+                  <ol className="mt-3 list-none space-y-3">
                     {statusUpdate.steps.map((step, i) => (
                       <li key={step} className="flex gap-3 text-[15px] leading-relaxed text-muted-foreground">
                         <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-[12px] font-bold text-primary-foreground">{i + 1}</span>
@@ -465,7 +470,7 @@ function AgencyProfilePage() {
         {/* ACTIVE RECRUITMENTS — strictly openJobs only */}
         <section>
           <h2 className="text-[22px] font-bold tracking-tight text-foreground">
-            {registrationPaused ? "Listed roles, registration not yet open" : "Active Recruitments"}{openJobs.length > 0 ? ` (${openJobs.length})` : ""}
+            {candidateHub ? `${agency.acronym} candidate alerts` : registrationPaused ? "Listed roles, registration not yet open" : "Active Recruitments"}{openJobs.length > 0 ? ` (${openJobs.length})` : ""}
           </h2>
           {openJobs.length > 0 ? (
             <div className="mt-3 flex flex-col divide-y divide-border border-t border-b border-border">
@@ -503,14 +508,18 @@ function AgencyProfilePage() {
             <div className="mt-5 flex flex-col items-center justify-center rounded-[16px] bg-muted/60 dark:bg-card border border-border/70 p-6 sm:p-10 text-center space-y-5">
               <div className="space-y-1.5 max-w-md">
                 <h3 className="text-[17px] font-semibold text-foreground">
-                  {applicationsOpen
-                    ? `${agency.acronym} applications are open`
-                    : `Sign up for ${agency.acronym} alerts`}
+                  {candidateHub
+                    ? `${agency.acronym} UTME registration is open`
+                    : applicationsOpen
+                      ? `${agency.acronym} applications are open`
+                      : `Sign up for ${agency.acronym} alerts`}
                 </h3>
                 <p className="text-[14px] text-muted-foreground">
-                  {applicationsOpen
-                    ? `${statusUpdate?.headline} Apply only on the official portal in the status above. You can also save this agency for future alerts.`
-                    : "Create a free account to save this agency. Email sending has not started yet; Telegram alerts continue."}
+                  {candidateHub
+                    ? "Save JAMB to get candidate updates on registration, CAPS, admission and result. Email sending has not started yet; Telegram alerts continue."
+                    : applicationsOpen
+                      ? `${statusUpdate?.headline} Apply only on the official portal in the status above. You can also save this agency for future alerts.`
+                      : "Create a free account to save this agency. Email sending has not started yet; Telegram alerts continue."}
                 </p>
               </div>
               <KeywordSubscriptionForm queryText={agency.acronym} headline="" description="" />
@@ -534,18 +543,19 @@ function AgencyProfilePage() {
         {/* HOW TO CHECK THIS EMPLOYER SAFELY — unique to this agency:
             its own portal host, category and current status, with
             internal links so quiet agency pages are not dead ends. */}
-        <section aria-label={`How to check ${agency.acronym} recruitment safely`}>
+        <section aria-label={candidateHub ? `How to use the ${agency.acronym} portal safely` : `How to check ${agency.acronym} recruitment safely`}>
           <h2 className="text-[22px] font-bold tracking-tight text-foreground">
-            How to check {agency.acronym} recruitment safely
+            {candidateHub ? `How to use the ${agency.acronym} portal safely` : `How to check ${agency.acronym} recruitment safely`}
           </h2>
           <ol className="mt-4 list-decimal space-y-3 pl-5 text-[14px] leading-relaxed text-muted-foreground">
             <li>
               {effectivePortalHostname && !isRecruiting ? (
                 <>
                   Start from the official portal:{" "}
-                  <span className="font-semibold text-foreground">{effectivePortalHostname}</span>. A real{" "}
-                  {agency.acronym} advert is announced there or on the employer link shown on the job
-                  page above.
+                  <span className="font-semibold text-foreground">{effectivePortalHostname}</span>.{" "}
+                  {candidateHub
+                    ? "Use prereg.jamb.gov.ng to start pre-registration and efacility.jamb.gov.ng for CAPS. Ignore any other JAMB link shared on WhatsApp."
+                    : `A real ${agency.acronym} advert is announced there or on the employer link shown on the job page above.`}
                 </>
               ) : registrationPaused ? (
                 <>
@@ -570,34 +580,42 @@ function AgencyProfilePage() {
                 ? `The listed ${agency.acronym} roles show a deadline of ${soonestClosing}, but registration is not yet open. Prepare now and get an alert.`
                 : isRecruiting
                 ? `The open ${agency.acronym} job above closes ${soonestClosing}.`
-                : applicationsOpen
-                  ? `${agency.acronym} applications are open now. ${statusUpdate?.headline} Apply only on ${effectivePortalHostname}.`
+                : candidateHub
+                  ? "Mock selection closes 20 Dec 2026, e-PIN sales close 15 Jan 2027 and registration closes 17 Jan 2027. Finish at an accredited CBT centre."
+                  : applicationsOpen
+                    ? `${agency.acronym} applications are open now. ${statusUpdate?.headline} Apply only on ${effectivePortalHostname}.`
                   : `No ${agency.acronym} job is open on RecruitmentAlert right now, so any advert claiming applications are open today needs checking on the official source first.`}
             </li>
             <li>{freeAnswer}</li>
           </ol>
           <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-[14px] font-semibold">
-            <Link to="/jobs" className="text-primary hover:underline underline-offset-4">
-              See all open jobs <span aria-hidden="true">›</span>
-            </Link>
-            <Link to="/verification" className="text-primary hover:underline underline-offset-4">
-              How to check a job is real <span aria-hidden="true">›</span>
-            </Link>
+            {!candidateHub && (
+              <>
+                <Link to="/jobs" className="text-primary hover:underline underline-offset-4">
+                  See all open jobs <span aria-hidden="true">›</span>
+                </Link>
+                <Link to="/verification" className="text-primary hover:underline underline-offset-4">
+                  How to check a job is real <span aria-hidden="true">›</span>
+                </Link>
+              </>
+            )}
             <Link to="/agencies" className="text-primary hover:underline underline-offset-4">
               Other agencies and portals <span aria-hidden="true">›</span>
             </Link>
-            <Link
-              to="/blog/$slug"
-              params={{ slug: "documents-to-prepare-before-government-recruitment" }}
-              className="text-primary hover:underline underline-offset-4"
-            >
-              Documents to prepare <span aria-hidden="true">›</span>
-            </Link>
+            {!candidateHub && (
+              <Link
+                to="/blog/$slug"
+                params={{ slug: "documents-to-prepare-before-government-recruitment" }}
+                className="text-primary hover:underline underline-offset-4"
+              >
+                Documents to prepare <span aria-hidden="true">›</span>
+              </Link>
+            )}
           </div>
           {relatedStatusLinks.length > 0 && (
             <div className="mt-6">
               <h3 className="text-[15px] font-bold tracking-tight text-foreground">
-                Related recruitment status
+                {candidateHub ? "Related portals" : "Related recruitment status"}
               </h3>
               <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-[14px] font-semibold">
                 {relatedStatusLinks.map((related) => (
@@ -607,7 +625,7 @@ function AgencyProfilePage() {
                     params={{ agencyShort: related.slug }}
                     className="text-primary hover:underline underline-offset-4"
                   >
-                    {related.label} <span aria-hidden="true">›</span>
+                    {candidateHub ? related.label.replace(" recruitment status", " portal") : related.label} <span aria-hidden="true">›</span>
                   </Link>
                 ))}
               </div>
@@ -618,9 +636,9 @@ function AgencyProfilePage() {
         {/* Visible FAQ — the same questions carried in FAQ schema above;
             schema without visible content earns no rich result. */}
         <Divider />
-        <section aria-label={`${agency.acronym} recruitment questions`}>
+        <section aria-label={candidateHub ? `${agency.acronym} candidate questions` : `${agency.acronym} recruitment questions`}>
           <h2 className="text-[22px] font-bold tracking-tight text-foreground">
-            {agency.acronym} recruitment questions
+            {candidateHub ? `${agency.acronym} candidate questions` : `${agency.acronym} recruitment questions`}
           </h2>
           <dl className="mt-2 divide-y divide-border border-y border-border">
             {faqSchema.mainEntity.map((item) => (
