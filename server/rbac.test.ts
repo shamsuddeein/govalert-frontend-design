@@ -171,4 +171,27 @@ describe("admin RBAC roles & permissions", () => {
     expect(hasAdminPermission("read_only", "blog:write")).toBe(false);
     expect(hasAdminPermission("read_only", "agencies:write")).toBe(false);
   });
+
+  it("enforces Gate 7 jobs:read and jobs:manage permissions across roles and routes", () => {
+    expect(hasAdminPermission("super_admin", "jobs:read")).toBe(true);
+    expect(hasAdminPermission("super_admin", "jobs:manage")).toBe(true);
+    expect(hasAdminPermission("administrator", "jobs:read")).toBe(true);
+    expect(hasAdminPermission("administrator", "jobs:manage")).toBe(true);
+
+    expect(hasAdminPermission("editor", "jobs:read")).toBe(false);
+    expect(hasAdminPermission("editor", "jobs:manage")).toBe(false);
+    expect(hasAdminPermission("content_manager", "jobs:read")).toBe(false);
+    expect(hasAdminPermission("content_manager", "jobs:manage")).toBe(false);
+
+    expect(hasAdminPermission("read_only", "jobs:read")).toBe(true);
+    expect(hasAdminPermission("read_only", "jobs:manage")).toBe(false);
+
+    expect(resolveAdminRoutePermission("/api/v1/admin/ops/jobs", "GET")).toBe("jobs:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/ops/schedules", "GET")).toBe("jobs:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/ops/jobs", "POST")).toBe("jobs:manage");
+    expect(resolveAdminRoutePermission("/api/v1/admin/ops/jobs/12/retry", "POST")).toBe("jobs:manage");
+    expect(resolveAdminRoutePermission("/api/v1/admin/ops/jobs/12/cancel", "POST")).toBe("jobs:manage");
+    expect(resolveAdminRoutePermission("/api/v1/admin/ops/worker/run", "POST")).toBe("jobs:manage");
+    expect(resolveAdminRoutePermission("/api/v1/admin/ops/schedules/portal-health-digest", "PATCH")).toBe("jobs:manage");
+  });
 });

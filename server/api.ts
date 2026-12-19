@@ -146,6 +146,21 @@ import {
   type AuditDiffPayload,
   type VersionedEntityType,
 } from "./content-versions";
+import {
+  BackgroundJobError,
+  SUPPORTED_JOB_TYPES,
+  cancelBackgroundJob,
+  enqueueBackgroundJob,
+  ensureScheduledTasksSeeded,
+  getBackgroundJobStats,
+  listBackgroundJobs,
+  listScheduledTasks,
+  retryBackgroundJob,
+  runWorkerBatch,
+  updateScheduledTask,
+  verifyCronAuthorization,
+  type JobHandlerMap,
+} from "./background-jobs";
 
 const settingsFlagsStore = new SettingsFlagsStore(client);
 
@@ -1868,7 +1883,8 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
     method !== "HEAD" &&
     pathname.startsWith("/api/") &&
     pathname !== "/api/telegram/webhook" &&
-    pathname !== "/api/v1/keyword-subscriptions/unsubscribe"
+    pathname !== "/api/v1/keyword-subscriptions/unsubscribe" &&
+    pathname !== "/api/v1/internal/cron/tick"
   ) {
     const csrfCheck = validateMutationOrigin(request, ALLOWED_CORS_ORIGINS);
     if (!csrfCheck.ok) {
@@ -9205,6 +9221,390 @@ if (
     }
   }
 
+  // ─── 8c. Durable Background Operations & Cron Tick (Gate 7) ─────────────────
+  const buildBackgroundJobHandlers = (): JobHandlerMap => ({
+    email_retry_queued: async (payload) => {
+      await ensureNotificationTables();
+      const rawLimit = Number(payload.limit ?? 50);
+      const limit = Math.max(1, Math.min(100, Number.isFinite(rawLimit) ? Math.trunc(rawLimit) : 50));
+      const pending = await client.execute({
+        sql: `SELECT d.id, d.alert_id, d.email, d.keyword, a.title, a.deadline, ag.name AS agency_name
+              FROM email_deliveries d
+              JOIN alerts a ON a.id = d.alert_id
+              LEFT JOIN agencies ag ON ag.id = a.agency_id
+              WHERE d.status IN ('pending','queued','failed')
+              ORDER BY d.id ASC LIMIT ?`,
+        args: [limit],
+      });
+      let sentCount = 0;
+      let failedCount = 0;
+      let attemptedCount = 0;
+      let requeuedCount = 0;
+      const rows = pending.rows;
+      const deadlineMs = Date.now() + 15000;
+      for (let i = 0; i < rows.length; i += 5) {
+        if (Date.now() > deadlineMs) break;
+        const slice = rows.slice(i, i + 5);
+        await Promise.all(
+          slice.map(async (row) => {
+            const claim = await client.execute({
+              sql: "UPDATE email_deliveries SET status = 'sending', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status IN ('pending','queued','failed')",
+              args: [row.id],
+            });
+            if (Number(claim.rowsAffected || 0) === 0) return;
+            attemptedCount += 1;
+            const emailAddr = String(row.email);
+            const sent = await sendJobEmail(emailAddr, {
+              title: String(row.title),
+              agencyName: String(row.agency_name || "Federal Agency"),
+              url: jobPageUrl(Number(row.alert_id), String(row.title)),
+              deadline: row.deadline ? String(row.deadline) : null,
+              keyword: row.keyword ? String(row.keyword) : undefined,
+              unsubscribeUrl: buildUnsubscribeUrl(emailAddr),
+            });
+            if (sent.sent) {
+              sentCount += 1;
+              await client.execute({
+                sql: "UPDATE email_deliveries SET status='sent', detail=?, error_detail=NULL, attempts=COALESCE(attempts, 0) + 1, sent_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                args: [sent.id || "sent", row.id],
+              });
+            } else if (sent.configured) {
+              failedCount += 1;
+              await client.execute({
+                sql: "UPDATE email_deliveries SET status='failed', detail=?, error_detail=?, attempts=COALESCE(attempts, 0) + 1, updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                args: [sent.detail, sent.detail, row.id],
+              });
+            } else {
+              requeuedCount += 1;
+              await client.execute({
+                sql: "UPDATE email_deliveries SET status='queued', detail=?, updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                args: [sent.detail, row.id],
+              });
+            }
+          }),
+        );
+      }
+      return {
+        attempted: attemptedCount,
+        sent: sentCount,
+        failed: failedCount,
+        requeued: requeuedCount,
+        email_configured: Boolean(process.env.RESEND_API_KEY),
+      };
+    },
+    media_usage_reconcile: async () => {
+      const report = await mediaStorage.reconcileUsages();
+      return {
+        reconciledAt: report.reconciledAt,
+        scannedEntities: report.scannedEntities,
+        recordedUsages: report.recordedUsages,
+        reconciledAssets: report.reconciledAssets,
+        orphanAssets: report.orphanAssets,
+        brokenReferences: report.brokenReferences,
+      };
+    },
+    expired_invites_cleanup: async () => {
+      const nowIso = new Date().toISOString();
+      const res = await client
+        .execute({
+          sql: `UPDATE staff_invitations
+                SET status = 'expired', updated_at = ?
+                WHERE status = 'pending' AND expires_at <= ?
+                RETURNING id`,
+          args: [nowIso, nowIso],
+        })
+        .catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
+      return {
+        expired_count: res.rows.length,
+        checked_at: nowIso,
+      };
+    },
+    session_rate_limit_prune: async () => {
+      const nowMs = Date.now();
+      const sessionsRes = await client
+        .execute({
+          sql: `DELETE FROM auth_sessions WHERE expires_at < datetime('now', '-14 days') RETURNING id`,
+          args: [],
+        })
+        .catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
+      const rateRes = await client
+        .execute({
+          sql: `DELETE FROM rate_limits WHERE reset_at < ? RETURNING key`,
+          args: [nowMs],
+        })
+        .catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
+      return {
+        deleted_sessions: sessionsRes.rows.length,
+        deleted_rate_limits: rateRes.rows.length,
+        pruned_at: new Date(nowMs).toISOString(),
+      };
+    },
+    portal_health_digest: async () => {
+      const [alertsRes, agenciesRes, portalsRes] = await Promise.all([
+        client.execute(
+          `SELECT COUNT(*) AS total,
+                  SUM(CASE WHEN status = 'APPROVED' THEN 1 ELSE 0 END) AS approved,
+                  SUM(CASE WHEN status = 'PENDING' THEN 1 ELSE 0 END) AS pending
+           FROM alerts`,
+        ),
+        client.execute(`SELECT COUNT(*) AS total FROM agencies`),
+        client.execute(
+          `SELECT COUNT(*) AS total,
+                  SUM(CASE WHEN status = 'online' THEN 1 ELSE 0 END) AS healthy,
+                  SUM(CASE WHEN status = 'offline' OR consecutive_failures > 0 THEN 1 ELSE 0 END) AS degraded
+           FROM portals`,
+        ),
+      ]);
+      const aRow = alertsRes.rows[0] ?? {};
+      const agRow = agenciesRes.rows[0] ?? {};
+      const pRow = portalsRes.rows[0] ?? {};
+      return {
+        alerts_total: Number(aRow.total ?? 0),
+        alerts_approved: Number(aRow.approved ?? 0),
+        alerts_pending: Number(aRow.pending ?? 0),
+        agencies_total: Number(agRow.total ?? 0),
+        portals_total: Number(pRow.total ?? 0),
+        portals_healthy: Number(pRow.healthy ?? 0),
+        portals_degraded: Number(pRow.degraded ?? 0),
+        generated_at: new Date().toISOString(),
+      };
+    },
+  });
+
+  if (pathname === "/api/v1/internal/cron/tick" && method === "POST") {
+    const cronAuth = verifyCronAuthorization(
+      request.headers.get("authorization"),
+      process.env.CRON_SECRET,
+    );
+    if (!cronAuth.ok) {
+      await recordAdminAudit(
+        "CRON_TICK_DENIED",
+        `${cronAuth.code}: ${cronAuth.error}`,
+        "cron-caller",
+        clientIp(request),
+      );
+      return jsonResponse({ detail: cronAuth.error, code: cronAuth.code }, cronAuth.status);
+    }
+    try {
+      const body = await request.json().catch(() => ({}));
+      const maxJobsRaw = Number((body as Record<string, unknown>)?.max_jobs ?? 10);
+      const maxJobs = Math.max(1, Math.min(25, Number.isFinite(maxJobsRaw) ? Math.trunc(maxJobsRaw) : 10));
+      const summary = await runWorkerBatch(client, {
+        maxJobs,
+        includeDueSchedules: true,
+        actor: "CronScheduler",
+        handlers: buildBackgroundJobHandlers(),
+      });
+      await recordAdminAudit(
+        "CRON_TICK_EXECUTED",
+        `Worker ${summary.workerId}: due_enqueued=${summary.dueSchedulesEnqueued}, processed=${summary.processed}, succeeded=${summary.succeeded}, requeued=${summary.requeued}, dead_lettered=${summary.deadLettered}`,
+        "CronScheduler",
+        clientIp(request),
+        {
+          entityType: "background_worker",
+          entityId: summary.workerId,
+          after: { ...summary },
+        },
+      );
+      return jsonResponse(summary);
+    } catch (err) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/ops/jobs" && method === "GET") {
+    try {
+      await ensureScheduledTasksSeeded(client);
+      const status = url.searchParams.get("status") || "all";
+      const jobType = url.searchParams.get("job_type") || "all";
+      const limit = Number(url.searchParams.get("limit") || 30);
+      const offset = Number(url.searchParams.get("offset") || 0);
+      const [listing, stats] = await Promise.all([
+        listBackgroundJobs(client, { status, jobType, limit, offset }),
+        getBackgroundJobStats(client),
+      ]);
+      return jsonResponse({
+        ...listing,
+        stats,
+        supported_job_types: SUPPORTED_JOB_TYPES,
+      });
+    } catch (err) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/ops/jobs" && method === "POST") {
+    const actor = currentStaffAuth?.username || "Admin";
+    try {
+      const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+      if (!body || typeof body !== "object") {
+        return jsonResponse({ detail: "JSON object body required." }, 400);
+      }
+      const res = await enqueueBackgroundJob(client, {
+        jobType: String(body.job_type ?? ""),
+        idempotencyKey: typeof body.idempotency_key === "string" ? body.idempotency_key : null,
+        payload:
+          body.payload && typeof body.payload === "object" && !Array.isArray(body.payload)
+            ? (body.payload as Record<string, unknown>)
+            : {},
+        priority: body.priority !== undefined ? Number(body.priority) : undefined,
+        maxAttempts: body.max_attempts !== undefined ? Number(body.max_attempts) : undefined,
+        runAfter: typeof body.run_after === "string" ? body.run_after : undefined,
+        triggeredBy: actor,
+      });
+      if (!res.deduplicated) {
+        await recordAdminAudit(
+          "JOB_ENQUEUED",
+          `Enqueued ${res.job.jobType} #${res.job.id} (key=${res.job.idempotencyKey || "none"})`,
+          actor,
+          clientIp(request),
+          {
+            entityType: "background_job",
+            entityId: String(res.job.id),
+            after: { ...res.job },
+          },
+        );
+      }
+      return jsonResponse(res, res.deduplicated ? 200 : 201);
+    } catch (err) {
+      if (err instanceof BackgroundJobError) {
+        return jsonResponse({ detail: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+
+  if (/^\/api\/v1\/admin\/ops\/jobs\/\d+\/retry$/.test(pathname) && method === "POST") {
+    const id = Number(pathname.split("/").slice(-2, -1)[0]);
+    const actor = currentStaffAuth?.username || "Admin";
+    try {
+      const { before, after } = await retryBackgroundJob(client, id, actor);
+      await recordAdminAudit(
+        "JOB_RETRIED",
+        `Reset job #${id} (${after.jobType}) from ${before.status} to queued`,
+        actor,
+        clientIp(request),
+        {
+          entityType: "background_job",
+          entityId: String(id),
+          before: { ...before },
+          after: { ...after },
+        },
+      );
+      return jsonResponse({ job: after });
+    } catch (err) {
+      if (err instanceof BackgroundJobError) {
+        return jsonResponse({ detail: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+
+  if (/^\/api\/v1\/admin\/ops\/jobs\/\d+\/cancel$/.test(pathname) && method === "POST") {
+    const id = Number(pathname.split("/").slice(-2, -1)[0]);
+    const actor = currentStaffAuth?.username || "Admin";
+    try {
+      const { before, after } = await cancelBackgroundJob(client, id, actor);
+      await recordAdminAudit(
+        "JOB_CANCELLED",
+        `Cancelled queued job #${id} (${after.jobType})`,
+        actor,
+        clientIp(request),
+        {
+          entityType: "background_job",
+          entityId: String(id),
+          before: { ...before },
+          after: { ...after },
+        },
+      );
+      return jsonResponse({ job: after });
+    } catch (err) {
+      if (err instanceof BackgroundJobError) {
+        return jsonResponse({ detail: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/ops/worker/run" && method === "POST") {
+    const actor = currentStaffAuth?.username || "Admin";
+    try {
+      const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+      const maxJobsRaw = Number(body?.max_jobs ?? 5);
+      const maxJobs = Math.max(1, Math.min(25, Number.isFinite(maxJobsRaw) ? Math.trunc(maxJobsRaw) : 5));
+      const includeDueSchedules = body?.include_due_schedules !== false;
+      const summary = await runWorkerBatch(client, {
+        maxJobs,
+        includeDueSchedules,
+        actor,
+        handlers: buildBackgroundJobHandlers(),
+      });
+      await recordAdminAudit(
+        "JOB_WORKER_RUN",
+        `Manual worker ${summary.workerId} processed ${summary.processed} jobs (succeeded=${summary.succeeded}, requeued=${summary.requeued}, dead_lettered=${summary.deadLettered})`,
+        actor,
+        clientIp(request),
+        {
+          entityType: "background_worker",
+          entityId: summary.workerId,
+          after: { ...summary },
+        },
+      );
+      return jsonResponse(summary);
+    } catch (err) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/ops/schedules" && method === "GET") {
+    try {
+      const schedules = await listScheduledTasks(client);
+      return jsonResponse({ schedules });
+    } catch (err) {
+      return serverError(err);
+    }
+  }
+
+  if (/^\/api\/v1\/admin\/ops\/schedules\/[^/]+$/.test(pathname) && method === "PATCH") {
+    let taskKey = "";
+    try {
+      taskKey = decodeURIComponent(pathname.slice("/api/v1/admin/ops/schedules/".length));
+    } catch {
+      return jsonResponse({ detail: "Invalid task key." }, 400);
+    }
+    const actor = currentStaffAuth?.username || "Admin";
+    try {
+      const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+      if (!body || typeof body !== "object") {
+        return jsonResponse({ detail: "JSON object body required." }, 400);
+      }
+      const { before, after } = await updateScheduledTask(client, taskKey, {
+        enabled: body.enabled !== undefined ? Boolean(body.enabled) : undefined,
+        intervalMinutes:
+          body.interval_minutes !== undefined ? Number(body.interval_minutes) : undefined,
+        actor,
+      });
+      await recordAdminAudit(
+        "JOB_SCHEDULE_UPDATED",
+        `Updated scheduled task '${taskKey}' (enabled=${after.enabled}, interval=${after.intervalMinutes}m)`,
+        actor,
+        clientIp(request),
+        {
+          entityType: "scheduled_task",
+          entityId: taskKey,
+          before: { ...before },
+          after: { ...after },
+        },
+      );
+      return jsonResponse({ schedule: after });
+    } catch (err) {
+      if (err instanceof BackgroundJobError) {
+        return jsonResponse({ detail: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+
   // ─── 9. Telegram Webhook ───────────────────────────────────────────────────
   if (pathname === "/api/telegram/webhook" && method === "POST") {
     if (!bot) return jsonResponse({ error: "Telegram bot not configured" }, 503);
@@ -9270,6 +9670,7 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
       pathname.startsWith("/api/auth/") ||
       pathname.startsWith("/api/v1/auth/") ||
       pathname.startsWith("/api/v1/admin/") ||
+      pathname.startsWith("/api/v1/internal/") ||
       pathname.startsWith("/api/v1/me/") ||
       pathname.startsWith("/api/me/") ||
       pathname.startsWith("/api/v1/notifications") ||

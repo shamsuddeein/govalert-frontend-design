@@ -1737,6 +1737,88 @@ check("audit diffs record before/after, CSV export neutralizes formulas, content
   auditDeleteBlocked,
   `diffs=${(g6AuditDiffRes.json?.results || []).length} cmExport=${cmAuditExportBlocked.status} csvStatus=${g6CsvExportRes.status} triggerBlock=${auditDeleteBlocked}`);
 
+// 39. Phase 1 Gate 7: Durable Background Operations, CRON_SECRET Fail-Closed Auth, Idempotency & RBAC.
+delete process.env.CRON_SECRET;
+const cronUnconfigured = await api("/api/v1/internal/cron/tick", { method: "POST", body: "{}" });
+process.env.CRON_SECRET = "smoke-cron-secret-at-least-32-chars";
+const cronBadToken = await api("/api/v1/internal/cron/tick", {
+  method: "POST",
+  headers: { authorization: "Bearer wrong-cron-secret", "content-type": "application/json" },
+  body: "{}",
+});
+const cronOk = await api("/api/v1/internal/cron/tick", {
+  method: "POST",
+  headers: {
+    authorization: `Bearer ${process.env.CRON_SECRET}`,
+    "content-type": "application/json",
+  },
+  body: JSON.stringify({ max_jobs: 5 }),
+});
+const cmOpsReadBlocked = await api("/api/v1/admin/ops/jobs", { headers: { cookie: cmCookies } });
+const cmOpsWorkerBlocked = await api("/api/v1/admin/ops/worker/run", {
+  method: "POST",
+  headers: { cookie: cmCookies, "content-type": "application/json" },
+  body: "{}",
+});
+const g7Enqueue1 = await api("/api/v1/admin/ops/jobs", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    job_type: "portal_health_digest",
+    idempotency_key: "smoke-digest-key",
+    payload: { source: "smoke" },
+  }),
+});
+const g7EnqueueDup = await api("/api/v1/admin/ops/jobs", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    job_type: "portal_health_digest",
+    idempotency_key: "smoke-digest-key",
+  }),
+});
+const g7WorkerRun = await api("/api/v1/admin/ops/worker/run", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ max_jobs: 5, include_due_schedules: false }),
+});
+const g7QueueCancelSeed = await api("/api/v1/admin/ops/jobs", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ job_type: "session_rate_limit_prune", idempotency_key: "smoke-cancel-me" }),
+});
+const g7CancelRes = await api(`/api/v1/admin/ops/jobs/${g7QueueCancelSeed.json?.job?.id}/cancel`, {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: "{}",
+});
+const g7SchedulePause = await api("/api/v1/admin/ops/schedules/portal-health-digest", {
+  method: "PATCH",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ enabled: false, interval_minutes: 720 }),
+});
+const g7JobsList = await api("/api/v1/admin/ops/jobs?limit=20", { headers: { cookie: phaseBCookies } });
+const g7DigestRow = (g7JobsList.json?.jobs || []).find((j: any) => j.id === g7Enqueue1.json?.job?.id);
+
+check("Gate 7 cron auth fails closed (503/401/200), RBAC enforces jobs:read/manage, enqueue deduplicates, worker completes, and cancel/schedule work",
+  cronUnconfigured.status === 503 &&
+  cronBadToken.status === 401 &&
+  cronOk.status === 200 &&
+  cmOpsReadBlocked.status === 403 &&
+  cmOpsWorkerBlocked.status === 403 &&
+  g7Enqueue1.status === 201 &&
+  g7EnqueueDup.status === 200 &&
+  g7EnqueueDup.json?.deduplicated === true &&
+  g7EnqueueDup.json?.job?.id === g7Enqueue1.json?.job?.id &&
+  g7WorkerRun.status === 200 &&
+  g7DigestRow?.status === "succeeded" &&
+  g7CancelRes.status === 200 &&
+  g7CancelRes.json?.job?.status === "cancelled" &&
+  g7SchedulePause.status === 200 &&
+  g7SchedulePause.json?.schedule?.enabled === false &&
+  g7SchedulePause.json?.schedule?.intervalMinutes === 720,
+  `cron=${cronUnconfigured.status}/${cronBadToken.status}/${cronOk.status} cm=${cmOpsReadBlocked.status}/${cmOpsWorkerBlocked.status} enq=${g7Enqueue1.status}/${g7EnqueueDup.status} digest=${g7DigestRow?.status} cancel=${g7CancelRes.json?.job?.status}`);
+
 db.close();
 staticServer.close();
 try {

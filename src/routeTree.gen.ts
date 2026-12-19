@@ -39,6 +39,7 @@ import { Route as AdminBlogRouteImport } from './routes/admin.blog'
 import { Route as AdminInstitutionsRouteImport } from './routes/admin.institutions'
 import { Route as AdminJobsCreateRouteImport } from './routes/admin.jobs-create'
 import { Route as AdminLoginRouteImport } from './routes/admin.login'
+import { Route as AdminOperationsRouteImport } from './routes/admin.operations'
 import { Route as AdminRedirectsRouteImport } from './routes/admin.redirects'
 import { Route as AdminSecurityRouteImport } from './routes/admin.security'
 import { Route as AdminSettingsRouteImport } from './routes/admin.settings'
@@ -202,6 +203,11 @@ const AdminLoginRoute = AdminLoginRouteImport.update({
   path: '/login',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminOperationsRoute = AdminOperationsRouteImport.update({
+  id: '/operations',
+  path: '/operations',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminRedirectsRoute = AdminRedirectsRouteImport.update({
   id: '/redirects',
   path: '/redirects',
@@ -293,6 +299,7 @@ export interface FileRoutesByFullPath {
   '/admin/institutions': typeof AdminInstitutionsRoute
   '/admin/jobs-create': typeof AdminJobsCreateRoute
   '/admin/login': typeof AdminLoginRoute
+  '/admin/operations': typeof AdminOperationsRoute
   '/admin/redirects': typeof AdminRedirectsRoute
   '/admin/security': typeof AdminSecurityRoute
   '/admin/settings': typeof AdminSettingsRoute
@@ -334,6 +341,7 @@ export interface FileRoutesByTo {
   '/admin/institutions': typeof AdminInstitutionsRoute
   '/admin/jobs-create': typeof AdminJobsCreateRoute
   '/admin/login': typeof AdminLoginRoute
+  '/admin/operations': typeof AdminOperationsRoute
   '/admin/redirects': typeof AdminRedirectsRoute
   '/admin/security': typeof AdminSecurityRoute
   '/admin/settings': typeof AdminSettingsRoute
@@ -379,6 +387,7 @@ export interface FileRoutesById {
   '/admin/institutions': typeof AdminInstitutionsRoute
   '/admin/jobs-create': typeof AdminJobsCreateRoute
   '/admin/login': typeof AdminLoginRoute
+  '/admin/operations': typeof AdminOperationsRoute
   '/admin/redirects': typeof AdminRedirectsRoute
   '/admin/security': typeof AdminSecurityRoute
   '/admin/settings': typeof AdminSettingsRoute
@@ -425,6 +434,7 @@ export interface FileRouteTypes {
     | '/admin/institutions'
     | '/admin/jobs-create'
     | '/admin/login'
+    | '/admin/operations'
     | '/admin/redirects'
     | '/admin/security'
     | '/admin/settings'
@@ -466,6 +476,7 @@ export interface FileRouteTypes {
     | '/admin/institutions'
     | '/admin/jobs-create'
     | '/admin/login'
+    | '/admin/operations'
     | '/admin/redirects'
     | '/admin/security'
     | '/admin/settings'
@@ -510,6 +521,7 @@ export interface FileRouteTypes {
     | '/admin/institutions'
     | '/admin/jobs-create'
     | '/admin/login'
+    | '/admin/operations'
     | '/admin/redirects'
     | '/admin/security'
     | '/admin/settings'
@@ -764,6 +776,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminLoginRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/operations': {
+      id: '/admin/operations'
+      path: '/operations'
+      fullPath: '/admin/operations'
+      preLoaderRoute: typeof AdminOperationsRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/redirects': {
       id: '/admin/redirects'
       path: '/redirects'
@@ -861,6 +880,7 @@ interface AdminRouteChildren {
   AdminInstitutionsRoute: typeof AdminInstitutionsRoute
   AdminJobsCreateRoute: typeof AdminJobsCreateRoute
   AdminLoginRoute: typeof AdminLoginRoute
+  AdminOperationsRoute: typeof AdminOperationsRoute
   AdminRedirectsRoute: typeof AdminRedirectsRoute
   AdminSecurityRoute: typeof AdminSecurityRoute
   AdminSettingsRoute: typeof AdminSettingsRoute
@@ -878,6 +898,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminInstitutionsRoute: AdminInstitutionsRoute,
   AdminJobsCreateRoute: AdminJobsCreateRoute,
   AdminLoginRoute: AdminLoginRoute,
+  AdminOperationsRoute: AdminOperationsRoute,
   AdminRedirectsRoute: AdminRedirectsRoute,
   AdminSecurityRoute: AdminSecurityRoute,
   AdminSettingsRoute: AdminSettingsRoute,

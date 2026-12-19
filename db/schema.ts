@@ -609,3 +609,58 @@ export const contentVersions = sqliteTable(
     index("idx_content_versions_entity_id").on(t.entityType, t.entityId, t.id),
   ],
 );
+
+export const scheduledTasks = sqliteTable(
+  "scheduled_tasks",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    taskKey: text("task_key").notNull().unique(),
+    name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    jobType: text("job_type").notNull(),
+    intervalMinutes: integer("interval_minutes").notNull().default(60),
+    enabled: integer("enabled").notNull().default(1),
+    payloadJson: text("payload_json").notNull().default("{}"),
+    lastRunAt: text("last_run_at"),
+    nextRunAt: text("next_run_at"),
+    lastJobId: integer("last_job_id"),
+    lastStatus: text("last_status").notNull().default("never"),
+    updatedBy: text("updated_by").notNull().default("System"),
+    createdAt: text("created_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+    updatedAt: text("updated_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (t) => [index("idx_scheduled_tasks_due").on(t.enabled, t.nextRunAt)],
+);
+
+export const backgroundJobs = sqliteTable(
+  "background_jobs",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    jobType: text("job_type").notNull(),
+    scheduledTaskKey: text("scheduled_task_key"),
+    idempotencyKey: text("idempotency_key").unique(),
+    payloadJson: text("payload_json").notNull().default("{}"),
+    status: text("status").notNull().default("queued"),
+    priority: integer("priority").notNull().default(100),
+    attempts: integer("attempts").notNull().default(0),
+    maxAttempts: integer("max_attempts").notNull().default(3),
+    runAfter: text("run_after").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+    lockedBy: text("locked_by"),
+    lockedAt: text("locked_at"),
+    leaseExpiresAt: text("lease_expires_at"),
+    startedAt: text("started_at"),
+    finishedAt: text("finished_at"),
+    resultJson: text("result_json"),
+    lastError: text("last_error"),
+    triggeredBy: text("triggered_by").notNull().default("System"),
+    createdAt: text("created_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+    updatedAt: text("updated_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (t) => [
+    uniqueIndex("idx_background_jobs_idempotency").on(t.idempotencyKey),
+    index("idx_background_jobs_due").on(t.status, t.runAfter, t.priority, t.id),
+    index("idx_background_jobs_lease").on(t.status, t.leaseExpiresAt),
+    index("idx_background_jobs_task").on(t.scheduledTaskKey, t.createdAt),
+  ],
+);
+

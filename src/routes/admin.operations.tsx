@@ -1,0 +1,706 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useCallback, useEffect, useState } from "react";
+import {
+  Cpu,
+  Play,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  XCircle,
+  Eye,
+  Clock,
+  CheckCircle2,
+  AlertTriangle,
+  Loader2,
+  CalendarClock,
+} from "lucide-react";
+import { toast } from "sonner";
+import {
+  adminApi,
+  getAdminUser,
+  type AdminBackgroundJobRecord,
+  type AdminBackgroundJobStats,
+  type AdminScheduledTaskRecord,
+} from "../lib/adminApi";
+import { safeFormatDateTime } from "../lib/formatDate";
+import { AccessibleModal } from "../components/AccessibleModal";
+import { ConfirmDialog } from "../components/admin/ConfirmDialog";
+import {
+  AdminTableScrollContainer,
+  STICKY_ACTIONS_TD_CLASS,
+  STICKY_ACTIONS_TH_CLASS,
+} from "../components/admin/AdminTableWrapper";
+import { cn } from "../lib/utils";
+
+export const Route = createFileRoute("/admin/operations")({
+  component: AdminOperationsPage,
+});
+
+const STATUS_BADGE: Record<string, string> = {
+  queued: "bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/20",
+  running: "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20",
+  succeeded: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20",
+  failed: "bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/20",
+  dead_letter: "bg-red-600/15 text-red-700 dark:text-red-300 border-red-600/30",
+  cancelled: "bg-zinc-500/10 text-zinc-600 dark:text-zinc-300 border-zinc-500/20",
+};
+
+const EMPTY_STATS: AdminBackgroundJobStats = {
+  total: 0,
+  queued: 0,
+  running: 0,
+  succeeded: 0,
+  failed: 0,
+  deadLetter: 0,
+  cancelled: 0,
+  staleLeases: 0,
+};
+
+function AdminOperationsPage() {
+  const user = getAdminUser();
+  const canManage =
+    user?.role === "super_admin" ||
+    user?.role === "administrator" ||
+    Boolean(user?.permissions?.includes("jobs:manage"));
+
+  const [jobs, setJobs] = useState<AdminBackgroundJobRecord[]>([]);
+  const [stats, setStats] = useState<AdminBackgroundJobStats>(EMPTY_STATS);
+  const [schedules, setSchedules] = useState<AdminScheduledTaskRecord[]>([]);
+  const [supportedTypes, setSupportedTypes] = useState<string[]>([
+    "email_retry_queued",
+    "media_usage_reconcile",
+    "expired_invites_cleanup",
+    "session_rate_limit_prune",
+    "portal_health_digest",
+  ]);
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [typeFilter, setTypeFilter] = useState("all");
+  const [loading, setLoading] = useState(true);
+  const [runningWorker, setRunningWorker] = useState(false);
+  const [error, setError] = useState("");
+
+  const [inspectJob, setInspectJob] = useState<AdminBackgroundJobRecord | null>(null);
+  const [enqueueOpen, setEnqueueOpen] = useState(false);
+  const [newJobType, setNewJobType] = useState("portal_health_digest");
+  const [newIdempotencyKey, setNewIdempotencyKey] = useState("");
+  const [newPriority, setNewPriority] = useState("100");
+  const [newPayloadJson, setNewPayloadJson] = useState("{}");
+  const [enqueuing, setEnqueuing] = useState(false);
+
+  const [confirmAction, setConfirmAction] = useState<{
+    type: "retry" | "cancel";
+    job: AdminBackgroundJobRecord;
+  } | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
+  const [updatingScheduleKey, setUpdatingScheduleKey] = useState<string | null>(null);
+
+  const loadAll = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const [jobsRes, schedRes] = await Promise.all([
+        adminApi.getOpsJobs({
+          status: statusFilter,
+          jobType: typeFilter,
+          limit: 50,
+          offset: 0,
+        }),
+        adminApi.getOpsSchedules(),
+      ]);
+      setJobs(jobsRes.jobs);
+      setStats(jobsRes.stats);
+      if (jobsRes.supported_job_types.length > 0) {
+        setSupportedTypes(jobsRes.supported_job_types);
+      }
+      setSchedules(schedRes.schedules);
+    } catch (err) {
+      const msg =
+        (err as { message?: string })?.message || "Failed to load background operations.";
+      setError(msg);
+    } finally {
+      setLoading(false);
+    }
+  }, [statusFilter, typeFilter]);
+
+  useEffect(() => {
+    void loadAll();
+  }, [loadAll]);
+
+  const handleRunWorker = async () => {
+    if (!canManage) return;
+    setRunningWorker(true);
+    try {
+      const res = await adminApi.runOpsWorker({ max_jobs: 10, include_due_schedules: true });
+      toast.success(
+        `Worker ran ${res.processed} job(s): ${res.succeeded} succeeded, ${res.requeued} retrying, ${res.deadLettered} dead-lettered.`,
+      );
+      await loadAll();
+    } catch (err) {
+      toast.error((err as { message?: string })?.message || "Failed to run worker batch.");
+    } finally {
+      setRunningWorker(false);
+    }
+  };
+
+  const handleEnqueueSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canManage) return;
+    let parsedPayload: Record<string, unknown> = {};
+    try {
+      const trimmed = newPayloadJson.trim();
+      if (trimmed) {
+        const parsed: unknown = JSON.parse(trimmed);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          toast.error("Payload must be a JSON object.");
+          return;
+        }
+        parsedPayload = parsed as Record<string, unknown>;
+      }
+    } catch {
+      toast.error("Payload is not valid JSON.");
+      return;
+    }
+
+    setEnqueuing(true);
+    try {
+      const res = await adminApi.enqueueOpsJob({
+        job_type: newJobType,
+        idempotency_key: newIdempotencyKey.trim() || undefined,
+        priority: Number(newPriority) || 100,
+        payload: parsedPayload,
+      });
+      toast.success(
+        res.deduplicated
+          ? `Idempotency key matched existing job #${res.job.id}.`
+          : `Queued job #${res.job.id} (${res.job.jobType}).`,
+      );
+      setEnqueueOpen(false);
+      setNewIdempotencyKey("");
+      setNewPayloadJson("{}");
+      await loadAll();
+    } catch (err) {
+      toast.error((err as { message?: string })?.message || "Failed to enqueue job.");
+    } finally {
+      setEnqueuing(false);
+    }
+  };
+
+  const handleConfirmedJobAction = async () => {
+    if (!confirmAction) return;
+    setActionBusy(true);
+    try {
+      if (confirmAction.type === "retry") {
+        await adminApi.retryOpsJob(confirmAction.job.id);
+        toast.success(`Job #${confirmAction.job.id} re-queued.`);
+      } else {
+        await adminApi.cancelOpsJob(confirmAction.job.id);
+        toast.success(`Job #${confirmAction.job.id} cancelled.`);
+      }
+      setConfirmAction(null);
+      await loadAll();
+    } catch (err) {
+      toast.error((err as { message?: string })?.message || "Job operation failed.");
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleToggleSchedule = async (task: AdminScheduledTaskRecord) => {
+    if (!canManage) return;
+    setUpdatingScheduleKey(task.taskKey);
+    try {
+      await adminApi.updateOpsSchedule(task.taskKey, { enabled: !task.enabled });
+      toast.success(
+        `Scheduled task "${task.name}" ${!task.enabled ? "enabled" : "paused"}.`,
+      );
+      await loadAll();
+    } catch (err) {
+      toast.error((err as { message?: string })?.message || "Failed to update schedule.");
+    } finally {
+      setUpdatingScheduleKey(null);
+    }
+  };
+
+  const handleChangeInterval = async (task: AdminScheduledTaskRecord, intervalMinutes: number) => {
+    if (!canManage || intervalMinutes === task.intervalMinutes) return;
+    setUpdatingScheduleKey(task.taskKey);
+    try {
+      await adminApi.updateOpsSchedule(task.taskKey, { interval_minutes: intervalMinutes });
+      toast.success(`Interval for "${task.name}" updated to ${intervalMinutes}m.`);
+      await loadAll();
+    } catch (err) {
+      toast.error((err as { message?: string })?.message || "Failed to update interval.");
+    } finally {
+      setUpdatingScheduleKey(null);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2.5">
+            <Cpu className="w-6 h-6 text-[#0e311d] dark:text-[#d3ab56]" />
+            Background Operations &amp; Schedules
+          </h1>
+          <p className="text-sm text-muted-foreground mt-1">
+            Durable database-backed job queue, lease-locked execution, retries, and cron schedules.
+            Autonomous external Telegram/social publishing is disabled by policy.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void loadAll()}
+            disabled={loading}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-border bg-card hover:bg-muted transition-colors"
+          >
+            <RefreshCw className={cn("w-3.5 h-3.5", loading && "animate-spin")} />
+            Refresh
+          </button>
+          {canManage && (
+            <>
+              <button
+                type="button"
+                onClick={() => setEnqueueOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-border bg-card hover:bg-muted transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Enqueue Job
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleRunWorker()}
+                disabled={runningWorker}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-[#0e311d] text-white hover:bg-[#144328] disabled:opacity-60 transition-colors"
+              >
+                {runningWorker ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Play className="w-3.5 h-3.5" />
+                )}
+                Run Due &amp; Queued
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {error && (
+        <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-700 dark:text-red-300 flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {/* Queue Stats */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        {[
+          { label: "Queued", value: stats.queued, tone: "text-sky-600 dark:text-sky-300" },
+          { label: "Running", value: stats.running, tone: "text-amber-600 dark:text-amber-300" },
+          { label: "Succeeded", value: stats.succeeded, tone: "text-emerald-600 dark:text-emerald-300" },
+          { label: "Failed", value: stats.failed, tone: "text-rose-600 dark:text-rose-300" },
+          { label: "Dead Letter", value: stats.deadLetter, tone: "text-red-600 dark:text-red-300" },
+          { label: "Stale Leases", value: stats.staleLeases, tone: "text-muted-foreground" },
+        ].map((card) => (
+          <div
+            key={card.label}
+            className="rounded-xl border border-border bg-card p-3.5 shadow-xs"
+          >
+            <p className="text-[11px] uppercase tracking-wider text-muted-foreground font-medium">
+              {card.label}
+            </p>
+            <p className={cn("text-2xl font-bold mt-1", card.tone)}>{card.value}</p>
+          </div>
+        ))}
+      </div>
+
+      {/* Scheduled Tasks */}
+      <section className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
+        <div className="px-4 py-3 border-b border-border flex items-center justify-between">
+          <h2 className="text-sm font-semibold flex items-center gap-2">
+            <CalendarClock className="w-4 h-4 text-[#0e311d] dark:text-[#d3ab56]" />
+            Scheduled Maintenance Tasks
+          </h2>
+          <span className="text-xs text-muted-foreground">
+            Triggered server-side via authenticated{" "}
+            <code className="font-mono text-[11px] bg-muted px-1.5 py-0.5 rounded">
+              /api/v1/internal/cron/tick
+            </code>{" "}
+            (no browser timers)
+          </span>
+        </div>
+        <AdminTableScrollContainer>
+          <table className="w-full text-sm text-left">
+            <thead className="bg-muted/40 text-xs uppercase text-muted-foreground border-b border-border">
+              <tr>
+                <th className="px-4 py-2.5 font-medium">Task</th>
+                <th className="px-4 py-2.5 font-medium">Job Type</th>
+                <th className="px-4 py-2.5 font-medium">Interval</th>
+                <th className="px-4 py-2.5 font-medium">Last Status</th>
+                <th className="px-4 py-2.5 font-medium">Last Run</th>
+                <th className="px-4 py-2.5 font-medium">Next Due</th>
+                <th className={STICKY_ACTIONS_TH_CLASS}>Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {schedules.map((task) => (
+                <tr key={task.taskKey} className="hover:bg-muted/20">
+                  <td className="px-4 py-3">
+                    <div className="font-medium text-foreground">{task.name}</div>
+                    <div className="text-xs text-muted-foreground max-w-md">{task.description}</div>
+                  </td>
+                  <td className="px-4 py-3 font-mono text-xs">{task.jobType}</td>
+                  <td className="px-4 py-3">
+                    {canManage ? (
+                      <select
+                        aria-label={`Interval for ${task.name}`}
+                        value={String(task.intervalMinutes)}
+                        disabled={updatingScheduleKey === task.taskKey}
+                        onChange={(e) =>
+                          void handleChangeInterval(task, Number(e.target.value))
+                        }
+                        className="text-xs rounded-md border border-border bg-background px-2 py-1"
+                      >
+                        {[15, 30, 60, 180, 360, 720, 1440].map((mins) => (
+                          <option key={mins} value={String(mins)}>
+                            Every {mins >= 60 ? `${mins / 60}h` : `${mins}m`}
+                          </option>
+                        ))}
+                        {![15, 30, 60, 180, 360, 720, 1440].includes(task.intervalMinutes) && (
+                          <option value={String(task.intervalMinutes)}>
+                            Every {task.intervalMinutes}m
+                          </option>
+                        )}
+                      </select>
+                    ) : (
+                      <span className="text-xs">{task.intervalMinutes}m</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3 text-xs font-mono">{task.lastStatus}</td>
+                  <td className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">
+                    {task.lastRunAt ? safeFormatDateTime(task.lastRunAt) : "Never"}
+                  </td>
+                  <td className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">
+                    {task.nextRunAt ? safeFormatDateTime(task.nextRunAt) : "Pending"}
+                  </td>
+                  <td className={STICKY_ACTIONS_TD_CLASS}>
+                    {canManage ? (
+                      <button
+                        type="button"
+                        disabled={updatingScheduleKey === task.taskKey}
+                        onClick={() => void handleToggleSchedule(task)}
+                        className={cn(
+                          "px-2.5 py-1 rounded-md text-xs font-medium border transition-colors",
+                          task.enabled
+                            ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/20"
+                            : "bg-zinc-500/10 text-zinc-600 dark:text-zinc-300 border-zinc-500/30 hover:bg-zinc-500/20",
+                        )}
+                      >
+                        {task.enabled ? "Enabled" : "Paused"}
+                      </button>
+                    ) : (
+                      <span className="text-xs">{task.enabled ? "Enabled" : "Paused"}</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+              {schedules.length === 0 && !loading && (
+                <tr>
+                  <td colSpan={7} className="px-4 py-6 text-center text-muted-foreground">
+                    No scheduled tasks configured.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </AdminTableScrollContainer>
+      </section>
+
+      {/* Job Queue */}
+      <section className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
+        <div className="px-4 py-3 border-b border-border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <h2 className="text-sm font-semibold flex items-center gap-2">
+            <Clock className="w-4 h-4 text-[#0e311d] dark:text-[#d3ab56]" />
+            Job Queue History ({jobs.length})
+          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Filter by status"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="text-xs rounded-lg border border-border bg-background px-2.5 py-1.5"
+            >
+              <option value="all">All Statuses</option>
+              <option value="queued">Queued</option>
+              <option value="running">Running</option>
+              <option value="succeeded">Succeeded</option>
+              <option value="failed">Failed</option>
+              <option value="dead_letter">Dead Letter</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+            <select
+              aria-label="Filter by job type"
+              value={typeFilter}
+              onChange={(e) => setTypeFilter(e.target.value)}
+              className="text-xs rounded-lg border border-border bg-background px-2.5 py-1.5"
+            >
+              <option value="all">All Job Types</option>
+              {supportedTypes.map((jt) => (
+                <option key={jt} value={jt}>
+                  {jt}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <AdminTableScrollContainer>
+          <table className="w-full text-sm text-left">
+            <thead className="bg-muted/40 text-xs uppercase text-muted-foreground border-b border-border">
+              <tr>
+                <th className="px-4 py-2.5 font-medium">ID</th>
+                <th className="px-4 py-2.5 font-medium">Type &amp; Key</th>
+                <th className="px-4 py-2.5 font-medium">Status</th>
+                <th className="px-4 py-2.5 font-medium">Attempts</th>
+                <th className="px-4 py-2.5 font-medium">Run After / Lease</th>
+                <th className="px-4 py-2.5 font-medium">Triggered By</th>
+                <th className={STICKY_ACTIONS_TH_CLASS}>Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {jobs.map((job) => (
+                <tr key={job.id} className="hover:bg-muted/20">
+                  <td className="px-4 py-3 font-mono text-xs">#{job.id}</td>
+                  <td className="px-4 py-3">
+                    <div className="font-mono text-xs font-semibold">{job.jobType}</div>
+                    {job.idempotencyKey && (
+                      <div className="text-[11px] text-muted-foreground font-mono truncate max-w-[220px]">
+                        key: {job.idempotencyKey}
+                      </div>
+                    )}
+                    {job.lastError && (
+                      <div className="text-[11px] text-red-600 dark:text-red-300 truncate max-w-[260px]">
+                        {job.lastError}
+                      </div>
+                    )}
+                  </td>
+                  <td className="px-4 py-3">
+                    <span
+                      className={cn(
+                        "inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border",
+                        STATUS_BADGE[job.status] || STATUS_BADGE.queued,
+                      )}
+                    >
+                      {job.status}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 font-mono text-xs">
+                    {job.attempts} / {job.maxAttempts}
+                  </td>
+                  <td className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">
+                    <div>{safeFormatDateTime(job.runAfter)}</div>
+                    {job.lockedBy && (
+                      <div className="text-[11px] font-mono">lock: {job.lockedBy}</div>
+                    )}
+                  </td>
+                  <td className="px-4 py-3 text-xs">{job.triggeredBy}</td>
+                  <td className={STICKY_ACTIONS_TD_CLASS}>
+                    <div className="flex items-center justify-end gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setInspectJob(job)}
+                        title="Inspect job details"
+                        className="p-1.5 rounded-md border border-border hover:bg-muted text-muted-foreground hover:text-foreground"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                      </button>
+                      {canManage &&
+                        ["failed", "dead_letter", "cancelled"].includes(job.status) && (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmAction({ type: "retry", job })}
+                            title="Retry job"
+                            className="p-1.5 rounded-md border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      {canManage && job.status === "queued" && (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmAction({ type: "cancel", job })}
+                          title="Cancel queued job"
+                          className="p-1.5 rounded-md border border-rose-500/30 text-rose-700 dark:text-rose-300 hover:bg-rose-500/10"
+                        >
+                          <XCircle className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {jobs.length === 0 && !loading && (
+                <tr>
+                  <td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">
+                    <CheckCircle2 className="w-5 h-5 mx-auto mb-2 opacity-60" />
+                    No background jobs match the current filter.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </AdminTableScrollContainer>
+      </section>
+
+      {/* Enqueue Job Modal */}
+      <AccessibleModal
+        isOpen={enqueueOpen}
+        onClose={() => setEnqueueOpen(false)}
+        title="Enqueue Background Job"
+      >
+        <form onSubmit={(e) => void handleEnqueueSubmit(e)} className="space-y-4">
+          <div>
+            <label className="block text-xs font-medium mb-1">Job Type</label>
+            <select
+              value={newJobType}
+              onChange={(e) => setNewJobType(e.target.value)}
+              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+            >
+              {supportedTypes.map((jt) => (
+                <option key={jt} value={jt}>
+                  {jt}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium mb-1">
+                Idempotency Key (optional)
+              </label>
+              <input
+                type="text"
+                value={newIdempotencyKey}
+                onChange={(e) => setNewIdempotencyKey(e.target.value)}
+                placeholder="e.g. manual-digest-2026-12-19"
+                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium mb-1">Priority (1-1000)</label>
+              <input
+                type="number"
+                min={1}
+                max={1000}
+                value={newPriority}
+                onChange={(e) => setNewPriority(e.target.value)}
+                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs font-medium mb-1">JSON Payload</label>
+            <textarea
+              rows={3}
+              value={newPayloadJson}
+              onChange={(e) => setNewPayloadJson(e.target.value)}
+              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs font-mono"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setEnqueueOpen(false)}
+              className="px-3 py-2 text-xs font-medium rounded-lg border border-border hover:bg-muted"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={enqueuing}
+              className="px-4 py-2 text-xs font-semibold rounded-lg bg-[#0e311d] text-white hover:bg-[#144328] disabled:opacity-60"
+            >
+              {enqueuing ? "Queueing..." : "Enqueue Job"}
+            </button>
+          </div>
+        </form>
+      </AccessibleModal>
+
+      {/* Inspect Job Modal */}
+      <AccessibleModal
+        isOpen={Boolean(inspectJob)}
+        onClose={() => setInspectJob(null)}
+        title={inspectJob ? `Background Job #${inspectJob.id}` : "Background Job"}
+      >
+        {inspectJob && (
+          <div className="space-y-3 text-xs">
+            <div className="grid grid-cols-2 gap-2 bg-muted/40 p-3 rounded-lg">
+              <div>
+                <span className="text-muted-foreground">Type:</span>{" "}
+                <span className="font-mono font-semibold">{inspectJob.jobType}</span>
+              </div>
+              <div>
+                <span className="text-muted-foreground">Status:</span>{" "}
+                <span className="font-semibold">{inspectJob.status}</span>
+              </div>
+              <div>
+                <span className="text-muted-foreground">Attempts:</span>{" "}
+                {inspectJob.attempts}/{inspectJob.maxAttempts}
+              </div>
+              <div>
+                <span className="text-muted-foreground">Triggered By:</span>{" "}
+                {inspectJob.triggeredBy}
+              </div>
+            </div>
+            <div>
+              <div className="font-medium mb-1">Payload</div>
+              <pre className="p-2.5 rounded-lg bg-muted/50 overflow-x-auto font-mono text-[11px]">
+                {JSON.stringify(inspectJob.payload, null, 2)}
+              </pre>
+            </div>
+            {inspectJob.result && (
+              <div>
+                <div className="font-medium mb-1">Result</div>
+                <pre className="p-2.5 rounded-lg bg-emerald-500/10 overflow-x-auto font-mono text-[11px]">
+                  {JSON.stringify(inspectJob.result, null, 2)}
+                </pre>
+              </div>
+            )}
+            {inspectJob.lastError && (
+              <div>
+                <div className="font-medium mb-1 text-red-600 dark:text-red-300">Last Error</div>
+                <pre className="p-2.5 rounded-lg bg-red-500/10 text-red-700 dark:text-red-300 overflow-x-auto font-mono text-[11px]">
+                  {inspectJob.lastError}
+                </pre>
+              </div>
+            )}
+          </div>
+        )}
+      </AccessibleModal>
+
+      {/* Retry / Cancel Confirmation */}
+      {confirmAction && (
+        <ConfirmDialog
+          title={
+            confirmAction.type === "retry"
+              ? `Retry Background Job #${confirmAction.job.id}?`
+              : `Cancel Queued Job #${confirmAction.job.id}?`
+          }
+          description={
+            confirmAction.type === "retry"
+              ? `This resets attempts to 0 and schedules ${confirmAction.job.jobType} to run immediately.`
+              : `This cancels queued job ${confirmAction.job.jobType} so workers will skip it.`
+          }
+          confirmLabel={confirmAction.type === "retry" ? "Retry Job" : "Cancel Job"}
+          variant={confirmAction.type === "cancel" ? "destructive" : "primary"}
+          onConfirm={handleConfirmedJobAction}
+          onClose={() => {
+            if (!actionBusy) setConfirmAction(null);
+          }}
+        />
+      )}
+    </div>
+  );
+}

@@ -79,6 +79,8 @@ export type AdminPermission =
   | "redirects:read"
   | "redirects:write"
   | "redirects:delete"
+  | "jobs:read"
+  | "jobs:manage"
   | "security:self";
 
 const ALL_PERMISSIONS: readonly AdminPermission[] = [
@@ -122,6 +124,8 @@ const ALL_PERMISSIONS: readonly AdminPermission[] = [
   "redirects:read",
   "redirects:write",
   "redirects:delete",
+  "jobs:read",
+  "jobs:manage",
   "security:self",
 ];
 
@@ -163,6 +167,8 @@ const ROLE_PERMISSION_MATRIX: Record<AdminRole, ReadonlySet<AdminPermission>> = 
     "redirects:read",
     "redirects:write",
     "redirects:delete",
+    "jobs:read",
+    "jobs:manage",
     "security:self",
   ]),
   editor: new Set<AdminPermission>([
@@ -221,6 +227,7 @@ const ROLE_PERMISSION_MATRIX: Record<AdminRole, ReadonlySet<AdminPermission>> = 
     "users:read",
     "settings:read",
     "redirects:read",
+    "jobs:read",
     "security:self",
   ]),
 };
@@ -405,6 +412,17 @@ export function resolveAdminRoutePermission(
   if (pathname === "/api/v1/admin/redirects" && m === "POST") return "redirects:write";
   if (/^\/api\/v1\/admin\/redirects\/\d+$/.test(pathname) && m === "PATCH") return "redirects:write";
   if (/^\/api\/v1\/admin\/redirects\/\d+$/.test(pathname) && m === "DELETE") return "redirects:delete";
+
+  // Background Operations & Scheduled Tasks Monitor (Gate 7)
+  if (pathname === "/api/v1/admin/ops/jobs" && m === "GET") return "jobs:read";
+  if (pathname === "/api/v1/admin/ops/schedules" && m === "GET") return "jobs:read";
+  if (pathname === "/api/v1/admin/ops/jobs" && m === "POST") return "jobs:manage";
+  if (/^\/api\/v1\/admin\/ops\/jobs\/\d+\/retry$/.test(pathname) && m === "POST") return "jobs:manage";
+  if (/^\/api\/v1\/admin\/ops\/jobs\/\d+\/cancel$/.test(pathname) && m === "POST") return "jobs:manage";
+  if (pathname === "/api/v1/admin/ops/worker/run" && m === "POST") return "jobs:manage";
+  if (/^\/api\/v1\/admin\/ops\/schedules\/[^/]+$/.test(pathname) && m === "PATCH") {
+    return "jobs:manage";
+  }
 
   // Fail closed for any unknown /api/v1/admin/* path
   if (pathname.startsWith("/api/v1/admin/")) {

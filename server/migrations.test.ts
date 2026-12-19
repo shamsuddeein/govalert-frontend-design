@@ -499,4 +499,28 @@ describe("database SQL migrations", () => {
     expect(second.reconciliation.addedColumns).toEqual([]);
     legacy.close();
   });
+
+  it("applies 0009 scheduled_tasks and background_jobs tables and indexes idempotently", async () => {
+    const client = createClient({ url: ":memory:" });
+    const first = await applySqlMigrations(client);
+    const second = await applySqlMigrations(client);
+
+    expect(first.filesApplied).toContain("0009_background_jobs_foundation.sql");
+    expect(second.reconciliation.ensuredIndexes).toEqual(
+      expect.arrayContaining([
+        "idx_scheduled_tasks_due",
+        "idx_background_jobs_idempotency",
+        "idx_background_jobs_due",
+        "idx_background_jobs_lease",
+        "idx_background_jobs_task",
+      ]),
+    );
+
+    const jobCols = await getColumnNames(client, "background_jobs");
+    expect(jobCols.has("idempotency_key")).toBe(true);
+    expect(jobCols.has("locked_by")).toBe(true);
+    expect(jobCols.has("lease_expires_at")).toBe(true);
+
+    client.close();
+  });
 });

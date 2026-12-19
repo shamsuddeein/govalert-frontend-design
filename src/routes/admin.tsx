@@ -17,6 +17,7 @@ import {
   SlidersHorizontal,
   ArrowRightLeft,
   ClipboardList,
+  Cpu,
 } from "lucide-react";
 import {
   adminApi,
@@ -210,6 +211,12 @@ function AdminLayout() {
       to: "/admin/audit",
       icon: ClipboardList,
       permission: "audit:read",
+    },
+    {
+      label: "Operations",
+      to: "/admin/operations",
+      icon: Cpu,
+      permission: "jobs:read",
     },
     {
       label: "Settings & Flags",

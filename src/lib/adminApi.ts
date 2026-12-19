@@ -1960,6 +1960,99 @@ export const adminApi = {
     if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
     return res;
   },
+
+  // Background Operations & Scheduled Tasks Monitor (Gate 7)
+  getOpsJobs: async (params?: {
+    status?: string;
+    jobType?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<{
+    jobs: AdminBackgroundJobRecord[];
+    total: number;
+    limit: number;
+    offset: number;
+    stats: AdminBackgroundJobStats;
+    supported_job_types: string[];
+  }> => {
+    const qs = new URLSearchParams();
+    if (params?.status && params.status !== "all") qs.set("status", params.status);
+    if (params?.jobType && params.jobType !== "all") qs.set("job_type", params.jobType);
+    if (params?.limit) qs.set("limit", String(params.limit));
+    if (params?.offset) qs.set("offset", String(params.offset));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    const res = await adminRequest<{
+      jobs: AdminBackgroundJobRecord[];
+      total: number;
+      limit: number;
+      offset: number;
+      stats: AdminBackgroundJobStats;
+      supported_job_types: string[];
+    }>(`/ops/jobs${suffix}`);
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  enqueueOpsJob: async (payload: {
+    job_type: string;
+    idempotency_key?: string;
+    priority?: number;
+    max_attempts?: number;
+    payload?: Record<string, unknown>;
+  }): Promise<{ job: AdminBackgroundJobRecord; deduplicated: boolean }> => {
+    const res = await adminRequest<{ job: AdminBackgroundJobRecord; deduplicated: boolean }>(
+      "/ops/jobs",
+      { method: "POST", body: JSON.stringify(payload) },
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  retryOpsJob: async (id: number): Promise<{ job: AdminBackgroundJobRecord }> => {
+    const res = await adminRequest<{ job: AdminBackgroundJobRecord }>(`/ops/jobs/${id}/retry`, {
+      method: "POST",
+    });
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  cancelOpsJob: async (id: number): Promise<{ job: AdminBackgroundJobRecord }> => {
+    const res = await adminRequest<{ job: AdminBackgroundJobRecord }>(`/ops/jobs/${id}/cancel`, {
+      method: "POST",
+    });
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  runOpsWorker: async (payload?: {
+    max_jobs?: number;
+    include_due_schedules?: boolean;
+  }): Promise<AdminWorkerRunResult> => {
+    const res = await adminRequest<AdminWorkerRunResult>("/ops/worker/run", {
+      method: "POST",
+      body: JSON.stringify(payload ?? {}),
+    });
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  getOpsSchedules: async (): Promise<{ schedules: AdminScheduledTaskRecord[] }> => {
+    const res = await adminRequest<{ schedules: AdminScheduledTaskRecord[] }>("/ops/schedules");
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  updateOpsSchedule: async (
+    taskKey: string,
+    payload: { enabled?: boolean; interval_minutes?: number },
+  ): Promise<{ schedule: AdminScheduledTaskRecord }> => {
+    const res = await adminRequest<{ schedule: AdminScheduledTaskRecord }>(
+      `/ops/schedules/${encodeURIComponent(taskKey)}`,
+      { method: "PATCH", body: JSON.stringify(payload) },
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
 };
 
 export interface AdminRedirectRecord {
@@ -2087,4 +2180,72 @@ export interface AdminIntegrationStatusRecord {
   envVarsChecked: string[];
   lastSuccessfulCheckAt: string | null;
   secretsStoredInDatabase: false;
+}
+
+export interface AdminBackgroundJobRecord {
+  id: number;
+  jobType: string;
+  scheduledTaskKey: string | null;
+  idempotencyKey: string | null;
+  payload: Record<string, unknown>;
+  status: "queued" | "running" | "succeeded" | "failed" | "dead_letter" | "cancelled";
+  priority: number;
+  attempts: number;
+  maxAttempts: number;
+  runAfter: string;
+  lockedBy: string | null;
+  lockedAt: string | null;
+  leaseExpiresAt: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  result: Record<string, unknown> | null;
+  lastError: string | null;
+  triggeredBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminBackgroundJobStats {
+  total: number;
+  queued: number;
+  running: number;
+  succeeded: number;
+  failed: number;
+  deadLetter: number;
+  cancelled: number;
+  staleLeases: number;
+}
+
+export interface AdminScheduledTaskRecord {
+  id: number;
+  taskKey: string;
+  name: string;
+  description: string;
+  jobType: string;
+  intervalMinutes: number;
+  enabled: boolean;
+  payload: Record<string, unknown>;
+  lastRunAt: string | null;
+  nextRunAt: string | null;
+  lastJobId: number | null;
+  lastStatus: string;
+  updatedBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminWorkerRunResult {
+  workerId: string;
+  dueSchedulesEnqueued: number;
+  processed: number;
+  succeeded: number;
+  requeued: number;
+  deadLettered: number;
+  jobs: Array<{
+    id: number;
+    jobType: string;
+    status: string;
+    attempts: number;
+    error: string | null;
+  }>;
 }
