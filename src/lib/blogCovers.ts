@@ -30,6 +30,9 @@
 // are registered and map to the same cover file.
 
 const BLOG_COVERS: Record<string, { file: string; width: number; height: number }> = {
+  "jamb-profile-code-epin-cbt-centres-2027": { file: "jamb-profile-code-epin-cbt-centres-2027.svg", width: 1200, height: 600 },
+  "jamb-subject-combination-guide-2027": { file: "jamb-subject-combination-guide-2027.svg", width: 1200, height: 600 },
+  "jamb-result-direct-entry-mock-2027": { file: "jamb-result-direct-entry-mock-2027.svg", width: 1200, height: 600 },
   "jamb-2027-utme-registration-dates-fees-how-to-register": { file: "jamb-2027-utme-registration-dates-fees-how-to-register.svg", width: 1200, height: 600 },
   "jamb-caps-admission-status-2026-how-to-check-accept": { file: "jamb-caps-admission-status-2026-how-to-check-accept.svg", width: 1200, height: 600 },
   "jamb-change-of-course-institution-2026-how-to-do-it": { file: "jamb-change-of-course-institution-2026-how-to-do-it.svg", width: 1200, height: 600 },

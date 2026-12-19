@@ -42,6 +42,19 @@ describe("getAgencyStatusUpdate", () => {
     expect(update?.faqs.length).toBeGreaterThanOrEqual(3);
   });
 
+  it("returns JAMB portal status with UTME, CAPS, cover and guides", () => {
+    const update = getAgencyStatusUpdate("jamb");
+    expect(update?.checkedDate).toBe("2026-12-19");
+    expect(update?.applicationsOpen).toBe(true);
+    expect(update?.summary).toContain("Mock selection closes 20 Dec 2026");
+    expect(update?.summary).toContain("CAPS");
+    expect(update?.officialPortalUrl).toBe("https://jamb.gov.ng");
+    expect(update?.feeAnswer).toContain("₦7,200");
+    expect(update?.coverImage).toContain("jamb-2027-utme");
+    expect(update?.guideLinks).toHaveLength(6);
+    expect(update?.faqs.length).toBeGreaterThanOrEqual(10);
+  });
+
   it("marks NDA applications open with the checked fee, not free", () => {
     const update = getAgencyStatusUpdate("nda");
     expect(update?.applicationsOpen).toBe(true);

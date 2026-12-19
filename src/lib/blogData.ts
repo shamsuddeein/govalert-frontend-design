@@ -23,6 +23,103 @@ export interface BlogPost {
 
 export const blogPosts: BlogPost[] = [
   {
+    slug: "jamb-profile-code-epin-cbt-centres-2027",
+    title: "JAMB profile code, e-PIN and CBT centres 2027",
+    excerpt: "Generate JAMB profile code free, buy correct e-PIN by 15 January 2027, and complete registration only at an accredited CBT centre by 17 January.",
+    date: "19 December 2026", published_date: "2026-12-19T11:58:00Z", author: "Shamsuddeen Yusuf", category: "recruitment", category_display: "Education Guides",
+    meta_description: "JAMB profile code free route, SMS cost, e-PIN fees and deadlines, pre-registration and accredited CBT centre steps for 2027 UTME.",
+    content: `Start with your profile code, then buy the correct e-PIN, then finish at an accredited CBT centre. RecruitmentAlert is not JAMB.
+
+### Profile code
+1. Generate it free on jamb.gov.ng or the JAMB pre-registration app.
+2. Or send NIN, a space, then your 11-digit NIN to 55019 or 66019. JAMB says SMS costs ₦100.
+3. Keep the phone number and email you used. You will need them again for result and CAPS.
+
+### e-PIN and fees
+- e-PIN sales close 15 January 2027.
+- UTME without mock: ₦7,200.
+- UTME with mock: ₦8,700.
+- Decide about mock before paying. Mock selection closes 20 December 2026.
+
+### CBT centre
+1. Start pre-registration at prereg.jamb.gov.ng if you want.
+2. Go to an accredited CBT centre for biometric capture and final registration by 17 January 2027.
+3. Check name, subjects, institution, course and phone number before submit.
+4. Keep registration slip safe and take a clear photo of it.
+
+### Warning
+Use only jamb.gov.ng addresses. Do not pay an agent for profile code, special centre or score upgrade.
+
+### Official links
+- [https://jamb.gov.ng](https://jamb.gov.ng)
+- [https://prereg.jamb.gov.ng](https://prereg.jamb.gov.ng)`,
+  },
+  {
+    slug: "jamb-subject-combination-guide-2027",
+    title: "JAMB subject combination 2027: choose before you register",
+    excerpt: "English is compulsory. Choose three other UTME subjects that match your course and institution requirements before CBT registration closes 17 January 2027.",
+    date: "19 December 2026", published_date: "2026-12-19T11:59:00Z", author: "Shamsuddeen Yusuf", category: "recruitment", category_display: "Education Guides",
+    meta_description: "How to choose JAMB subject combination 2027 for science, arts, social science and commercial courses. Check course requirements before registration.",
+    content: `Wrong subjects can block admission even with a high score. Choose carefully before you submit.
+
+### Simple rule
+- Use of English is compulsory for every candidate.
+- Add three subjects required for your course.
+- Check both JAMB requirements and your chosen institution requirements. They can differ.
+
+### Common patterns
+- Medicine, Nursing, Pharmacy and many health courses: English, Biology, Chemistry, Physics.
+- Engineering and physical sciences: English, Mathematics, Physics, Chemistry.
+- Computer Science: English, Mathematics, Physics, plus Chemistry or another accepted science subject depending on institution.
+- Law and many arts courses: English, Literature in English, plus two relevant arts or social science subjects.
+- Accounting, Banking and Finance, Business Administration: English, Mathematics, Economics, plus Commerce, Accounting or another accepted subject depending on institution.
+- Mass Communication and social sciences: English plus three relevant subjects accepted by the institution.
+
+These are patterns, not a promise for every school. Confirm your exact course on the official JAMB brochure or institution page before registration.
+
+### Before CBT centre
+1. Write your first and second institution choices.
+2. Write course and four subjects.
+3. Check O-Level subjects too. UTME subjects alone are not enough.
+4. At the centre, read the screen yourself before submit.
+
+### Warning
+Do not copy a friend subject combination if your course is different. Change after registration may not save a wrong choice.`,
+  },
+  {
+    slug: "jamb-result-direct-entry-mock-2027",
+    title: "JAMB result, Direct Entry and mock 2027: what to watch",
+    excerpt: "Mock selection closes 20 December 2026, mock is 20 February 2027, UTME is 15 to 25 March, and Direct Entry documents run 18 January to 10 March 2027.",
+    date: "19 December 2026", published_date: "2026-12-19T12:00:00Z", author: "Shamsuddeen Yusuf", category: "recruitment", category_display: "Education Guides",
+    meta_description: "JAMB mock 2027 date, UTME dates, how result checking normally works, Direct Entry document dates and CAPS next steps.",
+    content: `Keep these dates. Come back here when result or admission starts.
+
+### Dates
+- Mock selection closes: 20 December 2026.
+- Direct Entry application documents: 18 January to 10 March 2027.
+- Mock exam: 20 February 2027.
+- UTME: 15 to 25 March 2027.
+
+### Mock
+Mock is practice. It does not replace UTME. If you paid with mock, watch jamb.gov.ng for your mock slip and centre instructions. Do not pay anybody for mock result or score upgrade.
+
+### Result
+When JAMB announces result release, use only official jamb.gov.ng routes and your registered details. Keep registration number, phone number and email safe. Anybody promising to increase score is lying.
+
+### Direct Entry
+Direct Entry candidates should prepare previous qualification documents and submit within 18 January to 10 March 2027 through official JAMB process. Confirm institution requirements before you choose course.
+
+### After result
+1. Check CAPS on efacility.jamb.gov.ng.
+2. Watch institution post-UTME or screening notices.
+3. Accept admission only on CAPS.
+4. Do not pay for guaranteed admission.
+
+### Official links
+- [https://jamb.gov.ng](https://jamb.gov.ng)
+- [https://efacility.jamb.gov.ng](https://efacility.jamb.gov.ng)`,
+  },
+  {
     slug: "jamb-2027-utme-registration-dates-fees-how-to-register",
     title: "JAMB 2027 UTME registration: dates, fees and how to register",
     excerpt: "JAMB 2027 UTME registration is open. e-PIN sales close 15 January 2027, registration closes 17 January, and mock selection closes 20 December 2026.",

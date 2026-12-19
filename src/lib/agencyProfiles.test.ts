@@ -60,6 +60,7 @@ describe("agencyProfiles", () => {
       name: "Joint Admissions and Matriculation Board",
       description: "",
     });
-    expect(jamb).toContain("working at JAMB");
+    expect(jamb).toContain("UTME registration");
+    expect(jamb).toContain("not a staff job");
   });
 });
