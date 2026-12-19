@@ -1337,6 +1337,13 @@ async function ensurePrivateSectorCategory() {
       sql: "UPDATE agencies SET category = 'Security and Law Enforcement', updated_at = CURRENT_TIMESTAMP WHERE slug IN ('ncs', 'naf') AND category = 'Civil Service'",
       args: [],
     }).catch(() => undefined);
+    // International and development employers (UNICEF, WFP, IPA and
+    // UNOPS) sat in "Other" (UNOPS in "Energy and Resources"), so 14
+    // of 30 jobs filtered under Other. They are one accurate group.
+    await client.execute({
+      sql: "UPDATE agencies SET category = 'International & Development', updated_at = CURRENT_TIMESTAMP WHERE slug IN ('unicef', 'wfp', 'ipa', 'unops') AND category IN ('Other', 'OTHER', 'Energy and Resources')",
+      args: [],
+    }).catch(() => undefined);
 
     // Refresh static blog rows in DB ONLY if they still carry old AI-template text
     // so any custom edits saved in /admin are never overwritten.

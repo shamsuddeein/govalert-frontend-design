@@ -285,10 +285,17 @@ export function JobsEmptyState({
   searchQuery,
   onClear,
   showResetButton = true,
+  hasOtherResults = false,
+  scope = "jobs",
 }: {
   searchQuery?: string;
   onClear?: () => void;
   showResetButton?: boolean;
+  // Unified search found agency portals/guides for the keyword even
+  // though no job matched: say so instead of implying nothing exists.
+  hasOtherResults?: boolean;
+  // "all" when the keyword searched jobs, agency portals and guides.
+  scope?: "jobs" | "all";
 }) {
   const queryText = searchQuery && searchQuery.trim() ? searchQuery.trim() : "";
 
@@ -302,10 +309,16 @@ export function JobsEmptyState({
 
       <div className="max-w-md space-y-1.5">
         <h3 className="text-base sm:text-lg font-bold text-foreground font-sans leading-snug">
-          {queryText ? `No open jobs for "${queryText}" right now.` : "No open jobs right now."}
+          {queryText
+            ? scope === "all" && !hasOtherResults
+              ? `No jobs, agency portals or guides for "${queryText}".`
+              : `No open jobs for "${queryText}" right now.`
+            : "No open jobs right now."}
         </h3>
         <p className="text-xs sm:text-sm text-muted-foreground font-sans leading-relaxed">
-          We only post jobs checked on the employer&apos;s own site. Sign up to save this keyword, or check the{" "}
+          {hasOtherResults
+            ? "The agency portal and guides above may help. We only post jobs checked on the employer's own site, so sign up to save this keyword, or check the "
+            : "We only post jobs checked on the employer's own site. Sign up to save this keyword, or check the "}
           <Link to="/agencies" className="text-primary font-medium hover:underline underline-offset-2">
             agency directory
           </Link>{" "}
@@ -469,7 +482,7 @@ export function JobListRow({
             <Link
               to="/jobs/$jobId"
               params={{ jobId: slug }}
-              className="hover:text-primary hover:underline underline-offset-4 transition-colors"
+              className="inline-flex min-h-[44px] items-center hover:text-primary hover:underline underline-offset-4 transition-colors"
             >
               {job.title}
             </Link>

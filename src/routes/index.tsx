@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { Nav, Footer } from "../components/layout";
 import { api, ApiJob, validateAndSanitizeJob } from "../lib/api";
@@ -73,14 +73,9 @@ const FEATURED_GUIDE_SLUGS = [
   "how-to-spot-a-fake-nnpc-recruitment",
 ];
 
-function Hero({
-  searchQuery,
-  setSearchQuery,
-}: {
-  searchQuery: string;
-  setSearchQuery: (q: string) => void;
-}) {
+function Hero({ searchQuery }: { searchQuery: string }) {
   const [inputValue, setInputValue] = useState(searchQuery);
+  const navigate = useNavigate();
 
   useEffect(() => {
     setInputValue(searchQuery);
@@ -88,8 +83,14 @@ function Hero({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setSearchQuery(inputValue);
-    document.getElementById("recruitments")?.scrollIntoView({ behavior: safeScrollBehavior() });
+    const q = inputValue.trim();
+    if (!q) {
+      document.getElementById("recruitments")?.scrollIntoView({ behavior: safeScrollBehavior() });
+      return;
+    }
+    // Unified search (RA-002): jobs, agency portals and guides, so a
+    // keyword with no open job (e.g. JAMB) still finds its portal page.
+    void navigate({ to: "/search", search: { q } });
   };
 
   return (
@@ -168,7 +169,7 @@ function Hero({
                   type="search"
                   value={inputValue}
                   onChange={(e) => setInputValue(e.target.value)}
-                  placeholder="Search jobs or agency"
+                  placeholder="Search jobs, agency"
                   className="block w-full min-w-0 flex-1 border-none bg-transparent py-2.5 pl-10 pr-2 text-base sm:text-sm text-foreground placeholder:text-muted-foreground focus:outline-none font-sans"
                 />
               </div>
@@ -638,7 +639,7 @@ export function Index() {
       />
       <Nav />
       <main id="main-content" tabIndex={-1} className="outline-none">
-        <Hero searchQuery={searchQuery} setSearchQuery={setSearchQuery} />
+        <Hero searchQuery={searchQuery} />
         <ClosingSoon soon={closingSoonJobs} loading={loading} />
         <LatestJobs
           jobs={filteredJobs}

@@ -8,7 +8,7 @@ export const THEME_CHANGE_EVENT = "recruitmentalert-theme-change";
 export function Logo() {
   return (
     <div className="flex items-center gap-2 shrink-0">
-      <Link to="/" className="flex items-center gap-1.5 sm:gap-2 hover:opacity-90 shrink-0 rounded-[6px] py-1">
+      <Link to="/" className="flex min-h-[44px] items-center gap-1.5 sm:gap-2 hover:opacity-90 shrink-0 rounded-[6px] py-1">
         <img
           src="/brand-mark-64.png"
           alt=""
@@ -71,7 +71,7 @@ export function ThemeToggle({ storageKey = "theme" }: ThemeToggleProps = {}) {
     <button
       type="button"
       onClick={toggleTheme}
-      className="inline-flex size-[40px] items-center justify-center rounded-full bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer border-0 shrink-0 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary"
+      className="inline-flex size-[44px] items-center justify-center rounded-full bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer border-0 shrink-0 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary"
       aria-label={`Switch to ${theme === "light" ? "dark" : "light"} theme`}
     >
       {theme === "light" ? (
@@ -171,7 +171,7 @@ export function Nav() {
                 <Link
                   key={item.to}
                   to={item.to}
-                  className="nav-link-underline text-[13px] font-medium text-muted-foreground transition-colors hover:text-primary py-1.5 whitespace-nowrap"
+                  className="nav-link-underline inline-flex min-h-[44px] items-center text-[13px] font-medium text-muted-foreground transition-colors hover:text-primary py-1.5 whitespace-nowrap"
                   activeProps={{ className: "text-primary font-semibold" }}
                 >
                   {item.label}
@@ -187,7 +187,7 @@ export function Nav() {
                 <Link
                   to="/dashboard"
                   search={{ tab: "notifications" } as any}
-                  className="relative inline-flex items-center justify-center size-[40px] rounded-full bg-muted/60 text-muted-foreground hover:text-primary hover:bg-muted transition-colors cursor-pointer"
+                  className="relative inline-flex items-center justify-center size-[44px] rounded-full bg-muted/60 text-muted-foreground hover:text-primary hover:bg-muted transition-colors cursor-pointer"
                   title="In-Dashboard Notifications"
                   aria-label={unreadCount > 0 ? `In-Dashboard Notifications (${unreadCount} unread)` : "In-Dashboard Notifications"}
                 >
@@ -202,7 +202,7 @@ export function Nav() {
                 </Link>
                 <Link
                   to="/dashboard"
-                  className="hidden text-[14px] font-medium text-muted-foreground hover:text-primary lg:inline-flex items-center py-1.5 cursor-pointer transition-colors whitespace-nowrap"
+                  className="hidden min-h-[44px] text-[14px] font-medium text-muted-foreground hover:text-primary lg:inline-flex items-center py-1.5 cursor-pointer transition-colors whitespace-nowrap"
                   activeProps={{ className: "text-primary font-semibold" }}
                 >
                   Dashboard
@@ -210,7 +210,7 @@ export function Nav() {
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="hidden text-[14px] font-medium text-muted-foreground hover:text-destructive lg:inline-flex items-center py-1.5 cursor-pointer transition-colors whitespace-nowrap"
+                  className="hidden min-h-[44px] text-[14px] font-medium text-muted-foreground hover:text-destructive lg:inline-flex items-center py-1.5 cursor-pointer transition-colors whitespace-nowrap"
                 >
                   Sign Out
                 </button>
@@ -219,13 +219,13 @@ export function Nav() {
               <>
                 <Link
                   to="/sign-in"
-                  className="hidden text-[14px] font-medium text-muted-foreground hover:text-primary lg:inline-flex items-center py-1.5 px-1.5 cursor-pointer transition-colors whitespace-nowrap"
+                  className="hidden min-h-[44px] text-[14px] font-medium text-muted-foreground hover:text-primary lg:inline-flex items-center py-1.5 px-1.5 cursor-pointer transition-colors whitespace-nowrap"
                 >
                   Sign In
                 </Link>
                 <Link
                   to="/register"
-                  className="hidden h-[36px] items-center rounded-full bg-primary px-4 text-[13px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90 lg:inline-flex cursor-pointer whitespace-nowrap"
+                  className="hidden h-[44px] items-center rounded-full bg-primary px-4 text-[13px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90 lg:inline-flex cursor-pointer whitespace-nowrap"
                 >
                   Sign Up
                 </Link>

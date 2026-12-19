@@ -15,6 +15,7 @@ import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 import { jobSlug } from "../lib/jobSlug";
 import { SITE_SELF_DESCRIPTION } from "../lib/siteCopy";
+import { searchAgencyHubs, searchGuides } from "../lib/siteSearch";
 
 type SortKey = "deadline" | "recent" | "oldest" | "alpha";
 const ALLOWED_SORTS = new Set<SortKey>(["deadline", "recent", "oldest", "alpha"]);
@@ -332,6 +333,16 @@ function SearchPage() {
 
   const hasActiveFilters = Boolean(keyword || category || location || status || agency || sortBy !== "deadline");
 
+  // Unified search (RA-002): the keyword also covers agency portal
+  // hubs and guides, so "JAMB" surfaces /agencies/jamb and the JAMB
+  // guides even when no job is open.
+  const agencyResults = useMemo(
+    () => searchAgencyHubs(debouncedKeyword, agenciesList),
+    [debouncedKeyword, agenciesList],
+  );
+  const guideResults = useMemo(() => searchGuides(debouncedKeyword), [debouncedKeyword]);
+  const hasOtherResults = agencyResults.length > 0 || guideResults.length > 0;
+
   const { openResults, closedResults } = useMemo(() => {
     const seen = new Set<string>();
     const unique = results.filter((j) => {
@@ -385,10 +396,10 @@ function SearchPage() {
         </div>
         <div className="mb-8">
           <h1 className="text-[clamp(2rem,6vw,2.75rem)] font-bold tracking-tight text-foreground leading-[1.08]">
-            Search jobs
+            Search
           </h1>
           <p className="mt-2 text-sm text-muted-foreground max-w-2xl">
-            {SITE_SELF_DESCRIPTION}
+            Jobs, agency portals and guides in one search. {SITE_SELF_DESCRIPTION}
           </p>
         </div>
 
@@ -418,7 +429,7 @@ function SearchPage() {
                   id="search-keyword"
                   name="q"
                   type="text"
-                  placeholder="Search keyword, role, or agency..."
+                  placeholder="Search jobs or guides"
                   value={keyword}
                   onChange={(e) => setKeyword(e.target.value)}
                   className="w-full min-h-[44px] rounded-[10px] border border-border bg-background py-2 pl-10 pr-11 text-base sm:text-sm text-foreground transition-shadow placeholder:text-muted-foreground min-w-0 focus-visible:ring-2 focus-visible:ring-primary focus:border-primary"
@@ -431,7 +442,7 @@ function SearchPage() {
                       setKeyword("");
                       setDebouncedKeyword("");
                     }}
-                    className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex size-9 items-center justify-center rounded-[8px] text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+                    className="absolute right-0 top-1/2 -translate-y-1/2 inline-flex size-11 items-center justify-center rounded-[8px] text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
                   >
                     <svg className="size-4" fill="none" viewBox="0 0 16 16" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true">
                       <path d="M3 3l10 10M13 3L3 13" />
@@ -619,14 +630,28 @@ function SearchPage() {
                   <button
                     type="button"
                     onClick={() => setStatus("all")}
-                    className="text-primary font-semibold hover:underline underline-offset-2 cursor-pointer"
+                    className="inline-flex min-h-[44px] items-center text-primary font-semibold hover:underline underline-offset-2 cursor-pointer"
                   >
                     Include closed jobs ({counts.closed})
                   </button>
                 </>
               )}
+              {agencyResults.length > 0 && (
+                <>
+                  {" · "}
+                  <strong className="text-foreground">{agencyResults.length}</strong>{" "}
+                  {agencyResults.length === 1 ? "agency portal" : "agency portals"}
+                </>
+              )}
+              {guideResults.length > 0 && (
+                <>
+                  {" · "}
+                  <strong className="text-foreground">{guideResults.length}</strong>{" "}
+                  {guideResults.length === 1 ? "guide" : "guides"}
+                </>
+              )}
               {" · "}
-              <Link to="/jobs" className="text-primary font-semibold hover:underline underline-offset-2">
+              <Link to="/jobs" className="inline-flex min-h-[44px] items-center text-primary font-semibold hover:underline underline-offset-2">
                 See all latest jobs
               </Link>
             </p>
@@ -651,6 +676,75 @@ function SearchPage() {
             </select>
           </div>
         </div>
+
+
+        {/* Agency portal hubs and guides matching the keyword (RA-002).
+            Shown even when zero jobs match, each row labelled by type. */}
+        {debouncedKeyword && agencyResults.length > 0 && (
+          <section aria-label="Agency portals" className="mb-10">
+            <h2 className="text-lg font-bold tracking-tight text-foreground mb-3">
+              Agency portals ({agencyResults.length})
+            </h2>
+            <div className="flex flex-col divide-y divide-border border-t border-b border-border">
+              {agencyResults.map((agencyResult) => (
+                <Link
+                  key={agencyResult.slug}
+                  to="/agencies/$agencyShort"
+                  params={{ agencyShort: agencyResult.slug }}
+                  className="group grid min-h-[44px] grid-cols-[minmax(0,1fr)_auto] items-center gap-4 py-4"
+                >
+                  <span className="min-w-0">
+                    <span className="block text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
+                      Agency portal{agencyResult.category ? ` · ${agencyResult.category}` : ""}
+                    </span>
+                    <span className="mt-1 block text-[17px] font-bold leading-snug text-foreground group-hover:text-primary group-hover:underline underline-offset-4">
+                      {agencyResult.name} ({agencyResult.acronym})
+                    </span>
+                    <span className="mt-1 block text-sm text-muted-foreground line-clamp-2">
+                      {agencyResult.description}
+                    </span>
+                  </span>
+                  <span aria-hidden="true" className="text-primary text-lg font-semibold shrink-0">›</span>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {debouncedKeyword && guideResults.length > 0 && (
+          <section aria-label="Guides" className="mb-10">
+            <h2 className="text-lg font-bold tracking-tight text-foreground mb-3">
+              Guides ({guideResults.length})
+            </h2>
+            <div className="flex flex-col divide-y divide-border border-t border-b border-border">
+              {guideResults.map((guide) => (
+                <Link
+                  key={guide.slug}
+                  to="/blog/$slug"
+                  params={{ slug: guide.slug }}
+                  className="group grid min-h-[44px] grid-cols-[minmax(0,1fr)_auto] items-center gap-4 py-4"
+                >
+                  <span className="min-w-0">
+                    <span className="block text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
+                      Guide · {guide.categoryDisplay}
+                    </span>
+                    <span className="mt-1 block text-[17px] font-bold leading-snug text-foreground group-hover:text-primary group-hover:underline underline-offset-4">
+                      {guide.title}
+                    </span>
+                    <span className="mt-1 block text-sm text-muted-foreground line-clamp-2">{guide.excerpt}</span>
+                  </span>
+                  <span aria-hidden="true" className="text-primary text-lg font-semibold shrink-0">›</span>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {debouncedKeyword && !loading && (
+          <h2 className="text-lg font-bold tracking-tight text-foreground mb-3">
+            Jobs ({totalCount})
+          </h2>
+        )}
 
         {/* Results List — open matches first, closed matches separated cleanly */}
         {loading ? (
@@ -681,6 +775,7 @@ function SearchPage() {
                   searchQuery={keyword}
                   onClear={hasActiveFilters ? handleReset : undefined}
                   showResetButton={hasActiveFilters}
+                  hasOtherResults={hasOtherResults}
                 />
               )}
 
@@ -708,6 +803,8 @@ function SearchPage() {
             searchQuery={keyword}
             onClear={hasActiveFilters ? handleReset : undefined}
             showResetButton={hasActiveFilters}
+            hasOtherResults={hasOtherResults}
+            scope={debouncedKeyword ? "all" : "jobs"}
           />
         )}
       </main>
