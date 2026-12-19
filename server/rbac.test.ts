@@ -61,7 +61,7 @@ describe("admin RBAC roles & permissions", () => {
     expect(resolveAdminRoutePermission("/api/v1/admin/media", "POST")).toBe("media:write");
     expect(resolveAdminRoutePermission("/api/v1/admin/media/7", "PATCH")).toBe("media:write");
     expect(resolveAdminRoutePermission("/api/v1/admin/media/7/replace", "POST")).toBe("media:write");
-    expect(resolveAdminRoutePermission("/api/v1/admin/media/reconcile", "POST")).toBe("media:write");
+    expect(resolveAdminRoutePermission("/api/v1/admin/media/reconcile", "POST")).toBe("media:delete");
     expect(resolveAdminRoutePermission("/api/v1/admin/media/7", "DELETE")).toBe("media:delete");
     expect(resolveAdminRoutePermission("/api/v1/admin/media/7/restore", "POST")).toBe("media:delete");
     expect(resolveAdminRoutePermission("/api/v1/admin/unknown-future-mutation", "POST")).toBe("roles:manage");

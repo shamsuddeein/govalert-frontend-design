@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join, extname } from "node:path";
 import { pathToFileURL } from "node:url";
 import crypto from "node:crypto";
+import zlib from "node:zlib";
 
 const DB_PATH = join(tmpdir(), `admin-system-smoke-${process.pid}.db`);
 const DB_URL = `file:${DB_PATH.replace(/\\/g, "/")}`;
@@ -152,7 +153,7 @@ const wrong = await api("/api/v1/admin/alerts/", jsonInit("POST", { ...baseJob, 
 check("wrong-domain source rejected", wrong.status === 400, `status ${wrong.status}: ${wrong.json?.error || ""}`);
 
 // 6. Create job with cover upload.
-const png1x1 = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=";
+const png1x1 = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 const created = await api("/api/v1/admin/alerts/", jsonInit("POST", { ...baseJob, source_url: "https://recruitment.customs.gov.ng/apply", cover_data_url: png1x1 }, token));
 check("create job on registered domain accepted", created.status === 200 || created.status === 201, `status ${created.status}`);
 const dupCreate = await api("/api/v1/admin/alerts/", jsonInit("POST", { ...baseJob, title: "Duplicate Source URL Test", source_url: "https://recruitment.customs.gov.ng/apply" }, token));
@@ -873,7 +874,13 @@ check("quarantining an in-use media asset is refused with 409 IN_USE",
   deleteInUseRes.status === 409 && deleteInUseRes.json?.code === "IN_USE",
   `status=${deleteInUseRes.status} code=${deleteInUseRes.json?.code}`);
 
-// Editor has media:read + media:write, but is blocked from media:delete (quarantine & restore)
+// Verify no admin media payload exposes raw dataBase64/data_base64
+const mediaListRaw = JSON.stringify(mediaListRes.json || {});
+check("admin media list responses never expose dataBase64 payloads",
+  !mediaListRaw.includes("dataBase64") && !mediaListRaw.includes("data_base64"),
+  `hasDataBase64=${mediaListRaw.includes("dataBase64") || mediaListRaw.includes("data_base64")}`);
+
+// Editor has media:read + media:write, but is blocked from media:delete (quarantine, restore, reconcile, quarantine_old) and self-verification
 await api(`/api/v1/admin/staff/${editorStaffRow?.id}/role/`, {
   method: "PATCH",
   headers: { cookie: phaseBCookies, "content-type": "application/json" },
@@ -896,11 +903,50 @@ const editorDeleteBlocked = await api(`/api/v1/admin/media/${uploadedMediaId}`, 
   headers: { cookie: editorCookies, "content-type": "application/json" },
   body: JSON.stringify({ reason: "Editor delete attempt" }),
 });
-check("editor can upload media (201) but cannot quarantine media (403 media:delete)",
-  editorUpload.status === 201 && Boolean(uploadedMediaId) && editorDeleteBlocked.status === 403,
-  `upload=${editorUpload.status} delete=${editorDeleteBlocked.status}`);
+const editorReconcileBlocked = await api("/api/v1/admin/media/reconcile", {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: "{}",
+});
+const editorSelfVerifyBlocked = await api("/api/v1/admin/media", {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    kind: "logo",
+    owner_key: "gate2-self-verify-attempt",
+    data_url: png1x1,
+    verification_status: "verified",
+  }),
+});
+check("editor can upload media (201) but is blocked from delete (403), reconcile (403), and self-verification (403)",
+  editorUpload.status === 201 && Boolean(uploadedMediaId) && editorDeleteBlocked.status === 403 && editorReconcileBlocked.status === 403 && editorSelfVerifyBlocked.status === 403,
+  `upload=${editorUpload.status} del=${editorDeleteBlocked.status} reconcile=${editorReconcileBlocked.status} selfVerify=${editorSelfVerifyBlocked.status}`);
 
-// Super admin quarantines unused uploaded asset -> public GET returns 404 -> restore -> public GET returns 200
+// Independent media verification: super_admin can verify editor's upload, but cannot self-verify own upload
+const superVerifyEditorAsset = await api(`/api/v1/admin/media/${uploadedMediaId}`, {
+  method: "PATCH",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ verification_status: "verified" }),
+});
+const superOwnUpload = await api("/api/v1/admin/media", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    kind: "logo",
+    owner_key: "gate2-super-own-logo",
+    data_url: png1x1,
+  }),
+});
+const superSelfVerifyBlocked = await api(`/api/v1/admin/media/${superOwnUpload.json?.asset?.id}`, {
+  method: "PATCH",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ verification_status: "verified" }),
+});
+check("independent media verification allows verifying another user's upload (200) and blocks self-verification (403)",
+  superVerifyEditorAsset.status === 200 && superVerifyEditorAsset.json?.asset?.verificationStatus === "verified" && superOwnUpload.status === 201 && superSelfVerifyBlocked.status === 403,
+  `verifyOther=${superVerifyEditorAsset.status} selfVerify=${superSelfVerifyBlocked.status}`);
+
+// Super admin quarantines unused uploaded asset -> public GET returns 404 -> manual assignment of quarantined/missing URL rejected -> restore -> public GET returns 200
 const uploadedAssetUrl = String(editorUpload.json?.asset?.url || "");
 const quarantineOk = await api(`/api/v1/admin/media/${uploadedMediaId}`, {
   method: "DELETE",
@@ -908,6 +954,34 @@ const quarantineOk = await api(`/api/v1/admin/media/${uploadedMediaId}`, {
   body: JSON.stringify({ reason: "Smoke test quarantine" }),
 });
 const publicWhileQuarantined = await handleApiRequest(new Request(`${ORIGIN}${uploadedAssetUrl}`));
+
+// Manual assignment of quarantined media URL (409) or nonexistent media URL (400) is rejected
+const assignQuarantined = await api("/api/v1/admin/alerts/", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    ...baseJob,
+    title: "Gate 2 Quarantined Cover Reject Test 2026",
+    status: "PENDING",
+    source_url: "https://recruitment.customs.gov.ng/gate2-quarantined-reject",
+    cover_image: uploadedAssetUrl,
+  }),
+});
+const assignMissing = await api("/api/v1/admin/alerts/", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    ...baseJob,
+    title: "Gate 2 Missing Cover Reject Test 2026",
+    status: "PENDING",
+    source_url: "https://recruitment.customs.gov.ng/gate2-missing-reject",
+    cover_image: "/api/v1/media/job-cover/nonexistent-cover-xyz.png",
+  }),
+});
+check("manual assignment of quarantined (409) or missing (400) media URL is rejected on entity creation",
+  assignQuarantined.status === 409 && assignMissing.status === 400,
+  `quarantined=${assignQuarantined.status} missing=${assignMissing.status}`);
+
 const restoreOk = await api(`/api/v1/admin/media/${uploadedMediaId}/restore`, {
   method: "POST",
   headers: { cookie: phaseBCookies, "content-type": "application/json" },
@@ -917,6 +991,24 @@ const publicAfterRestore = await handleApiRequest(new Request(`${ORIGIN}${upload
 check("quarantined asset returns 404 publicly and serves 200 again immediately after restore",
   quarantineOk.status === 200 && publicWhileQuarantined?.status === 404 && restoreOk.status === 200 && publicAfterRestore?.status === 200,
   `quarantine=${quarantineOk.status} pub404=${publicWhileQuarantined?.status} restore=${restoreOk.status} pub200=${publicAfterRestore?.status}`);
+
+// Public media HTTP contract: immutable versioned Cache-Control, unversioned 86400 Cache-Control, nosniff, sandbox CSP, ETag + 304, ?og=1
+const unversionedCoverUrl = String(inUseJobCover?.url || "").split("?")[0];
+const versionedCoverUrl = `${unversionedCoverUrl}?v=testver`;
+const pubVersioned = await handleApiRequest(new Request(`${ORIGIN}${versionedCoverUrl}`));
+const pubUnversioned = await handleApiRequest(new Request(`${ORIGIN}${unversionedCoverUrl}`));
+const pubEtag = pubUnversioned?.headers.get("etag") || "";
+const pub304 = await handleApiRequest(new Request(`${ORIGIN}${unversionedCoverUrl}`, {
+  headers: { "if-none-match": pubEtag },
+}));
+const pubOg = await handleApiRequest(new Request(`${ORIGIN}${unversionedCoverUrl}?og=1`));
+check("public media endpoint preserves immutable/86400 Cache-Control, nosniff, sandbox CSP, ETag 304, and ?og=1",
+  pubVersioned?.headers.get("cache-control") === "public, max-age=31536000, immutable" &&
+  pubUnversioned?.headers.get("cache-control") === "public, max-age=86400" &&
+  pubUnversioned?.headers.get("x-content-type-options") === "nosniff" &&
+  pubUnversioned?.headers.get("content-security-policy") === "default-src 'none'; sandbox" &&
+  Boolean(pubEtag) && pub304?.status === 304 && pubOg?.status === 200,
+  `vCC=${pubVersioned?.headers.get("cache-control")} cc=${pubUnversioned?.headers.get("cache-control")} 304=${pub304?.status} og=${pubOg?.status}`);
 
 // Deleting an alert quarantines ONLY its exact versioned cover (leaving other alerts' covers intact)
 const disposableAlert = await api("/api/v1/admin/alerts/", {
@@ -942,26 +1034,136 @@ check("deleting alert soft-quarantines only its exact cover without affecting ot
   disposableAlert.status === 201 && dispDeleteRes.status === 200 && dispCoverAfterDelete?.status === 404 && intactCoverAfterDelete?.status === 200,
   `create=${disposableAlert.status} del=${dispDeleteRes.status} dispCover=${dispCoverAfterDelete?.status} intactCover=${intactCoverAfterDelete?.status}`);
 
-// Transactional replace via POST /api/v1/admin/media/:id/replace updates references and quarantines old asset
-const png2x2Buf = Buffer.alloc(33, 0);
-Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(png2x2Buf, 0);
-png2x2Buf.writeUInt32BE(13, 8);
-png2x2Buf.write("IHDR", 12, 4, "ascii");
-png2x2Buf.writeUInt32BE(2, 16);
-png2x2Buf.writeUInt32BE(2, 20);
-png2x2Buf[24] = 8;
-png2x2Buf[25] = 2;
-const png2x2DataUrl = `data:image/png;base64,${png2x2Buf.toString("base64")}`;
-const replaceRes = await api(`/api/v1/admin/media/${uploadedMediaId}/replace`, {
+// Header-only fake 33-byte PNG must be rejected by real container decoder (400)
+const fakeHeaderPngBuf = Buffer.alloc(33, 0);
+Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(fakeHeaderPngBuf, 0);
+fakeHeaderPngBuf.writeUInt32BE(13, 8);
+fakeHeaderPngBuf.write("IHDR", 12, 4, "ascii");
+fakeHeaderPngBuf.writeUInt32BE(2, 16);
+fakeHeaderPngBuf.writeUInt32BE(2, 20);
+fakeHeaderPngBuf[24] = 8;
+fakeHeaderPngBuf[25] = 2;
+const fakePngReject = await api("/api/v1/admin/media", {
   method: "POST",
   headers: { cookie: editorCookies, "content-type": "application/json" },
-  body: JSON.stringify({ data_url: png2x2DataUrl, reason: "Smoke test replace" }),
+  body: JSON.stringify({
+    kind: "job-cover",
+    owner_key: "gate2-fake-png",
+    data_url: `data:image/png;base64,${fakeHeaderPngBuf.toString("base64")}`,
+  }),
 });
-const oldAfterReplace = await handleApiRequest(new Request(`${ORIGIN}${uploadedAssetUrl}`));
-const newAfterReplace = await handleApiRequest(new Request(`${ORIGIN}${replaceRes.json?.newAsset?.url || ""}`));
-check("media replace uploads new asset, quarantines exact old asset, and serves new asset",
-  replaceRes.status === 200 && replaceRes.json?.oldQuarantined === true && oldAfterReplace?.status === 404 && newAfterReplace?.status === 200,
-  `replace=${replaceRes.status} old404=${oldAfterReplace?.status} new200=${newAfterReplace?.status}`);
+check("header-only fake 33-byte PNG is rejected (400) by full container decoder",
+  fakePngReject.status === 400,
+  `status=${fakePngReject.status}`);
+
+// Build a genuine valid 2x2 PNG (with valid CRC-32 + zlib IDAT + IEND) for replace tests
+function makeValidSmokePng(width: number, height: number): string {
+  const crcTable = new Uint32Array(256);
+  for (let n = 0; n < 256; n += 1) {
+    let c = n;
+    for (let k = 0; k < 8; k += 1) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    crcTable[n] = c >>> 0;
+  }
+  const crc32 = (b: Buffer) => {
+    let c = 0xffffffff;
+    for (let i = 0; i < b.length; i += 1) c = crcTable[(c ^ b[i]) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const chunk = (type: string, data: Buffer) => {
+    const out = Buffer.alloc(12 + data.length);
+    out.writeUInt32BE(data.length, 0);
+    out.write(type, 4, 4, "ascii");
+    data.copy(out, 8);
+    out.writeUInt32BE(crc32(out.subarray(4, 8 + data.length)), 8 + data.length);
+    return out;
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 2;
+  const raw = Buffer.alloc((1 + width * 3) * height, 0x33);
+  for (let y = 0; y < height; y += 1) raw[y * (1 + width * 3)] = 0;
+  const png = Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", zlib.deflateSync(raw)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+  return `data:image/png;base64,${png.toString("base64")}`;
+}
+const png2x2DataUrl = makeValidSmokePng(2, 2);
+
+// Editor lacks media:delete: requesting quarantine_old=true returns 403; default replace succeeds with oldQuarantined=false
+const editorReplaceQuarantineBlocked = await api(`/api/v1/admin/media/${uploadedMediaId}/replace`, {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({ data_url: png2x2DataUrl, quarantine_old: true }),
+});
+const editorReplaceNoQuarantine = await api(`/api/v1/admin/media/${uploadedMediaId}/replace`, {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({ data_url: png2x2DataUrl, reason: "Editor non-quarantine replace" }),
+});
+const oldStillLiveAfterEditorReplace = await handleApiRequest(new Request(`${ORIGIN}${uploadedAssetUrl}`));
+const editorNewAssetId = editorReplaceNoQuarantine.json?.newAsset?.id;
+const editorNewAssetUrl = String(editorReplaceNoQuarantine.json?.newAsset?.url || "");
+const editorReplaceRaw = JSON.stringify(editorReplaceNoQuarantine.json || {});
+check("editor replace blocks quarantine_old=true (403), leaves old asset active on default replace, and never leaks dataBase64",
+  editorReplaceQuarantineBlocked.status === 403 &&
+  editorReplaceNoQuarantine.status === 200 &&
+  editorReplaceNoQuarantine.json?.oldQuarantined === false &&
+  oldStillLiveAfterEditorReplace?.status === 200 &&
+  !editorReplaceRaw.includes("dataBase64") && !editorReplaceRaw.includes("data_base64"),
+  `block=${editorReplaceQuarantineBlocked.status} ok=${editorReplaceNoQuarantine.status} oldQ=${editorReplaceNoQuarantine.json?.oldQuarantined} oldPub=${oldStillLiveAfterEditorReplace?.status}`);
+
+// Super admin (has media:delete) replaces asset -> quarantines exact old asset (404) and serves new asset (200)
+const superReplaceRes = await api(`/api/v1/admin/media/${editorNewAssetId}/replace`, {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ data_url: makeValidSmokePng(3, 3), reason: "Super admin replace" }),
+});
+const oldAfterSuperReplace = await handleApiRequest(new Request(`${ORIGIN}${editorNewAssetUrl}`));
+const newAfterSuperReplace = await handleApiRequest(new Request(`${ORIGIN}${superReplaceRes.json?.newAsset?.url || ""}`));
+const superReplaceRaw = JSON.stringify(superReplaceRes.json || {});
+check("super_admin media replace uploads new asset, quarantines exact old asset (404), serves new asset (200), and omits dataBase64",
+  superReplaceRes.status === 200 &&
+  superReplaceRes.json?.oldQuarantined === true &&
+  oldAfterSuperReplace?.status === 404 &&
+  newAfterSuperReplace?.status === 200 &&
+  !superReplaceRaw.includes("dataBase64") && !superReplaceRaw.includes("data_base64"),
+  `replace=${superReplaceRes.status} old404=${oldAfterSuperReplace?.status} new200=${newAfterSuperReplace?.status}`);
+
+// Indirect entity cover edit by editor (without media:delete) must NOT quarantine old blog cover
+const editorBlogCreate = await api("/api/v1/admin/blog/", {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    slug: "gate2-editor-blog-cover-rbac",
+    title: "Gate 2 Editor Blog Cover RBAC Test",
+    excerpt: "Verifying editor blog edit does not bypass media:delete",
+    content: "Safe test article body content for RBAC validation.",
+    category: "Guides",
+    author: "Editorial Team",
+    cover_data_url: png1x1,
+  }),
+});
+const editorBlogId = editorBlogCreate.json?.id;
+const editorBlogOldCover = String(
+  editorBlogCreate.json?.cover_image ||
+  editorBlogCreate.json?.cover_image_url ||
+  editorBlogCreate.json?.coverImageUrl ||
+  "",
+);
+const editorBlogSwap = await api(`/api/v1/admin/blog/${editorBlogId}/`, {
+  method: "PUT",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({ cover_data_url: png2x2DataUrl }),
+});
+const oldBlogCoverAfterEditorSwap = await handleApiRequest(new Request(`${ORIGIN}${editorBlogOldCover}`));
+check("indirect blog cover swap by editor (no media:delete) preserves old asset (200) instead of bypassing quarantine RBAC",
+  (editorBlogCreate.status === 200 || editorBlogCreate.status === 201) && editorBlogSwap.status === 200 && Boolean(editorBlogOldCover) && oldBlogCoverAfterEditorSwap?.status === 200,
+  `create=${editorBlogCreate.status} swap=${editorBlogSwap.status} oldCover=${oldBlogCoverAfterEditorSwap?.status}`);
 
 // Verify media audit actions were recorded
 const mediaAuditRes = await api("/api/v1/admin/audit-logs?page=1&page_size=50", { headers: { cookie: phaseBCookies } });

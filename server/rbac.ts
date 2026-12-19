@@ -285,13 +285,13 @@ export function resolveAdminRoutePermission(
   if (/^\/api\/v1\/admin\/blog\/\d+$/.test(pathname) && (m === "PUT" || m === "PATCH")) return "blog:write";
   if (/^\/api\/v1\/admin\/blog\/\d+$/.test(pathname) && m === "DELETE") return "blog:delete";
 
-  // Media Library (separate read / write / delete permissions; soft-quarantine & restore require media:delete)
+  // Media Library (separate read / write / delete permissions; reconcile, soft-quarantine & restore require media:delete)
   if (pathname === "/api/v1/admin/media" && m === "GET") return "media:read";
   if (/^\/api\/v1\/admin\/media\/\d+$/.test(pathname) && m === "GET") return "media:read";
   if (pathname === "/api/v1/admin/media" && m === "POST") return "media:write";
-  if (pathname === "/api/v1/admin/media/reconcile" && m === "POST") return "media:write";
   if (/^\/api\/v1\/admin\/media\/\d+$/.test(pathname) && m === "PATCH") return "media:write";
   if (/^\/api\/v1\/admin\/media\/\d+\/replace$/.test(pathname) && m === "POST") return "media:write";
+  if (pathname === "/api/v1/admin/media/reconcile" && m === "POST") return "media:delete";
   if (/^\/api\/v1\/admin\/media\/\d+$/.test(pathname) && m === "DELETE") return "media:delete";
   if (/^\/api\/v1\/admin\/media\/\d+\/restore$/.test(pathname) && m === "POST") return "media:delete";
 

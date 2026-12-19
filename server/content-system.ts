@@ -147,15 +147,13 @@ export async function storeMedia(
   mimeType: string,
   dataBase64: string,
   meta?: {
-    byteSize?: number;
-    sha256?: string | null;
-    width?: number | null;
-    height?: number | null;
     altText?: string | null;
     sourceUrl?: string | null;
     verificationStatus?: MediaVerificationStatus;
     uploadedBy?: string | null;
     markReconciled?: boolean;
+    allowLegacyMigrationSvg?: boolean;
+    allowIdempotentExisting?: boolean;
   },
 ): Promise<string> {
   await ensureContentSchema();
@@ -164,15 +162,13 @@ export async function storeMedia(
     ownerKey,
     mimeType,
     dataBase64,
-    byteSize: meta?.byteSize,
-    sha256: meta?.sha256,
-    width: meta?.width,
-    height: meta?.height,
     altText: meta?.altText,
     sourceUrl: meta?.sourceUrl,
     verificationStatus: meta?.verificationStatus,
     uploadedBy: meta?.uploadedBy,
     markReconciled: meta?.markReconciled,
+    allowLegacyMigrationSvg: meta?.allowLegacyMigrationSvg,
+    allowIdempotentExisting: meta?.allowIdempotentExisting,
   });
   return stored.url;
 }
@@ -311,7 +307,10 @@ async function runMigration(): Promise<string> {
       const b64 = await loadPublicAssetAsBase64(`/agencies/${slug}.svg`);
       if (!b64) continue;
       const asset = unwrapSvgIfRaster(b64);
-      url = await storeMedia("logo", slug, asset.mimeType, asset.dataBase64);
+      url = await storeMedia("logo", slug, asset.mimeType, asset.dataBase64, {
+        allowLegacyMigrationSvg: true,
+        allowIdempotentExisting: true,
+      });
       counts.logos++;
     }
     const agency = agencyByKey.get(slug);
@@ -353,7 +352,10 @@ async function runMigration(): Promise<string> {
         const b64 = await loadPublicAssetAsBase64(`/jobs/${coverFile}`);
         if (b64) {
           const asset = unwrapSvgIfRaster(b64);
-          url = await storeMedia("job-cover", ref, asset.mimeType, asset.dataBase64);
+          url = await storeMedia("job-cover", ref, asset.mimeType, asset.dataBase64, {
+            allowLegacyMigrationSvg: true,
+            allowIdempotentExisting: true,
+          });
           counts.jobCovers++;
           coverStored = true;
         }
@@ -412,7 +414,10 @@ async function runMigration(): Promise<string> {
       const b64 = await loadPublicAssetAsBase64(`/blog/${file}`);
       if (!b64) continue;
       const asset = unwrapSvgIfRaster(b64);
-      url = await storeMedia("blog-cover", slug, asset.mimeType, asset.dataBase64);
+      url = await storeMedia("blog-cover", slug, asset.mimeType, asset.dataBase64, {
+        allowLegacyMigrationSvg: true,
+        allowIdempotentExisting: true,
+      });
       counts.blogCovers++;
     }
     await client.execute({

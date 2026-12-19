@@ -19,6 +19,22 @@ export interface SchemaReconciliationResult {
  * Inspecting `PRAGMA table_info(...)` before issuing each additive `ALTER TABLE`
  * preserves all existing rows and makes repeated runs safe and idempotent.
  */
+async function addColumnIdempotent(
+  dbClient: Pick<Client, "execute">,
+  ddl: string,
+): Promise<boolean> {
+  try {
+    await dbClient.execute(ddl);
+    return true;
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (/duplicate column name/i.test(msg)) {
+      return false;
+    }
+    throw err;
+  }
+}
+
 export async function reconcileAdditiveSchemaColumns(
   dbClient: Pick<Client, "execute">,
 ): Promise<SchemaReconciliationResult> {
@@ -44,8 +60,9 @@ export async function reconcileAdditiveSchemaColumns(
 
     for (const col of emailAdditiveColumns) {
       if (!cols.has(col.name)) {
-        await dbClient.execute(col.ddl);
-        addedColumns.push(`email_deliveries.${col.name}`);
+        if (await addColumnIdempotent(dbClient, col.ddl)) {
+          addedColumns.push(`email_deliveries.${col.name}`);
+        }
       }
     }
 
@@ -65,8 +82,9 @@ export async function reconcileAdditiveSchemaColumns(
     const mfaCols = new Set((mfaColRes.rows as Array<{ name?: unknown }>).map((r) => String(r.name || "")));
 
     if (!mfaCols.has("pending_secret_encrypted")) {
-      await dbClient.execute("ALTER TABLE staff_mfa ADD COLUMN pending_secret_encrypted TEXT");
-      addedColumns.push("staff_mfa.pending_secret_encrypted");
+      if (await addColumnIdempotent(dbClient, "ALTER TABLE staff_mfa ADD COLUMN pending_secret_encrypted TEXT")) {
+        addedColumns.push("staff_mfa.pending_secret_encrypted");
+      }
     }
   }
 
@@ -97,8 +115,9 @@ export async function reconcileAdditiveSchemaColumns(
 
     for (const col of mediaAdditiveColumns) {
       if (!mediaCols.has(col.name)) {
-        await dbClient.execute(col.ddl);
-        addedColumns.push(`media_assets.${col.name}`);
+        if (await addColumnIdempotent(dbClient, col.ddl)) {
+          addedColumns.push(`media_assets.${col.name}`);
+        }
       }
     }
 
@@ -120,11 +139,64 @@ export async function reconcileAdditiveSchemaColumns(
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       UNIQUE(media_kind, media_key, entity_type, entity_id, usage_role)
     )`);
+  } else {
+    // Deduplicate any legacy rows created before the unique index existed so
+    // CREATE UNIQUE INDEX IF NOT EXISTS always succeeds safely without data loss.
+    await dbClient.execute(`DELETE FROM media_usages
+      WHERE id NOT IN (
+        SELECT MIN(id) FROM media_usages
+        GROUP BY media_kind, media_key, entity_type, entity_id, usage_role
+      )`);
   }
+  await dbClient.execute(
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_media_usages_unique ON media_usages(media_kind, media_key, entity_type, entity_id, usage_role)",
+  );
+  ensuredIndexes.push("idx_media_usages_unique");
   await dbClient.execute("CREATE INDEX IF NOT EXISTS idx_media_usages_asset ON media_usages(media_kind, media_key)");
   ensuredIndexes.push("idx_media_usages_asset");
   await dbClient.execute("CREATE INDEX IF NOT EXISTS idx_media_usages_entity ON media_usages(entity_type, entity_id)");
   ensuredIndexes.push("idx_media_usages_entity");
+
+  // Ensure DB-level media integrity triggers exist on both fresh and upgraded DBs.
+  if (existingTables.has("media_assets") || !existingTables.has("media_usages")) {
+    const mediaNow = await dbClient.execute(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'media_assets'",
+    );
+    if (mediaNow.rows.length > 0) {
+      await dbClient.execute(`CREATE TRIGGER IF NOT EXISTS trg_media_usages_require_active_asset_ins
+        BEFORE INSERT ON media_usages
+        BEGIN
+          SELECT RAISE(ABORT, 'MEDIA_ASSET_INACTIVE_OR_MISSING')
+          WHERE NOT EXISTS (
+            SELECT 1 FROM media_assets
+            WHERE kind = NEW.media_kind
+              AND owner_key = NEW.media_key
+              AND deleted_at IS NULL
+          );
+        END`);
+      await dbClient.execute(`CREATE TRIGGER IF NOT EXISTS trg_media_usages_require_active_asset_upd
+        BEFORE UPDATE ON media_usages
+        BEGIN
+          SELECT RAISE(ABORT, 'MEDIA_ASSET_INACTIVE_OR_MISSING')
+          WHERE NOT EXISTS (
+            SELECT 1 FROM media_assets
+            WHERE kind = NEW.media_kind
+              AND owner_key = NEW.media_key
+              AND deleted_at IS NULL
+          );
+        END`);
+      await dbClient.execute(`CREATE TRIGGER IF NOT EXISTS trg_media_assets_block_quarantine_in_use
+        BEFORE UPDATE OF deleted_at ON media_assets
+        WHEN NEW.deleted_at IS NOT NULL
+        BEGIN
+          SELECT RAISE(ABORT, 'MEDIA_ASSET_IN_USE')
+          WHERE EXISTS (
+            SELECT 1 FROM media_usages
+            WHERE media_kind = OLD.kind AND media_key = OLD.owner_key
+          );
+        END`);
+    }
+  }
 
   return { addedColumns, ensuredIndexes };
 }

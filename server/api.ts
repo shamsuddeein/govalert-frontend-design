@@ -87,6 +87,9 @@ import {
   type MediaKind,
 } from "./content-system";
 import {
+  MediaKeyConflictError,
+  MediaValidationError,
+  buildEntityUsageSyncStatements,
   isMediaKind,
   isValidMediaOwnerKey,
   parseMediaUrl,
@@ -220,7 +223,14 @@ async function recordAdminAudit(action: string, details: string, actor: string, 
     actor,
     ipAddress: ip,
     createdAt: new Date().toISOString(),
-  }).catch(() => {});
+  }).catch((err) => {
+    console.warn("Audit log write failed:", action, err);
+  });
+}
+
+function isMediaInactiveTriggerError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return /MEDIA_ASSET_INACTIVE_OR_MISSING/i.test(msg);
 }
 // Never leak internal error detail to clients; log server-side only.
 function serverError(err: unknown): Response {
@@ -2777,11 +2787,18 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       const now = new Date().toISOString();
       const rawPub = String(body.published_date || "").trim();
       const publishedDate = rawPub && !Number.isNaN(Date.parse(rawPub)) ? rawPub : now;
-      // Cover upload: validate before DB write.
+      // Cover upload & manual/embedded media reference validation BEFORE DB write.
       let coverImageUrl: string | null = String(body.cover_image || "").trim() || null;
       if (coverImageUrl && !isSafeImageRef(coverImageUrl)) {
         return jsonResponse({ error: "Invalid cover_image URL." }, 400);
       }
+      if (coverImageUrl && !body.cover_data_url) {
+        const refCheck = await mediaStorage.assertActiveMediaReference(coverImageUrl, "blog-cover");
+        if (!refCheck.ok) return jsonResponse({ error: refCheck.error }, refCheck.status);
+      }
+      const embeddedCheck = await mediaStorage.assertActiveEmbeddedMediaRefs([content]);
+      if (!embeddedCheck.ok) return jsonResponse({ error: embeddedCheck.error }, embeddedCheck.status);
+
       let parsedCover: ValidatedImageUpload | null = null;
       if (body.cover_data_url) {
         const parsed = parseUploadedImage(body.cover_data_url, "blog-cover");
@@ -2792,18 +2809,16 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       const ip = clientIp(request);
       let uploadedCoverKey: string | null = null;
       if (parsedCover) {
-        uploadedCoverKey = `${slug}-${parsedCover.sha256.slice(0, 16)}`;
+        uploadedCoverKey = await mediaStorage.allocateUniqueOwnerKey("blog-cover", slug, parsedCover.sha256);
         coverImageUrl = await storeMedia("blog-cover", uploadedCoverKey, parsedCover.mimeType, parsedCover.dataBase64, {
-          byteSize: parsedCover.byteSize,
-          sha256: parsedCover.sha256,
-          width: parsedCover.width,
-          height: parsedCover.height,
           uploadedBy: actor,
         });
       }
-      let insertRes;
+      await mediaStorage.ensureSchema();
+      let created: any = {};
+      const tx = await client.transaction("write");
       try {
-        insertRes = await client.execute({
+        const insertRes = await tx.execute({
           sql: `INSERT INTO blog_posts (
             title, slug, excerpt, category, author, read_time, is_published,
             created_at, updated_at, body, meta_description, published_date,
@@ -2827,17 +2842,33 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
             coverImageUrl,
           ],
         });
+        created = (insertRes.rows[0] as any) || {};
+        if (created.id) {
+          const usageStmts = buildEntityUsageSyncStatements({
+            entityType: "blog_post",
+            entityId: Number(created.id),
+            dedicatedRole: "blog_cover",
+            dedicatedUrl: coverImageUrl,
+            contentRole: "blog_content",
+            contentTexts: [content],
+            now,
+          });
+          for (const stmt of usageStmts) {
+            await tx.execute(stmt);
+          }
+        }
+        await tx.commit();
       } catch (insertErr) {
+        await tx.rollback().catch(() => {});
         if (uploadedCoverKey) {
           await mediaStorage.quarantineByExactKey("blog-cover", uploadedCoverKey, actor, "Rollback: blog create failed").catch(() => {});
+        }
+        if (isMediaInactiveTriggerError(insertErr)) {
+          return jsonResponse({ error: "Referenced media asset does not exist or is quarantined." }, 409);
         }
         throw insertErr;
       }
 
-      const created = (insertRes.rows[0] as any) || {};
-      if (created.id && coverImageUrl) {
-        await mediaStorage.syncEntityUsage("blog_post", Number(created.id), "blog_cover", coverImageUrl);
-      }
       if (uploadedCoverKey) {
         await recordAdminAudit("MEDIA_UPLOADED", `kind:blog-cover key:${uploadedCoverKey} entity:blog:${created.id}`, actor, ip);
       }
@@ -2899,34 +2930,86 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       }
       const actor = currentStaffAuth?.username || "admin";
       const ip = clientIp(request);
+      const canDeleteMedia = Boolean(currentStaffAuth && hasAdminPermission(currentStaffAuth.role, "media:delete"));
       const oldCoverRef = parseMediaUrl(existingPost.coverImageUrl);
+      const nextContent = updateData.content !== undefined ? String(updateData.content) : String(existingPost.content || existingPost.body || "");
+
+      if (updateData.coverImageUrl !== undefined && !body.cover_data_url) {
+        const refCheck = await mediaStorage.assertActiveMediaReference(updateData.coverImageUrl, "blog-cover");
+        if (!refCheck.ok) return jsonResponse({ error: refCheck.error }, refCheck.status);
+      }
+      if (updateData.content !== undefined) {
+        const embCheck = await mediaStorage.assertActiveEmbeddedMediaRefs([nextContent]);
+        if (!embCheck.ok) return jsonResponse({ error: embCheck.error }, embCheck.status);
+      }
+
       let uploadedCoverKey: string | null = null;
       if (body.cover_data_url) {
         const parsed = parseUploadedImage(body.cover_data_url, "blog-cover");
         if (!parsed.ok) return jsonResponse({ error: parsed.error }, 400);
         const slugForCover = String(updateData.slug || existingPost.slug || id);
-        uploadedCoverKey = `${slugForCover}-${parsed.sha256.slice(0, 16)}`;
+        uploadedCoverKey = await mediaStorage.allocateUniqueOwnerKey("blog-cover", slugForCover, parsed.sha256);
         updateData.coverImageUrl = await storeMedia("blog-cover", uploadedCoverKey, parsed.mimeType, parsed.dataBase64, {
-          byteSize: parsed.byteSize,
-          sha256: parsed.sha256,
-          width: parsed.width,
-          height: parsed.height,
           uploadedBy: actor,
         });
       }
-      updateData.updatedAt = new Date().toISOString();
+      const nowIsoStr = new Date().toISOString();
+      updateData.updatedAt = nowIsoStr;
 
+      const nextCoverUrl = updateData.coverImageUrl !== undefined ? updateData.coverImageUrl : existingPost.coverImageUrl;
+      await mediaStorage.ensureSchema();
+      const tx = await client.transaction("write");
       try {
-        await db.update(blogPosts).set(updateData).where(eq(blogPosts.id, id));
+        const blogColMap: Record<string, string> = {
+          title: "title",
+          slug: "slug",
+          excerpt: "excerpt",
+          content: "content",
+          body: "body",
+          category: "category",
+          author: "author",
+          readTime: "read_time",
+          publishedDate: "published_date",
+          isPublished: "is_published",
+          coverImageUrl: "cover_image_url",
+          updatedAt: "updated_at",
+        };
+        const setParts: string[] = [];
+        const setArgs: any[] = [];
+        for (const [prop, col] of Object.entries(blogColMap)) {
+          if (updateData[prop] !== undefined) {
+            setParts.push(`${col} = ?`);
+            setArgs.push(prop === "isPublished" ? (updateData[prop] ? 1 : 0) : updateData[prop]);
+          }
+        }
+        setArgs.push(id);
+        await tx.execute({ sql: `UPDATE blog_posts SET ${setParts.join(", ")} WHERE id = ?`, args: setArgs });
+
+        const usageStmts = buildEntityUsageSyncStatements({
+          entityType: "blog_post",
+          entityId: id,
+          dedicatedRole: "blog_cover",
+          dedicatedUrl: nextCoverUrl,
+          contentRole: "blog_content",
+          contentTexts: [nextContent],
+          now: nowIsoStr,
+        });
+        for (const stmt of usageStmts) {
+          await tx.execute(stmt);
+        }
+        await tx.commit();
       } catch (updateErr) {
-        if (uploadedCoverKey && (!oldCoverRef || oldCoverRef.ownerKey !== uploadedCoverKey)) {
+        await tx.rollback().catch(() => {});
+        if (uploadedCoverKey) {
           await mediaStorage.quarantineByExactKey("blog-cover", uploadedCoverKey, actor, "Rollback: blog update failed").catch(() => {});
+        }
+        if (isMediaInactiveTriggerError(updateErr)) {
+          return jsonResponse({ error: "Referenced media asset does not exist or is quarantined." }, 409);
         }
         throw updateErr;
       }
 
       if (updateData.coverImageUrl !== undefined) {
-        await mediaStorage.syncEntityUsage("blog_post", id, "blog_cover", updateData.coverImageUrl);
         const newCoverRef = parseMediaUrl(updateData.coverImageUrl);
         if (uploadedCoverKey) {
           await recordAdminAudit(
@@ -2936,7 +3019,11 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
             ip,
           );
         }
-        if (oldCoverRef && (!newCoverRef || newCoverRef.kind !== oldCoverRef.kind || newCoverRef.ownerKey !== oldCoverRef.ownerKey)) {
+        if (
+          canDeleteMedia &&
+          oldCoverRef &&
+          (!newCoverRef || newCoverRef.kind !== oldCoverRef.kind || newCoverRef.ownerKey !== oldCoverRef.ownerKey)
+        ) {
           const qRes = await mediaStorage.quarantineByExactKey(
             oldCoverRef.kind,
             oldCoverRef.ownerKey,
@@ -2982,13 +3069,14 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       if (!existing) return jsonResponse({ detail: "Blog post not found." }, 404);
       const actor = currentStaffAuth?.username || "admin";
       const ip = clientIp(request);
+      const canDeleteMedia = Boolean(currentStaffAuth && hasAdminPermission(currentStaffAuth.role, "media:delete"));
       const oldCoverRef = parseMediaUrl(existing.coverImageUrl);
       await mediaStorage.ensureSchema();
       await client.batch([
         { sql: "DELETE FROM media_usages WHERE entity_type = 'blog_post' AND entity_id = ?", args: [id] },
         { sql: "DELETE FROM blog_posts WHERE id = ?", args: [id] },
-      ]);
-      if (oldCoverRef) {
+      ], "write");
+      if (canDeleteMedia && oldCoverRef) {
         const qRes = await mediaStorage.quarantineByExactKey(
           oldCoverRef.kind,
           oldCoverRef.ownerKey,
@@ -3078,10 +3166,15 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       }
       const validated = parseUploadedImage(body.data_url, kindRaw);
       if (!validated.ok) return jsonResponse({ error: validated.error }, 400);
+      if (body.verification_status !== undefined && String(body.verification_status).trim() !== "unverified") {
+        return jsonResponse(
+          { detail: "Forbidden: uploaded media always starts as 'unverified' and requires independent verification." },
+          403,
+        );
+      }
       const baseKeyRaw = String(body.owner_key || "").trim().toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
-      const ownerKey = baseKeyRaw
-        ? `${baseKeyRaw.slice(0, 120)}-${validated.sha256.slice(0, 16)}`
-        : `${kindRaw}-${validated.sha256.slice(0, 16)}`;
+      const stem = baseKeyRaw ? baseKeyRaw.slice(0, 120) : kindRaw;
+      const ownerKey = await mediaStorage.allocateUniqueOwnerKey(kindRaw, stem, validated.sha256);
       if (!isValidMediaOwnerKey(ownerKey)) {
         return jsonResponse({ error: "Invalid owner_key." }, 400);
       }
@@ -3089,23 +3182,15 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       if (sourceUrl && !isSafeExternalHttpUrl(sourceUrl)) {
         return jsonResponse({ error: "source_url must be a valid http(s) URL." }, 400);
       }
-      const verificationRaw = String(body.verification_status || "unverified").trim();
-      if (!["unverified", "verified", "rejected"].includes(verificationRaw)) {
-        return jsonResponse({ error: `Invalid verification_status: ${verificationRaw}` }, 400);
-      }
       const actor = currentStaffAuth?.username || "admin";
       const stored = await mediaStorage.put({
         kind: kindRaw,
         ownerKey,
         mimeType: validated.mimeType,
         dataBase64: validated.dataBase64,
-        byteSize: validated.byteSize,
-        sha256: validated.sha256,
-        width: validated.width,
-        height: validated.height,
         altText: body.alt_text ? String(body.alt_text).trim().slice(0, 300) : null,
         sourceUrl,
-        verificationStatus: verificationRaw as MediaVerificationStatus,
+        verificationStatus: "unverified",
         uploadedBy: actor,
       });
       await recordAdminAudit(
@@ -3118,6 +3203,8 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       void _omit;
       return jsonResponse({ asset: summary }, 201);
     } catch (err: any) {
+      if (err instanceof MediaKeyConflictError) return jsonResponse({ error: err.message, code: err.code }, 409);
+      if (err instanceof MediaValidationError) return jsonResponse({ error: err.message, code: err.code }, 400);
       return serverError(err);
     }
   }
@@ -3125,6 +3212,8 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
   if (pathname.match(/^\/api\/v1\/admin\/media\/(\d+)$/) && method === "PATCH") {
     const id = parseInt(pathname.match(/^\/api\/v1\/admin\/media\/(\d+)$/)![1], 10);
     try {
+      const existing = await mediaStorage.getById(id, { includeQuarantined: true });
+      if (!existing) return jsonResponse({ error: "Media asset not found." }, 404);
       const body = await request.json().catch(() => ({}));
       const patch: { altText?: string | null; sourceUrl?: string | null; verificationStatus?: MediaVerificationStatus } = {};
       if (body.alt_text !== undefined) {
@@ -3141,6 +3230,23 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         const vs = String(body.verification_status).trim();
         if (!["unverified", "verified", "rejected"].includes(vs)) {
           return jsonResponse({ error: `Invalid verification_status: ${vs}` }, 400);
+        }
+        if (vs !== "unverified") {
+          if (!currentStaffAuth || !hasAdminPermission(currentStaffAuth.role, "domains:approve")) {
+            return jsonResponse(
+              { detail: "Forbidden: verifying or rejecting media requires independent reviewer permission (domains:approve)." },
+              403,
+            );
+          }
+          if (
+            existing.uploadedBy &&
+            existing.uploadedBy.toLowerCase() === (currentStaffAuth.username || "").toLowerCase()
+          ) {
+            return jsonResponse(
+              { detail: "Forbidden: uploader cannot self-verify or self-reject their own media asset." },
+              403,
+            );
+          }
         }
         patch.verificationStatus = vs as MediaVerificationStatus;
       }
@@ -3166,17 +3272,26 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       if (sourceUrl && !isSafeExternalHttpUrl(sourceUrl)) {
         return jsonResponse({ error: "source_url must be a valid http(s) URL." }, 400);
       }
+      const canDeleteMedia = Boolean(currentStaffAuth && hasAdminPermission(currentStaffAuth.role, "media:delete"));
+      if (body.quarantine_old === true && !canDeleteMedia) {
+        return jsonResponse(
+          { detail: "Forbidden: quarantining the replaced asset requires media:delete permission." },
+          403,
+        );
+      }
+      const quarantineOld = body.quarantine_old === false ? false : canDeleteMedia;
       const actor = currentStaffAuth?.username || "admin";
       const ip = clientIp(request);
       const res = await mediaStorage.replaceAssetById(id, body.data_url, actor, {
         altText: body.alt_text !== undefined ? String(body.alt_text || "").trim().slice(0, 300) || null : undefined,
         sourceUrl,
         reason: body.reason ? String(body.reason).trim().slice(0, 300) : undefined,
+        quarantineOld,
       });
       if (!res.ok) return jsonResponse({ error: res.error }, res.status);
       await recordAdminAudit(
         "MEDIA_REPLACED",
-        `old_id:${res.oldAsset.id} old_key:${res.oldAsset.ownerKey} new_id:${res.newAsset.id} new_key:${res.newAsset.ownerKey} updated_refs:${res.updatedReferences}`,
+        `old_id:${res.oldAsset.id} old_key:${res.oldAsset.ownerKey} new_id:${res.newAsset.id} new_key:${res.newAsset.ownerKey} updated_refs:${res.updatedReferences} old_quarantined:${res.oldQuarantined}`,
         actor,
         ip,
       );
@@ -3188,7 +3303,13 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           ip,
         );
       }
-      return jsonResponse(res);
+      return jsonResponse({
+        ok: true,
+        oldAsset: res.oldAsset,
+        newAsset: res.newAsset,
+        updatedReferences: res.updatedReferences,
+        oldQuarantined: res.oldQuarantined,
+      });
     } catch (err: any) {
       return serverError(err);
     }
@@ -5563,34 +5684,96 @@ if (
       updateData.updatedAt = new Date().toISOString();
       const actor = currentStaffAuth?.username || "admin";
       const ip = clientIp(request);
+      const canDeleteMedia = Boolean(currentStaffAuth && hasAdminPermission(currentStaffAuth.role, "media:delete"));
       const oldCoverRef = parseMediaUrl(existing.coverImageUrl);
+      const nextDesc = updateData.description !== undefined ? updateData.description : existing.description;
+      const nextIntro = updateData.intro !== undefined ? updateData.intro : existing.intro;
+
+      if (updateData.coverImageUrl !== undefined && !parsedPatchCover) {
+        const refCheck = await mediaStorage.assertActiveMediaReference(updateData.coverImageUrl, "job-cover");
+        if (!refCheck.ok) return jsonResponse({ error: refCheck.error }, refCheck.status);
+      }
+      if (updateData.description !== undefined || updateData.intro !== undefined) {
+        const embCheck = await mediaStorage.assertActiveEmbeddedMediaRefs([nextDesc, nextIntro]);
+        if (!embCheck.ok) return jsonResponse({ error: embCheck.error }, embCheck.status);
+      }
+
       let uploadedCoverKey: string | null = null;
       if (parsedPatchCover) {
-        uploadedCoverKey = `${formatRef(id)}-${parsedPatchCover.sha256.slice(0, 16)}`;
+        uploadedCoverKey = await mediaStorage.allocateUniqueOwnerKey("job-cover", formatRef(id), parsedPatchCover.sha256);
         updateData.coverImageUrl = await storeMedia(
           "job-cover",
           uploadedCoverKey,
           parsedPatchCover.mimeType,
           parsedPatchCover.dataBase64,
-          {
-            byteSize: parsedPatchCover.byteSize,
-            sha256: parsedPatchCover.sha256,
-            width: parsedPatchCover.width,
-            height: parsedPatchCover.height,
-            uploadedBy: actor,
-          },
+          { uploadedBy: actor },
         );
       }
+      const nextCoverUrl = updateData.coverImageUrl !== undefined ? updateData.coverImageUrl : existing.coverImageUrl;
+      await mediaStorage.ensureSchema();
+      const tx = await client.transaction("write");
       try {
-        await db.update(alerts).set(updateData).where(eq(alerts.id, id));
+        const alertColMap: Record<string, string> = {
+          title: "title",
+          positions: "positions",
+          deadline: "deadline",
+          locationState: "location_state",
+          location: "location",
+          description: "description",
+          closingDate: "closing_date",
+          requirements: "requirements",
+          sourceUrl: "source_url",
+          status: "status",
+          eventType: "event_type",
+          trustScore: "trust_score",
+          adminNotes: "admin_notes",
+          intro: "intro",
+          applyUrl: "apply_url",
+          positionsSummary: "positions_summary",
+          originalPublishedDate: "original_published_date",
+          lastCheckedAt: "last_checked_at",
+          coverImageUrl: "cover_image_url",
+          agencyId: "agency_id",
+          isVerified: "is_verified",
+          verifiedAt: "verified_at",
+          updatedAt: "updated_at",
+        };
+        const setParts: string[] = [];
+        const setArgs: any[] = [];
+        for (const [prop, col] of Object.entries(alertColMap)) {
+          if (updateData[prop] !== undefined) {
+            setParts.push(`${col} = ?`);
+            setArgs.push(prop === "isVerified" ? (updateData[prop] ? 1 : 0) : updateData[prop]);
+          }
+        }
+        setArgs.push(id);
+        await tx.execute({ sql: `UPDATE alerts SET ${setParts.join(", ")} WHERE id = ?`, args: setArgs });
+
+        const usageStmts = buildEntityUsageSyncStatements({
+          entityType: "alert",
+          entityId: id,
+          dedicatedRole: "job_cover",
+          dedicatedUrl: nextCoverUrl,
+          contentRole: "alert_content",
+          contentTexts: [nextDesc, nextIntro],
+          now: updateData.updatedAt,
+        });
+        for (const stmt of usageStmts) {
+          await tx.execute(stmt);
+        }
+        await tx.commit();
       } catch (updateErr) {
-        if (uploadedCoverKey && (!oldCoverRef || oldCoverRef.ownerKey !== uploadedCoverKey)) {
+        await tx.rollback().catch(() => {});
+        if (uploadedCoverKey) {
           await mediaStorage.quarantineByExactKey("job-cover", uploadedCoverKey, actor, "Rollback: alert update failed").catch(() => {});
+        }
+        if (isMediaInactiveTriggerError(updateErr)) {
+          return jsonResponse({ error: "Referenced media asset does not exist or is quarantined." }, 409);
         }
         throw updateErr;
       }
+
       if (updateData.coverImageUrl !== undefined) {
-        await mediaStorage.syncEntityUsage("alert", id, "job_cover", updateData.coverImageUrl);
         const newCoverRef = parseMediaUrl(updateData.coverImageUrl);
         if (uploadedCoverKey) {
           await recordAdminAudit(
@@ -5600,7 +5783,11 @@ if (
             ip,
           );
         }
-        if (oldCoverRef && (!newCoverRef || newCoverRef.kind !== oldCoverRef.kind || newCoverRef.ownerKey !== oldCoverRef.ownerKey)) {
+        if (
+          canDeleteMedia &&
+          oldCoverRef &&
+          (!newCoverRef || newCoverRef.kind !== oldCoverRef.kind || newCoverRef.ownerKey !== oldCoverRef.ownerKey)
+        ) {
           const qRes = await mediaStorage.quarantineByExactKey(
             oldCoverRef.kind,
             oldCoverRef.ownerKey,
@@ -5733,6 +5920,7 @@ if (
       if (!existing) return jsonResponse({ detail: "Alert not found." }, 404);
       const actor = currentStaffAuth?.username || "admin";
       const ip = clientIp(request);
+      const canDeleteMedia = Boolean(currentStaffAuth && hasAdminPermission(currentStaffAuth.role, "media:delete"));
       const oldCoverRef = parseMediaUrl(existing.coverImageUrl);
       await mediaStorage.ensureSchema();
       const existingTables = new Set(
@@ -5748,8 +5936,8 @@ if (
         deletes.push({ sql: "DELETE FROM media_usages WHERE entity_type = 'alert' AND entity_id = ?", args: [id] });
       }
       deletes.push({ sql: "DELETE FROM alerts WHERE id = ?", args: [id] });
-      await client.batch(deletes);
-      if (oldCoverRef) {
+      await client.batch(deletes, "write");
+      if (canDeleteMedia && oldCoverRef) {
         const qRes = await mediaStorage.quarantineByExactKey(
           oldCoverRef.kind,
           oldCoverRef.ownerKey,
@@ -5800,6 +5988,14 @@ if (
       if (coverImageRaw && !isSafeImageRef(coverImageRaw)) {
         return jsonResponse({ error: "Invalid cover_image URL." }, 400);
       }
+      if (coverImageRaw && !body.cover_data_url) {
+        const refCheck = await mediaStorage.assertActiveMediaReference(coverImageRaw, "job-cover");
+        if (!refCheck.ok) return jsonResponse({ error: refCheck.error }, refCheck.status);
+      }
+      const alertDescRaw = String(body.description || "").trim() || null;
+      const alertIntroRaw = String(body.intro || "").trim() || null;
+      const embAlertCheck = await mediaStorage.assertActiveEmbeddedMediaRefs([alertDescRaw, alertIntroRaw]);
+      if (!embAlertCheck.ok) return jsonResponse({ error: embAlertCheck.error }, embAlertCheck.status);
       // Validate uploaded cover BEFORE creating any DB rows so failed
       // image uploads never leave orphan alerts behind.
       let parsedCover: ValidatedImageUpload | null = null;
@@ -5925,77 +6121,117 @@ if (
       const domainReviewNeeded = status === "APPROVED" && sourceCheck.ok && !sourceCheck.domainMatched;
       const adminNotesValue = String(body.admin_notes || "").trim();
 
-      const insertRes = await client.execute({
-        sql: `INSERT INTO alerts (
-          event_type, title, positions, deadline, location_state, location,
-          description, closing_date, requirements, source_url,
-          content_excerpt, trust_score, ai_classification, ai_confidence,
-          ai_red_flags, status, is_verified, verified_at, recipients_count,
-          sent_at, report_count, created_at, updated_at, agency_id, portal_id,
-          decision_source, admin_notes, intro, apply_url,
-          original_published_date, last_checked_at, positions_summary, cover_image_url
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
-        args: [
-          body.event_type || "RECRUITMENT_OPEN",
-          title,
-          String(body.positions || "").trim() || null,
-          String(body.deadline || "").trim() || null,
-          String(body.location_state || "").trim() || null,
-          String(body.location || "").trim() || null,
-          String(body.description || "").trim() || null,
-          closingDateRaw || null,
-          String(body.requirements || "").trim() || null,
-          sourceUrl,
-          String(body.content_excerpt || "").trim() || title,
-          trustScore,
-          "MANUAL",
-          0,
-          "[]",
-          status,
-          isVerified ? 1 : 0,
-          isVerified ? now : null,
-          0,
-          isVerified ? now : null,
-          0,
-          now,
-          now,
-          agencyId,
-          portalId,
-          "MANUAL_ADMIN",
-          adminNotesValue,
-          String(body.intro || "").trim() || null,
-          applyUrlRaw,
-          origPubRaw || null,
-          String(body.last_checked_at || "").trim() || now,
-          String(body.positions_summary || "").trim() || null,
-          coverImageRaw,
-        ],
-      });
-
-      const created = (insertRes.rows[0] as any) || {};
-
+      await mediaStorage.ensureSchema();
       const actor = currentStaffAuth?.username || "admin";
       const ip = clientIp(request);
 
-      // Cover upload lands in media_assets keyed by the new ref.
+      let created: any = {};
+      const txCreate = await client.transaction("write");
+      try {
+        const insertRes = await txCreate.execute({
+          sql: `INSERT INTO alerts (
+            event_type, title, positions, deadline, location_state, location,
+            description, closing_date, requirements, source_url,
+            content_excerpt, trust_score, ai_classification, ai_confidence,
+            ai_red_flags, status, is_verified, verified_at, recipients_count,
+            sent_at, report_count, created_at, updated_at, agency_id, portal_id,
+            decision_source, admin_notes, intro, apply_url,
+            original_published_date, last_checked_at, positions_summary, cover_image_url
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
+          args: [
+            body.event_type || "RECRUITMENT_OPEN",
+            title,
+            String(body.positions || "").trim() || null,
+            String(body.deadline || "").trim() || null,
+            String(body.location_state || "").trim() || null,
+            String(body.location || "").trim() || null,
+            alertDescRaw,
+            closingDateRaw || null,
+            String(body.requirements || "").trim() || null,
+            sourceUrl,
+            String(body.content_excerpt || "").trim() || title,
+            trustScore,
+            "MANUAL",
+            0,
+            "[]",
+            status,
+            isVerified ? 1 : 0,
+            isVerified ? now : null,
+            0,
+            isVerified ? now : null,
+            0,
+            now,
+            now,
+            agencyId,
+            portalId,
+            "MANUAL_ADMIN",
+            adminNotesValue,
+            alertIntroRaw,
+            applyUrlRaw,
+            origPubRaw || null,
+            String(body.last_checked_at || "").trim() || now,
+            String(body.positions_summary || "").trim() || null,
+            parsedCover ? null : coverImageRaw,
+          ],
+        });
+        created = (insertRes.rows[0] as any) || {};
+        if (created.id) {
+          const usageStmts = buildEntityUsageSyncStatements({
+            entityType: "alert",
+            entityId: Number(created.id),
+            dedicatedRole: "job_cover",
+            dedicatedUrl: parsedCover ? null : coverImageRaw,
+            contentRole: "alert_content",
+            contentTexts: [alertDescRaw, alertIntroRaw],
+            now,
+          });
+          for (const stmt of usageStmts) {
+            await txCreate.execute(stmt);
+          }
+        }
+        await txCreate.commit();
+      } catch (createErr) {
+        await txCreate.rollback().catch(() => {});
+        if (isMediaInactiveTriggerError(createErr)) {
+          return jsonResponse({ error: "Referenced media asset does not exist or is quarantined." }, 409);
+        }
+        throw createErr;
+      }
+
+      // Cover upload lands in media_assets keyed uniquely by the new ref, then binds atomically.
       let coverImageUrl: string | null = created.cover_image_url || null;
       if (created.id && parsedCover) {
-        const coverOwnerKey = `${formatRef(Number(created.id))}-${parsedCover.sha256.slice(0, 16)}`;
+        const coverOwnerKey = await mediaStorage.allocateUniqueOwnerKey(
+          "job-cover",
+          formatRef(Number(created.id)),
+          parsedCover.sha256,
+        );
         coverImageUrl = await storeMedia("job-cover", coverOwnerKey, parsedCover.mimeType, parsedCover.dataBase64, {
-          byteSize: parsedCover.byteSize,
-          sha256: parsedCover.sha256,
-          width: parsedCover.width,
-          height: parsedCover.height,
           uploadedBy: actor,
         });
-        await client.execute({
-          sql: "UPDATE alerts SET cover_image_url = ? WHERE id = ?",
-          args: [coverImageUrl, created.id],
-        });
+        const txCover = await client.transaction("write");
+        try {
+          await txCover.execute({
+            sql: "UPDATE alerts SET cover_image_url = ? WHERE id = ?",
+            args: [coverImageUrl, created.id],
+          });
+          const coverUsageStmts = buildEntityUsageSyncStatements({
+            entityType: "alert",
+            entityId: Number(created.id),
+            dedicatedRole: "job_cover",
+            dedicatedUrl: coverImageUrl,
+            now,
+          });
+          for (const stmt of coverUsageStmts) {
+            await txCover.execute(stmt);
+          }
+          await txCover.commit();
+        } catch (coverAttachErr) {
+          await txCover.rollback().catch(() => {});
+          await mediaStorage.quarantineByExactKey("job-cover", coverOwnerKey, actor, "Rollback: alert cover attach failed").catch(() => {});
+          throw coverAttachErr;
+        }
         await recordAdminAudit("MEDIA_UPLOADED", `kind:job-cover key:${coverOwnerKey} entity:alert:${created.id}`, actor, ip);
-      }
-      if (created.id && coverImageUrl) {
-        await mediaStorage.syncEntityUsage("alert", Number(created.id), "job_cover", coverImageUrl);
       }
       let telegram: Awaited<ReturnType<typeof broadcastAlert>> | null = null;
       let notifications: NotificationDispatchResult | null = null;
@@ -6169,6 +6405,12 @@ if (
       if (rawLogoUrl && !isSafeImageRef(rawLogoUrl)) {
         return jsonResponse({ error: "Invalid logo_url." }, 400);
       }
+      if (rawLogoUrl && !body.logo_data_url) {
+        const refCheck = await mediaStorage.assertActiveMediaReference(rawLogoUrl, "logo");
+        if (!refCheck.ok) return jsonResponse({ error: refCheck.error }, refCheck.status);
+      }
+      const embAgencyCheck = await mediaStorage.assertActiveEmbeddedMediaRefs([description]);
+      if (!embAgencyCheck.ok) return jsonResponse({ error: embAgencyCheck.error }, embAgencyCheck.status);
       // Validate uploaded logo BEFORE inserting the agency row.
       let parsedLogo: ValidatedImageUpload | null = null;
       if (body.logo_data_url) {
@@ -6191,51 +6433,71 @@ if (
       let logoUrl = rawLogoUrl;
       let uploadedLogoKey: string | null = null;
       if (parsedLogo) {
-        uploadedLogoKey = `${slug}-${parsedLogo.sha256.slice(0, 16)}`;
+        uploadedLogoKey = await mediaStorage.allocateUniqueOwnerKey("logo", slug, parsedLogo.sha256);
         logoUrl = await storeMedia("logo", uploadedLogoKey, parsedLogo.mimeType, parsedLogo.dataBase64, {
-          byteSize: parsedLogo.byteSize,
-          sha256: parsedLogo.sha256,
-          width: parsedLogo.width,
-          height: parsedLogo.height,
           uploadedBy: actor,
         });
       }
       const vettedScoreVal = Number.isFinite(Number(body.vetted_score)) ? Math.max(0, Math.min(100, Number(body.vetted_score))) : 0;
-
-      let created: typeof agencies.$inferSelect | undefined;
+      const nowIsoAgency = new Date().toISOString();
+      await mediaStorage.ensureSchema();
+      let created: any;
+      const txAgency = await client.transaction("write");
       try {
-        [created] = await db
-          .insert(agencies)
-          .values({
-            name,
-            acronym,
-            slug,
-            category,
-            description,
-            officialDomains: "[]",
-            isActive: true,
-            // Live tables have no column defaults, so supply every NOT NULL column.
-            logoUrl,
-            subscriberCount: 0,
-            totalAlertsSent: 0,
-            avgConfidenceScore: 0,
-            falsePositives: 0,
-            scamDomainsBlocked: 0,
-            vettedScore: vettedScoreVal,
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-          })
-          .returning();
+        const ins = await txAgency.execute({
+          sql: `INSERT INTO agencies (
+                  name, acronym, slug, category, description, official_domains, is_active,
+                  logo_url, subscriber_count, total_alerts_sent, avg_confidence_score,
+                  false_positives, scam_domains_blocked, vetted_score, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, '[]', 1, ?, 0, 0, 0, 0, 0, ?, ?, ?) RETURNING *`,
+          args: [name, acronym, slug, category, description, logoUrl, vettedScoreVal, nowIsoAgency, nowIsoAgency],
+        });
+        const row = (ins.rows[0] as any) || null;
+        if (row) {
+          created = {
+            id: Number(row.id),
+            name: String(row.name),
+            acronym: String(row.acronym),
+            slug: String(row.slug),
+            category: String(row.category),
+            description: String(row.description || ""),
+            officialDomains: String(row.official_domains || "[]"),
+            isActive: Boolean(row.is_active),
+            logoUrl: String(row.logo_url || ""),
+            subscriberCount: Number(row.subscriber_count || 0),
+            totalAlertsSent: Number(row.total_alerts_sent || 0),
+            avgConfidenceScore: Number(row.avg_confidence_score || 0),
+            falsePositives: Number(row.false_positives || 0),
+            scamDomainsBlocked: Number(row.scam_domains_blocked || 0),
+            vettedScore: Number(row.vetted_score || 0),
+            createdAt: String(row.created_at || nowIsoAgency),
+            updatedAt: String(row.updated_at || nowIsoAgency),
+          };
+          const usageStmts = buildEntityUsageSyncStatements({
+            entityType: "agency",
+            entityId: created.id,
+            dedicatedRole: "agency_logo",
+            dedicatedUrl: logoUrl,
+            contentRole: "agency_content",
+            contentTexts: [description],
+            now: nowIsoAgency,
+          });
+          for (const stmt of usageStmts) {
+            await txAgency.execute(stmt);
+          }
+        }
+        await txAgency.commit();
       } catch (insertErr) {
+        await txAgency.rollback().catch(() => {});
         if (uploadedLogoKey) {
           await mediaStorage.quarantineByExactKey("logo", uploadedLogoKey, actor, "Rollback: agency create failed").catch(() => {});
+        }
+        if (isMediaInactiveTriggerError(insertErr)) {
+          return jsonResponse({ error: "Referenced media asset does not exist or is quarantined." }, 409);
         }
         throw insertErr;
       }
 
-      if (created && logoUrl) {
-        await mediaStorage.syncEntityUsage("agency", created.id, "agency_logo", logoUrl);
-      }
       if (uploadedLogoKey) {
         await recordAdminAudit("MEDIA_UPLOADED", `kind:logo key:${uploadedLogoKey} entity:agency:${created?.id}`, actor, ip);
       }
@@ -6325,34 +6587,83 @@ if (
       if (!existingAgency) return jsonResponse({ error: "Agency not found" }, 404);
       const actor = currentStaffAuth?.username || "admin";
       const ip = clientIp(request);
+      const canDeleteMedia = Boolean(currentStaffAuth && hasAdminPermission(currentStaffAuth.role, "media:delete"));
       const oldLogoRef = parseMediaUrl(existingAgency.logoUrl);
+      const nextDescription = updateData.description !== undefined ? String(updateData.description) : String(existingAgency.description || "");
+
+      if (updateData.logoUrl !== undefined && !body.logo_data_url) {
+        const refCheck = await mediaStorage.assertActiveMediaReference(updateData.logoUrl, "logo");
+        if (!refCheck.ok) return jsonResponse({ error: refCheck.error }, refCheck.status);
+      }
+      if (updateData.description !== undefined) {
+        const embCheck = await mediaStorage.assertActiveEmbeddedMediaRefs([nextDescription]);
+        if (!embCheck.ok) return jsonResponse({ error: embCheck.error }, embCheck.status);
+      }
+
       let uploadedLogoKey: string | null = null;
       if (body.logo_data_url) {
         const parsed = parseUploadedImage(body.logo_data_url, "logo");
         if (!parsed.ok) return jsonResponse({ error: parsed.error }, 400);
         const key = String(updateData.slug || existingAgency.slug || existingAgency.acronym || id).toLowerCase();
-        uploadedLogoKey = `${key}-${parsed.sha256.slice(0, 16)}`;
+        uploadedLogoKey = await mediaStorage.allocateUniqueOwnerKey("logo", key, parsed.sha256);
         updateData.logoUrl = await storeMedia("logo", uploadedLogoKey, parsed.mimeType, parsed.dataBase64, {
-          byteSize: parsed.byteSize,
-          sha256: parsed.sha256,
-          width: parsed.width,
-          height: parsed.height,
           uploadedBy: actor,
         });
       }
-      updateData.updatedAt = new Date().toISOString();
+      const nowIsoAgencyPatch = new Date().toISOString();
+      updateData.updatedAt = nowIsoAgencyPatch;
+      const nextLogoUrl = updateData.logoUrl !== undefined ? updateData.logoUrl : existingAgency.logoUrl;
 
+      await mediaStorage.ensureSchema();
+      const txPatch = await client.transaction("write");
       try {
-        await db.update(agencies).set(updateData).where(eq(agencies.id, id));
+        const agencyColMap: Record<string, string> = {
+          name: "name",
+          acronym: "acronym",
+          slug: "slug",
+          category: "category",
+          description: "description",
+          isActive: "is_active",
+          vettedScore: "vetted_score",
+          logoUrl: "logo_url",
+          updatedAt: "updated_at",
+        };
+        const setParts: string[] = [];
+        const setArgs: any[] = [];
+        for (const [prop, col] of Object.entries(agencyColMap)) {
+          if (updateData[prop] !== undefined) {
+            setParts.push(`${col} = ?`);
+            setArgs.push(prop === "isActive" ? (updateData[prop] ? 1 : 0) : updateData[prop]);
+          }
+        }
+        setArgs.push(id);
+        await txPatch.execute({ sql: `UPDATE agencies SET ${setParts.join(", ")} WHERE id = ?`, args: setArgs });
+
+        const usageStmts = buildEntityUsageSyncStatements({
+          entityType: "agency",
+          entityId: id,
+          dedicatedRole: "agency_logo",
+          dedicatedUrl: nextLogoUrl,
+          contentRole: "agency_content",
+          contentTexts: [nextDescription],
+          now: nowIsoAgencyPatch,
+        });
+        for (const stmt of usageStmts) {
+          await txPatch.execute(stmt);
+        }
+        await txPatch.commit();
       } catch (updateErr) {
-        if (uploadedLogoKey && (!oldLogoRef || oldLogoRef.ownerKey !== uploadedLogoKey)) {
+        await txPatch.rollback().catch(() => {});
+        if (uploadedLogoKey) {
           await mediaStorage.quarantineByExactKey("logo", uploadedLogoKey, actor, "Rollback: agency update failed").catch(() => {});
+        }
+        if (isMediaInactiveTriggerError(updateErr)) {
+          return jsonResponse({ error: "Referenced media asset does not exist or is quarantined." }, 409);
         }
         throw updateErr;
       }
 
       if (updateData.logoUrl !== undefined) {
-        await mediaStorage.syncEntityUsage("agency", id, "agency_logo", updateData.logoUrl);
         const newLogoRef = parseMediaUrl(updateData.logoUrl);
         if (uploadedLogoKey) {
           await recordAdminAudit(
@@ -6362,7 +6673,11 @@ if (
             ip,
           );
         }
-        if (oldLogoRef && (!newLogoRef || newLogoRef.kind !== oldLogoRef.kind || newLogoRef.ownerKey !== oldLogoRef.ownerKey)) {
+        if (
+          canDeleteMedia &&
+          oldLogoRef &&
+          (!newLogoRef || newLogoRef.kind !== oldLogoRef.kind || newLogoRef.ownerKey !== oldLogoRef.ownerKey)
+        ) {
           const qRes = await mediaStorage.quarantineByExactKey(
             oldLogoRef.kind,
             oldLogoRef.ownerKey,

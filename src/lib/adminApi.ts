@@ -1328,18 +1328,40 @@ export const adminApi = {
     if (params?.limit) query.set("limit", String(params.limit));
     if (params?.offset) query.set("offset", String(params.offset));
     const qs = query.toString() ? `?${query.toString()}` : "";
-    const res = await adminRequest<any>(`/media${qs}`);
-    return (
-      res || {
-        results: [],
-        count: 0,
-        total: 0,
-        orphan_count: 0,
-        quarantined_count: 0,
-        unreconciled_count: 0,
-        reconciled: false,
-      }
-    );
+    const res = await adminRequest<{
+      results: Array<{
+        id: number;
+        kind: "logo" | "job-cover" | "blog-cover";
+        ownerKey: string;
+        url: string;
+        mimeType: string;
+        byteSize: number;
+        sha256: string | null;
+        width: number | null;
+        height: number | null;
+        altText: string | null;
+        sourceUrl: string | null;
+        verificationStatus: "unverified" | "verified" | "rejected";
+        uploadedBy: string | null;
+        storageProvider: string;
+        reconciledAt: string | null;
+        deletedAt: string | null;
+        deletedBy: string | null;
+        deleteReason: string | null;
+        usageCount: number;
+        isQuarantined: boolean;
+        isReconciled: boolean;
+        isOrphan: boolean;
+      }>;
+      count: number;
+      total: number;
+      orphan_count: number;
+      quarantined_count: number;
+      unreconciled_count: number;
+      reconciled: boolean;
+    }>(`/media${qs}`);
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
   },
 
   uploadMedia: async (payload: {

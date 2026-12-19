@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { createClient } from "@libsql/client";
-import { readdir, readFile } from "node:fs/promises";
+import { readdir, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { applySqlMigrations, reconcileAdditiveSchemaColumns } from "./schema-migrations";
 
@@ -258,6 +259,61 @@ describe("database SQL migrations", () => {
     expect(saved.storage_provider).toBe("turso");
     expect(saved.deleted_at).toBeNull();
 
+    // Verify all 3 DB-level media integrity triggers exist after migration
+    const triggersRes = await client.execute(
+      "SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'trg_media_%'",
+    );
+    const triggerNames = new Set((triggersRes.rows as Array<{ name?: unknown }>).map((r) => String(r.name)));
+    expect(triggerNames.has("trg_media_usages_require_active_asset_ins")).toBe(true);
+    expect(triggerNames.has("trg_media_usages_require_active_asset_upd")).toBe(true);
+    expect(triggerNames.has("trg_media_assets_block_quarantine_in_use")).toBe(true);
+
     client.close();
+  });
+
+  it("repairs legacy media_usages missing unique index (with duplicate rows) and handles concurrent migrations safely", async () => {
+    const dbFile = join(tmpdir(), `migrations-concurrent-${process.pid}-${Date.now()}.db`);
+    const fileUrl = `file:${dbFile.replace(/\\/g, "/")}`;
+    const connA = createClient({ url: fileUrl });
+    const connB = createClient({ url: fileUrl });
+
+    try {
+      await connA.execute("PRAGMA journal_mode = WAL");
+      await connA.execute("PRAGMA busy_timeout = 5000");
+      await connB.execute("PRAGMA busy_timeout = 5000");
+
+      // Create legacy media_usages table WITHOUT a UNIQUE constraint and insert duplicate rows
+      await connA.execute(`CREATE TABLE media_usages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        media_kind TEXT NOT NULL,
+        media_key TEXT NOT NULL,
+        entity_type TEXT NOT NULL,
+        entity_id INTEGER NOT NULL,
+        usage_role TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )`);
+      await connA.execute(
+        "INSERT INTO media_usages (media_kind, media_key, entity_type, entity_id, usage_role) VALUES ('logo', 'ncs', 'agency', 1, 'agency_logo'), ('logo', 'ncs', 'agency', 1, 'agency_logo')",
+      );
+
+      // Concurrent migrations across two independent connections must succeed cleanly
+      await Promise.all([applySqlMigrations(connA), applySqlMigrations(connB)]);
+
+      const rowsRes = await connA.execute("SELECT COUNT(*) AS c FROM media_usages");
+      expect(Number(rowsRes.rows[0].c)).toBe(1);
+
+      const idxRes = await connA.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_media_usages_unique'",
+      );
+      expect(idxRes.rows.length).toBe(1);
+    } finally {
+      connA.close();
+      connB.close();
+      await Promise.all([
+        rm(dbFile, { force: true }).catch(() => {}),
+        rm(`${dbFile}-wal`, { force: true }).catch(() => {}),
+        rm(`${dbFile}-shm`, { force: true }).catch(() => {}),
+      ]);
+    }
   });
 });
