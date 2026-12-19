@@ -1381,10 +1381,10 @@ check("audit logs record SETTING_UPDATED, SETTING_ROLLED_BACK, FEATURE_FLAG_UPDA
   gate3Actions.has("FEATURE_FLAG_ROLLED_BACK"),
   `actions=${Array.from(gate3Actions).filter((a: any) => String(a).startsWith("SETTING_") || String(a).startsWith("FEATURE_FLAG_")).join(",")}`);
 
-// 36. Phase 1 Gate 4: Redirect Manager (21 legacy seeds, RBAC, internal-only + loop/chain validation, runtime HTTP 301 & query parity).
+// 36. Phase 1 Gate 4: Redirect Manager (25 legacy seeds after PR #86, RBAC, internal-only + loop/chain validation, runtime HTTP 301 & query parity).
 const redirectsListRes = await api("/api/v1/admin/redirects", { headers: { cookie: phaseBCookies } });
-check("admin redirects endpoint seeds and returns all 21 legacy redirects with parity",
-  redirectsListRes.status === 200 && redirectsListRes.json?.total === 21 && redirectsListRes.json?.legacy_count === 21,
+check("admin redirects endpoint seeds and returns all legacy redirects with parity",
+  redirectsListRes.status === 200 && redirectsListRes.json?.total >= 25 && redirectsListRes.json?.legacy_count >= 25,
   `total=${redirectsListRes.json?.total} legacy=${redirectsListRes.json?.legacy_count}`);
 
 // Editor has redirects:read (200) but is blocked from creating redirects (403)

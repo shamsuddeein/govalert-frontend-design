@@ -506,10 +506,13 @@ export class RedirectManager {
     const tx = await this.dbClient.transaction("write");
     try {
       const markerRes = await tx.execute({
-        sql: "SELECT name FROM content_migrations WHERE name = ? LIMIT 1",
+        sql: "SELECT name, detail FROM content_migrations WHERE name = ? LIMIT 1",
         args: [REDIRECTS_SEED_MARKER],
       });
-      if (markerRes.rows.length > 0) {
+      if (
+        markerRes.rows.length > 0 &&
+        String(markerRes.rows[0].detail ?? "").endsWith(`/${seeds.length}`)
+      ) {
         await tx.commit();
         return { seeded: false, inserted: 0, totalLegacy: seeds.length };
       }

@@ -17,14 +17,17 @@ async function createMigratedDb() {
 }
 
 describe("Redirect Manager (Gate 4)", () => {
-  it("migrates all 21 legacy redirects idempotently with 100% lookup parity before and after seeding", async () => {
+  it("migrates all legacy redirects idempotently with 100% lookup parity before and after seeding", async () => {
     const seeds = getLegacyRedirectSeeds();
-    expect(seeds.length).toBe(21);
+    const expectedCount =
+      Object.keys(PATH_REDIRECTS).length + Object.keys(BLOG_SLUG_REDIRECTS).length;
+    expect(expectedCount).toBeGreaterThanOrEqual(25);
+    expect(seeds.length).toBe(expectedCount);
 
     const db = await createMigratedDb();
     const manager = new RedirectManager(db);
 
-    // Pre-seed read-only fallback still resolves all 21 with zero DB writes
+    // Pre-seed read-only fallback still resolves all static redirects with zero DB writes
     for (const [source, target] of Object.entries(PATH_REDIRECTS)) {
       const m = await manager.resolveHttpRedirect(source);
       expect(m).not.toBeNull();
@@ -42,9 +45,9 @@ describe("Redirect Manager (Gate 4)", () => {
     // Seed once and verify idempotent double-run
     const first = await manager.ensureLegacySeeded("test-migrator");
     const second = await manager.ensureLegacySeeded("test-migrator");
-    expect(first).toEqual({ seeded: true, inserted: 21, totalLegacy: 21 });
-    expect(second).toEqual({ seeded: false, inserted: 0, totalLegacy: 21 });
-    expect(Number((await db.execute("SELECT COUNT(*) AS c FROM redirects")).rows[0].c)).toBe(21);
+    expect(first).toEqual({ seeded: true, inserted: expectedCount, totalLegacy: expectedCount });
+    expect(second).toEqual({ seeded: false, inserted: 0, totalLegacy: expectedCount });
+    expect(Number((await db.execute("SELECT COUNT(*) AS c FROM redirects")).rows[0].c)).toBe(expectedCount);
 
     // Every single one of the 21 routes resolves identically from DB (including trailing slash + %24)
     for (const s of seeds) {
