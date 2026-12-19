@@ -15,6 +15,7 @@ import {
   Send,
   Radio,
   PlusCircle,
+  History,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -32,6 +33,7 @@ import {
   STICKY_ACTIONS_TH_CLASS,
 } from "../components/admin/AdminTableWrapper";
 import { ImageUpload } from "../components/admin/ImageUpload";
+import { ContentHistoryModal } from "../components/admin/ContentHistoryModal";
 
 export const Route = createFileRoute("/admin/alerts")({
   component: AdminAlertsComponent,
@@ -62,6 +64,7 @@ function AdminAlertsComponent() {
   const [loading, setLoading] = useState<boolean>(true);
   const [editingAlert, setEditingAlert] = useState<AdminAlert | null>(null);
   const [deletingAlert, setDeletingAlert] = useState<AdminAlert | null>(null);
+  const [historyAlert, setHistoryAlert] = useState<AdminAlert | null>(null);
   const [showBroadcastModal, setShowBroadcastModal] = useState<boolean>(false);
 
   // Load stats & queue alerts
@@ -229,6 +232,7 @@ function AdminAlertsComponent() {
                 onActionSuccess={() => handleRefresh()}
                 onEdit={(a) => setEditingAlert(a)}
                 onDelete={(a) => setDeletingAlert(a)}
+                onHistory={(a) => setHistoryAlert(a)}
               />
             ))}
           </div>
@@ -240,6 +244,7 @@ function AdminAlertsComponent() {
           status={activeTab}
           onEdit={(a) => setEditingAlert(a)}
           onDelete={(a) => setDeletingAlert(a)}
+          onHistory={(a) => setHistoryAlert(a)}
         />
       )}
 
@@ -265,6 +270,17 @@ function AdminAlertsComponent() {
       {showBroadcastModal && (
         <BroadcastModal onClose={() => setShowBroadcastModal(false)} />
       )}
+
+      {historyAlert && (
+        <ContentHistoryModal
+          isOpen={Boolean(historyAlert)}
+          entityType="alert"
+          entityId={historyAlert.id}
+          entityLabel={historyAlert.title}
+          onClose={() => setHistoryAlert(null)}
+          onRestored={() => void handleRefresh()}
+        />
+      )}
     </div>
   );
 }
@@ -276,11 +292,13 @@ function PendingAlertCard({
   onActionSuccess,
   onEdit,
   onDelete,
+  onHistory,
 }: {
   alert: AdminAlert;
   onActionSuccess: (action: "approve" | "reject" | "hold", id: number) => void;
   onEdit: (alert: AdminAlert) => void;
   onDelete: (alert: AdminAlert) => void;
+  onHistory: (alert: AdminAlert) => void;
 }) {
   const [notes, setNotes] = useState(alert.admin_notes || "");
   const [showMoreExcerpt, setShowMoreExcerpt] = useState(false);
@@ -475,6 +493,14 @@ function PendingAlertCard({
               <span>Edit Post</span>
             </button>
             <button
+              type="button"
+              onClick={() => onHistory(alert)}
+              className="px-3 py-1.5 border border-border text-foreground hover:bg-muted text-xs font-sans font-semibold rounded-[6px] transition-all flex items-center gap-1.5 cursor-pointer"
+            >
+              <History className="h-3.5 w-3.5 text-primary" />
+              <span>History</span>
+            </button>
+            <button
               onClick={() => onDelete(alert)}
               className="px-3 py-1.5 border border-destructive/30 text-destructive hover:bg-destructive/10 text-xs font-sans font-semibold rounded-[6px] transition-all flex items-center gap-1.5 cursor-pointer"
             >
@@ -541,11 +567,13 @@ function CompactAlertsTable({
   status,
   onEdit,
   onDelete,
+  onHistory,
 }: {
   alerts: AdminAlert[];
   status: TabStatus;
   onEdit: (alert: AdminAlert) => void;
   onDelete: (alert: AdminAlert) => void;
+  onHistory: (alert: AdminAlert) => void;
 }) {
   const [expandedId, setExpandedId] = useState<number | null>(null);
 
@@ -603,6 +631,15 @@ function CompactAlertsTable({
                         className="p-1.5 text-muted-foreground hover:text-[#0e311d] dark:hover:text-[#d3ab56] rounded bg-background border border-border cursor-pointer transition-colors"
                       >
                         <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onHistory(alert)}
+                        title="Version History & Restore"
+                        aria-label={`Version history for alert ${alert.id}`}
+                        className="p-1.5 text-muted-foreground hover:text-primary rounded bg-background border border-border cursor-pointer transition-colors"
+                      >
+                        <History className="h-3.5 w-3.5" />
                       </button>
                       <button
                         type="button"

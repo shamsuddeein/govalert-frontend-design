@@ -16,6 +16,7 @@ import {
   Landmark,
   SlidersHorizontal,
   ArrowRightLeft,
+  ClipboardList,
 } from "lucide-react";
 import {
   adminApi,
@@ -33,7 +34,9 @@ export const Route = createFileRoute("/admin")({
 function AdminLayout() {
   const location = useLocation();
   const navigate = useNavigate();
-  const isLoginPage = location.pathname === "/admin/login";
+  const isLoginPage =
+    location.pathname === "/admin/login" ||
+    location.pathname === "/admin/accept-invite";
 
   const [pendingCount, setPendingCount] = useState<number>(0);
   const [apiConnected, setApiConnected] = useState<boolean | null>(null);
@@ -201,6 +204,12 @@ function AdminLayout() {
       to: "/admin/redirects",
       icon: ArrowRightLeft,
       permission: "redirects:read",
+    },
+    {
+      label: "Audit Logs",
+      to: "/admin/audit",
+      icon: ClipboardList,
+      permission: "audit:read",
     },
     {
       label: "Settings & Flags",

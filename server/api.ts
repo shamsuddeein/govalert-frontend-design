@@ -130,6 +130,22 @@ import {
   type RedirectType,
 } from "./redirects";
 import { redirectManager } from "./redirects-instance";
+import {
+  ContentVersionError,
+  VALID_VERSIONED_ENTITIES,
+  buildAuditLogsCsv,
+  computeObjectDiff,
+  ensureContentVersioningSchema,
+  listContentVersions,
+  recordContentVersion,
+  restoreContentVersion,
+  sanitizeForAuditJson,
+  snapshotAgencyRecord,
+  snapshotAlertRecord,
+  snapshotBlogRecord,
+  type AuditDiffPayload,
+  type VersionedEntityType,
+} from "./content-versions";
 
 const settingsFlagsStore = new SettingsFlagsStore(client);
 
@@ -284,16 +300,63 @@ function buildUnsubscribeUrl(email: string): string {
     return `${SITE_ORIGIN}/contact`;
   }
 }
-async function recordAdminAudit(action: string, details: string, actor: string, ip: string): Promise<void> {
-  await db.insert(auditLogs).values({
-    action,
-    details,
-    actor,
-    ipAddress: ip,
-    createdAt: new Date().toISOString(),
-  }).catch((err) => {
+let auditDiffSchemaPromise: Promise<boolean> | null = null;
+async function ensureAuditDiffSchema(): Promise<boolean> {
+  if (!auditDiffSchemaPromise) {
+    auditDiffSchemaPromise = (async () => {
+      await ensureContentVersioningSchema(client);
+      await reconcileAdditiveSchemaColumns(client);
+      return true;
+    })().catch((err) => {
+      auditDiffSchemaPromise = null;
+      console.warn("Audit diff schema reconciliation failed:", err);
+      return false;
+    });
+  }
+  return auditDiffSchemaPromise;
+}
+
+async function recordAdminAudit(
+  action: string,
+  details: string,
+  actor: string,
+  ip: string,
+  diffMeta?: AuditDiffPayload,
+): Promise<void> {
+  try {
+    await ensureAuditDiffSchema();
+    const beforeSanitized = diffMeta?.before
+      ? (sanitizeForAuditJson(diffMeta.before) as Record<string, unknown>)
+      : null;
+    const afterSanitized = diffMeta?.after
+      ? (sanitizeForAuditJson(diffMeta.after) as Record<string, unknown>)
+      : null;
+    const computedDiff = diffMeta?.diff
+      ? diffMeta.diff
+      : beforeSanitized || afterSanitized
+        ? computeObjectDiff(beforeSanitized, afterSanitized).diff
+        : null;
+    const entityType = diffMeta?.entityType ? String(diffMeta.entityType).slice(0, 64) : null;
+    const entityId =
+      diffMeta?.entityId !== undefined && diffMeta?.entityId !== null
+        ? String(diffMeta.entityId).slice(0, 128)
+        : null;
+
+    await db.insert(auditLogs).values({
+      action,
+      details,
+      actor,
+      ipAddress: ip,
+      entityType,
+      entityId,
+      beforeJson: beforeSanitized ? JSON.stringify(beforeSanitized) : null,
+      afterJson: afterSanitized ? JSON.stringify(afterSanitized) : null,
+      diffJson: computedDiff && Object.keys(computedDiff).length > 0 ? JSON.stringify(computedDiff) : null,
+      createdAt: new Date().toISOString(),
+    });
+  } catch (err) {
     console.warn("Audit log write failed:", action, err);
-  });
+  }
 }
 
 function isMediaInactiveTriggerError(err: unknown): boolean {
@@ -3041,7 +3104,24 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       if (uploadedCoverKey) {
         await recordAdminAudit("MEDIA_UPLOADED", `kind:blog-cover key:${uploadedCoverKey} entity:blog:${created.id}`, actor, ip);
       }
-      await recordAdminAudit("BLOG_CREATED", `blog:${created.id} slug:${slug}`, actor, ip);
+      if (created.id) {
+        const createdSnap = snapshotBlogRecord(created);
+        await recordContentVersion(client, {
+          entityType: "blog_post",
+          entityId: Number(created.id),
+          action: "CREATED",
+          actor,
+          afterSnapshot: createdSnap,
+        }).catch(() => {});
+        await recordAdminAudit("BLOG_CREATED", `blog:${created.id} slug:${slug}`, actor, ip, {
+          entityType: "blog_post",
+          entityId: created.id,
+          before: null,
+          after: createdSnap,
+        });
+      } else {
+        await recordAdminAudit("BLOG_CREATED", `blog:${created.id} slug:${slug}`, actor, ip);
+      }
 
       return jsonResponse({
         id: created.id,
@@ -3204,9 +3284,24 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           }
         }
       }
-      await recordAdminAudit("BLOG_UPDATED", `blog:${id} fields:${Object.keys(updateData).join(",")}`, actor, ip);
       const [updated] = await db.select().from(blogPosts).where(eq(blogPosts.id, id)).limit(1);
       if (!updated) return jsonResponse({ error: "Post not found" }, 404);
+      const beforeBlogSnap = snapshotBlogRecord(existingPost as unknown as Record<string, unknown>);
+      const afterBlogSnap = snapshotBlogRecord(updated as unknown as Record<string, unknown>);
+      await recordContentVersion(client, {
+        entityType: "blog_post",
+        entityId: id,
+        action: "UPDATED",
+        actor,
+        beforeSnapshot: beforeBlogSnap,
+        afterSnapshot: afterBlogSnap,
+      }).catch(() => {});
+      await recordAdminAudit("BLOG_UPDATED", `blog:${id} fields:${Object.keys(updateData).join(",")}`, actor, ip, {
+        entityType: "blog_post",
+        entityId: id,
+        before: beforeBlogSnap,
+        after: afterBlogSnap,
+      });
       return jsonResponse({
         id: updated.id,
         title: updated.title,
@@ -5767,7 +5862,26 @@ if (
         // alert backfills notifications for users who never got one.
         if (body.notify_subscribers !== false) notifications = await dispatchJobNotifications(alertRow, agencyName, actor, ip);
       }
-      await recordAdminAudit("ALERT_APPROVED", `alert:${id}`, actor, ip);
+      if (alertRow) {
+        const beforeSnap = snapshotAlertRecord(toApprove as unknown as Record<string, unknown>);
+        const afterSnap = snapshotAlertRecord(alertRow as unknown as Record<string, unknown>);
+        await recordContentVersion(client, {
+          entityType: "alert",
+          entityId: id,
+          action: "APPROVED",
+          actor,
+          beforeSnapshot: beforeSnap,
+          afterSnapshot: afterSnap,
+        }).catch(() => {});
+        await recordAdminAudit("ALERT_APPROVED", `alert:${id}`, actor, ip, {
+          entityType: "alert",
+          entityId: id,
+          before: beforeSnap,
+          after: afterSnap,
+        });
+      } else {
+        await recordAdminAudit("ALERT_APPROVED", `alert:${id}`, actor, ip);
+      }
 
       return jsonResponse({ detail: "Alert approved and published.", telegram, notifications });
     } catch (err: any) {
@@ -5840,7 +5954,25 @@ if (
       const notifications = body.notify_subscribers !== false
         ? await dispatchJobNotifications(existing, agencyName, actor, ip)
         : null;
-      await recordAdminAudit("ALERT_PUBLISHED", `alert:${id} broadcast:${body.broadcast !== false}`, actor, ip);
+      const [publishedRow] = await db.select().from(alerts).where(eq(alerts.id, id)).limit(1);
+      const beforePubSnap = snapshotAlertRecord(existing as unknown as Record<string, unknown>);
+      const afterPubSnap = publishedRow
+        ? snapshotAlertRecord(publishedRow as unknown as Record<string, unknown>)
+        : { ...beforePubSnap, status: "APPROVED", is_verified: trustOk };
+      await recordContentVersion(client, {
+        entityType: "alert",
+        entityId: id,
+        action: "PUBLISHED",
+        actor,
+        beforeSnapshot: beforePubSnap,
+        afterSnapshot: afterPubSnap,
+      }).catch(() => {});
+      await recordAdminAudit("ALERT_PUBLISHED", `alert:${id} broadcast:${body.broadcast !== false}`, actor, ip, {
+        entityType: "alert",
+        entityId: id,
+        before: beforePubSnap,
+        after: afterPubSnap,
+      });
       return jsonResponse({
         detail: "Alert published.",
         dry_run: false,
@@ -5859,12 +5991,29 @@ if (
     const id = parseInt(pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)\/reject$/)![1], 10);
     try {
       const body = await request.json().catch(() => ({}));
-      const [existing] = await db.select({ id: alerts.id }).from(alerts).where(eq(alerts.id, id)).limit(1);
+      const [existing] = await db.select().from(alerts).where(eq(alerts.id, id)).limit(1);
       if (!existing) return jsonResponse({ detail: "Alert not found." }, 404);
       const patch: Record<string, any> = { status: "REJECTED", isVerified: false, verifiedAt: null, updatedAt: new Date().toISOString() };
       if (body.admin_notes !== undefined) patch.adminNotes = String(body.admin_notes || "").trim();
       await db.update(alerts).set(patch).where(eq(alerts.id, id));
-      await recordAdminAudit("ALERT_REJECTED", `alert:${id}`, currentStaffAuth?.username || "admin", clientIp(request));
+      const [rejectedRow] = await db.select().from(alerts).where(eq(alerts.id, id)).limit(1);
+      const beforeRej = snapshotAlertRecord(existing as unknown as Record<string, unknown>);
+      const afterRej = rejectedRow ? snapshotAlertRecord(rejectedRow as unknown as Record<string, unknown>) : { ...beforeRej, status: "REJECTED", is_verified: false };
+      const rejActor = currentStaffAuth?.username || "admin";
+      await recordContentVersion(client, {
+        entityType: "alert",
+        entityId: id,
+        action: "REJECTED",
+        actor: rejActor,
+        beforeSnapshot: beforeRej,
+        afterSnapshot: afterRej,
+      }).catch(() => {});
+      await recordAdminAudit("ALERT_REJECTED", `alert:${id}`, rejActor, clientIp(request), {
+        entityType: "alert",
+        entityId: id,
+        before: beforeRej,
+        after: afterRej,
+      });
       return jsonResponse({ detail: "Alert marked as rejected/fake." });
     } catch (err: any) {
       return serverError(err);
@@ -5875,12 +6024,29 @@ if (
     const id = parseInt(pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)\/hold$/)![1], 10);
     try {
       const body = await request.json().catch(() => ({}));
-      const [existing] = await db.select({ id: alerts.id }).from(alerts).where(eq(alerts.id, id)).limit(1);
+      const [existing] = await db.select().from(alerts).where(eq(alerts.id, id)).limit(1);
       if (!existing) return jsonResponse({ detail: "Alert not found." }, 404);
       const patch: Record<string, any> = { status: "HELD", isVerified: false, verifiedAt: null, updatedAt: new Date().toISOString() };
       if (body.admin_notes !== undefined) patch.adminNotes = String(body.admin_notes || "").trim();
       await db.update(alerts).set(patch).where(eq(alerts.id, id));
-      await recordAdminAudit("ALERT_HELD", `alert:${id}`, currentStaffAuth?.username || "admin", clientIp(request));
+      const [heldRow] = await db.select().from(alerts).where(eq(alerts.id, id)).limit(1);
+      const beforeHold = snapshotAlertRecord(existing as unknown as Record<string, unknown>);
+      const afterHold = heldRow ? snapshotAlertRecord(heldRow as unknown as Record<string, unknown>) : { ...beforeHold, status: "HELD", is_verified: false };
+      const holdActor = currentStaffAuth?.username || "admin";
+      await recordContentVersion(client, {
+        entityType: "alert",
+        entityId: id,
+        action: "HELD",
+        actor: holdActor,
+        beforeSnapshot: beforeHold,
+        afterSnapshot: afterHold,
+      }).catch(() => {});
+      await recordAdminAudit("ALERT_HELD", `alert:${id}`, holdActor, clientIp(request), {
+        entityType: "alert",
+        entityId: id,
+        before: beforeHold,
+        after: afterHold,
+      });
       return jsonResponse({ detail: "Alert held for supervisor review." });
     } catch (err: any) {
       return serverError(err);
@@ -6212,7 +6378,25 @@ if (
           }
         }
       }
-      await recordAdminAudit("ALERT_UPDATED", `alert:${id} status:${nextStatus}`, actor, ip);
+      const [updatedAlertFull] = await db.select().from(alerts).where(eq(alerts.id, id)).limit(1);
+      const beforeAlertSnap = snapshotAlertRecord(existing as unknown as Record<string, unknown>);
+      const afterAlertSnap = updatedAlertFull
+        ? snapshotAlertRecord(updatedAlertFull as unknown as Record<string, unknown>)
+        : beforeAlertSnap;
+      await recordContentVersion(client, {
+        entityType: "alert",
+        entityId: id,
+        action: nextStatus === "APPROVED" && existing.status !== "APPROVED" ? "APPROVED" : "UPDATED",
+        actor,
+        beforeSnapshot: beforeAlertSnap,
+        afterSnapshot: afterAlertSnap,
+      }).catch(() => {});
+      await recordAdminAudit("ALERT_UPDATED", `alert:${id} status:${nextStatus}`, actor, ip, {
+        entityType: "alert",
+        entityId: id,
+        before: beforeAlertSnap,
+        after: afterAlertSnap,
+      });
       // Edit Save on an APPROVED alert must also dispatch: jobs first
       // created without notify would otherwise never reach dashboards.
       // dispatchJobNotifications is deduped by (user_id, alert_id) and
@@ -6664,7 +6848,24 @@ if (
           );
         }
       }
-      await recordAdminAudit("ALERT_CREATED", `alert:${created.id} status:${status}`, actor, ip);
+      if (created.id) {
+        const createdAlertSnap = snapshotAlertRecord(created);
+        await recordContentVersion(client, {
+          entityType: "alert",
+          entityId: Number(created.id),
+          action: "CREATED",
+          actor,
+          afterSnapshot: createdAlertSnap,
+        }).catch(() => {});
+        await recordAdminAudit("ALERT_CREATED", `alert:${created.id} status:${status}`, actor, ip, {
+          entityType: "alert",
+          entityId: created.id,
+          before: null,
+          after: createdAlertSnap,
+        });
+      } else {
+        await recordAdminAudit("ALERT_CREATED", `alert:${created.id} status:${status}`, actor, ip);
+      }
 
       return jsonResponse({
         detail: isVerified ? "Job post created and verified." : "Job post created. It is not labelled verified until approved with a trust score of 90 or more.",
@@ -6937,7 +7138,24 @@ if (
       if (created && createPortalUrl) {
         await db.insert(portals).values(newPortalValues(name, createPortalUrl, created.id));
       }
-      await recordAdminAudit("AGENCY_CREATED", `agency:${created?.id} slug:${slug} pending_domains:${pendingDomains.join(",")}`, currentStaffAuth?.username || "admin", clientIp(request));
+      if (created) {
+        const createdAgencySnap = snapshotAgencyRecord(created);
+        await recordContentVersion(client, {
+          entityType: "agency",
+          entityId: Number(created.id),
+          action: "CREATED",
+          actor,
+          afterSnapshot: createdAgencySnap,
+        }).catch(() => {});
+        await recordAdminAudit("AGENCY_CREATED", `agency:${created.id} slug:${slug} pending_domains:${pendingDomains.join(",")}`, actor, ip, {
+          entityType: "agency",
+          entityId: created.id,
+          before: null,
+          after: createdAgencySnap,
+        });
+      } else {
+        await recordAdminAudit("AGENCY_CREATED", `agency:${created?.id} slug:${slug} pending_domains:${pendingDomains.join(",")}`, currentStaffAuth?.username || "admin", clientIp(request));
+      }
 
       return jsonResponse({ ...created, pending_domains: pendingDomains }, 201);
     } catch (err: any) {
@@ -7129,7 +7347,22 @@ if (
 
       const [updated] = await db.select().from(agencies).where(eq(agencies.id, id)).limit(1);
       if (!updated) return jsonResponse({ error: "Agency not found" }, 404);
-      await recordAdminAudit("AGENCY_UPDATED", `agency:${id} queued_domains:${queuedPendingDomains.join(",")}`, currentStaffAuth?.username || "admin", clientIp(request));
+      const beforeAgencySnap = snapshotAgencyRecord(existingAgency as unknown as Record<string, unknown>);
+      const afterAgencySnap = snapshotAgencyRecord(updated as unknown as Record<string, unknown>);
+      await recordContentVersion(client, {
+        entityType: "agency",
+        entityId: id,
+        action: "UPDATED",
+        actor,
+        beforeSnapshot: beforeAgencySnap,
+        afterSnapshot: afterAgencySnap,
+      }).catch(() => {});
+      await recordAdminAudit("AGENCY_UPDATED", `agency:${id} queued_domains:${queuedPendingDomains.join(",")}`, actor, ip, {
+        entityType: "agency",
+        entityId: id,
+        before: beforeAgencySnap,
+        after: afterAgencySnap,
+      });
       return jsonResponse({ ...updated, pending_domains_submitted: queuedPendingDomains });
     } catch (err: any) {
       return serverError(err);
@@ -7285,6 +7518,12 @@ if (
         `verification:${verificationId} agency:${agencyId} domain:${domain}${selfReviewed ? " self_reviewed:true" : ""}${reason ? ` reason:${reason}` : ""}`,
         reviewer,
         clientIp(request),
+        {
+          entityType: "agency_domain",
+          entityId: verificationId,
+          before: { status: String(row.status), official_domains: currentDomains },
+          after: { status: nextStatus, official_domains: nextDomains, reason: reason || null },
+        },
       );
 
       return jsonResponse({
@@ -8088,6 +8327,12 @@ if (
         `staff:${targetUserId} (${target.username}) ${currentTargetRole}->${nextRole}`,
         currentStaffAuth!.username,
         clientIp(request),
+        {
+          entityType: "staff_role",
+          entityId: targetUserId,
+          before: { username: String(target.username), role: currentTargetRole },
+          after: { username: String(target.username), role: nextRole },
+        },
       );
       return jsonResponse({
         detail: `Role for ${target.username} updated to ${ADMIN_ROLE_LABELS[nextRole]}.`,
@@ -8101,15 +8346,18 @@ if (
     }
   }
 
-  // ─── 12c. Paginated Admin Audit Logs (audit:read) ───────────────────────────
-  if (pathname === "/api/v1/admin/audit-logs" && method === "GET") {
+  // ─── 12c. Paginated Admin Audit Logs & Safe CSV Export (audit:read) ──────────
+  if ((pathname === "/api/v1/admin/audit-logs" || pathname === "/api/v1/admin/audit-logs/export") && method === "GET") {
     try {
+      await ensureAuditDiffSchema();
       const actionFilter = (url.searchParams.get("action") || "").trim();
       const actorFilter = (url.searchParams.get("actor") || "").trim();
+      const entityTypeFilter = (url.searchParams.get("entity_type") || "").trim();
+      const entityIdFilter = (url.searchParams.get("entity_id") || "").trim();
+      const fromFilter = (url.searchParams.get("from") || "").trim();
+      const toFilter = (url.searchParams.get("to") || "").trim();
       const searchFilter = (url.searchParams.get("search") || "").trim().toLowerCase().slice(0, 100);
-      const page = Math.max(1, parseInt(url.searchParams.get("page") || "1", 10) || 1);
-      const pageSize = Math.min(200, Math.max(1, parseInt(url.searchParams.get("page_size") || "50", 10) || 50));
-      const offset = (page - 1) * pageSize;
+      const hasDiffOnly = url.searchParams.get("has_diff") === "true";
 
       const clauses: string[] = [];
       const args: any[] = [];
@@ -8121,16 +8369,90 @@ if (
         clauses.push("LOWER(COALESCE(actor, '')) = LOWER(?)");
         args.push(actorFilter);
       }
+      if (entityTypeFilter) {
+        clauses.push("LOWER(COALESCE(entity_type, '')) = LOWER(?)");
+        args.push(entityTypeFilter);
+      }
+      if (entityIdFilter) {
+        clauses.push("COALESCE(entity_id, '') = ?");
+        args.push(entityIdFilter);
+      }
+      if (fromFilter) {
+        clauses.push("created_at >= ?");
+        args.push(fromFilter);
+      }
+      if (toFilter) {
+        clauses.push("created_at <= ?");
+        args.push(toFilter.length === 10 ? `${toFilter}T23:59:59.999Z` : toFilter);
+      }
+      if (hasDiffOnly) {
+        clauses.push("diff_json IS NOT NULL AND diff_json != '{}'");
+      }
       if (searchFilter) {
         const pat = `%${escapeLike(searchFilter)}%`;
-        clauses.push("(LOWER(action) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(details, '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(actor, '')) LIKE ? ESCAPE '\\')");
-        args.push(pat, pat, pat);
+        clauses.push(
+          "(LOWER(action) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(details, '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(actor, '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(entity_type, '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(diff_json, '')) LIKE ? ESCAPE '\\')",
+        );
+        args.push(pat, pat, pat, pat, pat);
       }
       const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
+
+      if (pathname === "/api/v1/admin/audit-logs/export") {
+        const maxRows = Math.min(2000, Math.max(1, parseInt(url.searchParams.get("limit") || "1000", 10) || 1000));
+        const exportRes = await client.execute({
+          sql: `SELECT id, action, details, actor, ip_address, entity_type, entity_id, before_json, after_json, diff_json, created_at
+                FROM audit_logs ${whereSql}
+                ORDER BY id DESC LIMIT ?`,
+          args: [...args, maxRows],
+        });
+        const exportRows = (exportRes.rows as any[]).map((r) => ({
+          id: Number(r.id),
+          created_at: r.created_at ? String(r.created_at) : null,
+          action: String(r.action || ""),
+          actor: String(r.actor || "System"),
+          ip_address: r.ip_address ? String(r.ip_address) : null,
+          entity_type: r.entity_type ? String(r.entity_type) : null,
+          entity_id: r.entity_id ? String(r.entity_id) : null,
+          details: String(r.details || ""),
+          diff_json: r.diff_json ? String(r.diff_json) : null,
+          before_json: r.before_json ? String(r.before_json) : null,
+          after_json: r.after_json ? String(r.after_json) : null,
+        }));
+        const csvBody = buildAuditLogsCsv(exportRows);
+        await recordAdminAudit(
+          "AUDIT_LOGS_EXPORTED",
+          `rows:${exportRows.length} action:${actionFilter || "all"} entity_type:${entityTypeFilter || "all"}`,
+          currentStaffAuth?.username || "admin",
+          clientIp(request),
+        );
+        return new Response(csvBody, {
+          status: 200,
+          headers: {
+            "Content-Type": "text/csv; charset=utf-8",
+            "Content-Disposition": 'attachment; filename="recruitmentalert-audit-logs.csv"',
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+          },
+        });
+      }
+
+      const page = Math.max(1, parseInt(url.searchParams.get("page") || "1", 10) || 1);
+      const pageSize = Math.min(200, Math.max(1, parseInt(url.searchParams.get("page_size") || "50", 10) || 50));
+      const offset = (page - 1) * pageSize;
+
+      const parseJsonField = (raw: unknown) => {
+        if (!raw) return null;
+        try {
+          return JSON.parse(String(raw));
+        } catch {
+          return null;
+        }
+      };
+
       const [countRes, rowsRes] = await Promise.all([
         client.execute({ sql: `SELECT COUNT(*) AS c FROM audit_logs ${whereSql}`, args }),
         client.execute({
-          sql: `SELECT id, action, details, actor, ip_address, created_at
+          sql: `SELECT id, action, details, actor, ip_address, entity_type, entity_id, before_json, after_json, diff_json, created_at
                 FROM audit_logs ${whereSql}
                 ORDER BY id DESC LIMIT ? OFFSET ?`,
           args: [...args, pageSize, offset],
@@ -8138,20 +8460,181 @@ if (
       ]);
       const total = Number((countRes.rows[0] as any)?.c || 0);
       return jsonResponse({
-        results: (rowsRes.rows as any[]).map((r) => ({
-          id: Number(r.id),
-          action: String(r.action || ""),
-          details: String(r.details || ""),
-          actor: String(r.actor || "System"),
-          ip_address: r.ip_address ? String(r.ip_address) : null,
-          created_at: r.created_at || null,
-        })),
+        results: (rowsRes.rows as any[]).map((r) => {
+          const diffObj = parseJsonField(r.diff_json);
+          return {
+            id: Number(r.id),
+            action: String(r.action || ""),
+            details: String(r.details || ""),
+            actor: String(r.actor || "System"),
+            ip_address: r.ip_address ? String(r.ip_address) : null,
+            entity_type: r.entity_type ? String(r.entity_type) : null,
+            entity_id: r.entity_id ? String(r.entity_id) : null,
+            before: parseJsonField(r.before_json),
+            after: parseJsonField(r.after_json),
+            diff: diffObj,
+            has_diff: Boolean(diffObj && typeof diffObj === "object" && Object.keys(diffObj).length > 0),
+            created_at: r.created_at || null,
+          };
+        }),
         count: total,
         page,
         page_size: pageSize,
         total_pages: Math.max(1, Math.ceil(total / pageSize)),
       });
     } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  // ─── 12d. Content Version History & Trust-Gated Restore (Gate 6) ─────────────
+  const contentEntityPermMap: Record<VersionedEntityType, { read: AdminPermission; write: AdminPermission }> = {
+    alert: { read: "alerts:read", write: "alerts:edit" },
+    blog_post: { read: "blog:read", write: "blog:write" },
+    agency: { read: "agencies:read", write: "agencies:write" },
+  };
+
+  if (pathname === "/api/v1/admin/content-versions" && method === "GET") {
+    try {
+      await ensureAuditDiffSchema();
+      const rawType = String(url.searchParams.get("entity_type") || "").trim();
+      const rawId = url.searchParams.get("entity_id") ? parseInt(url.searchParams.get("entity_id")!, 10) : null;
+      const actorParam = String(url.searchParams.get("actor") || "").trim();
+      const limit = Math.min(200, Math.max(1, parseInt(url.searchParams.get("limit") || "50", 10) || 50));
+
+      const allowedTypes = VALID_VERSIONED_ENTITIES.filter(
+        (t) =>
+          currentStaffAuth &&
+          (hasAdminPermission(currentStaffAuth.role, "audit:read") ||
+            hasAdminPermission(currentStaffAuth.role, contentEntityPermMap[t].read)),
+      );
+      if (rawType) {
+        if (!(VALID_VERSIONED_ENTITIES as readonly string[]).includes(rawType)) {
+          return jsonResponse({ error: `Invalid entity_type '${rawType}'.` }, 400);
+        }
+        if (!allowedTypes.includes(rawType as VersionedEntityType)) {
+          return jsonResponse({ detail: `Forbidden: insufficient permissions to read ${rawType} versions.` }, 403);
+        }
+      }
+      if (allowedTypes.length === 0) {
+        return jsonResponse({ results: [], count: 0 });
+      }
+      const targetTypes = rawType ? [rawType] : allowedTypes;
+      const clauses = [`entity_type IN (${targetTypes.map(() => "?").join(", ")})`];
+      const args: any[] = [...targetTypes];
+      if (rawId && Number.isFinite(rawId)) {
+        clauses.push("entity_id = ?");
+        args.push(rawId);
+      }
+      if (actorParam) {
+        clauses.push("LOWER(actor) = LOWER(?)");
+        args.push(actorParam);
+      }
+      const rowsRes = await client.execute({
+        sql: `SELECT * FROM content_versions WHERE ${clauses.join(" AND ")} ORDER BY id DESC LIMIT ?`,
+        args: [...args, limit],
+      });
+      const results = (rowsRes.rows as any[]).map((r) => ({
+        id: Number(r.id),
+        entityType: String(r.entity_type),
+        entityId: Number(r.entity_id),
+        version: Number(r.version),
+        action: String(r.action),
+        actor: String(r.actor),
+        reason: String(r.reason || ""),
+        changedFields: (() => { try { return JSON.parse(String(r.changed_fields_json || "[]")); } catch { return []; } })(),
+        diff: (() => { try { return JSON.parse(String(r.diff_json || "{}")); } catch { return {}; } })(),
+        createdAt: String(r.created_at || ""),
+      }));
+      return jsonResponse({ results, count: results.length });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/content-versions\/(alert|blog_post|agency)\/(\d+)$/) && method === "GET") {
+    const m = pathname.match(/^\/api\/v1\/admin\/content-versions\/(alert|blog_post|agency)\/(\d+)$/)!;
+    const entityType = m[1] as VersionedEntityType;
+    const entityId = parseInt(m[2], 10);
+    try {
+      const perms = contentEntityPermMap[entityType];
+      if (
+        !currentStaffAuth ||
+        (!hasAdminPermission(currentStaffAuth.role, perms.read) &&
+          !hasAdminPermission(currentStaffAuth.role, "audit:read"))
+      ) {
+        return jsonResponse({ detail: `Forbidden: cannot read ${entityType} version history.` }, 403);
+      }
+      const versions = await listContentVersions(client, entityType, entityId, 100);
+      return jsonResponse({
+        entity_type: entityType,
+        entity_id: entityId,
+        versions,
+        count: versions.length,
+        can_restore: Boolean(currentStaffAuth && hasAdminPermission(currentStaffAuth.role, perms.write)),
+      });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/content-versions\/(alert|blog_post|agency)\/(\d+)\/restore$/) && method === "POST") {
+    const m = pathname.match(/^\/api\/v1\/admin\/content-versions\/(alert|blog_post|agency)\/(\d+)\/restore$/)!;
+    const entityType = m[1] as VersionedEntityType;
+    const entityId = parseInt(m[2], 10);
+    try {
+      await ensureAuditDiffSchema();
+      await mediaStorage.ensureSchema();
+      const body = await request.json().catch(() => ({}));
+      const targetVersion = Number(body.target_version ?? body.version);
+      const reason = body.reason !== undefined ? String(body.reason) : undefined;
+      const actor = currentStaffAuth?.username || "admin";
+      const ip = clientIp(request);
+
+      const restored = await restoreContentVersion(client, {
+        entityType,
+        entityId,
+        targetVersion,
+        actor,
+        reason,
+        mediaStorage,
+        requireCoverForPublish: await isCoverRequiredForPublish(),
+        verifiedTrustThreshold: await getVerifiedTrustThreshold(),
+      });
+
+      await recordAdminAudit(
+        "CONTENT_VERSION_RESTORED",
+        `${entityType}:${entityId} from_v:${restored.previousVersion} new_v:${restored.version.version} status:${restored.restoredStatus}`,
+        actor,
+        ip,
+        {
+          entityType,
+          entityId,
+          before: restored.beforeSnapshot,
+          after: restored.afterSnapshot,
+        },
+      );
+
+      return jsonResponse({
+        detail: `Restored ${entityType} #${entityId} from v${restored.previousVersion} as draft/review status (${restored.restoredStatus}) in v${restored.version.version}.`,
+        version: restored.version,
+        previous_version: restored.previousVersion,
+        restored_status: restored.restoredStatus,
+        requires_review: restored.requiresReview,
+        warnings: restored.warnings,
+      });
+    } catch (err: any) {
+      if (err instanceof ContentVersionError) {
+        return jsonResponse(
+          {
+            error: err.message,
+            detail: err.message,
+            code: err.code,
+            gate_failures: err.gateFailures || [],
+          },
+          err.status,
+        );
+      }
       return serverError(err);
     }
   }
@@ -8325,6 +8808,12 @@ if (
         `key:${res.setting.key} to_v:${res.rolledBackFromVersion} new_v:${res.setting.version} prev:${JSON.stringify(res.previousValue)} next:${JSON.stringify(res.setting.value)}`,
         actor,
         ip,
+        {
+          entityType: "setting",
+          entityId: res.setting.key,
+          before: { value: res.previousValue },
+          after: { value: res.setting.value, version: res.setting.version },
+        },
       );
       return jsonResponse({
         setting: res.setting,
@@ -8384,6 +8873,12 @@ if (
           `key:${res.setting.key} v:${res.setting.version} prev:${JSON.stringify(res.previousValue)} next:${JSON.stringify(res.setting.value)}`,
           actor,
           ip,
+          {
+            entityType: "setting",
+            entityId: res.setting.key,
+            before: { value: res.previousValue },
+            after: { value: res.setting.value, version: res.setting.version },
+          },
         );
       }
       return jsonResponse({
@@ -8475,6 +8970,12 @@ if (
         `flag:${res.flag.key} to_v:${res.rolledBackFromVersion} new_v:${res.flag.version} enabled:${res.flag.enabled} mode:${res.flag.rolloutMode}`,
         actor,
         ip,
+        {
+          entityType: "feature_flag",
+          entityId: res.flag.key,
+          before: { rolled_back_from_version: res.rolledBackFromVersion },
+          after: { enabled: res.flag.enabled, rollout_mode: res.flag.rolloutMode, version: res.flag.version },
+        },
       );
       return jsonResponse({
         flag: res.flag,
@@ -8532,6 +9033,12 @@ if (
           `flag:${res.flag.key} v:${res.flag.version} enabled:${res.flag.enabled} mode:${res.flag.rolloutMode}`,
           actor,
           ip,
+          {
+            entityType: "feature_flag",
+            entityId: res.flag.key,
+            before: { version: res.flag.version - 1 },
+            after: { enabled: res.flag.enabled, rollout_mode: res.flag.rolloutMode, version: res.flag.version },
+          },
         );
       }
       return jsonResponse({ flag: res.flag, changed: res.changed });
@@ -8609,6 +9116,12 @@ if (
         `id:${created.id} ${created.sourcePath} -> ${created.targetPath} (${created.statusCode})`,
         actor,
         ip,
+        {
+          entityType: "redirect",
+          entityId: created.id,
+          before: null,
+          after: { source_path: created.sourcePath, target_path: created.targetPath, status_code: created.statusCode, is_active: created.isActive },
+        },
       );
       return jsonResponse({ redirect: created }, 201);
     } catch (err: any) {
@@ -8646,6 +9159,12 @@ if (
         `id:${updated.id} ${previous.sourcePath}->${previous.targetPath}(active=${previous.isActive}) => ${updated.sourcePath}->${updated.targetPath}(active=${updated.isActive})`,
         actor,
         ip,
+        {
+          entityType: "redirect",
+          entityId: updated.id,
+          before: { source_path: previous.sourcePath, target_path: previous.targetPath, status_code: previous.statusCode, is_active: previous.isActive },
+          after: { source_path: updated.sourcePath, target_path: updated.targetPath, status_code: updated.statusCode, is_active: updated.isActive },
+        },
       );
       return jsonResponse({ redirect: updated, previous });
     } catch (err: any) {
@@ -8670,6 +9189,12 @@ if (
         `id:${deleted.id} ${deleted.sourcePath} -> ${deleted.targetPath}`,
         actor,
         ip,
+        {
+          entityType: "redirect",
+          entityId: deleted.id,
+          before: { source_path: deleted.sourcePath, target_path: deleted.targetPath, status_code: deleted.statusCode, is_active: deleted.isActive },
+          after: null,
+        },
       );
       return jsonResponse({ ok: true, deleted });
     } catch (err: any) {

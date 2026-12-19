@@ -1807,6 +1807,159 @@ export const adminApi = {
     if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
     return res;
   },
+
+  // Audit Logs, Before/After Diffs, Safe CSV Export & Content Versioning (Gate 6)
+  getAuditLogs: async (params: {
+    page?: number;
+    page_size?: number;
+    action?: string;
+    actor?: string;
+    entity_type?: string;
+    entity_id?: string;
+    from?: string;
+    to?: string;
+    search?: string;
+    has_diff?: boolean;
+  } = {}): Promise<{
+    results: AdminAuditLogRecord[];
+    count: number;
+    page: number;
+    page_size: number;
+    total_pages: number;
+  }> => {
+    const qs = new URLSearchParams();
+    if (params.page) qs.set("page", String(params.page));
+    if (params.page_size) qs.set("page_size", String(params.page_size));
+    if (params.action?.trim()) qs.set("action", params.action.trim());
+    if (params.actor?.trim()) qs.set("actor", params.actor.trim());
+    if (params.entity_type?.trim()) qs.set("entity_type", params.entity_type.trim());
+    if (params.entity_id?.trim()) qs.set("entity_id", params.entity_id.trim());
+    if (params.from?.trim()) qs.set("from", params.from.trim());
+    if (params.to?.trim()) qs.set("to", params.to.trim());
+    if (params.search?.trim()) qs.set("search", params.search.trim());
+    if (params.has_diff) qs.set("has_diff", "true");
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    const res = await adminRequest<{
+      results: AdminAuditLogRecord[];
+      count: number;
+      page: number;
+      page_size: number;
+      total_pages: number;
+    }>(`/audit-logs${suffix}`);
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  downloadAuditLogsCsv: async (params: {
+    action?: string;
+    actor?: string;
+    entity_type?: string;
+    entity_id?: string;
+    from?: string;
+    to?: string;
+    search?: string;
+    has_diff?: boolean;
+    limit?: number;
+  } = {}): Promise<string> => {
+    const qs = new URLSearchParams();
+    if (params.action?.trim()) qs.set("action", params.action.trim());
+    if (params.actor?.trim()) qs.set("actor", params.actor.trim());
+    if (params.entity_type?.trim()) qs.set("entity_type", params.entity_type.trim());
+    if (params.entity_id?.trim()) qs.set("entity_id", params.entity_id.trim());
+    if (params.from?.trim()) qs.set("from", params.from.trim());
+    if (params.to?.trim()) qs.set("to", params.to.trim());
+    if (params.search?.trim()) qs.set("search", params.search.trim());
+    if (params.has_diff) qs.set("has_diff", "true");
+    if (params.limit) qs.set("limit", String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+
+    const doFetch = (token: string | null) =>
+      fetch(`${ADMIN_API_BASE}/audit-logs/export${suffix}`, {
+        method: "GET",
+        credentials: "include",
+        headers: token && token !== "cookie-refreshed" ? { Authorization: `Bearer ${token}` } : {},
+      });
+
+    let res = await doFetch(memoryAdminAccessToken);
+    if (res.status === 401) {
+      const refreshed = await adminApi.refreshToken();
+      if (refreshed) {
+        res = await doFetch(refreshed);
+      }
+    }
+    if (!res.ok) {
+      const errData = await res.json().catch(() => null);
+      throw new Error(errData?.error || errData?.detail || "Could not export audit logs.");
+    }
+    return await res.text();
+  },
+
+  listRecentContentVersions: async (params: {
+    entity_type?: "alert" | "blog_post" | "agency";
+    entity_id?: number;
+    actor?: string;
+    limit?: number;
+  } = {}): Promise<{ results: AdminContentVersionRecord[]; count: number }> => {
+    const qs = new URLSearchParams();
+    if (params.entity_type) qs.set("entity_type", params.entity_type);
+    if (params.entity_id) qs.set("entity_id", String(params.entity_id));
+    if (params.actor?.trim()) qs.set("actor", params.actor.trim());
+    if (params.limit) qs.set("limit", String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    const res = await adminRequest<{ results: AdminContentVersionRecord[]; count: number }>(
+      `/content-versions${suffix}`,
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  getContentVersions: async (
+    entityType: "alert" | "blog_post" | "agency",
+    entityId: number,
+  ): Promise<{
+    entity_type: "alert" | "blog_post" | "agency";
+    entity_id: number;
+    versions: AdminContentVersionRecord[];
+    count: number;
+    can_restore: boolean;
+  }> => {
+    const res = await adminRequest<{
+      entity_type: "alert" | "blog_post" | "agency";
+      entity_id: number;
+      versions: AdminContentVersionRecord[];
+      count: number;
+      can_restore: boolean;
+    }>(`/content-versions/${entityType}/${entityId}`);
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  restoreContentVersion: async (
+    entityType: "alert" | "blog_post" | "agency",
+    entityId: number,
+    payload: { target_version: number; reason?: string },
+  ): Promise<{
+    detail: string;
+    version: AdminContentVersionRecord;
+    previous_version: number;
+    restored_status: string;
+    requires_review: boolean;
+    warnings: string[];
+  }> => {
+    const res = await adminRequest<{
+      detail: string;
+      version: AdminContentVersionRecord;
+      previous_version: number;
+      restored_status: string;
+      requires_review: boolean;
+      warnings: string[];
+    }>(`/content-versions/${entityType}/${entityId}/restore`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
 };
 
 export interface AdminRedirectRecord {
@@ -1822,6 +1975,40 @@ export interface AdminRedirectRecord {
   updatedBy: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface AdminAuditDiffEntry {
+  before: unknown;
+  after: unknown;
+}
+
+export interface AdminAuditLogRecord {
+  id: number;
+  action: string;
+  details: string;
+  actor: string;
+  ip_address: string | null;
+  entity_type: string | null;
+  entity_id: string | null;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+  diff: Record<string, AdminAuditDiffEntry> | null;
+  has_diff: boolean;
+  created_at: string | null;
+}
+
+export interface AdminContentVersionRecord {
+  id: number;
+  entityType: "alert" | "blog_post" | "agency";
+  entityId: number;
+  version: number;
+  action: string;
+  actor: string;
+  reason: string;
+  snapshot?: Record<string, unknown>;
+  changedFields: string[];
+  diff: Record<string, AdminAuditDiffEntry>;
+  createdAt: string;
 }
 
 export interface AdminSettingRecord {

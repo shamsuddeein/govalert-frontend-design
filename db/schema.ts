@@ -248,6 +248,11 @@ export const auditLogs = sqliteTable("audit_logs", {
   details: text("details"),
   actor: text("actor").default("System"),
   ipAddress: text("ip_address"),
+  entityType: text("entity_type"),
+  entityId: text("entity_id"),
+  beforeJson: text("before_json"),
+  afterJson: text("after_json"),
+  diffJson: text("diff_json"),
   createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
 });
 
@@ -581,5 +586,26 @@ export const staffInvitations = sqliteTable(
     index("idx_staff_invitations_email_status").on(t.email, t.status),
     uniqueIndex("idx_staff_invitations_token_hash").on(t.tokenHash),
     index("idx_staff_invitations_status_expires").on(t.status, t.expiresAt),
+  ],
+);
+
+export const contentVersions = sqliteTable(
+  "content_versions",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    entityType: text("entity_type").notNull(),
+    entityId: integer("entity_id").notNull(),
+    version: integer("version").notNull(),
+    action: text("action").notNull(),
+    actor: text("actor").notNull().default("System"),
+    reason: text("reason").notNull().default(""),
+    snapshotJson: text("snapshot_json").notNull(),
+    changedFieldsJson: text("changed_fields_json").notNull().default("[]"),
+    diffJson: text("diff_json").notNull().default("{}"),
+    createdAt: text("created_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (t) => [
+    uniqueIndex("idx_content_versions_entity_ver").on(t.entityType, t.entityId, t.version),
+    index("idx_content_versions_entity_id").on(t.entityType, t.entityId, t.id),
   ],
 );

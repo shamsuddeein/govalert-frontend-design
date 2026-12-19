@@ -10,11 +10,13 @@ import {
   EyeOff,
   AlertCircle,
   Loader2,
+  History,
 } from "lucide-react";
 import { adminApi, AdminBlogPostRecord } from "../lib/adminApi";
 import { parseDateValue, safeFormatDateTime } from "../lib/formatDate";
 import { AccessibleModal } from "../components/AccessibleModal";
 import { ConfirmDialog } from "../components/admin/ConfirmDialog";
+import { ContentHistoryModal } from "../components/admin/ContentHistoryModal";
 import { ImageUpload } from "../components/admin/ImageUpload";
 
 export const Route = createFileRoute("/admin/blog")({
@@ -40,6 +42,7 @@ function AdminBlogManagementComponent() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingPost, setEditingPost] = useState<AdminBlogPostRecord | null>(null);
   const [postToDelete, setPostToDelete] = useState<AdminBlogPostRecord | null>(null);
+  const [historyPost, setHistoryPost] = useState<AdminBlogPostRecord | null>(null);
   const [formTitle, setFormTitle] = useState("");
   const [formSlug, setFormSlug] = useState("");
   const [formExcerpt, setFormExcerpt] = useState("");
@@ -290,6 +293,15 @@ function AdminBlogManagementComponent() {
                   </td>
                   <td className="p-3.5 text-right space-x-2">
                     <button
+                      type="button"
+                      onClick={() => setHistoryPost(post)}
+                      className="p-1.5 hover:bg-muted rounded text-foreground transition-colors cursor-pointer"
+                      title="Version history"
+                      aria-label={`Version history for ${post.title}`}
+                    >
+                      <History className="size-4" />
+                    </button>
+                    <button
                       onClick={() => openEditModal(post)}
                       className="p-1.5 hover:bg-muted rounded text-foreground transition-colors cursor-pointer"
                       title="Edit article"
@@ -471,6 +483,17 @@ function AdminBlogManagementComponent() {
           details={
             <div className="font-semibold text-foreground">{postToDelete.title}</div>
           }
+        />
+      )}
+
+      {historyPost && (
+        <ContentHistoryModal
+          isOpen={Boolean(historyPost)}
+          entityType="blog_post"
+          entityId={historyPost.id}
+          entityLabel={historyPost.title}
+          onClose={() => setHistoryPost(null)}
+          onRestored={() => void fetchPosts()}
         />
       )}
     </div>

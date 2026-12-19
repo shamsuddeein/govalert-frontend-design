@@ -9,12 +9,14 @@ import {
   Loader2,
   ShieldCheck,
   ExternalLink,
+  History,
 } from "lucide-react";
 import { toast } from "sonner";
 import { adminApi, isStepUpRequiredError, type AdminAgency, type AdminDomainVerification } from "../lib/adminApi";
 import { safeFormatDate } from "../lib/formatDate";
 import { AccessibleModal } from "../components/AccessibleModal";
 import { ConfirmDialog } from "../components/admin/ConfirmDialog";
+import { ContentHistoryModal } from "../components/admin/ContentHistoryModal";
 import { StepUpModal } from "../components/admin/StepUpModal";
 import { ImageUpload } from "../components/admin/ImageUpload";
 import {
@@ -53,6 +55,7 @@ function AdminAgenciesComponent() {
   
   // Modals state
   const [selectedAgency, setSelectedAgency] = useState<AdminAgency | null>(null);
+  const [historyAgency, setHistoryAgency] = useState<AdminAgency | null>(null);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [deactivatingAgency, setDeactivatingAgency] = useState<AdminAgency | null>(null);
 
@@ -439,16 +442,30 @@ function AdminAgenciesComponent() {
                       {safeFormatDate(agency.updated_at || agency.created_at, "-")}
                     </td>
                     <td className={`p-2.5 md:p-3.5 text-right whitespace-nowrap ${STICKY_ACTIONS_TD_CLASS}`}>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSelectedAgency(agency);
-                        }}
-                        className="px-2.5 py-1 rounded border border-border bg-background hover:bg-muted text-foreground text-[11px] font-semibold cursor-pointer"
-                      >
-                        Edit
-                      </button>
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setHistoryAgency(agency);
+                          }}
+                          title="Version History"
+                          aria-label={`Version history for ${agency.name}`}
+                          className="p-1.5 rounded border border-border bg-background hover:bg-muted text-foreground cursor-pointer"
+                        >
+                          <History className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedAgency(agency);
+                          }}
+                          className="px-2.5 py-1 rounded border border-border bg-background hover:bg-muted text-foreground text-[11px] font-semibold cursor-pointer"
+                        >
+                          Edit
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -588,6 +605,17 @@ function AdminAgenciesComponent() {
           actionLabel={stepUpState.actionLabel}
           onClose={() => setStepUpState(null)}
           onVerified={stepUpState.retry}
+        />
+      )}
+
+      {historyAgency && (
+        <ContentHistoryModal
+          isOpen={Boolean(historyAgency)}
+          entityType="agency"
+          entityId={historyAgency.id}
+          entityLabel={historyAgency.name}
+          onClose={() => setHistoryAgency(null)}
+          onRestored={() => void loadAgencies()}
         />
       )}
     </div>

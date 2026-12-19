@@ -42,7 +42,7 @@ export async function reconcileAdditiveSchemaColumns(
   const ensuredIndexes: string[] = [];
 
   const tablesRes = await dbClient.execute(
-    "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('email_deliveries', 'staff_mfa', 'media_assets', 'media_usages')",
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('email_deliveries', 'staff_mfa', 'media_assets', 'media_usages', 'audit_logs')",
   );
   const existingTables = new Set((tablesRes.rows as Array<{ name?: unknown }>).map((r) => String(r.name || "")));
 
@@ -366,6 +366,77 @@ export async function reconcileAdditiveSchemaColumns(
     "CREATE INDEX IF NOT EXISTS idx_staff_invitations_status_expires ON staff_invitations(status, expires_at)",
   );
   ensuredIndexes.push("idx_staff_invitations_status_expires");
+
+  // Gate 6: Content version history, structured before/after audit diffs, and append-only triggers.
+  await dbClient.execute(`CREATE TABLE IF NOT EXISTS content_versions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    entity_type TEXT NOT NULL CHECK (entity_type IN ('alert', 'blog_post', 'agency')),
+    entity_id INTEGER NOT NULL,
+    version INTEGER NOT NULL,
+    action TEXT NOT NULL,
+    actor TEXT NOT NULL DEFAULT 'System',
+    reason TEXT NOT NULL DEFAULT '',
+    snapshot_json TEXT NOT NULL,
+    changed_fields_json TEXT NOT NULL DEFAULT '[]',
+    diff_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(entity_type, entity_id, version)
+  )`);
+  await dbClient.execute(
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_content_versions_entity_ver ON content_versions(entity_type, entity_id, version)",
+  );
+  ensuredIndexes.push("idx_content_versions_entity_ver");
+  await dbClient.execute(
+    "CREATE INDEX IF NOT EXISTS idx_content_versions_entity_id ON content_versions(entity_type, entity_id, id DESC)",
+  );
+  ensuredIndexes.push("idx_content_versions_entity_id");
+  await dbClient.execute(`CREATE TRIGGER IF NOT EXISTS trg_content_versions_no_update
+    BEFORE UPDATE ON content_versions
+    BEGIN
+      SELECT RAISE(ABORT, 'CONTENT_VERSION_HISTORY_IMMUTABLE');
+    END`);
+  await dbClient.execute(`CREATE TRIGGER IF NOT EXISTS trg_content_versions_no_delete
+    BEFORE DELETE ON content_versions
+    BEGIN
+      SELECT RAISE(ABORT, 'CONTENT_VERSION_HISTORY_IMMUTABLE');
+    END`);
+
+  if (existingTables.has("audit_logs")) {
+    const auditColRes = await dbClient.execute("PRAGMA table_info(audit_logs)");
+    const auditCols = new Set((auditColRes.rows as Array<{ name?: unknown }>).map((r) => String(r.name || "")));
+    const auditAdditions: Array<{ name: string; ddl: string }> = [
+      { name: "entity_type", ddl: "ALTER TABLE audit_logs ADD COLUMN entity_type TEXT" },
+      { name: "entity_id", ddl: "ALTER TABLE audit_logs ADD COLUMN entity_id TEXT" },
+      { name: "before_json", ddl: "ALTER TABLE audit_logs ADD COLUMN before_json TEXT" },
+      { name: "after_json", ddl: "ALTER TABLE audit_logs ADD COLUMN after_json TEXT" },
+      { name: "diff_json", ddl: "ALTER TABLE audit_logs ADD COLUMN diff_json TEXT" },
+    ];
+    for (const col of auditAdditions) {
+      if (!auditCols.has(col.name)) {
+        if (await addColumnIdempotent(dbClient, col.ddl)) {
+          addedColumns.push(`audit_logs.${col.name}`);
+        }
+      }
+    }
+    await dbClient.execute(
+      "CREATE INDEX IF NOT EXISTS idx_audit_logs_entity ON audit_logs(entity_type, entity_id, id DESC)",
+    );
+    ensuredIndexes.push("idx_audit_logs_entity");
+    await dbClient.execute(
+      "CREATE INDEX IF NOT EXISTS idx_audit_logs_action ON audit_logs(action, id DESC)",
+    );
+    ensuredIndexes.push("idx_audit_logs_action");
+    await dbClient.execute(`CREATE TRIGGER IF NOT EXISTS trg_audit_logs_no_update
+      BEFORE UPDATE ON audit_logs
+      BEGIN
+        SELECT RAISE(ABORT, 'AUDIT_LOG_IMMUTABLE');
+      END`);
+    await dbClient.execute(`CREATE TRIGGER IF NOT EXISTS trg_audit_logs_no_delete
+      BEFORE DELETE ON audit_logs
+      BEGIN
+        SELECT RAISE(ABORT, 'AUDIT_LOG_IMMUTABLE');
+      END`);
+  }
 
   return { addedColumns, ensuredIndexes };
 }

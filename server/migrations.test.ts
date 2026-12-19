@@ -456,4 +456,47 @@ describe("database SQL migrations", () => {
 
     client.close();
   });
+
+  it("applies 0008 content_versions, audit_logs diff columns, and append-only triggers cleanly on fresh and legacy DBs", async () => {
+    const legacy = createClient({ url: ":memory:" });
+    await legacy.execute(`CREATE TABLE audit_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      action TEXT NOT NULL,
+      details TEXT,
+      actor TEXT DEFAULT 'System',
+      ip_address TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    )`);
+    await legacy.execute("INSERT INTO audit_logs (action, details, actor) VALUES ('LEGACY_ACTION', 'old entry', 'owner')");
+
+    const res = await applySqlMigrations(legacy);
+    expect(res.filesApplied).toContain("0008_content_versions_and_audit_diffs.sql");
+    expect(res.reconciliation.addedColumns).toEqual(
+      expect.arrayContaining([
+        "audit_logs.entity_type",
+        "audit_logs.entity_id",
+        "audit_logs.before_json",
+        "audit_logs.after_json",
+        "audit_logs.diff_json",
+      ]),
+    );
+    expect(res.reconciliation.ensuredIndexes).toEqual(
+      expect.arrayContaining([
+        "idx_content_versions_entity_ver",
+        "idx_content_versions_entity_id",
+        "idx_audit_logs_entity",
+        "idx_audit_logs_action",
+      ]),
+    );
+
+    const legacyRow = (await legacy.execute("SELECT action, details FROM audit_logs WHERE id = 1")).rows[0];
+    expect(legacyRow.action).toBe("LEGACY_ACTION");
+
+    await expect(legacy.execute("UPDATE audit_logs SET details = 'tampered' WHERE id = 1")).rejects.toThrow(/AUDIT_LOG_IMMUTABLE/i);
+    await expect(legacy.execute("DELETE FROM audit_logs WHERE id = 1")).rejects.toThrow(/AUDIT_LOG_IMMUTABLE/i);
+
+    const second = await applySqlMigrations(legacy);
+    expect(second.reconciliation.addedColumns).toEqual([]);
+    legacy.close();
+  });
 });

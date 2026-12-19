@@ -34,6 +34,7 @@ import { Route as AdminAcceptInviteRouteImport } from './routes/admin.accept-inv
 import { Route as AdminAgenciesRouteImport } from './routes/admin.agencies'
 import { Route as AdminAlertsRouteImport } from './routes/admin.alerts'
 import { Route as AdminAnalyticsRouteImport } from './routes/admin.analytics'
+import { Route as AdminAuditRouteImport } from './routes/admin.audit'
 import { Route as AdminBlogRouteImport } from './routes/admin.blog'
 import { Route as AdminInstitutionsRouteImport } from './routes/admin.institutions'
 import { Route as AdminJobsCreateRouteImport } from './routes/admin.jobs-create'
@@ -176,6 +177,11 @@ const AdminAnalyticsRoute = AdminAnalyticsRouteImport.update({
   path: '/analytics',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminAuditRoute = AdminAuditRouteImport.update({
+  id: '/audit',
+  path: '/audit',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminBlogRoute = AdminBlogRouteImport.update({
   id: '/blog',
   path: '/blog',
@@ -282,6 +288,7 @@ export interface FileRoutesByFullPath {
   '/admin/agencies': typeof AdminAgenciesRoute
   '/admin/alerts': typeof AdminAlertsRoute
   '/admin/analytics': typeof AdminAnalyticsRoute
+  '/admin/audit': typeof AdminAuditRoute
   '/admin/blog': typeof AdminBlogRoute
   '/admin/institutions': typeof AdminInstitutionsRoute
   '/admin/jobs-create': typeof AdminJobsCreateRoute
@@ -322,6 +329,7 @@ export interface FileRoutesByTo {
   '/admin/agencies': typeof AdminAgenciesRoute
   '/admin/alerts': typeof AdminAlertsRoute
   '/admin/analytics': typeof AdminAnalyticsRoute
+  '/admin/audit': typeof AdminAuditRoute
   '/admin/blog': typeof AdminBlogRoute
   '/admin/institutions': typeof AdminInstitutionsRoute
   '/admin/jobs-create': typeof AdminJobsCreateRoute
@@ -366,6 +374,7 @@ export interface FileRoutesById {
   '/admin/agencies': typeof AdminAgenciesRoute
   '/admin/alerts': typeof AdminAlertsRoute
   '/admin/analytics': typeof AdminAnalyticsRoute
+  '/admin/audit': typeof AdminAuditRoute
   '/admin/blog': typeof AdminBlogRoute
   '/admin/institutions': typeof AdminInstitutionsRoute
   '/admin/jobs-create': typeof AdminJobsCreateRoute
@@ -411,6 +420,7 @@ export interface FileRouteTypes {
     | '/admin/agencies'
     | '/admin/alerts'
     | '/admin/analytics'
+    | '/admin/audit'
     | '/admin/blog'
     | '/admin/institutions'
     | '/admin/jobs-create'
@@ -451,6 +461,7 @@ export interface FileRouteTypes {
     | '/admin/agencies'
     | '/admin/alerts'
     | '/admin/analytics'
+    | '/admin/audit'
     | '/admin/blog'
     | '/admin/institutions'
     | '/admin/jobs-create'
@@ -494,6 +505,7 @@ export interface FileRouteTypes {
     | '/admin/agencies'
     | '/admin/alerts'
     | '/admin/analytics'
+    | '/admin/audit'
     | '/admin/blog'
     | '/admin/institutions'
     | '/admin/jobs-create'
@@ -717,6 +729,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminAnalyticsRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/audit': {
+      id: '/admin/audit'
+      path: '/audit'
+      fullPath: '/admin/audit'
+      preLoaderRoute: typeof AdminAuditRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/blog': {
       id: '/admin/blog'
       path: '/blog'
@@ -837,6 +856,7 @@ interface AdminRouteChildren {
   AdminAgenciesRoute: typeof AdminAgenciesRoute
   AdminAlertsRoute: typeof AdminAlertsRoute
   AdminAnalyticsRoute: typeof AdminAnalyticsRoute
+  AdminAuditRoute: typeof AdminAuditRoute
   AdminBlogRoute: typeof AdminBlogRoute
   AdminInstitutionsRoute: typeof AdminInstitutionsRoute
   AdminJobsCreateRoute: typeof AdminJobsCreateRoute
@@ -853,6 +873,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminAgenciesRoute: AdminAgenciesRoute,
   AdminAlertsRoute: AdminAlertsRoute,
   AdminAnalyticsRoute: AdminAnalyticsRoute,
+  AdminAuditRoute: AdminAuditRoute,
   AdminBlogRoute: AdminBlogRoute,
   AdminInstitutionsRoute: AdminInstitutionsRoute,
   AdminJobsCreateRoute: AdminJobsCreateRoute,

@@ -288,8 +288,25 @@ export function resolveAdminRoutePermission(
   if (/^\/api\/v1\/admin\/staff\/\d+\/role$/.test(pathname) && m === "PATCH") return "roles:manage";
   if (/^\/api\/v1\/admin\/users\/\d+\/role$/.test(pathname) && m === "PATCH") return "roles:manage";
 
-  // Audit logs
-  if (pathname === "/api/v1/admin/audit-logs" && m === "GET") return "audit:read";
+  // Audit logs & safe CSV export
+  if ((pathname === "/api/v1/admin/audit-logs" || pathname === "/api/v1/admin/audit-logs/export") && m === "GET") {
+    return "audit:read";
+  }
+
+  // Content version history & Correction D trust-gated restore (Gate 6)
+  if (pathname === "/api/v1/admin/content-versions" && m === "GET") return "dashboard:read";
+  if (/^\/api\/v1\/admin\/content-versions\/(alert|blog_post|agency)\/\d+$/.test(pathname) && m === "GET") {
+    return "dashboard:read";
+  }
+  if (/^\/api\/v1\/admin\/content-versions\/alert\/\d+\/restore$/.test(pathname) && m === "POST") {
+    return "alerts:edit";
+  }
+  if (/^\/api\/v1\/admin\/content-versions\/blog_post\/\d+\/restore$/.test(pathname) && m === "POST") {
+    return "blog:write";
+  }
+  if (/^\/api\/v1\/admin\/content-versions\/agency\/\d+\/restore$/.test(pathname) && m === "POST") {
+    return "agencies:write";
+  }
 
   // Analytics & System Health & Content Audit
   if (pathname === "/api/v1/admin/analytics" && m === "GET") return "analytics:read";

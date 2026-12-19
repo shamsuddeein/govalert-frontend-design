@@ -152,4 +152,23 @@ describe("admin RBAC roles & permissions", () => {
     expect(resolveAdminRoutePermission("/api/v1/admin/auth/reauth", "POST")).toBe("security:self");
     expect(resolveAdminRoutePermission("/api/v1/admin/auth/step-up-status", "GET")).toBe("security:self");
   });
+
+  it("maps Gate 6 audit export and content version history/restore routes with strict per-entity least privilege", () => {
+    expect(resolveAdminRoutePermission("/api/v1/admin/audit-logs", "GET")).toBe("audit:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/audit-logs/export", "GET")).toBe("audit:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/content-versions", "GET")).toBe("dashboard:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/content-versions/alert/12", "GET")).toBe("dashboard:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/content-versions/alert/12/restore", "POST")).toBe("alerts:edit");
+    expect(resolveAdminRoutePermission("/api/v1/admin/content-versions/blog_post/5/restore", "POST")).toBe("blog:write");
+    expect(resolveAdminRoutePermission("/api/v1/admin/content-versions/agency/3/restore", "POST")).toBe("agencies:write");
+
+    expect(hasAdminPermission("content_manager", "audit:read")).toBe(false);
+    expect(hasAdminPermission("content_manager", "alerts:edit")).toBe(true);
+    expect(hasAdminPermission("content_manager", "agencies:write")).toBe(false);
+
+    expect(hasAdminPermission("read_only", "audit:read")).toBe(true);
+    expect(hasAdminPermission("read_only", "alerts:edit")).toBe(false);
+    expect(hasAdminPermission("read_only", "blog:write")).toBe(false);
+    expect(hasAdminPermission("read_only", "agencies:write")).toBe(false);
+  });
 });

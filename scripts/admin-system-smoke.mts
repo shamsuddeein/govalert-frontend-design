@@ -1652,6 +1652,91 @@ check("MFA step-up rejects password-only (400), accepts valid TOTP (200), blocks
   g5Actions.has("USER_PROMOTED_TO_STAFF"),
   `selfSuspend=${suspendLastSuperBlocked.status} passOnly=${g5PassOnlyBlocked.status} totpReauth=${g5TotpReauth.status}`);
 
+// 38. Phase 1 Gate 6: Content Versioning, Correction D Trust-Gated Restore, Before/After Audit Diffs & Safe CSV Export.
+const g6AlertCreate = await api("/api/v1/admin/alerts/", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    ...baseJob,
+    agency_id: 1,
+    title: "Gate 6 Versioned Recruitment 2026",
+    closing_date: "2099-12-28",
+    original_published_date: "2026-12-10",
+    source_url: "https://recruitment.customs.gov.ng/gate6-v1",
+    cover_data_url: png1x1,
+    status: "APPROVED",
+    trust_score: 96,
+  }),
+});
+const g6AlertId = g6AlertCreate.json?.alert?.id;
+await api(`/api/v1/admin/alerts/${g6AlertId}/`, {
+  method: "PATCH",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    title: "=CMD|'/C calc'!A0 Gate 6 Formula-Like Title",
+    status: "HELD",
+  }),
+});
+const g6VersionsRes = await api(`/api/v1/admin/content-versions/alert/${g6AlertId}`, {
+  headers: { cookie: phaseBCookies },
+});
+const g6RestoreRes = await api(`/api/v1/admin/content-versions/alert/${g6AlertId}/restore`, {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ target_version: 1, reason: "Restore v1 for fresh editorial verification" }),
+});
+const g6AlertAfterRestore = await api(`/api/v1/admin/alerts/${g6AlertId}/`, {
+  headers: { cookie: phaseBCookies },
+});
+check("Gate 6 captures immutable versions (v1->v2->v3) and Correction D restores APPROVED v1 as PENDING/unverified",
+  g6AlertCreate.status === 201 &&
+  g6VersionsRes.status === 200 &&
+  g6VersionsRes.json?.count === 2 &&
+  g6RestoreRes.status === 200 &&
+  g6RestoreRes.json?.restored_status === "PENDING" &&
+  g6RestoreRes.json?.version?.version === 3 &&
+  g6AlertAfterRestore.json?.title === "Gate 6 Versioned Recruitment 2026" &&
+  g6AlertAfterRestore.json?.status === "PENDING" &&
+  g6AlertAfterRestore.json?.is_verified === false,
+  `vCount=${g6VersionsRes.json?.count} restore=${g6RestoreRes.status} status=${g6AlertAfterRestore.json?.status} verified=${g6AlertAfterRestore.json?.is_verified}`);
+
+// Audit diffs + CSV export + formula injection neutralization + RBAC + DB append-only trigger check
+const cmLoginRes = await api("/api/v1/admin/auth/login", jsonInit("POST", {
+  email: "invited.cm@agency.gov.ng",
+  password: "InvitedStaffStrong#2026!",
+}));
+const cmCookies = extractCookies(cmLoginRes.headers);
+const cmAuditExportBlocked = await api("/api/v1/admin/audit-logs/export", { headers: { cookie: cmCookies } });
+
+await db.execute({
+  sql: "INSERT INTO audit_logs (action, details, actor, entity_type, entity_id) VALUES (?, ?, 'admin', 'alert', ?)",
+  args: ["=CMD|'/C calc'!A0", "@SUM(1,1)", String(g6AlertId)],
+});
+const g6AuditDiffRes = await api(`/api/v1/admin/audit-logs?entity_type=alert&entity_id=${g6AlertId}&has_diff=true`, {
+  headers: { cookie: phaseBCookies },
+});
+const g6CsvExportRes = await api(`/api/v1/admin/audit-logs/export?entity_type=alert&entity_id=${g6AlertId}`, {
+  headers: { cookie: phaseBCookies },
+});
+let auditDeleteBlocked = false;
+try {
+  await db.execute("DELETE FROM audit_logs WHERE id = 1");
+} catch (err: any) {
+  if (/AUDIT_LOG_IMMUTABLE/i.test(String(err?.message || err))) auditDeleteBlocked = true;
+}
+check("audit diffs record before/after, CSV export neutralizes formulas, content_manager export is 403, and DB delete is blocked",
+  g6AuditDiffRes.status === 200 &&
+  (g6AuditDiffRes.json?.results || []).length >= 2 &&
+  Boolean(g6AuditDiffRes.json?.results?.[0]?.diff) &&
+  cmAuditExportBlocked.status === 403 &&
+  g6CsvExportRes.status === 200 &&
+  String(g6CsvExportRes.headers.get("content-type") || "").includes("text/csv") &&
+  g6CsvExportRes.text.includes("CONTENT_VERSION_RESTORED") &&
+  g6CsvExportRes.text.includes("'=CMD") &&
+  g6CsvExportRes.text.includes("'@SUM(1,1)") &&
+  auditDeleteBlocked,
+  `diffs=${(g6AuditDiffRes.json?.results || []).length} cmExport=${cmAuditExportBlocked.status} csvStatus=${g6CsvExportRes.status} triggerBlock=${auditDeleteBlocked}`);
+
 db.close();
 staticServer.close();
 try {
