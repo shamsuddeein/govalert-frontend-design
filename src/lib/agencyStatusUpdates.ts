@@ -21,10 +21,52 @@ export interface AgencyStatusUpdate {
   // generic "government recruitment is free" line is replaced with
   // the checked truth instead of contradicting the status box.
   feeAnswer?: string;
+  statusHeading?: string;
+  guideLinks?: { slug: string; label: string }[];
+  coverImage?: string;
+  coverAlt?: string;
   faqs: { question: string; answer: string }[];
 }
 
 const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
+  jamb: {
+    checkedDate: "2026-12-19",
+    checkedLabel: "Checked 19 Dec 2026",
+    headline: "JAMB 2027 UTME registration is open. No JAMB staff job is listed here.",
+    summary: "This is the JAMB portal page for candidates, not a staff recruitment advert. 2027 UTME e-PIN sales run 3 Dec 2026 to 15 Jan 2027 and registration runs 7 Dec 2026 to 17 Jan 2027. Mock selection closes 20 Dec 2026, mock exam is 20 Feb 2027, and UTME is 15 to 25 Mar 2027. For 2026 admissions, check CAPS on e-Facility; polytechnic, monotechnic and college of education admissions run to 31 Dec 2026.",
+    lastExercise: "UTME 2027: e-PIN to 15 Jan 2027, registration to 17 Jan 2027, mock selection to 20 Dec 2026. Direct Entry documents: 18 Jan to 10 Mar 2027.",
+    officialPortalLabel: "jamb.gov.ng",
+    officialPortalUrl: "https://jamb.gov.ng",
+    howToCheck: "Use only jamb.gov.ng addresses: prereg.jamb.gov.ng to start pre-registration and efacility.jamb.gov.ng for CAPS admission status and change of course or institution. Generate your profile code free on jamb.gov.ng or the JAMB pre-registration app; the SMS route to 55019 or 66019 costs ₦100.",
+    warning: "RecruitmentAlert is not JAMB. Do not pay anybody for admission, score upgrade, CAPS upgrade or a special registration link, and never send your JAMB password to an agent.",
+    nextStep: "Next step: if you want the mock, finish registration and mock selection by 20 Dec 2026. Otherwise buy the correct e-PIN before 15 Jan and complete CBT registration by 17 Jan 2027.",
+    applicationsOpen: true,
+    statusHeading: "JAMB portal status: UTME and CAPS",
+    feeAnswer: "UTME fees are ₦7,200 without mock and ₦8,700 with mock. Pay only through official JAMB channels. Checking CAPS admission status is free.",
+    coverImage: "/blog/jamb-2027-utme-registration-dates-fees-how-to-register.svg",
+    coverAlt: "Nigerian candidate preparing for JAMB UTME registration",
+    guideLinks: [
+      { slug: "jamb-2027-utme-registration-dates-fees-how-to-register", label: "JAMB 2027 UTME dates, fees and how to register" },
+      { slug: "jamb-caps-admission-status-2026-how-to-check-accept", label: "JAMB CAPS admission status 2026: check and accept" },
+      { slug: "jamb-change-of-course-institution-2026-how-to-do-it", label: "JAMB change of course and institution 2026" },
+      { slug: "jamb-profile-code-epin-cbt-centres-2027", label: "Profile code, e-PIN and CBT centres" },
+      { slug: "jamb-subject-combination-guide-2027", label: "Subject combination: choose before you register" },
+      { slug: "jamb-result-direct-entry-mock-2027", label: "Result, Direct Entry and mock dates" },
+    ],
+    faqs: [
+      { question: "Is JAMB UTME registration open?", answer: "Yes. 2027 UTME registration runs 7 Dec 2026 to 17 Jan 2027, e-PIN sales close 15 Jan 2027, and mock selection closes 20 Dec 2026. Checked 19 Dec 2026." },
+      { question: "What is the official JAMB portal?", answer: "jamb.gov.ng is the official site. Use prereg.jamb.gov.ng for pre-registration and efacility.jamb.gov.ng for CAPS and change of course or institution." },
+      { question: "How do I check JAMB CAPS admission status?", answer: "Log in at efacility.jamb.gov.ng, select Check Admission Status, choose 2026, then Access My CAPS and Admission Status. Checking is free." },
+      { question: "Is this a JAMB staff recruitment?", answer: "No. This page is for UTME and admission candidates. No JAMB staff job is listed on RecruitmentAlert right now." },
+      { question: "How do I get JAMB profile code?", answer: "Generate it free on jamb.gov.ng or the JAMB pre-registration app. SMS to 55019 or 66019 costs ₦100." },
+      { question: "How much is JAMB e-PIN 2027?", answer: "UTME is ₦7,200 without mock and ₦8,700 with mock. e-PIN sales close 15 Jan 2027." },
+      { question: "Where do I complete JAMB registration?", answer: "At an accredited CBT centre for biometric capture and final registration by 17 Jan 2027. You can start at prereg.jamb.gov.ng." },
+      { question: "What subjects should I choose?", answer: "English plus three subjects required for your course and institution. Check exact requirements before CBT registration; wrong subjects can block admission." },
+      { question: "When is JAMB mock and UTME 2027?", answer: "Mock selection closes 20 Dec 2026, mock exam is 20 Feb 2027, and UTME is 15 to 25 Mar 2027." },
+      { question: "When is Direct Entry document submission?", answer: "18 Jan to 10 Mar 2027 through the official JAMB process." },
+      { question: "How will I check JAMB result and admission?", answer: "When JAMB announces result release, use official jamb.gov.ng routes. For admission, check CAPS on efacility.jamb.gov.ng and accept only there." },
+    ],
+  },
   efcc: {
     checkedDate: "2026-12-15",
     checkedLabel: "Checked 15 Dec 2026",
@@ -484,6 +526,7 @@ const RELATED_STATUS_SLUGS: Record<string, string[]> = {
   ndlea: ["efcc", "icpc", "cdcfib"],
   ncs: ["nis", "efcc", "frsc"],
   frsc: ["npf", "cdcfib", "ncs"],
+  jamb: ["inec", "fcsc", "nimc"],
   fcsc: ["inec", "nimc", "nafdac"],
   inec: ["fcsc", "nimc", "npf"],
   nimc: ["fcsc", "inec", "nafdac"],
@@ -493,6 +536,7 @@ const RELATED_STATUS_SLUGS: Record<string, string[]> = {
 };
 
 const STATUS_LINK_LABELS: Record<string, string> = {
+  jamb: "JAMB",
   efcc: "EFCC",
   ncs: "Customs (NCS)",
   navy: "Nigerian Navy",

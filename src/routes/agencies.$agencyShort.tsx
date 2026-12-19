@@ -327,6 +327,16 @@ function AgencyProfilePage() {
         <p className="mt-2 text-[14px] sm:text-[15px] leading-relaxed text-muted-foreground max-w-[640px]">
           {agencyDescription}
         </p>
+        {statusUpdate?.coverImage && (
+          <img
+            src={statusUpdate.coverImage}
+            alt={statusUpdate.coverAlt || `${agency.acronym} portal guide`}
+            width={1200}
+            height={600}
+            className="mt-6 aspect-[2/1] w-full rounded-[16px] border border-border/70 object-cover"
+            loading="eager"
+          />
+        )}
 
         {/* Official Portal Link — only when a verified portal URL exists AND
             no job is open; with an open job, the job page comes first */}
@@ -349,8 +359,8 @@ function AgencyProfilePage() {
           aria-label="Recruitment status"
           className="mt-7 rounded-[16px] bg-muted/70 dark:bg-card border border-border/70 px-5 py-5 sm:px-6"
         >
-          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Recruitment status</p>
-          <h2 className="mt-1 text-[20px] font-bold tracking-tight text-foreground">Is {agency.acronym} recruiting now?</h2>
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">{statusUpdate?.statusHeading ? "Portal status" : "Recruitment status"}</p>
+          <h2 className="mt-1 text-[20px] font-bold tracking-tight text-foreground">{statusUpdate?.statusHeading || `Is ${agency.acronym} recruiting now?`}</h2>
           <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">{statusAnswer}</p>
           {statusUpdate && (
             <div className="mt-4 space-y-3 text-[14px] leading-relaxed text-muted-foreground">
@@ -375,6 +385,18 @@ function AgencyProfilePage() {
               <p className="rounded-[12px] bg-background/70 border border-border/70 px-4 py-3">
                 <span className="font-bold text-foreground">Warning:</span> {statusUpdate.warning}
               </p>
+              {statusUpdate.guideLinks && statusUpdate.guideLinks.length > 0 && (
+                <div>
+                  <h3 className="font-bold text-foreground">Guides and next steps</h3>
+                  <div className="mt-2 flex flex-col gap-2 font-semibold">
+                    {statusUpdate.guideLinks.map((guide) => (
+                      <Link key={guide.slug} to="/blog/$slug" params={{ slug: guide.slug }} className="text-primary hover:underline underline-offset-4">
+                        {guide.label} <span aria-hidden="true">›</span>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
           {whatToDoNow && (
