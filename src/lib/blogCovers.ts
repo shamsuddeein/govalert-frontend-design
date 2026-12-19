@@ -30,6 +30,10 @@
 // are registered and map to the same cover file.
 
 const BLOG_COVERS: Record<string, { file: string; width: number; height: number }> = {
+  "inec-ad-hoc-staff-training-shortlist-status-2026": { file: "inec-ad-hoc-staff-training-shortlist-status-2026.svg", width: 1200, height: 600 },
+  "efcc-recruitment-shortlist-status-2026": { file: "efcc-recruitment-shortlist-status-2026.svg", width: 1200, height: 600 },
+  "police-constables-training-date-status-2026": { file: "police-constables-training-date-status-2026.svg", width: 1200, height: 600 },
+
   // Young man with warning phone, woman signalling wait and check first.
   "nnpc-akk-training-2027-not-verified-yet": {
     file: "nnpc-akk-training-2027-not-verified-yet.svg",
