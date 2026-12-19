@@ -23,6 +23,106 @@ export interface BlogPost {
 
 export const blogPosts: BlogPost[] = [
   {
+    slug: "jamb-2027-utme-registration-dates-fees-how-to-register",
+    title: "JAMB 2027 UTME registration: dates, fees and how to register",
+    excerpt: "JAMB 2027 UTME registration is open. e-PIN sales close 15 January 2027, registration closes 17 January, and mock selection closes 20 December 2026.",
+    date: "19 December 2026", published_date: "2026-12-19T10:55:00Z", author: "Shamsuddeen Yusuf", category: "recruitment", category_display: "Education Guides",
+    meta_description: "JAMB 2027 UTME registration dates, fees, free profile code, pre-registration and CBT steps. Mock selection closes 20 December 2026.",
+    content: `JAMB 2027 UTME registration is open for the 2027/28 academic session. We checked JAMB on 19 December 2026. RecruitmentAlert is not JAMB.
+
+### Important dates
+- e-PIN sales: 3 December 2026 to 15 January 2027.
+- Registration: 7 December 2026 to 17 January 2027.
+- Mock selection closes: 20 December 2026.
+- Mock exam: 20 February 2027.
+- UTME: 15 to 25 March 2027.
+- Direct Entry application documents: 18 January to 10 March 2027.
+
+### Fees
+- UTME without mock: ₦7,200.
+- UTME with mock: ₦8,700.
+- NCE/ND Agricultural Non-Technological programmes: ₦4,200.
+
+### How to register
+1. Generate your profile code free on jamb.gov.ng or the JAMB pre-registration app. You can also send NIN, a space, then your 11-digit NIN to 55019 or 66019. JAMB says the SMS route costs ₦100.
+2. Buy the correct e-PIN. Decide about the mock before you pay.
+3. Start pre-registration at prereg.jamb.gov.ng if you want to reduce time at the CBT centre.
+4. Go to an accredited CBT centre to complete registration and biometric capture.
+5. Check every detail before you submit and keep your registration slip safe.
+
+### Who can apply
+Candidates should generally be 16 years old by 30 September 2027. JAMB says underage candidates may apply, but they must meet the exceptional-candidate conditions, including at least 80 percent in each required assessment.
+
+### Warning
+Use only websites ending in jamb.gov.ng. Do not pay anybody for admission, score upgrade or a special registration link.
+
+### Official links
+- [https://jamb.gov.ng/News](https://jamb.gov.ng/News)
+- [https://prereg.jamb.gov.ng](https://prereg.jamb.gov.ng)`,
+  },
+  {
+    slug: "jamb-caps-admission-status-2026-how-to-check-accept",
+    title: "JAMB CAPS admission status 2026: how to check and accept",
+    excerpt: "Check your 2026 JAMB admission status on e-Facility and CAPS. Polytechnic, monotechnic and college of education admissions run to 31 December 2026.",
+    date: "19 December 2026", published_date: "2026-12-19T10:56:00Z", author: "Shamsuddeen Yusuf", category: "recruitment", category_display: "Education Guides",
+    meta_description: "How to check JAMB CAPS admission status 2026, accept an offer, understand not admitted and admission in progress. Official e-Facility steps.",
+    content: `If you wrote JAMB in 2026, check CAPS yourself. RecruitmentAlert is not JAMB, and checking admission status is free.
+
+We checked the official route on 19 December 2026. Public university admissions were directed to conclude by 31 October 2026 and private universities by 30 November. Polytechnics, monotechnics and colleges of education run to 31 December 2026.
+
+### How to check
+1. Go to efacility.jamb.gov.ng and log in with your JAMB email and password.
+2. Select Check Admission Status.
+3. Choose 2026 and enter your registration number if asked.
+4. Select Access My CAPS.
+5. Open Admission Status.
+
+If CAPS shows only a welcome page on your phone, turn on Desktop site in your browser and log in again.
+
+### What the status means
+- Congratulations or offered admission: you have an offer. Accept or reject it on CAPS.
+- Admission in progress: your institution has recommended you and JAMB is processing it.
+- Not admitted: no offer is showing now. It can change while admissions for your institution type are still open.
+- Transfer approval: check the new course or institution carefully before you approve.
+
+### Warning
+Do not pay anybody for CAPS upgrade, admission status code or guaranteed admission. Use only websites ending in jamb.gov.ng.
+
+### Official links
+- [https://efacility.jamb.gov.ng](https://efacility.jamb.gov.ng)
+- [https://jamb.gov.ng/Caps](https://jamb.gov.ng/Caps)`,
+  },
+  {
+    slug: "jamb-change-of-course-institution-2026-how-to-do-it",
+    title: "JAMB change of course and institution 2026: how to do it",
+    excerpt: "JAMB change of course or institution is done through e-Facility. Confirm the total on your invoice before payment and check your institution deadline.",
+    date: "19 December 2026", published_date: "2026-12-19T10:57:00Z", author: "Shamsuddeen Yusuf", category: "recruitment", category_display: "Education Guides",
+    meta_description: "JAMB change of course and institution 2026 steps, fee warning, deadlines and official e-Facility route checked 19 December 2026.",
+    content: `You can request a JAMB change of course or institution through your e-Facility account. RecruitmentAlert is not JAMB.
+
+We checked this guide on 19 December 2026. Timing matters: public university admissions were directed to conclude by 31 October 2026, private universities by 30 November, while polytechnics, monotechnics and colleges of education run to 31 December 2026. A change does not guarantee admission.
+
+### Before you pay
+1. Confirm the new institution is still admitting for your programme.
+2. Check the subject combination and O-Level requirements.
+3. Confirm the total shown on your e-Facility invoice before payment. Guides commonly report ₦2,500 plus a service charge, so do not rely on a forwarded price.
+4. Make sure the course and institution are correct. A wrong choice can waste your admission chance.
+
+### How to do it
+1. Log in at efacility.jamb.gov.ng.
+2. Open the change of course or institution service.
+3. Select the new institution and course carefully.
+4. Pay only through the payment options shown on the official portal.
+5. Submit, save your receipt and keep checking CAPS.
+
+### Warning
+Do not send your JAMB password to an agent. Do not pay anybody who promises guaranteed admission after a change.
+
+### Official link
+- [https://efacility.jamb.gov.ng](https://efacility.jamb.gov.ng)`,
+  },
+
+  {
     slug: "kaduna-subeb-recruitment-2026-opens-21-december",
     title: "Kaduna SUBEB recruitment 2026: opens 21 December, closes 3 January",
     excerpt: "Kaduna SUBEB recruitment is not yet open. The official portal opens Monday 21 December 2026 at 12:00 a.m. and closes Sunday 3 January 2027 at 11:59 p.m. Prepare your documents now.",
