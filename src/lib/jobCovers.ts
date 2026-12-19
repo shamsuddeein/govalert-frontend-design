@@ -39,6 +39,22 @@ const JOB_COVERS: Record<string, { file: string; width: number; height: number }
   "0037-GA": { file: "0037-GA-v3.svg", width: 1200, height: 600 }, // Federal University of Health Sciences, Otukpo
   // Lecturers and staff walking across a bright campus with palm trees.
   "0038-GA": { file: "0038-GA.svg", width: 1200, height: 400 }, // Nnamdi Azikiwe University, Awka (UNIZIK)
+  // Judges in a bright courtroom.
+  "0040-GA": { file: "0040-GA.svg", width: 1200, height: 400 }, // Bauchi JSC
+  // Lecturers and students walking across a bright campus.
+  "0041-GA": { file: "0041-GA.svg", width: 1200, height: 400 }, // Fortune University, Magama
+  // Teaching interns with pupils in a bright classroom.
+  "0042-GA": { file: "0042-GA.svg", width: 1200, height: 400 }, // OgunTEACh
+  // Emergency preparedness team planning relief supplies by a map board.
+  "0057-GA": { file: "0057-GA.svg", width: 1200, height: 400 }, // WFP Programme Policy Officer (EPR) NOB, Abuja
+  // Partnership meeting with handshake and documents.
+  "0058-GA": { file: "0058-GA.svg", width: 1200, height: 400 }, // WFP Programme Policy Officer (CPM) SC-8, Abuja
+  // Field officer in community discussion under a tree, northern Nigeria.
+  "0059-GA": { file: "0059-GA.svg", width: 1200, height: 400 }, // WFP Programme Policy Officer (NOC), Kano
+  // Officer registering a family for social protection support.
+  "0060-GA": { file: "0060-GA.svg", width: 1200, height: 400 }, // WFP Programme Policy Officer (Social Protection) NOC, Abuja
+  // Nutritionist advising a mother with child beside healthy foods.
+  "0061-GA": { file: "0061-GA.svg", width: 1200, height: 514 }, // WFP Nutritionist (NOB), Abuja
 };
 
 export interface JobCover {
