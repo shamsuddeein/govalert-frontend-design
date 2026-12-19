@@ -109,4 +109,24 @@ describe("admin RBAC roles & permissions", () => {
     expect(resolveAdminRoutePermission("/api/v1/admin/feature-flags/ui.closing_soon_strip/rollback", "POST")).toBe("flags:write");
     expect(resolveAdminRoutePermission("/api/v1/admin/integrations/status", "GET")).toBe("settings:read");
   });
+
+  it("enforces redirects:read, redirects:write, and redirects:delete across roles and routes", () => {
+    expect(hasAdminPermission("read_only", "redirects:read")).toBe(true);
+    expect(hasAdminPermission("read_only", "redirects:write")).toBe(false);
+    expect(hasAdminPermission("read_only", "redirects:delete")).toBe(false);
+
+    expect(hasAdminPermission("editor", "redirects:read")).toBe(true);
+    expect(hasAdminPermission("editor", "redirects:write")).toBe(false);
+    expect(hasAdminPermission("editor", "redirects:delete")).toBe(false);
+
+    expect(hasAdminPermission("administrator", "redirects:read")).toBe(true);
+    expect(hasAdminPermission("administrator", "redirects:write")).toBe(true);
+    expect(hasAdminPermission("administrator", "redirects:delete")).toBe(true);
+
+    expect(resolveAdminRoutePermission("/api/v1/admin/redirects", "GET")).toBe("redirects:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/redirects/5", "GET")).toBe("redirects:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/redirects", "POST")).toBe("redirects:write");
+    expect(resolveAdminRoutePermission("/api/v1/admin/redirects/5", "PATCH")).toBe("redirects:write");
+    expect(resolveAdminRoutePermission("/api/v1/admin/redirects/5", "DELETE")).toBe("redirects:delete");
+  });
 });

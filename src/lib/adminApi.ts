@@ -1539,7 +1539,97 @@ export const adminApi = {
     if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
     return res;
   },
+
+  // Redirect Manager (Gate 4)
+  getRedirects: async (params?: {
+    search?: string;
+    status?: "all" | "active" | "inactive";
+    type?: "all" | "path" | "blog_slug";
+  }): Promise<{
+    results: AdminRedirectRecord[];
+    count: number;
+    total: number;
+    active_count: number;
+    legacy_count: number;
+    can_write: boolean;
+    can_delete: boolean;
+  }> => {
+    const qs = new URLSearchParams();
+    if (params?.search) qs.set("search", params.search);
+    if (params?.status && params.status !== "all") qs.set("status", params.status);
+    if (params?.type && params.type !== "all") qs.set("type", params.type);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    const res = await adminRequest<{
+      results: AdminRedirectRecord[];
+      count: number;
+      total: number;
+      active_count: number;
+      legacy_count: number;
+      can_write: boolean;
+      can_delete: boolean;
+    }>(`/redirects${suffix}`);
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  createRedirect: async (payload: {
+    source_path: string;
+    target_path: string;
+    status_code?: number;
+    redirect_type?: "path" | "blog_slug";
+    is_active?: boolean;
+    notes?: string;
+  }): Promise<{ redirect: AdminRedirectRecord }> => {
+    const res = await adminRequest<{ redirect: AdminRedirectRecord }>("/redirects", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  updateRedirect: async (
+    id: number,
+    payload: Partial<{
+      source_path: string;
+      target_path: string;
+      status_code: number;
+      redirect_type: "path" | "blog_slug";
+      is_active: boolean;
+      notes: string;
+    }>,
+  ): Promise<{ redirect: AdminRedirectRecord; previous: AdminRedirectRecord }> => {
+    const res = await adminRequest<{ redirect: AdminRedirectRecord; previous: AdminRedirectRecord }>(
+      `/redirects/${id}`,
+      { method: "PATCH", body: JSON.stringify(payload) },
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  deleteRedirect: async (id: number): Promise<{ ok: boolean; deleted: AdminRedirectRecord }> => {
+    const res = await adminRequest<{ ok: boolean; deleted: AdminRedirectRecord }>(`/redirects/${id}`, {
+      method: "DELETE",
+    });
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
 };
+
+export interface AdminRedirectRecord {
+  id: number;
+  sourcePath: string;
+  targetPath: string;
+  statusCode: number;
+  redirectType: "path" | "blog_slug";
+  isActive: boolean;
+  isLegacySeed: boolean;
+  notes: string;
+  createdBy: string | null;
+  updatedBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
 
 export interface AdminSettingRecord {
   key: string;

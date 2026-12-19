@@ -104,6 +104,12 @@ import {
   assertNoSecretInSettingInput,
   type SettingCategory,
 } from "./settings-flags";
+import {
+  RedirectConflictError,
+  RedirectValidationError,
+  type RedirectType,
+} from "./redirects";
+import { redirectManager } from "./redirects-instance";
 
 const settingsFlagsStore = new SettingsFlagsStore(client);
 
@@ -8029,6 +8035,131 @@ if (
         note: "Secrets remain exclusively in server environment variables and are never stored in the database or returned to Admin.",
       });
     } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  // ─── 14. Admin Redirect Manager (Gate 4) ────────────────────────────────────
+  if (pathname === "/api/v1/admin/redirects" && method === "GET") {
+    try {
+      const search = String(url.searchParams.get("search") || "").trim();
+      const statusRaw = String(url.searchParams.get("status") || "all").trim();
+      const status = statusRaw === "active" || statusRaw === "inactive" ? statusRaw : "all";
+      const typeRaw = String(url.searchParams.get("type") || "all").trim();
+      const type: "all" | RedirectType = typeRaw === "path" || typeRaw === "blog_slug" ? typeRaw : "all";
+      const listed = await redirectManager.listRedirects({ search, status, type });
+      return jsonResponse({
+        results: listed.results,
+        count: listed.results.length,
+        total: listed.total,
+        active_count: listed.activeCount,
+        legacy_count: listed.legacyCount,
+        can_write: currentStaffAuth ? hasAdminPermission(currentStaffAuth.role, "redirects:write") : false,
+        can_delete: currentStaffAuth ? hasAdminPermission(currentStaffAuth.role, "redirects:delete") : false,
+      });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/redirects\/(\d+)$/) && method === "GET") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/redirects\/(\d+)$/)![1], 10);
+    try {
+      await redirectManager.ensureLegacySeeded();
+      const item = await redirectManager.getById(id);
+      if (!item) return jsonResponse({ error: "Redirect rule not found.", code: "NOT_FOUND" }, 404);
+      return jsonResponse({ redirect: item });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/redirects" && method === "POST") {
+    try {
+      const body = await request.json().catch(() => ({}));
+      const actor = currentStaffAuth?.username || "admin";
+      const ip = clientIp(request);
+      const created = await redirectManager.createRedirect({
+        sourcePath: body.source_path ?? body.sourcePath,
+        targetPath: body.target_path ?? body.targetPath,
+        statusCode: body.status_code ?? body.statusCode,
+        redirectType: body.redirect_type ?? body.redirectType,
+        isActive: body.is_active ?? body.isActive,
+        notes: body.notes,
+        actor,
+      });
+      await recordAdminAudit(
+        "REDIRECT_CREATED",
+        `id:${created.id} ${created.sourcePath} -> ${created.targetPath} (${created.statusCode})`,
+        actor,
+        ip,
+      );
+      return jsonResponse({ redirect: created }, 201);
+    } catch (err: any) {
+      if (err instanceof RedirectValidationError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      if (err instanceof RedirectConflictError) {
+        return jsonResponse({ error: err.message, code: err.code }, 409);
+      }
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/redirects\/(\d+)$/) && method === "PATCH") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/redirects\/(\d+)$/)![1], 10);
+    try {
+      const body = await request.json().catch(() => ({}));
+      const actor = currentStaffAuth?.username || "admin";
+      const ip = clientIp(request);
+      const { redirect: updated, previous } = await redirectManager.updateRedirect(id, {
+        sourcePath: body.source_path ?? body.sourcePath,
+        targetPath: body.target_path ?? body.targetPath,
+        statusCode: body.status_code ?? body.statusCode,
+        redirectType: body.redirect_type ?? body.redirectType,
+        isActive: body.is_active ?? body.isActive,
+        notes: body.notes,
+        actor,
+      });
+      await recordAdminAudit(
+        updated.isActive !== previous.isActive &&
+        updated.sourcePath === previous.sourcePath &&
+        updated.targetPath === previous.targetPath
+          ? "REDIRECT_TOGGLED"
+          : "REDIRECT_UPDATED",
+        `id:${updated.id} ${previous.sourcePath}->${previous.targetPath}(active=${previous.isActive}) => ${updated.sourcePath}->${updated.targetPath}(active=${updated.isActive})`,
+        actor,
+        ip,
+      );
+      return jsonResponse({ redirect: updated, previous });
+    } catch (err: any) {
+      if (err instanceof RedirectValidationError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      if (err instanceof RedirectConflictError) {
+        return jsonResponse({ error: err.message, code: err.code }, 409);
+      }
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/redirects\/(\d+)$/) && method === "DELETE") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/redirects\/(\d+)$/)![1], 10);
+    try {
+      const actor = currentStaffAuth?.username || "admin";
+      const ip = clientIp(request);
+      const deleted = await redirectManager.deleteRedirect(id, actor);
+      await recordAdminAudit(
+        "REDIRECT_DELETED",
+        `id:${deleted.id} ${deleted.sourcePath} -> ${deleted.targetPath}`,
+        actor,
+        ip,
+      );
+      return jsonResponse({ ok: true, deleted });
+    } catch (err: any) {
+      if (err instanceof RedirectValidationError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
       return serverError(err);
     }
   }

@@ -15,6 +15,7 @@ import {
   BarChart3,
   Landmark,
   SlidersHorizontal,
+  ArrowRightLeft,
 } from "lucide-react";
 import {
   adminApi,
@@ -194,6 +195,12 @@ function AdminLayout() {
       to: "/admin/users",
       icon: Users,
       permission: "users:read",
+    },
+    {
+      label: "Redirects",
+      to: "/admin/redirects",
+      icon: ArrowRightLeft,
+      permission: "redirects:read",
     },
     {
       label: "Settings & Flags",

@@ -422,4 +422,17 @@ describe("database SQL migrations", () => {
 
     client.close();
   });
+
+  it("applies 0006 redirects table and indexes idempotently", async () => {
+    const client = createClient({ url: ":memory:" });
+    const first = await applySqlMigrations(client);
+    const second = await applySqlMigrations(client);
+
+    expect(first.filesApplied).toContain("0006_redirects_manager.sql");
+    expect(second.reconciliation.ensuredIndexes).toContain("idx_redirects_source_path");
+    expect(second.reconciliation.ensuredIndexes).toContain("idx_redirects_active_type");
+    expect(second.reconciliation.ensuredIndexes).toContain("idx_redirects_target_path");
+
+    client.close();
+  });
 });

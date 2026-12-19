@@ -1351,6 +1351,101 @@ check("audit logs record SETTING_UPDATED, SETTING_ROLLED_BACK, FEATURE_FLAG_UPDA
   gate3Actions.has("FEATURE_FLAG_ROLLED_BACK"),
   `actions=${Array.from(gate3Actions).filter((a: any) => String(a).startsWith("SETTING_") || String(a).startsWith("FEATURE_FLAG_")).join(",")}`);
 
+// 36. Phase 1 Gate 4: Redirect Manager (21 legacy seeds, RBAC, internal-only + loop/chain validation, runtime HTTP 301 & query parity).
+const redirectsListRes = await api("/api/v1/admin/redirects", { headers: { cookie: phaseBCookies } });
+check("admin redirects endpoint seeds and returns all 21 legacy redirects with parity",
+  redirectsListRes.status === 200 && redirectsListRes.json?.total === 21 && redirectsListRes.json?.legacy_count === 21,
+  `total=${redirectsListRes.json?.total} legacy=${redirectsListRes.json?.legacy_count}`);
+
+// Editor has redirects:read (200) but is blocked from creating redirects (403)
+await api(`/api/v1/admin/staff/${editorStaffRow?.id}/role/`, {
+  method: "PATCH",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ role: "editor" }),
+});
+editorCookies = await loginEditor();
+const editorRedirRead = await api("/api/v1/admin/redirects", { headers: { cookie: editorCookies } });
+const editorRedirCreateBlocked = await api("/api/v1/admin/redirects", {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({ source_path: "/ed-blocked", target_path: "/jobs" }),
+});
+check("editor can view redirects (200) but cannot create redirects (403)",
+  editorRedirRead.status === 200 && editorRedirCreateBlocked.status === 403,
+  `read=${editorRedirRead.status} post=${editorRedirCreateBlocked.status}`);
+
+// External, protocol-relative, encoded open redirects, protected routes, and self-loops rejected
+const badExternalRedir = await api("/api/v1/admin/redirects", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ source_path: "/bad-ext", target_path: "https://evil.example/jobs" }),
+});
+const badProtoRedir = await api("/api/v1/admin/redirects", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ source_path: "/bad-proto", target_path: "//evil.example/jobs" }),
+});
+const badEncodedRedir = await api("/api/v1/admin/redirects", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ source_path: "/bad-enc", target_path: "/%2f/evil.example" }),
+});
+const badProtectedRedir = await api("/api/v1/admin/redirects", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ source_path: "/admin", target_path: "/jobs" }),
+});
+const badLoopRedir = await api("/api/v1/admin/redirects", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ source_path: "/self-loop", target_path: "/self-loop" }),
+});
+check("redirects reject external (400), protocol-relative (400), encoded (400), protected route (400), and self-loop (409)",
+  badExternalRedir.status === 400 &&
+  badProtoRedir.status === 400 &&
+  badEncodedRedir.status === 400 &&
+  badProtectedRedir.status === 400 &&
+  badLoopRedir.status === 409,
+  `ext=${badExternalRedir.status} proto=${badProtoRedir.status} enc=${badEncodedRedir.status} prot=${badProtectedRedir.status} loop=${badLoopRedir.status}`);
+
+// Runtime server handler (src/server.ts) honors DB redirects + query strings + ?s= stripping, and toggle/delete updates live
+const customRedirCreate = await api("/api/v1/admin/redirects", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ source_path: "/gate4-custom-old", target_path: "/agencies", status_code: 301, notes: "Smoke test custom redirect" }),
+});
+const customRedirId = customRedirCreate.json?.redirect?.id;
+const serverEntryMod = await import(pathToFileURL(join(process.cwd(), "src/server.ts")).href);
+const serverFetch = serverEntryMod.default.fetch;
+const legacyHttpRes = await serverFetch(new Request(`${ORIGIN}/portals?utm_source=smoke`), {}, {});
+const emptySRes = await serverFetch(new Request(`${ORIGIN}/jobs?s=`), {}, {});
+const customHttpRes = await serverFetch(new Request(`${ORIGIN}/gate4-custom-old?ref=test`), {}, {});
+const customPauseRes = await api(`/api/v1/admin/redirects/${customRedirId}`, {
+  method: "PATCH",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ is_active: false }),
+});
+const customDeleteRes = await api(`/api/v1/admin/redirects/${customRedirId}`, {
+  method: "DELETE",
+  headers: { cookie: phaseBCookies },
+});
+const gate4AuditRes = await api("/api/v1/admin/audit-logs?page=1&page_size=25", { headers: { cookie: phaseBCookies } });
+const gate4Actions = new Set((gate4AuditRes.json?.results || []).map((r: any) => r.action));
+check("server HTTP redirects preserve query strings, strip ?s=, toggle/delete cleanly, and log audit actions",
+  customRedirCreate.status === 201 &&
+  legacyHttpRes.status === 301 &&
+  legacyHttpRes.headers.get("location") === "/agencies?utm_source=smoke" &&
+  emptySRes.status === 301 &&
+  emptySRes.headers.get("location") === "/jobs" &&
+  customHttpRes.status === 301 &&
+  customHttpRes.headers.get("location") === "/agencies?ref=test" &&
+  customPauseRes.status === 200 &&
+  customDeleteRes.status === 200 &&
+  gate4Actions.has("REDIRECT_CREATED") &&
+  gate4Actions.has("REDIRECT_TOGGLED") &&
+  gate4Actions.has("REDIRECT_DELETED"),
+  `legacyLoc=${legacyHttpRes.headers.get("location")} sLoc=${emptySRes.headers.get("location")} customLoc=${customHttpRes.headers.get("location")}`);
+
 db.close();
 staticServer.close();
 try {

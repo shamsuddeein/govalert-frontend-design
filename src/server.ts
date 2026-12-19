@@ -9,7 +9,7 @@ import { applySecurityHeaders } from "./lib/securityHeaders";
 // duplicate blog slugs live here; agency case variants are handled in
 // the agency route loader, which needs the agency record to know the
 // canonical slug.
-function resolvePermanentRedirect(pathname: string): string | null {
+function resolveStaticFallbackRedirect(pathname: string): { targetPath: string; statusCode: number } | null {
   let decoded = pathname;
   try {
     decoded = decodeURIComponent(pathname);
@@ -17,13 +17,36 @@ function resolvePermanentRedirect(pathname: string): string | null {
     // Malformed escape sequence: fall through with the raw path.
   }
   const path = decoded.replace(/\/$/, "") || "/";
-  if (PATH_REDIRECTS[path]) return PATH_REDIRECTS[path];
+  if (PATH_REDIRECTS[path]) return { targetPath: PATH_REDIRECTS[path], statusCode: 301 };
   const blogMatch = path.match(/^\/blog\/([^/]+)$/);
   if (blogMatch) {
     const target = BLOG_SLUG_REDIRECTS[blogMatch[1]];
-    if (target) return `/blog/${target}`;
+    if (target) return { targetPath: `/blog/${target}`, statusCode: 301 };
   }
   return null;
+}
+
+function buildRedirectLocation(targetPath: string, incomingSearch: string): string {
+  if (!incomingSearch) return targetPath;
+  if (targetPath.includes("?")) {
+    return `${targetPath}&${incomingSearch.slice(1)}`;
+  }
+  return `${targetPath}${incomingSearch}`;
+}
+
+async function resolvePermanentRedirect(
+  pathname: string,
+): Promise<{ targetPath: string; statusCode: number } | null> {
+  const clean = pathname.replace(/\/$/, "") || "/";
+  if (clean === "/api" || clean.startsWith("/api/") || clean === "/admin" || clean.startsWith("/admin/")) {
+    return null;
+  }
+  try {
+    const { redirectManager } = await import("../server/redirects-instance");
+    return await redirectManager.resolveHttpRedirect(pathname);
+  } catch {
+    return resolveStaticFallbackRedirect(pathname);
+  }
 }
 
 type ServerEntry = {
@@ -84,12 +107,12 @@ export default {
         headers: { location: clean.pathname + clean.search },
       });
     }
-    const redirectTarget = resolvePermanentRedirect(url.pathname);
-    if (redirectTarget) {
+    const redirectMatch = await resolvePermanentRedirect(url.pathname);
+    if (redirectMatch) {
       return applySecurityHeaders(
         new Response(null, {
-          status: 301,
-          headers: { location: redirectTarget + url.search },
+          status: redirectMatch.statusCode,
+          headers: { location: buildRedirectLocation(redirectMatch.targetPath, url.search) },
         }),
         request.url,
       );
@@ -111,7 +134,7 @@ export default {
             headers: { "content-type": "application/json; charset=utf-8" },
           }),
         );
-      } catch (apiError: any) {
+      } catch (apiError: unknown) {
         console.error("API Error in handleApiRequest:", apiError);
         return secure(
           new Response(
@@ -145,7 +168,7 @@ export default {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
       return secure(await normalizeCatastrophicSsrResponse(response));
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error("Critical SSR Error:", error);
       return secure(
         new Response(renderErrorPage(), {

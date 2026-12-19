@@ -56,6 +56,9 @@ export type AdminPermission =
   | "settings:read"
   | "settings:write"
   | "flags:write"
+  | "redirects:read"
+  | "redirects:write"
+  | "redirects:delete"
   | "security:self";
 
 const ALL_PERMISSIONS: readonly AdminPermission[] = [
@@ -93,6 +96,9 @@ const ALL_PERMISSIONS: readonly AdminPermission[] = [
   "settings:read",
   "settings:write",
   "flags:write",
+  "redirects:read",
+  "redirects:write",
+  "redirects:delete",
   "security:self",
 ];
 
@@ -131,6 +137,9 @@ const ROLE_PERMISSION_MATRIX: Record<AdminRole, ReadonlySet<AdminPermission>> = 
     "settings:read",
     "settings:write",
     "flags:write",
+    "redirects:read",
+    "redirects:write",
+    "redirects:delete",
     "security:self",
   ]),
   editor: new Set<AdminPermission>([
@@ -152,6 +161,7 @@ const ROLE_PERMISSION_MATRIX: Record<AdminRole, ReadonlySet<AdminPermission>> = 
     "institutions:read",
     "institutions:review",
     "settings:read",
+    "redirects:read",
     "security:self",
   ]),
   content_manager: new Set<AdminPermission>([
@@ -171,6 +181,7 @@ const ROLE_PERMISSION_MATRIX: Record<AdminRole, ReadonlySet<AdminPermission>> = 
     "institutions:read",
     "institutions:review",
     "settings:read",
+    "redirects:read",
     "security:self",
   ]),
   read_only: new Set<AdminPermission>([
@@ -186,6 +197,7 @@ const ROLE_PERMISSION_MATRIX: Record<AdminRole, ReadonlySet<AdminPermission>> = 
     "institutions:read",
     "users:read",
     "settings:read",
+    "redirects:read",
     "security:self",
   ]),
 };
@@ -336,6 +348,13 @@ export function resolveAdminRoutePermission(
   if (/^\/api\/v1\/admin\/feature-flags\/[^/]+$/.test(pathname) && m === "GET") return "settings:read";
   if (/^\/api\/v1\/admin\/feature-flags\/[^/]+$/.test(pathname) && m === "PATCH") return "flags:write";
   if (/^\/api\/v1\/admin\/feature-flags\/[^/]+\/rollback$/.test(pathname) && m === "POST") return "flags:write";
+
+  // Redirect Manager (Gate 4)
+  if (pathname === "/api/v1/admin/redirects" && m === "GET") return "redirects:read";
+  if (/^\/api\/v1\/admin\/redirects\/\d+$/.test(pathname) && m === "GET") return "redirects:read";
+  if (pathname === "/api/v1/admin/redirects" && m === "POST") return "redirects:write";
+  if (/^\/api\/v1\/admin\/redirects\/\d+$/.test(pathname) && m === "PATCH") return "redirects:write";
+  if (/^\/api\/v1\/admin\/redirects\/\d+$/.test(pathname) && m === "DELETE") return "redirects:delete";
 
   // Fail closed for any unknown /api/v1/admin/* path
   if (pathname.startsWith("/api/v1/admin/")) {

@@ -18,6 +18,7 @@
 import { readFile } from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import { client } from "../db/index";
+import { redirectManager } from "./redirects-instance";
 import { agencyLogoSlug } from "../src/lib/agencyLogos";
 import { blogPosts as staticBlogPosts } from "../src/lib/blogData";
 import {
@@ -493,6 +494,7 @@ export function ensureContentMigrated(_origin?: string): Promise<{ migrated: boo
         args: [MIGRATION_NAME, detail, nowIso()],
       });
       await mediaStorage.reconcileUsages();
+      await redirectManager.ensureLegacySeeded("system:content-migration").catch(() => undefined);
       return { migrated: true, detail };
     })().catch((err) => {
       // Never let a migration failure take the site down; the legacy

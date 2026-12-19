@@ -1,6 +1,7 @@
 import { eq, desc } from "drizzle-orm";
 import { db, agencies, alerts, blogPosts } from "../db/index";
 import { BLOG_SLUG_REDIRECTS } from "../src/lib/permanent-redirects";
+import { redirectManager } from "./redirects-instance";
 import { jobSlug } from "../src/lib/jobSlug";
 import { getAgencyStatusUpdate } from "../src/lib/agencyStatusUpdates";
 import { blogPosts as staticBlogPosts } from "../src/lib/blogData";
@@ -169,13 +170,17 @@ export async function handleSitemapRequest(): Promise<Response> {
     });
   }
 
+  const activeRedirectedBlogSlugs = await redirectManager.getActiveBlogSlugRedirectSet().catch(
+    () => new Set(Object.keys(BLOG_SLUG_REDIRECTS)),
+  );
+
   for (const post of postRows) {
     if (!post.slug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(post.slug)) continue;
     if (seenLocs.has(`/blog/${post.slug}`)) continue;
     seenLocs.add(`/blog/${post.slug}`);
     // Duplicate slugs 301 to their canonical article and must not be
     // listed — the sitemap used to point at the orphan copies.
-    if (post.slug in BLOG_SLUG_REDIRECTS) continue;
+    if (activeRedirectedBlogSlugs.has(post.slug)) continue;
     urls.push({
       loc: `/blog/${post.slug}`,
       lastmod: toLastmod(post.updatedAt || post.publishedDate || post.createdAt, today),
@@ -191,7 +196,7 @@ export async function handleSitemapRequest(): Promise<Response> {
   for (const post of staticBlogPosts) {
     if (!post.slug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(post.slug)) continue;
     if (seenLocs.has(`/blog/${post.slug}`)) continue;
-    if (post.slug in BLOG_SLUG_REDIRECTS) continue;
+    if (activeRedirectedBlogSlugs.has(post.slug)) continue;
     seenLocs.add(`/blog/${post.slug}`);
     urls.push({
       loc: `/blog/${post.slug}`,

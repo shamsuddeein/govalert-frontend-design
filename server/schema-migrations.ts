@@ -307,6 +307,34 @@ export async function reconcileAdditiveSchemaColumns(
       SELECT RAISE(ABORT, 'FLAG_VERSION_HISTORY_IMMUTABLE');
     END`);
 
+  // Gate 4: Ensure Redirect Manager table and indexes exist cleanly on both fresh and legacy DBs.
+  await dbClient.execute(`CREATE TABLE IF NOT EXISTS redirects (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    source_path TEXT NOT NULL UNIQUE,
+    target_path TEXT NOT NULL,
+    status_code INTEGER NOT NULL DEFAULT 301,
+    redirect_type TEXT NOT NULL DEFAULT 'path',
+    is_active INTEGER NOT NULL DEFAULT 1,
+    is_legacy_seed INTEGER NOT NULL DEFAULT 0,
+    notes TEXT NOT NULL DEFAULT '',
+    created_by TEXT,
+    updated_by TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`);
+  await dbClient.execute(
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_redirects_source_path ON redirects(source_path)",
+  );
+  ensuredIndexes.push("idx_redirects_source_path");
+  await dbClient.execute(
+    "CREATE INDEX IF NOT EXISTS idx_redirects_active_type ON redirects(is_active, redirect_type)",
+  );
+  ensuredIndexes.push("idx_redirects_active_type");
+  await dbClient.execute(
+    "CREATE INDEX IF NOT EXISTS idx_redirects_target_path ON redirects(target_path)",
+  );
+  ensuredIndexes.push("idx_redirects_target_path");
+
   return { addedColumns, ensuredIndexes };
 }
 

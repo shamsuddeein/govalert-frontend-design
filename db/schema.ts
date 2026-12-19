@@ -533,3 +533,26 @@ export const featureFlagVersions = sqliteTable(
     index("idx_feature_flag_versions_key").on(t.flagKey, t.id),
   ],
 );
+
+export const redirects = sqliteTable(
+  "redirects",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    sourcePath: text("source_path").notNull().unique(),
+    targetPath: text("target_path").notNull(),
+    statusCode: integer("status_code").notNull().default(301),
+    redirectType: text("redirect_type").notNull().default("path"),
+    isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+    isLegacySeed: integer("is_legacy_seed", { mode: "boolean" }).notNull().default(false),
+    notes: text("notes").notNull().default(""),
+    createdBy: text("created_by"),
+    updatedBy: text("updated_by"),
+    createdAt: text("created_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+    updatedAt: text("updated_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (t) => [
+    uniqueIndex("idx_redirects_source_path").on(t.sourcePath),
+    index("idx_redirects_active_type").on(t.isActive, t.redirectType),
+    index("idx_redirects_target_path").on(t.targetPath),
+  ],
+);
