@@ -56,7 +56,35 @@ describe("admin RBAC roles & permissions", () => {
     expect(resolveAdminRoutePermission("/api/v1/admin/staff/3/role", "PATCH")).toBe("roles:manage");
     expect(resolveAdminRoutePermission("/api/v1/admin/institutions/import", "POST")).toBe("institutions:import");
     expect(resolveAdminRoutePermission("/api/v1/admin/users/42", "DELETE")).toBe("users:delete");
+    expect(resolveAdminRoutePermission("/api/v1/admin/media", "GET")).toBe("media:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/media/7", "GET")).toBe("media:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/media", "POST")).toBe("media:write");
+    expect(resolveAdminRoutePermission("/api/v1/admin/media/7", "PATCH")).toBe("media:write");
+    expect(resolveAdminRoutePermission("/api/v1/admin/media/7/replace", "POST")).toBe("media:write");
+    expect(resolveAdminRoutePermission("/api/v1/admin/media/reconcile", "POST")).toBe("media:write");
+    expect(resolveAdminRoutePermission("/api/v1/admin/media/7", "DELETE")).toBe("media:delete");
+    expect(resolveAdminRoutePermission("/api/v1/admin/media/7/restore", "POST")).toBe("media:delete");
     expect(resolveAdminRoutePermission("/api/v1/admin/unknown-future-mutation", "POST")).toBe("roles:manage");
     expect(resolveAdminRoutePermission("/api/v1/admin/unknown-future-read", "GET")).toBe("roles:manage");
+  });
+
+  it("separates media:read, media:write, and media:delete permissions across roles", () => {
+    expect(hasAdminPermission("read_only", "media:read")).toBe(true);
+    expect(hasAdminPermission("read_only", "media:write")).toBe(false);
+    expect(hasAdminPermission("read_only", "media:delete")).toBe(false);
+
+    expect(hasAdminPermission("content_manager", "media:read")).toBe(true);
+    expect(hasAdminPermission("content_manager", "media:write")).toBe(true);
+    expect(hasAdminPermission("content_manager", "media:delete")).toBe(false);
+
+    expect(hasAdminPermission("editor", "media:read")).toBe(true);
+    expect(hasAdminPermission("editor", "media:write")).toBe(true);
+    expect(hasAdminPermission("editor", "media:delete")).toBe(false);
+
+    expect(hasAdminPermission("administrator", "media:read")).toBe(true);
+    expect(hasAdminPermission("administrator", "media:write")).toBe(true);
+    expect(hasAdminPermission("administrator", "media:delete")).toBe(true);
+
+    expect(hasAdminPermission("super_admin", "media:delete")).toBe(true);
   });
 });

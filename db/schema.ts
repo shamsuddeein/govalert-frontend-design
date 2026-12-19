@@ -187,10 +187,50 @@ export const mediaAssets = sqliteTable(
     mimeType: text("mime_type").notNull(),
     dataBase64: text("data_base64").notNull(),
     byteSize: integer("byte_size").notNull().default(0),
+    sha256: text("sha256"),
+    width: integer("width"),
+    height: integer("height"),
+    altText: text("alt_text"),
+    sourceUrl: text("source_url"),
+    verificationStatus: text("verification_status").notNull().default("unverified"),
+    uploadedBy: text("uploaded_by"),
+    storageProvider: text("storage_provider").notNull().default("turso"),
+    reconciledAt: text("reconciled_at"),
+    deletedAt: text("deleted_at"),
+    deletedBy: text("deleted_by"),
+    deleteReason: text("delete_reason"),
     createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
     updatedAt: text("updated_at").default(sql`(CURRENT_TIMESTAMP)`),
   },
-  (table) => [uniqueIndex("idx_media_kind_key").on(table.kind, table.ownerKey)],
+  (table) => [
+    uniqueIndex("idx_media_kind_key").on(table.kind, table.ownerKey),
+    index("idx_media_assets_deleted_at").on(table.deletedAt),
+    index("idx_media_assets_sha256").on(table.sha256),
+  ],
+);
+
+export const mediaUsages = sqliteTable(
+  "media_usages",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    mediaKind: text("media_kind").notNull(),
+    mediaKey: text("media_key").notNull(),
+    entityType: text("entity_type").notNull(),
+    entityId: integer("entity_id").notNull(),
+    usageRole: text("usage_role").notNull(),
+    createdAt: text("created_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (table) => [
+    uniqueIndex("idx_media_usages_unique").on(
+      table.mediaKind,
+      table.mediaKey,
+      table.entityType,
+      table.entityId,
+      table.usageRole,
+    ),
+    index("idx_media_usages_asset").on(table.mediaKind, table.mediaKey),
+    index("idx_media_usages_entity").on(table.entityType, table.entityId),
+  ],
 );
 
 export const keywordSubscriptions = sqliteTable("keyword_subscriptions", {

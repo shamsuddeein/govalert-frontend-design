@@ -55,6 +55,7 @@ describe("database SQL migrations", () => {
       "staff_roles",
       "agency_domain_verifications",
       "rate_limits",
+      "media_usages",
     ];
 
     for (const table of requiredTables) {
@@ -189,6 +190,73 @@ describe("database SQL migrations", () => {
     expect(row.keyword).toBe("customs");
     expect(row.detail).toBe("RESEND_API_KEY not set");
     expect(Number(row.attempts)).toBe(0);
+
+    client.close();
+  });
+
+  it("upgrades legacy pre-0004 media_assets table with additive columns and media_usages idempotently with zero data loss", async () => {
+    const client = createClient({ url: ":memory:" });
+    const migrationsDir = join(process.cwd(), "db", "migrations");
+
+    // Simulate pre-0004 database created from 0000 + 0001 + 0002 + 0003
+    for (const file of [
+      "0000_complete_schema.sql",
+      "0001_admin_security_rbac_domains.sql",
+      "0002_security_audit_hardening.sql",
+      "0003_reconcile_email_deliveries_and_mfa.sql",
+    ]) {
+      await client.executeMultiple(await readFile(join(migrationsDir, file), "utf8"));
+    }
+
+    await client.execute({
+      sql: "INSERT INTO media_assets (kind, owner_key, mime_type, data_base64, byte_size) VALUES ('logo', 'ncs', 'image/png', 'QUJDRA==', 4)",
+      args: [],
+    });
+
+    const first = await applySqlMigrations(client);
+    expect(first.filesApplied).toContain("0004_media_library_foundation.sql");
+    expect(first.reconciliation.addedColumns).toEqual(
+      expect.arrayContaining([
+        "media_assets.sha256",
+        "media_assets.width",
+        "media_assets.height",
+        "media_assets.storage_provider",
+        "media_assets.reconciled_at",
+        "media_assets.deleted_at",
+      ]),
+    );
+
+    const second = await applySqlMigrations(client);
+    expect(second.reconciliation.addedColumns).toEqual([]);
+
+    const mediaCols = await getColumnNames(client, "media_assets");
+    for (const col of [
+      "sha256",
+      "width",
+      "height",
+      "alt_text",
+      "source_url",
+      "verification_status",
+      "uploaded_by",
+      "storage_provider",
+      "reconciled_at",
+      "deleted_at",
+      "deleted_by",
+      "delete_reason",
+    ]) {
+      expect(mediaCols.has(col), `Missing media_assets.${col}`).toBe(true);
+    }
+
+    const usageCols = await getColumnNames(client, "media_usages");
+    for (const col of ["id", "media_kind", "media_key", "entity_type", "entity_id", "usage_role", "created_at"]) {
+      expect(usageCols.has(col), `Missing media_usages.${col}`).toBe(true);
+    }
+
+    const saved = (await client.execute("SELECT kind, owner_key, data_base64, storage_provider, deleted_at FROM media_assets WHERE owner_key = 'ncs'")).rows[0];
+    expect(saved.kind).toBe("logo");
+    expect(saved.data_base64).toBe("QUJDRA==");
+    expect(saved.storage_provider).toBe("turso");
+    expect(saved.deleted_at).toBeNull();
 
     client.close();
   });

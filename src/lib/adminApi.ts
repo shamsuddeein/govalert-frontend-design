@@ -1281,4 +1281,123 @@ export const adminApi = {
       body: JSON.stringify(data),
     }) as Promise<{ detail: string; alert: AdminAlert }>;
   },
+
+  // Media Library & Integrity (Gate 2)
+  getMedia: async (params?: {
+    kind?: "all" | "logo" | "job-cover" | "blog-cover";
+    status?: "active" | "quarantined" | "orphans" | "unreconciled" | "all";
+    search?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<{
+    results: Array<{
+      id: number;
+      kind: "logo" | "job-cover" | "blog-cover";
+      ownerKey: string;
+      url: string;
+      mimeType: string;
+      byteSize: number;
+      sha256: string | null;
+      width: number | null;
+      height: number | null;
+      altText: string | null;
+      sourceUrl: string | null;
+      verificationStatus: "unverified" | "verified" | "rejected";
+      uploadedBy: string | null;
+      storageProvider: string;
+      reconciledAt: string | null;
+      deletedAt: string | null;
+      deletedBy: string | null;
+      deleteReason: string | null;
+      usageCount: number;
+      isQuarantined: boolean;
+      isReconciled: boolean;
+      isOrphan: boolean;
+    }>;
+    count: number;
+    total: number;
+    orphan_count: number;
+    quarantined_count: number;
+    unreconciled_count: number;
+    reconciled: boolean;
+  }> => {
+    const query = new URLSearchParams();
+    if (params?.kind) query.set("kind", params.kind);
+    if (params?.status) query.set("status", params.status);
+    if (params?.search) query.set("search", params.search);
+    if (params?.limit) query.set("limit", String(params.limit));
+    if (params?.offset) query.set("offset", String(params.offset));
+    const qs = query.toString() ? `?${query.toString()}` : "";
+    const res = await adminRequest<any>(`/media${qs}`);
+    return (
+      res || {
+        results: [],
+        count: 0,
+        total: 0,
+        orphan_count: 0,
+        quarantined_count: 0,
+        unreconciled_count: 0,
+        reconciled: false,
+      }
+    );
+  },
+
+  uploadMedia: async (payload: {
+    kind: "logo" | "job-cover" | "blog-cover";
+    data_url: string;
+    owner_key?: string;
+    alt_text?: string;
+    source_url?: string;
+    verification_status?: "unverified" | "verified" | "rejected";
+  }) => {
+    const res = await adminRequest<{ asset: Record<string, unknown> }>("/media", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  replaceMedia: async (
+    id: number,
+    payload: { data_url: string; alt_text?: string; source_url?: string; reason?: string },
+  ) => {
+    const res = await adminRequest<Record<string, unknown>>(`/media/${id}/replace`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  reconcileMediaUsages: async () => {
+    const res = await adminRequest<{
+      reconciledAt: string;
+      scannedEntities: number;
+      recordedUsages: number;
+      reconciledAssets: number;
+      orphanAssets: number;
+      brokenReferences: number;
+    }>("/media/reconcile", { method: "POST", body: "{}" });
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  quarantineMedia: async (id: number, reason: string) => {
+    const res = await adminRequest<{ detail: string; asset: Record<string, unknown> }>(`/media/${id}`, {
+      method: "DELETE",
+      body: JSON.stringify({ reason }),
+    });
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  restoreMedia: async (id: number) => {
+    const res = await adminRequest<{ detail: string; asset: Record<string, unknown> }>(
+      `/media/${id}/restore`,
+      { method: "POST", body: "{}" },
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
 };

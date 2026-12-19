@@ -43,6 +43,9 @@ export type AdminPermission =
   | "blog:read"
   | "blog:write"
   | "blog:delete"
+  | "media:read"
+  | "media:write"
+  | "media:delete"
   | "institutions:read"
   | "institutions:review"
   | "institutions:import"
@@ -74,6 +77,9 @@ const ALL_PERMISSIONS: readonly AdminPermission[] = [
   "blog:read",
   "blog:write",
   "blog:delete",
+  "media:read",
+  "media:write",
+  "media:delete",
   "institutions:read",
   "institutions:review",
   "institutions:import",
@@ -108,6 +114,9 @@ const ROLE_PERMISSION_MATRIX: Record<AdminRole, ReadonlySet<AdminPermission>> = 
     "blog:read",
     "blog:write",
     "blog:delete",
+    "media:read",
+    "media:write",
+    "media:delete",
     "institutions:read",
     "institutions:review",
     "institutions:import",
@@ -129,6 +138,8 @@ const ROLE_PERMISSION_MATRIX: Record<AdminRole, ReadonlySet<AdminPermission>> = 
     "portals:read",
     "blog:read",
     "blog:write",
+    "media:read",
+    "media:write",
     "institutions:read",
     "institutions:review",
     "security:self",
@@ -145,6 +156,8 @@ const ROLE_PERMISSION_MATRIX: Record<AdminRole, ReadonlySet<AdminPermission>> = 
     "portals:read",
     "blog:read",
     "blog:write",
+    "media:read",
+    "media:write",
     "institutions:read",
     "institutions:review",
     "security:self",
@@ -158,6 +171,7 @@ const ROLE_PERMISSION_MATRIX: Record<AdminRole, ReadonlySet<AdminPermission>> = 
     "domains:read",
     "portals:read",
     "blog:read",
+    "media:read",
     "institutions:read",
     "users:read",
     "security:self",
@@ -270,6 +284,16 @@ export function resolveAdminRoutePermission(
   if (pathname === "/api/v1/admin/blog" && m === "POST") return "blog:write";
   if (/^\/api\/v1\/admin\/blog\/\d+$/.test(pathname) && (m === "PUT" || m === "PATCH")) return "blog:write";
   if (/^\/api\/v1\/admin\/blog\/\d+$/.test(pathname) && m === "DELETE") return "blog:delete";
+
+  // Media Library (separate read / write / delete permissions; soft-quarantine & restore require media:delete)
+  if (pathname === "/api/v1/admin/media" && m === "GET") return "media:read";
+  if (/^\/api\/v1\/admin\/media\/\d+$/.test(pathname) && m === "GET") return "media:read";
+  if (pathname === "/api/v1/admin/media" && m === "POST") return "media:write";
+  if (pathname === "/api/v1/admin/media/reconcile" && m === "POST") return "media:write";
+  if (/^\/api\/v1\/admin\/media\/\d+$/.test(pathname) && m === "PATCH") return "media:write";
+  if (/^\/api\/v1\/admin\/media\/\d+\/replace$/.test(pathname) && m === "POST") return "media:write";
+  if (/^\/api\/v1\/admin\/media\/\d+$/.test(pathname) && m === "DELETE") return "media:delete";
+  if (/^\/api\/v1\/admin\/media\/\d+\/restore$/.test(pathname) && m === "POST") return "media:delete";
 
   // Institutions
   if (pathname === "/api/v1/admin/institutions" && m === "GET") return "institutions:read";

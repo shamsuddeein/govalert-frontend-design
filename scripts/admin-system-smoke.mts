@@ -854,6 +854,122 @@ check("revoking a single session immediately invalidates its access cookie witho
   revokeSecond.status === 200 && secondMeAfterRevoke.status === 401 && firstMeStillAlive.status === 200,
   `revoke=${revokeSecond.status}, revokedMe=${secondMeAfterRevoke.status}, siblingMe=${firstMeStillAlive.status}`);
 
+// 34. Phase 1 Gate 2: Media integrity (RBAC media:read/write/delete, in-use refusal, exact-key soft quarantine, replace, restore & audit).
+const mediaListRes = await api("/api/v1/admin/media?status=all&limit=200", { headers: { cookie: phaseBCookies } });
+const inUseJobCover = (mediaListRes.json?.results || []).find(
+  (m: any) => m.kind === "job-cover" && m.usageCount >= 1 && !m.isQuarantined,
+);
+check("admin media endpoint lists reconciled assets with exact usage counts",
+  mediaListRes.status === 200 && mediaListRes.json?.reconciled === true && Boolean(inUseJobCover),
+  `total=${mediaListRes.json?.total} reconciled=${mediaListRes.json?.reconciled}`);
+
+// Refuses quarantining an in-use asset (409 IN_USE)
+const deleteInUseRes = await api(`/api/v1/admin/media/${inUseJobCover?.id}`, {
+  method: "DELETE",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ reason: "Attempted delete of in-use cover" }),
+});
+check("quarantining an in-use media asset is refused with 409 IN_USE",
+  deleteInUseRes.status === 409 && deleteInUseRes.json?.code === "IN_USE",
+  `status=${deleteInUseRes.status} code=${deleteInUseRes.json?.code}`);
+
+// Editor has media:read + media:write, but is blocked from media:delete (quarantine & restore)
+await api(`/api/v1/admin/staff/${editorStaffRow?.id}/role/`, {
+  method: "PATCH",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ role: "editor" }),
+});
+editorCookies = await loginEditor();
+const editorUpload = await api("/api/v1/admin/media", {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    kind: "job-cover",
+    owner_key: "gate2-smoke-asset",
+    data_url: png1x1,
+    alt_text: "Gate 2 smoke test cover",
+  }),
+});
+const uploadedMediaId = editorUpload.json?.asset?.id;
+const editorDeleteBlocked = await api(`/api/v1/admin/media/${uploadedMediaId}`, {
+  method: "DELETE",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({ reason: "Editor delete attempt" }),
+});
+check("editor can upload media (201) but cannot quarantine media (403 media:delete)",
+  editorUpload.status === 201 && Boolean(uploadedMediaId) && editorDeleteBlocked.status === 403,
+  `upload=${editorUpload.status} delete=${editorDeleteBlocked.status}`);
+
+// Super admin quarantines unused uploaded asset -> public GET returns 404 -> restore -> public GET returns 200
+const uploadedAssetUrl = String(editorUpload.json?.asset?.url || "");
+const quarantineOk = await api(`/api/v1/admin/media/${uploadedMediaId}`, {
+  method: "DELETE",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ reason: "Smoke test quarantine" }),
+});
+const publicWhileQuarantined = await handleApiRequest(new Request(`${ORIGIN}${uploadedAssetUrl}`));
+const restoreOk = await api(`/api/v1/admin/media/${uploadedMediaId}/restore`, {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: "{}",
+});
+const publicAfterRestore = await handleApiRequest(new Request(`${ORIGIN}${uploadedAssetUrl}`));
+check("quarantined asset returns 404 publicly and serves 200 again immediately after restore",
+  quarantineOk.status === 200 && publicWhileQuarantined?.status === 404 && restoreOk.status === 200 && publicAfterRestore?.status === 200,
+  `quarantine=${quarantineOk.status} pub404=${publicWhileQuarantined?.status} restore=${restoreOk.status} pub200=${publicAfterRestore?.status}`);
+
+// Deleting an alert quarantines ONLY its exact versioned cover (leaving other alerts' covers intact)
+const disposableAlert = await api("/api/v1/admin/alerts/", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    ...baseJob,
+    title: "Gate 2 Disposable Cover Test 2026",
+    status: "PENDING",
+    source_url: "https://recruitment.customs.gov.ng/gate2-disposable",
+    cover_data_url: png1x1,
+  }),
+});
+const dispAlertId = disposableAlert.json?.alert?.id;
+const dispCoverUrl = String(disposableAlert.json?.alert?.cover_image || "");
+const dispDeleteRes = await api(`/api/v1/admin/alerts/${dispAlertId}`, {
+  method: "DELETE",
+  headers: { cookie: phaseBCookies },
+});
+const dispCoverAfterDelete = await handleApiRequest(new Request(`${ORIGIN}${dispCoverUrl}`));
+const intactCoverAfterDelete = await handleApiRequest(new Request(`${ORIGIN}${inUseJobCover?.url}`));
+check("deleting alert soft-quarantines only its exact cover without affecting other alerts' covers",
+  disposableAlert.status === 201 && dispDeleteRes.status === 200 && dispCoverAfterDelete?.status === 404 && intactCoverAfterDelete?.status === 200,
+  `create=${disposableAlert.status} del=${dispDeleteRes.status} dispCover=${dispCoverAfterDelete?.status} intactCover=${intactCoverAfterDelete?.status}`);
+
+// Transactional replace via POST /api/v1/admin/media/:id/replace updates references and quarantines old asset
+const png2x2Buf = Buffer.alloc(33, 0);
+Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(png2x2Buf, 0);
+png2x2Buf.writeUInt32BE(13, 8);
+png2x2Buf.write("IHDR", 12, 4, "ascii");
+png2x2Buf.writeUInt32BE(2, 16);
+png2x2Buf.writeUInt32BE(2, 20);
+png2x2Buf[24] = 8;
+png2x2Buf[25] = 2;
+const png2x2DataUrl = `data:image/png;base64,${png2x2Buf.toString("base64")}`;
+const replaceRes = await api(`/api/v1/admin/media/${uploadedMediaId}/replace`, {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({ data_url: png2x2DataUrl, reason: "Smoke test replace" }),
+});
+const oldAfterReplace = await handleApiRequest(new Request(`${ORIGIN}${uploadedAssetUrl}`));
+const newAfterReplace = await handleApiRequest(new Request(`${ORIGIN}${replaceRes.json?.newAsset?.url || ""}`));
+check("media replace uploads new asset, quarantines exact old asset, and serves new asset",
+  replaceRes.status === 200 && replaceRes.json?.oldQuarantined === true && oldAfterReplace?.status === 404 && newAfterReplace?.status === 200,
+  `replace=${replaceRes.status} old404=${oldAfterReplace?.status} new200=${newAfterReplace?.status}`);
+
+// Verify media audit actions were recorded
+const mediaAuditRes = await api("/api/v1/admin/audit-logs?page=1&page_size=50", { headers: { cookie: phaseBCookies } });
+const mediaAuditActions = new Set((mediaAuditRes.json?.results || []).map((r: any) => r.action));
+check("audit logs record MEDIA_UPLOADED, MEDIA_REPLACED, MEDIA_QUARANTINED, and MEDIA_RESTORED",
+  mediaAuditActions.has("MEDIA_UPLOADED") && mediaAuditActions.has("MEDIA_REPLACED") && mediaAuditActions.has("MEDIA_QUARANTINED") && mediaAuditActions.has("MEDIA_RESTORED"),
+  `actions=${Array.from(mediaAuditActions).filter((a: any) => String(a).startsWith("MEDIA_")).join(",")}`);
+
 db.close();
 staticServer.close();
 try {

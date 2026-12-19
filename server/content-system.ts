@@ -25,13 +25,19 @@ import {
   jobPositionSummaries,
 } from "../src/lib/jobStructuredContent";
 import { jobFactCorrections } from "../src/lib/jobFactCorrections";
+import { reconcileAdditiveSchemaColumns } from "./schema-migrations";
+import {
+  MEDIA_KINDS,
+  TursoMediaStorageAdapter,
+  buildMediaUrl,
+  validateMediaUpload,
+  type ImageValidationResult,
+  type MediaKind,
+  type MediaVerificationStatus,
+} from "./media-storage";
 
-export const MEDIA_KINDS = ["logo", "job-cover", "blog-cover"] as const;
-export type MediaKind = (typeof MEDIA_KINDS)[number];
-
-const MAX_LOGO_BYTES = 250 * 1024; // 250 KB max for agency crests/logos
-const MAX_MEDIA_BYTES = Math.floor(1.5 * 1024 * 1024); // 1.5 MB max for job/blog covers
-const UPLOAD_MIMES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+export { MEDIA_KINDS, type MediaKind };
+export const mediaStorage = new TursoMediaStorageAdapter(client);
 
 /**
  * Unwraps single-element `<svg><image href="data:image/...;base64,..."/></svg>`
@@ -55,8 +61,7 @@ export function extractRasterFromSvgWrapper(
 }
 
 export function mediaUrl(kind: MediaKind, key: string, version?: string | null): string {
-  const base = `/api/v1/media/${kind}/${encodeURIComponent(key)}`;
-  return version ? `${base}?v=${encodeURIComponent(version)}` : base;
+  return buildMediaUrl(kind, key, version);
 }
 
 function nowIso(): string {
@@ -125,6 +130,7 @@ export function ensureContentSchema(): Promise<void> {
       await addColumnsIfMissing("blog_posts", [
         { column: "cover_image_url", ddl: "cover_image_url text" },
       ]);
+      await reconcileAdditiveSchemaColumns(client);
     })().catch((err) => {
       schemaReady = null;
       throw err;
@@ -133,30 +139,42 @@ export function ensureContentSchema(): Promise<void> {
   return schemaReady;
 }
 
-// ─── Media storage ─────────────────────────────────────────────────
+// ─── Media storage (backed by provider-neutral MediaStorageAdapter) ──────────
 
 export async function storeMedia(
   kind: MediaKind,
   ownerKey: string,
   mimeType: string,
   dataBase64: string,
+  meta?: {
+    byteSize?: number;
+    sha256?: string | null;
+    width?: number | null;
+    height?: number | null;
+    altText?: string | null;
+    sourceUrl?: string | null;
+    verificationStatus?: MediaVerificationStatus;
+    uploadedBy?: string | null;
+    markReconciled?: boolean;
+  },
 ): Promise<string> {
   await ensureContentSchema();
-  const byteSize = Math.floor((dataBase64.length * 3) / 4);
-  const now = nowIso();
-  await client.execute({
-    sql: `INSERT INTO media_assets (kind, owner_key, mime_type, data_base64, byte_size, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?)
-          ON CONFLICT(kind, owner_key) DO UPDATE SET
-            mime_type = excluded.mime_type,
-            data_base64 = excluded.data_base64,
-            byte_size = excluded.byte_size,
-            updated_at = excluded.updated_at`,
-    args: [kind, ownerKey, mimeType, dataBase64, byteSize, now, now],
+  const stored = await mediaStorage.put({
+    kind,
+    ownerKey,
+    mimeType,
+    dataBase64,
+    byteSize: meta?.byteSize,
+    sha256: meta?.sha256,
+    width: meta?.width,
+    height: meta?.height,
+    altText: meta?.altText,
+    sourceUrl: meta?.sourceUrl,
+    verificationStatus: meta?.verificationStatus,
+    uploadedBy: meta?.uploadedBy,
+    markReconciled: meta?.markReconciled,
   });
-  // Versioned URL: replacing an image changes the URL, so caches
-  // (including the service worker) can never serve the old image.
-  return mediaUrl(kind, ownerKey, now.replace(/[^0-9]/g, "").slice(0, 14));
+  return stored.url;
 }
 
 export async function getMedia(
@@ -164,82 +182,23 @@ export async function getMedia(
   ownerKey: string,
 ): Promise<{ mimeType: string; dataBase64: string; updatedAt: string } | null> {
   await ensureContentSchema();
-  const res = await client.execute({
-    sql: "SELECT mime_type, data_base64, updated_at FROM media_assets WHERE kind = ? AND owner_key = ? LIMIT 1",
-    args: [kind, ownerKey],
-  });
-  const row = res.rows[0] as any;
-  if (!row) return null;
+  const stored = await mediaStorage.get(kind, ownerKey, { includeQuarantined: false });
+  if (!stored) return null;
   return {
-    mimeType: String(row.mime_type),
-    dataBase64: String(row.data_base64),
-    updatedAt: String(row.updated_at || ""),
+    mimeType: stored.mimeType,
+    dataBase64: stored.dataBase64,
+    updatedAt: stored.updatedAt,
   };
 }
 
-function matchesImageMagicBytes(mimeType: string, buf: Buffer): boolean {
-  if (mimeType === "image/png") {
-    return (
-      buf.length >= 8 &&
-      buf[0] === 0x89 &&
-      buf[1] === 0x50 &&
-      buf[2] === 0x4e &&
-      buf[3] === 0x47 &&
-      buf[4] === 0x0d &&
-      buf[5] === 0x0a &&
-      buf[6] === 0x1a &&
-      buf[7] === 0x0a
-    );
-  }
-  if (mimeType === "image/jpeg") {
-    return buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
-  }
-  if (mimeType === "image/gif") {
-    const header = buf.subarray(0, 6).toString("ascii");
-    return header === "GIF87a" || header === "GIF89a";
-  }
-  if (mimeType === "image/webp") {
-    return (
-      buf.length >= 12 &&
-      buf.subarray(0, 4).toString("ascii") === "RIFF" &&
-      buf.subarray(8, 12).toString("ascii") === "WEBP"
-    );
-  }
-  return false;
-}
-
-// Validate an admin-uploaded image (data URL from the browser file
-// picker). Raster only — uploaded SVG can carry script, so it is
-// refused; magic bytes are verified so disguised HTML/script payloads
-// cannot be stored under an image MIME type.
+// Validate an admin-uploaded image (data URL from the browser file picker):
+// raster-only MIME allowlist, size limits, magic-byte verification, binary
+// dimensions, and SHA-256 checksum.
 export function parseUploadedImage(
   dataUrl: unknown,
   kind: MediaKind = "job-cover",
-): { ok: true; mimeType: string; dataBase64: string } | { ok: false; error: string } {
-  const raw = String(dataUrl || "").trim();
-  const match = raw.match(/^data:([a-z0-9.+/-]+);base64,([A-Za-z0-9+/=]+)$/i);
-  if (!match) return { ok: false, error: "Image must be uploaded as a PNG, JPEG, WebP or GIF file." };
-  const mimeType = match[1].toLowerCase();
-  if (!UPLOAD_MIMES.has(mimeType)) {
-    return { ok: false, error: `Image type ${mimeType} is not accepted. Use PNG, JPEG, WebP or GIF.` };
-  }
-  const maxBytes = kind === "logo" ? MAX_LOGO_BYTES : MAX_MEDIA_BYTES;
-  const limitLabel = kind === "logo" ? "250 KB" : "1.5 MB";
-  const dataBase64 = match[2];
-  const estimatedSize = Math.floor((dataBase64.length * 3) / 4);
-  if (estimatedSize === 0) return { ok: false, error: "Uploaded image is empty." };
-  if (estimatedSize > maxBytes + 16) {
-    return { ok: false, error: `Image is too large. Keep ${kind === "logo" ? "logo " : ""}uploads under ${limitLabel}.` };
-  }
-  const buf = Buffer.from(dataBase64, "base64");
-  if (buf.length === 0) return { ok: false, error: "Uploaded image is empty." };
-  if (buf.length > maxBytes) {
-    return { ok: false, error: `Image is too large. Keep ${kind === "logo" ? "logo " : ""}uploads under ${limitLabel}.` };
-  }
-  if (!matchesImageMagicBytes(mimeType, buf)) {
-    return { ok: false, error: "Uploaded file contents do not match a valid PNG, JPEG, WebP or GIF image." };
-  }
-  return { ok: true, mimeType, dataBase64 };
+): ImageValidationResult {
+  return validateMediaUpload(dataUrl, kind);
 }
 
 // ─── One-time content migration ────────────────────────────────────
@@ -518,6 +477,9 @@ export function ensureContentMigrated(_origin?: string): Promise<{ migrated: boo
         args: [MIGRATION_NAME],
       }).catch(() => ({ rows: [] as any[] }));
       if (done.rows.length > 0) {
+        if (!(await mediaStorage.isReconciled())) {
+          await mediaStorage.reconcileUsages();
+        }
         return { migrated: false, detail: String((done.rows[0] as any).detail || "already applied") };
       }
       const detail = await runMigration();
@@ -525,6 +487,7 @@ export function ensureContentMigrated(_origin?: string): Promise<{ migrated: boo
         sql: "INSERT INTO content_migrations (name, detail, applied_at) VALUES (?, ?, ?) ON CONFLICT(name) DO NOTHING",
         args: [MIGRATION_NAME, detail, nowIso()],
       });
+      await mediaStorage.reconcileUsages();
       return { migrated: true, detail };
     })().catch((err) => {
       // Never let a migration failure take the site down; the legacy

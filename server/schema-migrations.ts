@@ -26,7 +26,7 @@ export async function reconcileAdditiveSchemaColumns(
   const ensuredIndexes: string[] = [];
 
   const tablesRes = await dbClient.execute(
-    "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('email_deliveries', 'staff_mfa')",
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('email_deliveries', 'staff_mfa', 'media_assets', 'media_usages')",
   );
   const existingTables = new Set((tablesRes.rows as Array<{ name?: unknown }>).map((r) => String(r.name || "")));
 
@@ -69,6 +69,62 @@ export async function reconcileAdditiveSchemaColumns(
       addedColumns.push("staff_mfa.pending_secret_encrypted");
     }
   }
+
+  if (existingTables.has("media_assets")) {
+    const mediaColRes = await dbClient.execute("PRAGMA table_info(media_assets)");
+    const mediaCols = new Set((mediaColRes.rows as Array<{ name?: unknown }>).map((r) => String(r.name || "")));
+
+    const mediaAdditiveColumns: Array<{ name: string; ddl: string }> = [
+      { name: "sha256", ddl: "ALTER TABLE media_assets ADD COLUMN sha256 TEXT" },
+      { name: "width", ddl: "ALTER TABLE media_assets ADD COLUMN width INTEGER" },
+      { name: "height", ddl: "ALTER TABLE media_assets ADD COLUMN height INTEGER" },
+      { name: "alt_text", ddl: "ALTER TABLE media_assets ADD COLUMN alt_text TEXT" },
+      { name: "source_url", ddl: "ALTER TABLE media_assets ADD COLUMN source_url TEXT" },
+      {
+        name: "verification_status",
+        ddl: "ALTER TABLE media_assets ADD COLUMN verification_status TEXT NOT NULL DEFAULT 'unverified'",
+      },
+      { name: "uploaded_by", ddl: "ALTER TABLE media_assets ADD COLUMN uploaded_by TEXT" },
+      {
+        name: "storage_provider",
+        ddl: "ALTER TABLE media_assets ADD COLUMN storage_provider TEXT NOT NULL DEFAULT 'turso'",
+      },
+      { name: "reconciled_at", ddl: "ALTER TABLE media_assets ADD COLUMN reconciled_at TEXT" },
+      { name: "deleted_at", ddl: "ALTER TABLE media_assets ADD COLUMN deleted_at TEXT" },
+      { name: "deleted_by", ddl: "ALTER TABLE media_assets ADD COLUMN deleted_by TEXT" },
+      { name: "delete_reason", ddl: "ALTER TABLE media_assets ADD COLUMN delete_reason TEXT" },
+    ];
+
+    for (const col of mediaAdditiveColumns) {
+      if (!mediaCols.has(col.name)) {
+        await dbClient.execute(col.ddl);
+        addedColumns.push(`media_assets.${col.name}`);
+      }
+    }
+
+    await dbClient.execute("CREATE INDEX IF NOT EXISTS idx_media_assets_deleted_at ON media_assets(deleted_at)");
+    ensuredIndexes.push("idx_media_assets_deleted_at");
+
+    await dbClient.execute("CREATE INDEX IF NOT EXISTS idx_media_assets_sha256 ON media_assets(sha256)");
+    ensuredIndexes.push("idx_media_assets_sha256");
+  }
+
+  if (!existingTables.has("media_usages")) {
+    await dbClient.execute(`CREATE TABLE IF NOT EXISTS media_usages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      media_kind TEXT NOT NULL,
+      media_key TEXT NOT NULL,
+      entity_type TEXT NOT NULL,
+      entity_id INTEGER NOT NULL,
+      usage_role TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(media_kind, media_key, entity_type, entity_id, usage_role)
+    )`);
+  }
+  await dbClient.execute("CREATE INDEX IF NOT EXISTS idx_media_usages_asset ON media_usages(media_kind, media_key)");
+  ensuredIndexes.push("idx_media_usages_asset");
+  await dbClient.execute("CREATE INDEX IF NOT EXISTS idx_media_usages_entity ON media_usages(entity_type, entity_id)");
+  ensuredIndexes.push("idx_media_usages_entity");
 
   return { addedColumns, ensuredIndexes };
 }
