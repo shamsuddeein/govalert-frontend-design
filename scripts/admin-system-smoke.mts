@@ -896,6 +896,14 @@ check("admin media endpoint lists reconciled assets with exact usage counts",
   mediaListRes.status === 200 && mediaListRes.json?.reconciled === true && Boolean(inUseJobCover),
   `total=${mediaListRes.json?.total} reconciled=${mediaListRes.json?.reconciled}`);
 
+const mediaDetailRes = await api(`/api/v1/admin/media/${inUseJobCover?.id}`, { headers: { cookie: phaseBCookies } });
+check("admin media detail endpoint returns tracked usages list alongside summary",
+  mediaDetailRes.status === 200 &&
+  Array.isArray(mediaDetailRes.json?.usages) &&
+  mediaDetailRes.json.usages.some((u: any) => u.entityType === "alert") &&
+  !JSON.stringify(mediaDetailRes.json).includes("dataBase64"),
+  `status=${mediaDetailRes.status} usages=${mediaDetailRes.json?.usages?.length}`);
+
 // Refuses quarantining an in-use asset (409 IN_USE)
 const deleteInUseRes = await api(`/api/v1/admin/media/${inUseJobCover?.id}`, {
   method: "DELETE",
@@ -1383,11 +1391,25 @@ check("audit logs record SETTING_UPDATED, SETTING_ROLLED_BACK, FEATURE_FLAG_UPDA
   gate3Actions.has("FEATURE_FLAG_ROLLED_BACK"),
   `actions=${Array.from(gate3Actions).filter((a: any) => String(a).startsWith("SETTING_") || String(a).startsWith("FEATURE_FLAG_")).join(",")}`);
 
-// 36. Phase 1 Gate 4: Redirect Manager (25 legacy seeds after PR #86, RBAC, internal-only + loop/chain validation, runtime HTTP 301 & query parity).
+// 36. Phase 1 Gate 4: Redirect Manager (21 clean legacy seeds without placeholder junk, RBAC, internal-only + placeholder + loop/chain validation, runtime HTTP 301 & query parity).
 const redirectsListRes = await api("/api/v1/admin/redirects", { headers: { cookie: phaseBCookies } });
-check("admin redirects endpoint seeds and returns all legacy redirects with parity",
-  redirectsListRes.status === 200 && redirectsListRes.json?.total >= 25 && redirectsListRes.json?.legacy_count >= 25,
-  `total=${redirectsListRes.json?.total} legacy=${redirectsListRes.json?.legacy_count}`);
+const junkRedir1 = await api("/api/v1/admin/redirects", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ source_path: "/jobs/undefined", target_path: "/jobs" }),
+});
+const junkRedir2 = await api("/api/v1/admin/redirects", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ source_path: "/agencies/%24agencyShort", target_path: "/agencies" }),
+});
+check("admin redirects endpoint seeds 21 clean legacy redirects (no placeholder junk) and rejects undefined/$ placeholders",
+  redirectsListRes.status === 200 &&
+  redirectsListRes.json?.total === 21 &&
+  redirectsListRes.json?.legacy_count === 21 &&
+  junkRedir1.status === 400 &&
+  junkRedir2.status === 400,
+  `total=${redirectsListRes.json?.total} legacy=${redirectsListRes.json?.legacy_count} junk=${junkRedir1.status}/${junkRedir2.status}`);
 
 // Editor has redirects:read (200) but is blocked from creating redirects (403)
 await api(`/api/v1/admin/staff/${editorStaffRow?.id}/role/`, {

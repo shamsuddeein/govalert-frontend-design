@@ -1607,11 +1607,33 @@ export const adminApi = {
     return res;
   },
 
-  restoreMedia: async (id: number) => {
-    const res = await adminRequest<{ detail: string; asset: Record<string, unknown> }>(
+  restoreMedia: async (id: number): Promise<{ detail: string; asset: AdminMediaAsset }> => {
+    const res = await adminRequest<{ detail: string; asset: AdminMediaAsset }>(
       `/media/${id}/restore`,
       { method: "POST", body: "{}" },
     );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  getMediaDetail: async (id: number): Promise<AdminMediaDetail> => {
+    const res = await adminRequest<AdminMediaDetail>(`/media/${id}`);
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  updateMediaMetadata: async (
+    id: number,
+    payload: {
+      alt_text?: string | null;
+      source_url?: string | null;
+      verification_status?: "unverified" | "verified" | "rejected";
+    },
+  ): Promise<{ asset: AdminMediaAsset }> => {
+    const res = await adminRequest<{ asset: AdminMediaAsset }>(`/media/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
     if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
     return res;
   },
@@ -2232,6 +2254,44 @@ export interface AdminScheduledTaskRecord {
   updatedBy: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface AdminMediaUsageRecord {
+  entityType: string;
+  entityId: number;
+  usageRole: string;
+  createdAt: string;
+}
+
+export interface AdminMediaAsset {
+  id: number;
+  kind: "logo" | "job-cover" | "blog-cover";
+  ownerKey: string;
+  url: string;
+  mimeType: string;
+  byteSize: number;
+  sha256: string | null;
+  width: number | null;
+  height: number | null;
+  altText: string | null;
+  sourceUrl: string | null;
+  verificationStatus: "unverified" | "verified" | "rejected";
+  uploadedBy: string | null;
+  storageProvider: string;
+  reconciledAt: string | null;
+  deletedAt: string | null;
+  deletedBy: string | null;
+  deleteReason: string | null;
+  usageCount: number;
+  isQuarantined: boolean;
+  isReconciled: boolean;
+  isOrphan: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface AdminMediaDetail extends AdminMediaAsset {
+  usages: AdminMediaUsageRecord[];
 }
 
 export interface AdminWorkerRunResult {

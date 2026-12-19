@@ -3407,11 +3407,27 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       const asset = await mediaStorage.getById(id, { includeQuarantined: true });
       if (!asset) return jsonResponse({ error: "Media asset not found." }, 404);
       const usageCount = await mediaStorage.countExactLiveUsages(asset.kind, asset.ownerKey);
+      const usagesRes = await client
+        .execute({
+          sql: `SELECT entity_type, entity_id, usage_role, created_at
+                FROM media_usages
+                WHERE media_kind = ? AND media_key = ?
+                ORDER BY id ASC
+                LIMIT 100`,
+          args: [asset.kind, asset.ownerKey],
+        })
+        .catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
       const { dataBase64: _omit, ...summary } = asset;
       void _omit;
       return jsonResponse({
         ...summary,
         usageCount,
+        usages: (usagesRes.rows as Array<Record<string, unknown>>).map((u) => ({
+          entityType: String(u.entity_type || ""),
+          entityId: Number(u.entity_id || 0),
+          usageRole: String(u.usage_role || ""),
+          createdAt: String(u.created_at || ""),
+        })),
         isQuarantined: Boolean(asset.deletedAt),
         isReconciled: Boolean(asset.reconciledAt) && isMediaKind(asset.kind),
         isOrphan: !asset.deletedAt && Boolean(asset.reconciledAt) && usageCount === 0,

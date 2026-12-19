@@ -42,7 +42,7 @@ export async function reconcileAdditiveSchemaColumns(
   const ensuredIndexes: string[] = [];
 
   const tablesRes = await dbClient.execute(
-    "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('email_deliveries', 'staff_mfa', 'media_assets', 'media_usages', 'audit_logs')",
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('email_deliveries', 'staff_mfa', 'media_assets', 'media_usages', 'audit_logs', 'redirects')",
   );
   const existingTables = new Set((tablesRes.rows as Array<{ name?: unknown }>).map((r) => String(r.name || "")));
 
@@ -505,6 +505,31 @@ export async function reconcileAdditiveSchemaColumns(
   for (const [idxName, ddl] of bgIndexes) {
     await dbClient.execute(ddl);
     if (!ensuredIndexes.includes(idxName)) ensuredIndexes.push(idxName);
+  }
+
+  // Clean up any legacy template/placeholder junk redirects from redirects table
+  if (existingTables.has("redirects")) {
+    await dbClient.execute(`DELETE FROM redirects
+      WHERE source_path IN (
+        '/agencies/$agencyShort',
+        '/agencies/%24agencyShort',
+        '/agencies/undefined',
+        '/agencies/null',
+        '/jobs/undefined',
+        '/jobs/null'
+      )
+         OR source_path LIKE '%$%'
+         OR LOWER(source_path) LIKE '%\\%24%' ESCAPE '\\'
+         OR LOWER(source_path) LIKE '%/undefined'
+         OR LOWER(source_path) LIKE '%/undefined/%'
+         OR LOWER(source_path) LIKE '%/null'
+         OR LOWER(source_path) LIKE '%/null/%'
+         OR target_path LIKE '%$%'
+         OR LOWER(target_path) LIKE '%\\%24%' ESCAPE '\\'
+         OR LOWER(target_path) LIKE '%/undefined'
+         OR LOWER(target_path) LIKE '%/undefined/%'
+         OR LOWER(target_path) LIKE '%/null'
+         OR LOWER(target_path) LIKE '%/null/%'`);
   }
 
   return { addedColumns, ensuredIndexes };

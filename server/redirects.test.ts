@@ -3,10 +3,12 @@ import { createClient } from "@libsql/client";
 import { BLOG_SLUG_REDIRECTS, PATH_REDIRECTS } from "../src/lib/permanent-redirects";
 import { applySqlMigrations } from "./schema-migrations";
 import {
+  REDIRECTS_SEED_MARKER,
   RedirectConflictError,
   RedirectManager,
   RedirectValidationError,
   getLegacyRedirectSeeds,
+  isPlaceholderRedirectPath,
   validateAndNormalizeRedirectPath,
 } from "./redirects";
 
@@ -17,12 +19,15 @@ async function createMigratedDb() {
 }
 
 describe("Redirect Manager (Gate 4)", () => {
-  it("migrates all legacy redirects idempotently with 100% lookup parity before and after seeding", async () => {
+  it("migrates all 21 clean legacy redirects idempotently with 100% lookup parity and excludes placeholder junk", async () => {
     const seeds = getLegacyRedirectSeeds();
     const expectedCount =
       Object.keys(PATH_REDIRECTS).length + Object.keys(BLOG_SLUG_REDIRECTS).length;
-    expect(expectedCount).toBeGreaterThanOrEqual(25);
+    expect(expectedCount).toBe(21);
     expect(seeds.length).toBe(expectedCount);
+    expect(
+      seeds.some((s) => isPlaceholderRedirectPath(s.sourcePath) || isPlaceholderRedirectPath(s.targetPath)),
+    ).toBe(false);
 
     const db = await createMigratedDb();
     const manager = new RedirectManager(db);
@@ -108,6 +113,111 @@ describe("Redirect Manager (Gate 4)", () => {
     // Legitimate internal targets normalize cleanly
     expect(validateAndNormalizeRedirectPath("/jobs/customs-2026/", "target")).toBe("/jobs/customs-2026");
     expect(validateAndNormalizeRedirectPath("/jobs?status=open", "target")).toBe("/jobs?status=open");
+    // Real words starting with 'null'/'undefined' are not confused with placeholder segments
+    expect(validateAndNormalizeRedirectPath("/blog/nullable-types-guide", "source")).toBe("/blog/nullable-types-guide");
+  });
+
+  it("rejects $agencyShort, %24agencyShort, undefined, null placeholders and purges legacy junk on backfill", async () => {
+    const placeholderPaths = [
+      "/agencies/$agencyShort",
+      "/agencies/%24agencyShort",
+      "/agencies/%2524agencyShort",
+      "/agencies/undefined",
+      "/agencies/null",
+      "/jobs/undefined",
+      "/jobs/null",
+      "/jobs/NULL",
+      "/jobs/Undefined",
+      "/jobs/$jobId",
+      "/agencies/:agencyShort",
+      "/blog/[slug]",
+    ];
+
+    for (const badPath of placeholderPaths) {
+      expect(isPlaceholderRedirectPath(badPath), `Expected placeholder: ${badPath}`).toBe(true);
+      expect(() => validateAndNormalizeRedirectPath(badPath, "source")).toThrow(RedirectValidationError);
+      expect(() => validateAndNormalizeRedirectPath(badPath, "target")).toThrow(RedirectValidationError);
+    }
+
+    const db = await createMigratedDb();
+    const manager = new RedirectManager(db);
+
+    // Simulate legacy DB previously seeded with v1 marker + 6 junk placeholder rows + 1 valid custom rule
+    await db.execute({
+      sql: "INSERT INTO content_migrations (name, detail, applied_at) VALUES ('redirects_v1_seeded', 'seeded:25/25', '2026-12-18T00:00:00Z')",
+      args: [],
+    });
+    for (const junkSource of [
+      "/agencies/$agencyShort",
+      "/agencies/%24agencyShort",
+      "/agencies/undefined",
+      "/agencies/null",
+      "/jobs/undefined",
+      "/jobs/null",
+    ]) {
+      await db.execute({
+        sql: `INSERT INTO redirects (source_path, target_path, status_code, redirect_type, is_active, is_legacy_seed, notes)
+              VALUES (?, '/jobs', 301, 'path', 1, 1, 'Legacy placeholder seed')`,
+        args: [junkSource],
+      });
+    }
+    await db.execute({
+      sql: `INSERT INTO redirects (source_path, target_path, status_code, redirect_type, is_active, is_legacy_seed, notes)
+            VALUES ('/valid-custom-hub', '/agencies', 301, 'path', 1, 0, 'Keep me')`,
+      args: [],
+    });
+
+    // Even before backfill mutates anything, read-only runtime lookup refuses to serve junk placeholders
+    expect(await manager.resolveHttpRedirect("/agencies/$agencyShort")).toBeNull();
+    expect(await manager.resolveHttpRedirect("/jobs/undefined")).toBeNull();
+    expect(await manager.resolveHttpRedirect("/valid-custom-hub")).toMatchObject({ targetPath: "/agencies" });
+
+    // Backfill cleans all 6 placeholder rows, preserves custom valid rule, backfills 21 clean seeds, and writes clean marker
+    const seedRes = await manager.ensureLegacySeeded("cleanup-test");
+    expect(seedRes.seeded).toBe(true);
+    expect(seedRes.totalLegacy).toBe(21);
+
+    const listing = await manager.listRedirects();
+    expect(listing.total).toBe(22); // 21 clean seeds + 1 valid custom rule
+    expect(listing.legacyCount).toBe(21);
+    for (const junkSource of [
+      "/agencies/$agencyShort",
+      "/agencies/%24agencyShort",
+      "/agencies/undefined",
+      "/agencies/null",
+      "/jobs/undefined",
+      "/jobs/null",
+    ]) {
+      expect(listing.results.some((r) => r.sourcePath === junkSource)).toBe(false);
+    }
+    expect(listing.results.some((r) => r.sourcePath === "/valid-custom-hub")).toBe(true);
+
+    // Marker updated to v2 clean seeded and repeat run is idempotent
+    const marker = await db.execute({
+      sql: "SELECT name FROM content_migrations WHERE name = ?",
+      args: [REDIRECTS_SEED_MARKER],
+    });
+    expect(marker.rows.length).toBe(1);
+    const repeat = await manager.ensureLegacySeeded("cleanup-test");
+    expect(repeat.seeded).toBe(false);
+
+    // Creating junk via RedirectManager is rejected with 400 PLACEHOLDER_PATH_FORBIDDEN
+    await expect(
+      manager.createRedirect({
+        sourcePath: "/jobs/undefined",
+        targetPath: "/jobs",
+        actor: "admin",
+      }),
+    ).rejects.toMatchObject({ status: 400, code: "PLACEHOLDER_PATH_FORBIDDEN" });
+    await expect(
+      manager.createRedirect({
+        sourcePath: "/valid-src",
+        targetPath: "/agencies/$agencyShort",
+        actor: "admin",
+      }),
+    ).rejects.toMatchObject({ status: 400, code: "PLACEHOLDER_PATH_FORBIDDEN" });
+
+    db.close();
   });
 
   it("prevents duplicate sources, self-loops, multi-hop cycles, and redirect chains inside transactions", async () => {

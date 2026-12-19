@@ -18,6 +18,7 @@ import {
   ArrowRightLeft,
   ClipboardList,
   Cpu,
+  Image as ImageIcon,
 } from "lucide-react";
 import {
   adminApi,
@@ -193,6 +194,12 @@ function AdminLayout() {
       to: "/admin/blog",
       icon: FileText,
       permission: "blog:read",
+    },
+    {
+      label: "Media Library",
+      to: "/admin/media",
+      icon: ImageIcon,
+      permission: "media:read",
     },
     {
       label: "Users",

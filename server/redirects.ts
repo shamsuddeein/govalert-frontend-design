@@ -6,7 +6,41 @@ export type RedirectType = "path" | "blog_slug";
 export const VALID_REDIRECT_TYPES: readonly RedirectType[] = ["path", "blog_slug"] as const;
 export const VALID_REDIRECT_STATUS_CODES: readonly number[] = [301, 302, 307, 308] as const;
 
-export const REDIRECTS_SEED_MARKER = "redirects_v1_seeded";
+export const REDIRECTS_SEED_MARKER = "redirects_v2_clean_seeded";
+const LEGACY_REDIRECTS_SEED_MARKER = "redirects_v1_seeded";
+
+const PLACEHOLDER_SEGMENTS = new Set(["undefined", "null", "nan"]);
+
+/**
+ * Returns true when any path segment is a route template placeholder ($param, %24param,
+ * :param, [param], {param}) or JS serialization artifact (undefined, null, nan).
+ */
+export function isPlaceholderRedirectPath(rawPath: string): boolean {
+  const pathOnly = String(rawPath || "").split("?")[0] || "";
+  if (pathOnly.includes("$") || /%24/i.test(pathOnly)) return true;
+
+  let decoded = pathOnly;
+  for (let pass = 0; pass < 3; pass += 1) {
+    try {
+      const next = decodeURIComponent(decoded);
+      if (next.includes("$") || /%24/i.test(next)) return true;
+      if (next === decoded) break;
+      decoded = next;
+    } catch {
+      break;
+    }
+  }
+
+  const segments = decoded.split("/").filter(Boolean);
+  for (const seg of segments) {
+    const trimmed = seg.trim();
+    const lower = trimmed.toLowerCase();
+    if (PLACEHOLDER_SEGMENTS.has(lower)) return true;
+    if (trimmed.startsWith("$") || trimmed.startsWith(":")) return true;
+    if (/^\[[^\]]+\]$/.test(trimmed) || /^\{[^}]+\}$/.test(trimmed)) return true;
+  }
+  return false;
+}
 
 const PROTECTED_EXACT_SOURCES = new Set<string>([
   "/",
@@ -81,24 +115,35 @@ function hasControlOrWhitespace(value: string): boolean {
 }
 
 /**
- * Returns the canonical list of all 21 static redirects (19 PATH_REDIRECTS + 2 BLOG_SLUG_REDIRECTS)
- * for idempotent database backfill and parity testing.
+ * Returns the canonical list of legitimate static redirects (19 PATH_REDIRECTS + 2 BLOG_SLUG_REDIRECTS = 21)
+ * after validating against placeholder junk ($agencyShort, %24agencyShort, undefined, null) so junk can never
+ * be seeded or backfilled into the database.
  */
 export function getLegacyRedirectSeeds(): LegacyRedirectSeed[] {
   const seeds: LegacyRedirectSeed[] = [];
   for (const [source, target] of Object.entries(PATH_REDIRECTS)) {
+    if (isPlaceholderRedirectPath(source) || isPlaceholderRedirectPath(target)) {
+      continue;
+    }
+    const cleanSource = validateAndNormalizeRedirectPath(source, "source");
+    const cleanTarget = validateAndNormalizeRedirectPath(target, "target");
     seeds.push({
-      sourcePath: source,
-      targetPath: target,
+      sourcePath: cleanSource,
+      targetPath: cleanTarget,
       statusCode: 301,
       redirectType: "path",
       notes: "Migrated from permanent-redirects PATH_REDIRECTS",
     });
   }
   for (const [oldSlug, newSlug] of Object.entries(BLOG_SLUG_REDIRECTS)) {
+    const rawSource = `/blog/${oldSlug}`;
+    const rawTarget = `/blog/${newSlug}`;
+    if (isPlaceholderRedirectPath(rawSource) || isPlaceholderRedirectPath(rawTarget)) {
+      continue;
+    }
     seeds.push({
-      sourcePath: `/blog/${oldSlug}`,
-      targetPath: `/blog/${newSlug}`,
+      sourcePath: validateAndNormalizeRedirectPath(rawSource, "source"),
+      targetPath: validateAndNormalizeRedirectPath(rawTarget, "target"),
       statusCode: 301,
       redirectType: "blog_slug",
       notes: "Migrated from permanent-redirects BLOG_SLUG_REDIRECTS",
@@ -113,12 +158,12 @@ export function getLegacyRedirectSeeds(): LegacyRedirectSeed[] {
  * - Strictly internal paths only (starts with single '/').
  * - Rejects external URLs (http://, https://), protocol-relative URLs (//...),
  *   URI schemes, backslashes, '..', control chars, whitespace, '@', fragments,
- *   consecutive slashes, malformed percent-encoding, and multi-pass decoded bypasses.
+ *   consecutive slashes, malformed percent-encoding, multi-pass decoded bypasses,
+ *   and template/placeholder paths ($agencyShort, %24agencyShort, undefined, null).
  */
 export function validateAndNormalizeRedirectPath(
   rawPath: unknown,
   role: "source" | "target",
-  options?: { allowLegacyPercentDollar?: boolean },
 ): string {
   if (typeof rawPath !== "string") {
     throw new RedirectValidationError(`Redirect ${role} must be a string.`, "INVALID_PATH", 400);
@@ -253,11 +298,18 @@ export function validateAndNormalizeRedirectPath(
     );
   }
 
-  const normalizedPath =
-    (options?.allowLegacyPercentDollar ? rawPathPart : currentDecoded).replace(/\/$/, "") || "/";
+  const normalizedPath = currentDecoded.replace(/\/$/, "") || "/";
 
   if (normalizedPath !== "/" && normalizedPath.includes("//")) {
     throw new RedirectValidationError(`Redirect ${role} cannot contain '//'.`, "INVALID_PATH", 400);
+  }
+
+  if (isPlaceholderRedirectPath(rawPathPart) || isPlaceholderRedirectPath(normalizedPath)) {
+    throw new RedirectValidationError(
+      `Redirect ${role} cannot contain placeholder or template segments ($param, %24param, undefined, null).`,
+      "PLACEHOLDER_PATH_FORBIDDEN",
+      400,
+    );
   }
 
   if (role === "source") {
@@ -394,11 +446,7 @@ function assertNoConflictLoopOrChain(params: {
         "REDIRECT_CONFLICT",
       );
     }
-    // Check decoded alias conflict unless BOTH are the distinct legacy $agencyShort / %24agencyShort seeds
-    const isDistinctLegacyDollarAlias =
-      (row.sourcePath === "/agencies/$agencyShort" && params.sourcePath === "/agencies/%24agencyShort") ||
-      (row.sourcePath === "/agencies/%24agencyShort" && params.sourcePath === "/agencies/$agencyShort");
-    if (!isDistinctLegacyDollarAlias && rowDecoded === decodedSource) {
+    if (rowDecoded === decodedSource) {
       throw new RedirectConflictError(
         `Conflicting redirect rule already exists at '${row.sourcePath}' (decodes to the same path '${decodedSource}').`,
         "REDIRECT_CONFLICT",
@@ -505,11 +553,23 @@ export class RedirectManager {
     const seeds = getLegacyRedirectSeeds();
     const tx = await this.dbClient.transaction("write");
     try {
+      const existingRowsRes = await tx.execute("SELECT id, source_path, target_path FROM redirects");
+      let cleanedJunk = 0;
+      for (const r of existingRowsRes.rows as Array<Record<string, unknown>>) {
+        const s = String(r.source_path || "");
+        const t = String(r.target_path || "");
+        if (isPlaceholderRedirectPath(s) || isPlaceholderRedirectPath(t)) {
+          await tx.execute({ sql: "DELETE FROM redirects WHERE id = ?", args: [Number(r.id)] });
+          cleanedJunk += 1;
+        }
+      }
+
       const markerRes = await tx.execute({
         sql: "SELECT name, detail FROM content_migrations WHERE name = ? LIMIT 1",
         args: [REDIRECTS_SEED_MARKER],
       });
       if (
+        cleanedJunk === 0 &&
         markerRes.rows.length > 0 &&
         String(markerRes.rows[0].detail ?? "").endsWith(`/${seeds.length}`)
       ) {
@@ -536,6 +596,10 @@ export class RedirectManager {
               VALUES (?, ?, ?)
               ON CONFLICT(name) DO UPDATE SET detail = excluded.detail, applied_at = excluded.applied_at`,
         args: [REDIRECTS_SEED_MARKER, `seeded:${inserted}/${seeds.length}`, now],
+      });
+      await tx.execute({
+        sql: "DELETE FROM content_migrations WHERE name = ?",
+        args: [LEGACY_REDIRECTS_SEED_MARKER],
       });
 
       await tx.commit();
@@ -585,12 +649,14 @@ export class RedirectManager {
       ]);
 
       const seeded = markerRes.rows.length > 0;
-      const dbEntries = (rowsRes.rows as Array<Record<string, unknown>>).map((r) => ({
-        sourcePath: String(r.source_path || ""),
-        targetPath: String(r.target_path || ""),
-        statusCode: Number(r.status_code || 301),
-        redirectType: (String(r.redirect_type || "path") === "blog_slug" ? "blog_slug" : "path") as RedirectType,
-      }));
+      const dbEntries = (rowsRes.rows as Array<Record<string, unknown>>)
+        .map((r) => ({
+          sourcePath: String(r.source_path || ""),
+          targetPath: String(r.target_path || ""),
+          statusCode: Number(r.status_code || 301),
+          redirectType: (String(r.redirect_type || "path") === "blog_slug" ? "blog_slug" : "path") as RedirectType,
+        }))
+        .filter((e) => !isPlaceholderRedirectPath(e.sourcePath) && !isPlaceholderRedirectPath(e.targetPath));
 
       // If migration has NOT seeded yet AND table is still empty, serve static parity fallback safely
       // without performing any write on GET. Once seeded (or once any DB rules exist), DB is authoritative.
@@ -757,9 +823,7 @@ export class RedirectManager {
 
       const sourcePath =
         patch.sourcePath !== undefined
-          ? validateAndNormalizeRedirectPath(patch.sourcePath, "source", {
-              allowLegacyPercentDollar: previous.isLegacySeed && String(patch.sourcePath).trim() === previous.sourcePath,
-            })
+          ? validateAndNormalizeRedirectPath(patch.sourcePath, "source")
           : previous.sourcePath;
       const targetPath =
         patch.targetPath !== undefined

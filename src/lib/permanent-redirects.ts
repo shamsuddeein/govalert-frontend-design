@@ -17,12 +17,6 @@ export const PATH_REDIRECTS: Record<string, string> = {
   "/jobs/healthcare": "/healthcare-jobs",
   "/telegram-alerts": "/telegram",
   "/about/shamsuddeen-yusuf": "/shamsuddeen",
-  // Template/placeholder agency URLs that leaked into the crawl
-  // (GSC: /agencies/$agencyShort). Never serve them again.
-  "/agencies/$agencyShort": "/agencies",
-  "/agencies/%24agencyShort": "/agencies",
-  "/agencies/undefined": "/agencies",
-  "/agencies/null": "/agencies",
   // Legacy job URLs Google indexed before canonical ref slugs. Closed
   // exercises go to the living agency status page; open/closed job
   // records go to their canonical ref URL (loader then 301s to title).

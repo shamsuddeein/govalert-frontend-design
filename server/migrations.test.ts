@@ -521,6 +521,18 @@ describe("database SQL migrations", () => {
     expect(jobCols.has("locked_by")).toBe(true);
     expect(jobCols.has("lease_expires_at")).toBe(true);
 
+    expect(first.filesApplied).toContain("0010_clean_placeholder_redirects.sql");
+    await client.execute({
+      sql: `INSERT INTO redirects (source_path, target_path, status_code, redirect_type, is_active, is_legacy_seed)
+            VALUES ('/agencies/$agencyShort', '/agencies', 301, 'path', 1, 1),
+                   ('/jobs/undefined', '/jobs', 301, 'path', 1, 1),
+                   ('/good-legacy-path', '/jobs', 301, 'path', 1, 1)`,
+      args: [],
+    });
+    await applySqlMigrations(client);
+    const rem = await client.execute("SELECT source_path FROM redirects ORDER BY id ASC");
+    expect(rem.rows.map((r) => r.source_path)).toEqual(["/good-legacy-path"]);
+
     client.close();
   });
 });
