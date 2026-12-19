@@ -283,7 +283,7 @@ Do not send your JAMB password to an agent. Do not pay anybody who promises guar
     meta_description: "Kaduna SUBEB recruitment 2026 opens 21 December 2026 and closes 3 January 2027. Assistant Education Officer, Education Officer II and Education Officer I requirements. Official portal.",
     content: `Kaduna SUBEB recruitment is coming, but it is not yet open.
 
-We checked the official portal on 19 December 2026. Do not apply on any other website before the opening date.
+We checked the official portal on 20 December 2026. Do not apply on any other website before the opening date.
 
 ### Dates to remember
 
@@ -297,21 +297,27 @@ We are not publishing a vacancy number. The official information we checked did 
 
 **Assistant Education Officer, GL07**
 
-- NCE.
-- Below 35 years.
-- Computer knowledge.
-- TRCN is an advantage.
+- Minimum of a National Certificate in Education (NCE) from an accredited and reputable institution.
+- Must be 40 years of age or below.
+- Must be computer literate.
+- Teachers' Registration Council of Nigeria (TRCN) certificate will be an advantage.
 - NYSC was not listed for this position in the information we checked.
 
 **Education Officer II, GL08**
 
-- B.Ed.
-- NYSC.
+- Minimum of a degree in Education (B.Ed.) from an accredited and reputable institution.
+- NYSC discharge certificate.
+- Must be 40 years of age or below.
+- Must be computer literate.
+- Teachers' Registration Council of Nigeria (TRCN) certificate will be an advantage.
 
 **Education Officer I, GL09**
 
-- M.Ed.
-- NYSC.
+- Minimum of a Master's Degree in Education (M.Ed.) from an accredited and reputable institution.
+- NYSC discharge certificate.
+- Must be 40 years of age or below.
+- Must be computer literate.
+- Teachers' Registration Council of Nigeria (TRCN) certificate will be an advantage.
 
 ### Prepare your documents now
 
@@ -319,8 +325,8 @@ Keep these ready before the portal opens:
 
 1. Your NCE, B.Ed. or M.Ed. certificate, based on the position you want.
 2. Your NYSC certificate if you are applying for GL08 or GL09.
-3. Your TRCN certificate if you have it and you are applying for GL07.
-4. Evidence of computer knowledge if you have it.
+3. Your TRCN certificate if you have it. It will be an advantage for GL07, GL08 and GL09.
+4. Evidence of computer literacy if you have it.
 5. A valid means of identification.
 6. Your correct phone number and email address.
 
