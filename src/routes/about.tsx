@@ -50,7 +50,7 @@ function AboutPage() {
             We find government and university jobs, check them on the employer&apos;s own website, then post them with the real closing date.
           </p>
           <p className="mt-4 text-sm text-muted-foreground leading-relaxed">
-            <Link to="/verification" className="text-primary font-semibold hover:underline underline-offset-4">
+            <Link to="/verification" className="inline-flex min-h-[44px] items-center text-primary font-semibold hover:underline underline-offset-4">
               How to know a job here is real <span aria-hidden="true">›</span>
             </Link>
           </p>

@@ -40,6 +40,7 @@ const AGENCY_CATEGORIES = [
   "Environment & Agriculture",
   "Statistics & Data",
   "Judiciary & Legal",
+  "International & Development",
   "Other",
 ] as const;
 

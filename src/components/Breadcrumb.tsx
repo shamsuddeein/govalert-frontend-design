@@ -29,14 +29,14 @@ export function Breadcrumb({
                 <Link
                   to={item.to as any}
                   params={item.params as any}
-                  className="inline-flex min-h-[28px] items-center rounded px-1 py-1 hover:text-foreground hover:underline underline-offset-2 transition-colors"
+                  className="inline-flex min-h-[44px] items-center rounded px-1 py-1 hover:text-foreground hover:underline underline-offset-2 transition-colors"
                 >
                   {item.label}
                 </Link>
               ) : (
                 <span
                   aria-current={isLast ? "page" : undefined}
-                  className="inline-flex min-h-[28px] items-center px-1 py-1 text-foreground font-medium break-words"
+                  className="inline-flex min-h-[44px] items-center px-1 py-1 text-foreground font-medium break-words"
                 >
                   {item.label}
                 </span>

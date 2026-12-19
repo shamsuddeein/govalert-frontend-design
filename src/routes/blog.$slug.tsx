@@ -435,7 +435,10 @@ function BlogPostDetailPage() {
     async function loadData() {
       try {
         const [detailRes, listRes] = await Promise.all([
-          initialPost ? Promise.resolve(null) : api.getBlogPostDetail(slug),
+          // Static posts have no DB row: fetching their detail only
+          // produced a 404 (RA-001). Fetch only when neither the SSR
+          // loader nor the static data has the post.
+          initialPost || nextFallback ? Promise.resolve(null) : api.getBlogPostDetail(slug),
           api.getBlogPosts(),
         ]);
         if (cancelled) return;

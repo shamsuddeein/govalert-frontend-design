@@ -261,7 +261,10 @@ function AgencyProfilePage() {
     : statusUpdate
       ? `${agency.acronym} Recruitment Status, Shortlist & Official Portal | RecruitmentAlert`
       : `Is ${agency.acronym} Recruiting Now? ${agency.acronym} Recruitment & Official Portal | RecruitmentAlert`;
-  const pageMetaDescription = (statusUpdate?.seoDescription || `${statusAnswer} ${agencyDescription}`).slice(0, 300);
+  const pageMetaDescription = (
+    statusUpdate?.seoDescription ||
+    `${agency.name} (${agency.acronym}): ${agencyDescription} ${statusAnswer}`
+  ).slice(0, 300);
   const canonicalAgencySlug = agency.slug || agency.acronym.toLowerCase();
 
   const faqSchema = {
@@ -465,7 +468,7 @@ function AgencyProfilePage() {
                   <p>{statusUpdate.nextStep}</p>
                   <p className="rounded-[12px] bg-background/70 border border-border/70 px-4 py-3"><span className="font-bold text-foreground">Warning:</span> {statusUpdate.warning}</p>
                   {statusUpdate.guideLinks && statusUpdate.guideLinks.length > 0 && (
-                    <div><h3 className="font-bold text-foreground">Guides and next steps</h3><div className="mt-2 flex flex-col gap-2 font-semibold">{statusUpdate.guideLinks.map((guide) => (<Link key={guide.slug} to="/blog/$slug" params={{ slug: guide.slug }} className="text-primary hover:underline underline-offset-4">{guide.label} <span aria-hidden="true">›</span></Link>))}</div></div>
+                    <div><h3 className="font-bold text-foreground">Guides and next steps</h3><div className="mt-2 flex flex-col gap-2 font-semibold">{statusUpdate.guideLinks.map((guide) => (<Link key={guide.slug} to="/blog/$slug" params={{ slug: guide.slug }} className="inline-flex min-h-[44px] items-center text-primary hover:underline underline-offset-4">{guide.label} <span aria-hidden="true">›</span></Link>))}</div></div>
                   )}
                 </div>
               )}
@@ -601,25 +604,25 @@ function AgencyProfilePage() {
           <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-[14px] font-semibold">
             {!candidateHub && (
               <>
-                <Link to="/jobs" className="text-primary hover:underline underline-offset-4">
+                <Link to="/jobs" className="inline-flex min-h-[44px] items-center text-primary hover:underline underline-offset-4">
                   See all open jobs <span aria-hidden="true">›</span>
                 </Link>
-                <Link to="/verification" className="text-primary hover:underline underline-offset-4">
+                <Link to="/verification" className="inline-flex min-h-[44px] items-center text-primary hover:underline underline-offset-4">
                   How to check a job is real <span aria-hidden="true">›</span>
                 </Link>
               </>
             )}
-            <a href="https://t.me/RecruitmentAlertch" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline underline-offset-4">
+            <a href="https://t.me/RecruitmentAlertch" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center text-primary hover:underline underline-offset-4">
               Telegram alerts <span aria-hidden="true">›</span>
             </a>
-            <Link to="/agencies" className="text-primary hover:underline underline-offset-4">
+            <Link to="/agencies" className="inline-flex min-h-[44px] items-center text-primary hover:underline underline-offset-4">
               Other agencies and portals <span aria-hidden="true">›</span>
             </Link>
             {!candidateHub && (
               <Link
                 to="/blog/$slug"
                 params={{ slug: "documents-to-prepare-before-government-recruitment" }}
-                className="text-primary hover:underline underline-offset-4"
+                className="inline-flex min-h-[44px] items-center text-primary hover:underline underline-offset-4"
               >
                 Documents to prepare <span aria-hidden="true">›</span>
               </Link>
@@ -636,7 +639,7 @@ function AgencyProfilePage() {
                     key={related.slug}
                     to="/agencies/$agencyShort"
                     params={{ agencyShort: related.slug }}
-                    className="text-primary hover:underline underline-offset-4"
+                    className="inline-flex min-h-[44px] items-center text-primary hover:underline underline-offset-4"
                   >
                     {candidateHub ? related.label.replace(" recruitment status", " portal") : related.label} <span aria-hidden="true">›</span>
                   </Link>
