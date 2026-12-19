@@ -632,6 +632,40 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
     ],
   },
 
+  adsphcda: {
+    checkedDate: "2026-12-20",
+    checkedLabel: "Checked 20 Dec 2026",
+    headline: "ADSPHCDA interview shortlist is out. Interviews run 21 to 23 December 2026.",
+    summary: "Applications for the Adamawa State Primary Health Care Development Agency community-level health workforce recruitment closed on 18 December 2026. The official portal now shows the interview shortlist by LGA. Interviews run Monday 21, Tuesday 22 and Wednesday 23 December 2026 at ADSPHCDA Headquarters, Kofare Layout, Jimeta, Yola. Shortlisted candidates must log in, print their interview invitation slip, and come on their own LGA day with the slip, NIN slip and originals of all uploaded documents.",
+    lastExercise: "Applications 14 to 18 Dec 2026. Interview shortlist out. Interviews 21 to 23 Dec 2026 by LGA.",
+    officialPortalLabel: "recruitment.adsphcda.org.ng",
+    officialPortalUrl: "https://recruitment.adsphcda.org.ng",
+    howToCheck: "Open recruitment.adsphcda.org.ng, choose your LGA of origin and find your Application ID in its list, or log in and check your status. If shortlisted, print your interview invitation slip; it shows your day and time.",
+    warning: "Recruitment is free. No one is authorised to collect money on behalf of the Agency. Do not pay anybody for shortlisting, interview or appointment.",
+    nextStep: "Next step: check your Application ID today, print your slip, and attend only on your LGA day, 21, 22 or 23 December 2026, at ADSPHCDA Headquarters, Kofare Layout, Jimeta, Yola.",
+    seoTitle: "ADSPHCDA Shortlist 2026: Interview Dates, Venue and How to Check | RecruitmentAlert",
+    seoDescription: "ADSPHCDA shortlist 2026 is out. Interviews 21 to 23 December 2026 by LGA at Jimeta, Yola. How to check your Application ID, print your invitation slip and what to bring. Checked 20 Dec 2026.",
+    coverImage: "/blog/adsphcda-shortlist-interview-dates-2026.svg",
+    coverAlt: "Nigerian community health workers arriving for an interview",
+    keyDates: [
+      { label: "Applications closed", value: "18 Dec 2026" },
+      { label: "Interview Day 1", value: "Mon 21 Dec 2026", note: "By LGA of origin" },
+      { label: "Interview Day 2", value: "Tue 22 Dec 2026", note: "By LGA of origin" },
+      { label: "Interview Day 3", value: "Wed 23 Dec 2026", note: "By LGA of origin" },
+    ],
+    steps: [
+      "Open the official portal and choose your LGA of origin.",
+      "Find your Application ID in the LGA list, or log in and check your status.",
+      "Print your interview invitation slip. It shows your day and time.",
+      "Come on your own LGA day with the slip, your NIN slip and originals of all uploaded documents.",
+    ],
+    faqs: [
+      { question: "Is ADSPHCDA recruiting now?", answer: "No new applications are open. Applications closed on 18 Dec 2026 and the interview shortlist is now out. Checked 20 Dec 2026." },
+      { question: "Has the ADSPHCDA shortlist come out?", answer: "Yes. The official portal lists shortlisted Application IDs by LGA, with interviews on 21, 22 and 23 Dec 2026." },
+      { question: "Where are ADSPHCDA interviews holding?", answer: "ADSPHCDA Headquarters, Kofare Layout, Jimeta, Yola. Come only on your own LGA day; your slip shows your day and time." },
+      { question: "What should shortlisted candidates bring?", answer: "Printed interview invitation slip, NIN slip and the originals of all documents uploaded during application." },
+    ],
+  },
 };
 
 export function getAgencyStatusUpdate(slug: string | null | undefined): AgencyStatusUpdate | null {

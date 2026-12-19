@@ -45,6 +45,8 @@ const JOB_COVERS: Record<string, { file: string; width: number; height: number }
   "0041-GA": { file: "0041-GA.svg", width: 1200, height: 400 }, // Fortune University, Magama
   // Teaching interns with pupils in a bright classroom.
   "0042-GA": { file: "0042-GA.svg", width: 1200, height: 400 }, // OgunTEACh
+  // Community health team serving mothers and children under a tree.
+  "0043-GA": { file: "0043-GA.svg", width: 1200, height: 400 }, // ADSPHCDA Adamawa
   // Emergency preparedness team planning relief supplies by a map board.
   "0057-GA": { file: "0057-GA.svg", width: 1200, height: 400 }, // WFP Programme Policy Officer (EPR) NOB, Abuja
   // Partnership meeting with handshake and documents.
