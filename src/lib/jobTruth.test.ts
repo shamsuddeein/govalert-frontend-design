@@ -57,6 +57,14 @@ describe("classifyInstitution", () => {
       }),
     ).toMatchObject({ isPrivate: true, kind: "private-company" });
   });
+
+  it("classifies UN/NGO employers as international, not government", () => {
+    for (const acronym of ["WFP", "UNICEF", "UNOPS", "IPA"]) {
+      expect(classifyInstitution({ name: acronym, acronym })).toMatchObject({
+        kind: "international",
+      });
+    }
+  });
 });
 
 describe("detectApplicationMethod", () => {

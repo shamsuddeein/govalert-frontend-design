@@ -19,6 +19,9 @@ import {
   institutionSlug,
   publishingTier,
   normalizeStateKey,
+  normalizeInstitutionState,
+  normalizeInstitutionStates,
+  institutionStateQueryVariants,
 } from "../src/lib/institutions";
 import { sendJobEmail, sendContactEmail, sendPasswordResetEmail } from "./email";
 import {
@@ -1772,12 +1775,15 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       args.push(opts.category);
     }
     if (opts.state) {
-      const stateKey = normalizeStateKey(opts.state);
-      if (stateKey === "fct") {
-        clauses.push("LOWER(COALESCE(state, '')) IN ('fct', 'fct abuja', 'abuja', 'federal capital territory')");
-      } else {
-        clauses.push("LOWER(COALESCE(state, '')) = LOWER(?)");
-        args.push(opts.state.trim());
+      // Match every raw spelling of the canonical state (e.g. filter
+      // "Oyo" also matches rows stored as "Ibadan"; "FCT Abuja" matches
+      // FCT / Abuja / Federal Capital Territory).
+      const variants = institutionStateQueryVariants(opts.state);
+      if (variants.length > 0) {
+        clauses.push(
+          `LOWER(TRIM(COALESCE(state, ''))) IN (${variants.map(() => "?").join(", ")})`,
+        );
+        args.push(...variants);
       }
     }
     if (opts.search) {
@@ -1819,7 +1825,8 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       for (const r of allApprovedFacets) {
         counts[r.category] = (counts[r.category] || 0) + 1;
         tier_counts[publishingTier(r)]++;
-        if (r.state) stateSet.add(String(r.state));
+        const canonicalState = normalizeInstitutionState(r.state);
+        if (canonicalState) stateSet.add(canonicalState);
       }
 
       let pagedResults: any[] = [];
@@ -1859,7 +1866,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         total_pages: Math.max(1, Math.ceil(matchedCount / pageSize)),
         counts,
         tier_counts,
-        states: Array.from(stateSet).sort(),
+        states: normalizeInstitutionStates(stateSet),
         categories: INSTITUTION_CATEGORIES,
       });
     } catch (err: any) {
@@ -2028,7 +2035,8 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         tier_counts[publishingTier(r)]++;
         const st = String(r.review_status || "pending");
         status_counts[st] = (status_counts[st] || 0) + 1;
-        if (r.state) stateSet.add(String(r.state));
+        const canonicalState = normalizeInstitutionState(r.state);
+        if (canonicalState) stateSet.add(canonicalState);
       }
 
       let pagedResults: any[] = [];
@@ -2069,7 +2077,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         counts,
         tier_counts,
         status_counts,
-        states: Array.from(stateSet).sort(),
+        states: normalizeInstitutionStates(stateSet),
         categories: INSTITUTION_CATEGORIES,
       });
     } catch (err: any) {
@@ -2395,7 +2403,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         filtered = filtered.filter((r) => {
           const st = publicJobStatus(r);
           if (statusFilter === "closed") return st === "closed";
-          if (statusFilter === "open") return st !== "closed";
+          if (statusFilter === "open") return st === "verified"; // open = verified only; likely/updating are unconfirmed, not counted open
           if (statusFilter === "verified") return st === "verified";
           if (statusFilter === "likely") return st === "likely";
           if (statusFilter === "closing_soon") return st !== "closed" && inDays(isoClosingDate(r.closingDate), 14);
@@ -2471,12 +2479,12 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       };
       const counts = {
         total: rows.length,
-        open: rows.filter((r) => publicJobStatus(r) !== "closed").length,
+        open: rows.filter((r) => publicJobStatus(r) === "verified").length,
         closed: rows.filter((r) => publicJobStatus(r) === "closed").length,
         verified: rows.filter((r) => publicJobStatus(r) === "verified").length,
         likely: rows.filter((r) => publicJobStatus(r) === "likely").length,
-        closing_soon: rows.filter((r) => publicJobStatus(r) !== "closed" && withinDays(isoClosingDate(r.closingDate), 14)).length,
-        new_opening: rows.filter((r) => publicJobStatus(r) !== "closed" && r.createdAt && (Date.now() - Date.parse(r.createdAt)) / 86400000 <= 7).length,
+        closing_soon: rows.filter((r) => publicJobStatus(r) === "verified" && withinDays(isoClosingDate(r.closingDate), 14)).length,
+        new_opening: rows.filter((r) => publicJobStatus(r) === "verified" && r.createdAt && (Date.now() - Date.parse(r.createdAt)) / 86400000 <= 7).length,
       };
       const facets = {
         categories: facetCounts(rows.map((r) => r.agencyCategory)),

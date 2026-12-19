@@ -168,8 +168,8 @@ function Hero({
                   type="search"
                   value={inputValue}
                   onChange={(e) => setInputValue(e.target.value)}
-                  placeholder="Search University, Health, Teaching, State..."
-                  className="w-full border-none bg-transparent py-2.5 pl-10 pr-3 text-base sm:text-sm text-foreground placeholder:text-muted-foreground focus:outline-none font-sans min-w-0"
+                  placeholder="Search jobs or agency"
+                  className="block w-full min-w-0 flex-1 border-none bg-transparent py-2.5 pl-10 pr-2 text-base sm:text-sm text-foreground placeholder:text-muted-foreground focus:outline-none font-sans"
                 />
               </div>
               <button
@@ -186,13 +186,13 @@ function Hero({
             <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
               Official agency portals
             </p>
-            <div className="flex flex-row items-center gap-2 overflow-x-auto pb-1 w-full max-w-full min-w-0 no-scrollbar">
+            <div className="flex flex-row snap-x snap-mandatory items-center gap-2 overflow-x-auto pb-1 pr-10 w-full max-w-full min-w-0 no-scrollbar [mask-image:linear-gradient(to_right,black_calc(100%-2.5rem),transparent)]" aria-label="Official agency portals, scroll for more">
               {POPULAR_AGENCY_PORTALS.map((agency) => (
                 <Link
                   key={agency.slug}
                   to="/agencies/$agencyShort"
                   params={{ agencyShort: agency.slug }}
-                  className="shrink-0 min-h-[44px] bg-card text-foreground hover:bg-muted hover:text-primary text-[13px] font-medium rounded-full px-3.5 py-1.5 inline-flex items-center justify-center transition-colors border border-border font-sans"
+                  className="shrink-0 snap-start min-h-[44px] bg-card text-foreground hover:bg-muted hover:text-primary text-[13px] font-medium rounded-full px-3.5 py-1.5 inline-flex items-center justify-center transition-colors border border-border font-sans"
                 >
                   {agency.label}
                 </Link>

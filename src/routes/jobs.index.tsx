@@ -458,11 +458,11 @@ function JobsPage() {
         <div className="mb-8 rounded-[16px] bg-muted/70 dark:bg-card border border-border/70 p-4 sm:p-6 space-y-4">
           <div className="flex flex-col sm:flex-row gap-3">
             <div className="relative flex-1 min-w-0">
-              <label htmlFor="jobs-search" className="mb-1.5 block text-[11px] font-sans font-bold uppercase tracking-wider text-muted-foreground">
+              <label htmlFor="jobs-search" className="mb-1.5 block whitespace-normal break-words text-[11px] font-sans font-bold uppercase leading-snug tracking-wider text-muted-foreground">
                 Search job title, keywords, or agency
               </label>
               <svg
-                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground"
+                className="pointer-events-none absolute left-3.5 bottom-[14px] size-4 text-muted-foreground"
                 fill="none"
                 viewBox="0 0 24 24"
                 stroke="currentColor"
@@ -475,7 +475,7 @@ function JobsPage() {
                 id="jobs-search"
                 name="q"
                 type="search"
-                placeholder="Search job title, keywords, or agency..." aria-describedby="jobs-search-hint"
+                placeholder="Search jobs or agency" aria-describedby="jobs-search-hint"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 className="w-full min-h-[44px] rounded-full border border-border bg-background pl-10 pr-4 text-base sm:text-sm text-foreground placeholder:text-muted-foreground min-w-0 focus-visible:ring-2 focus-visible:ring-primary focus:border-primary transition-shadow"
@@ -488,9 +488,9 @@ function JobsPage() {
             <p id="jobs-search-hint" className="text-xs text-muted-foreground">Results update as you type.</p>
           </div>
           {/* Filter Dropdowns Grid */}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 font-sans">
-            <div>
-              <label htmlFor="jobs-filter-agency" className="mb-1.5 block text-[11px] font-sans font-bold uppercase tracking-wider text-muted-foreground">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 font-sans">
+            <div className="min-w-0">
+              <label htmlFor="jobs-filter-agency" className="mb-1.5 block whitespace-normal break-words text-[11px] font-sans font-bold uppercase leading-snug tracking-wider text-muted-foreground">
                 Filter by agency
               </label>
               <select
@@ -510,8 +510,8 @@ function JobsPage() {
               </select>
             </div>
 
-            <div>
-              <label htmlFor="jobs-filter-category" className="mb-1.5 block text-[11px] font-sans font-bold uppercase tracking-wider text-muted-foreground">
+            <div className="min-w-0">
+              <label htmlFor="jobs-filter-category" className="mb-1.5 block whitespace-normal break-words text-[11px] font-sans font-bold uppercase leading-snug tracking-wider text-muted-foreground">
                 Filter by category
               </label>
               <select
@@ -531,8 +531,8 @@ function JobsPage() {
               </select>
             </div>
 
-            <div>
-              <label htmlFor="jobs-filter-location" className="mb-1.5 block text-[11px] font-sans font-bold uppercase tracking-wider text-muted-foreground">
+            <div className="min-w-0">
+              <label htmlFor="jobs-filter-location" className="mb-1.5 block whitespace-normal break-words text-[11px] font-sans font-bold uppercase leading-snug tracking-wider text-muted-foreground">
                 Filter by location
               </label>
               <select
@@ -552,8 +552,8 @@ function JobsPage() {
               </select>
             </div>
 
-            <div>
-              <label htmlFor="jobs-filter-status" className="mb-1.5 block text-[11px] font-sans font-bold uppercase tracking-wider text-muted-foreground">
+            <div className="min-w-0">
+              <label htmlFor="jobs-filter-status" className="mb-1.5 block whitespace-normal break-words text-[11px] font-sans font-bold uppercase leading-snug tracking-wider text-muted-foreground">
                 Filter by status
               </label>
               <select

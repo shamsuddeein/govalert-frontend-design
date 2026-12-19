@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Nav, Footer } from "../components/layout";
 import { Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
@@ -34,6 +34,17 @@ function SignInPage() {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const googleWrapRef = useRef<HTMLDivElement>(null);
+  const [googleReady, setGoogleReady] = useState(false);
+  useEffect(() => {
+    const wrap = googleWrapRef.current;
+    if (!wrap) return;
+    const check = () => { if (wrap.querySelector("iframe")) setGoogleReady(true); };
+    check();
+    const observer = new MutationObserver(check);
+    observer.observe(wrap, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, []);
 
   const handleGoogleCredential = async (idToken: string) => {
     setGoogleLoading(true);
@@ -172,13 +183,15 @@ function SignInPage() {
             </button>
           </form>
 
-          <div className="my-5 flex w-full items-center gap-3" aria-hidden="true">
-            <span className="h-px flex-1 bg-border" />
-            <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">or</span>
-            <span className="h-px flex-1 bg-border" />
-          </div>
+          {googleReady ? (
+            <div className="my-5 flex w-full items-center gap-3" aria-hidden="true">
+              <span className="h-px flex-1 bg-border" />
+              <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">or</span>
+              <span className="h-px flex-1 bg-border" />
+            </div>
+          ) : null}
 
-          <div className="w-full flex justify-center">
+          <div ref={googleWrapRef} className="w-full flex justify-center" style={googleReady ? undefined : { height: 0, overflow: "hidden" }}>
             <GoogleAuthButton onCredential={handleGoogleCredential} text="signin_with" disabled={googleLoading || loading} />
           </div>
 

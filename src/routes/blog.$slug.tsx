@@ -338,7 +338,14 @@ function renderMarkdownContent(content: string) {
         flushQuote();
       }
 
-      if (trimmed.startsWith("#### ")) {
+      if (trimmed.startsWith("# ")) {
+        flushList();
+        elements.push(
+          <h2 key={`h2-${keyCounter++}`} className="text-[26px] font-bold text-foreground mt-12 mb-4 font-sans tracking-tight leading-tight">
+            {formatInline(trimmed.slice(2), `h2-${keyCounter}`)}
+          </h2>,
+        );
+      } else if (trimmed.startsWith("#### ")) {
         flushList();
         const headingText = trimmed.slice(5);
         elements.push(
@@ -495,19 +502,33 @@ function BlogPostDetailPage() {
   }, [slug, initialPost]);
 
   const relatedPosts = useMemo(() => {
-    const categoryName = (post?.category || "").toLowerCase();
-    const currentSlug = post?.slug;
-
-    const sameCategory = allPosts.filter((p) => {
-      if (p.slug === currentSlug) return false;
-      const cat = (p.category || "").toLowerCase();
-      if (categoryName.includes("tech")) return cat.includes("tech");
-      return !cat.includes("tech");
-    });
-
-    if (sameCategory.length >= 2) return sameCategory.slice(0, 2);
-    const rest = allPosts.filter((p) => p.slug !== currentSlug && !sameCategory.includes(p));
-    return [...sameCategory, ...rest].slice(0, 2);
+    if (!post) return [];
+    const STOP = new Set(["the","and","for","with","your","you","how","what","when","from","that","this","are","into","nigeria","nigerian","recruitment","jobs","job","guide","guides"]);
+    const tokens = (s: string) =>
+      new Set((s || "").toLowerCase().replace(/[^a-z0-9\s-]/g, " ").split(/[\s-]+/).filter((w) => w.length > 3 && !STOP.has(w)));
+    const isTechPost = (p: BlogPost) =>
+      (p.category || "").toLowerCase().includes("tech") ||
+      p.slug === "free-ai-course-dubai-s-one-million-prompters-is-open-certificate-included";
+    const currentTokens = tokens(`${post.title} ${post.excerpt || ""} ${post.slug.replace(/-/g, " ")}`);
+    const pool = new Map<string, BlogPost>();
+    for (const p of [...allPosts, ...fallbackPosts]) {
+      if (p.slug && p.slug !== post.slug && !pool.has(p.slug)) pool.set(p.slug, p);
+    }
+    return Array.from(pool.values())
+      .map((p) => {
+        let score = 0;
+        if (isTechPost(p) === isTechPost(post)) score += 2;
+        if (p.category_display && post.category_display && p.category_display === post.category_display) score += 4;
+        if ((p.category || "") === (post.category || "")) score += 2;
+        for (const w of tokens(`${p.title} ${p.excerpt || ""} ${p.slug.replace(/-/g, " ")}`)) {
+          if (currentTokens.has(w)) score += 1;
+        }
+        const when = Date.parse(p.published_date || p.created_at || p.date || "");
+        return { p, score, when: Number.isNaN(when) ? 0 : when };
+      })
+      .sort((a, b) => b.score - a.score || b.when - a.when)
+      .slice(0, 3)
+      .map((x) => x.p);
   }, [allPosts, post]);
 
   const isTechCategory =
@@ -624,6 +645,16 @@ function BlogPostDetailPage() {
           <h1 className="text-[clamp(1.625rem,5.5vw,2.5rem)] font-bold tracking-tight text-foreground leading-[1.12] font-sans break-words">
             {post.title}
           </h1>
+          {post.slug === "not-recruiting-these-agencies-say-they-have-no-open-recruitment-do-not-pay-anyone" && (
+            <p className="rounded-[14px] bg-muted/70 border border-border/70 px-4 py-3 text-[14px] leading-relaxed text-muted-foreground">
+              <span className="font-bold text-foreground">Update checked 19 December 2026:</span> this list is from 8 December 2026 and is superseded where an employer has since opened. UNIZIK now lists 381 roles closing 29 Jan 2027, and WFP roles close 27 and 31 Dec 2026. Check the agency page and open jobs before you rely on this list.
+            </p>
+          )}
+          {post.slug === "free-ai-course-dubai-s-one-million-prompters-is-open-certificate-included" && (
+            <p className="rounded-[14px] bg-muted/70 border border-border/70 px-4 py-3 text-[14px] leading-relaxed text-muted-foreground">
+              A free skills course, separate from Nigerian recruitment. For jobs, see <Link to="/jobs" className="font-semibold text-primary hover:underline underline-offset-4">open jobs</Link> and join Telegram alerts below.
+            </p>
+          )}
           {post.excerpt && (
             <p className="text-sm sm:text-base text-muted-foreground font-sans leading-relaxed">
               {post.excerpt}
@@ -639,6 +670,7 @@ function BlogPostDetailPage() {
             categoryDisplay={categoryDisplay}
             variant="article"
             title={post.title}
+            priority
           />
         </div>
 
@@ -647,16 +679,21 @@ function BlogPostDetailPage() {
           {renderMarkdownContent(post.content || post.body || "")}
         </article>
 
-        {/* Actionable Verification Strip for Recruitment Guides */}
-        {!isTechCategory && (
+        {/* Next-step CTA on every post so no article is a dead end */}
+        {(
           <div className="max-w-[680px] mx-auto mb-8 rounded-[14px] border border-border bg-muted/60 dark:bg-card p-5 space-y-2.5">
             <p className="text-xs font-bold uppercase tracking-[0.1em] text-foreground">
-              Check before you apply
+              {isTechCategory ? "Get the next opportunity early" : "Check before you apply"}
             </p>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              Always check an agency&apos;s real portal address in our directory and do not pay anybody for a government job form or shortlist.
+              {isTechCategory
+                ? "Join Telegram for alerts now, or see the jobs open today."
+                : "Always check an agency\u2019s real portal address in our directory and do not pay anybody for a government job form or shortlist."}
             </p>
             <div className="flex flex-wrap gap-4 pt-1 text-xs font-semibold">
+              <Link to="/telegram" className="inline-flex min-h-[44px] items-center text-primary hover:underline underline-offset-4">
+                Telegram alerts <span aria-hidden="true" className="ml-1">›</span>
+              </Link>
               <Link to="/jobs" className="inline-flex min-h-[44px] items-center text-primary hover:underline underline-offset-4">
                 See open jobs <span aria-hidden="true" className="ml-1">›</span>
               </Link>

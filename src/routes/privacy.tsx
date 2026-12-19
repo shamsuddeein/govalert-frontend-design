@@ -51,8 +51,8 @@ export function PrivacyPolicyPage() {
           <p className="mt-4 text-base leading-relaxed text-foreground">
             We collect only what we need to send you alerts and save your jobs. We never sell or rent your personal data.
           </p>
-          <div className="mt-6 overflow-x-auto rounded-[12px] border border-border">
-            <table className="w-full text-left text-sm">
+          <div className="mt-6 overflow-x-auto rounded-[12px] border border-border" tabIndex={0} aria-label="Personal data table, scroll sideways on small screens">
+            <table className="w-full min-w-[640px] text-left text-sm">
               <caption className="sr-only">
                 Categories of personal data collected by RecruitmentAlert, their purpose, NDPA 2023 Section 25 lawful basis, and retention period
               </caption>

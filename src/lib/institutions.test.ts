@@ -6,6 +6,9 @@ import {
   dedupeKey,
   publishingTier,
   normalizeStateKey,
+  normalizeInstitutionState,
+  normalizeInstitutionStates,
+  institutionStateQueryVariants,
   detectInstitutionSlugCollisions,
   type InstitutionInput,
 } from "./institutions";
@@ -59,6 +62,60 @@ describe("institutions", () => {
     expect(normalizeStateKey("FCT Abuja")).toBe("fct");
     expect(normalizeStateKey("Federal Capital Territory")).toBe("fct");
     expect(normalizeStateKey("Lagos State")).toBe("lagos");
+  });
+
+  it("normalises dirty state values to canonical names for the filter", () => {
+    expect(normalizeInstitutionState("FCT")).toBe("FCT Abuja");
+    expect(normalizeInstitutionState("FCT Abuja")).toBe("FCT Abuja");
+    expect(normalizeInstitutionState("Federal Capital Territory")).toBe("FCT Abuja");
+    expect(normalizeInstitutionState("Ibadan")).toBe("Oyo");
+    expect(normalizeInstitutionState("Yola")).toBe("Adamawa");
+    expect(normalizeInstitutionState("Jigwa")).toBe("Jigawa");
+    expect(normalizeInstitutionState("Ogu")).toBe("Ogun");
+    expect(normalizeInstitutionState("Plataeu")).toBe("Plateau");
+    expect(normalizeInstitutionState("lagos state")).toBe("Lagos");
+    expect(normalizeInstitutionState("  Cross   River ")).toBe("Cross River");
+    expect(normalizeInstitutionState("")).toBe("");
+    expect(normalizeInstitutionState(null)).toBe("");
+    expect(normalizeStateKey("Ibadan")).toBe("oyo");
+    expect(normalizeStateKey("Plataeu")).toBe("plateau");
+  });
+
+  it("dedupes and sorts the state filter list", () => {
+    expect(
+      normalizeInstitutionStates([
+        "Plateau",
+        "Plataeu",
+        "FCT",
+        "Federal Capital Territory",
+        "FCT Abuja",
+        "Ibadan",
+        "Oyo",
+        "",
+        null,
+        "Adamawa",
+        "Yola",
+      ]),
+    ).toEqual(["Adamawa", "FCT Abuja", "Oyo", "Plateau"]);
+  });
+
+  it("query variants cover every raw spelling of a canonical state", () => {
+    expect(institutionStateQueryVariants("Oyo")).toEqual(
+      expect.arrayContaining(["oyo", "ibadan"]),
+    );
+    expect(institutionStateQueryVariants("Ibadan")).toEqual(
+      expect.arrayContaining(["oyo", "ibadan"]),
+    );
+    expect(institutionStateQueryVariants("FCT Abuja")).toEqual(
+      expect.arrayContaining(["fct", "fct abuja", "abuja", "federal capital territory"]),
+    );
+    expect(institutionStateQueryVariants("Plateau")).toEqual(
+      expect.arrayContaining(["plateau", "plataeu"]),
+    );
+    expect(institutionStateQueryVariants("Lagos")).toEqual(
+      expect.arrayContaining(["lagos", "lagos state"]),
+    );
+    expect(institutionStateQueryVariants("")).toEqual([]);
   });
 
   it("computes publishing tiers accurately including research-specialist Tier B records", () => {

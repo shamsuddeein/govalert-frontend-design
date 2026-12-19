@@ -576,7 +576,9 @@ function JobDetailPage() {
         ? statesFree
           ? `${job.agency_name} is a private company, not a government job. Application is free on the official careers page.`
           : `${job.agency_name} is a private company, not a government job.`
-        : "Government recruitment is free.";
+        : institution.kind === "international"
+          ? `${job.agency_name} is an international organisation, not a Nigerian government agency. Applying on its official careers page is free.`
+          : "Government recruitment is free.";
   const pageDescription = isClosed
     ? `${job.title} by ${job.agency_name} (${job.agency_acronym}) closed on ${closingLabel(job.closing_date, job.deadline)}. We leave it up so you can still see it.`
     : registrationPaused
@@ -696,7 +698,9 @@ function JobDetailPage() {
         ? statesFree
           ? `${job.agency_name} is a private company, not a government job. Application is free on the official careers page. Never pay anyone for a form, shortlist or application slot.`
           : `${job.agency_name} is a private company, not a government job. Apply only on the official careers page and never pay anyone for a form, shortlist or application slot.`
-        : "Yes. Government recruitment is free. Never pay anyone for a form, shortlist or application slot.";
+        : institution.kind === "international"
+          ? `Yes. ${job.agency_name} is an international organisation, not a Nigerian government agency. Applying on its official careers page is free. Never pay anyone for a form, shortlist or application slot.`
+          : "Yes. Government recruitment is free. Never pay anyone for a form, shortlist or application slot.";
 
   const howToApplyQuickAnswer = isClosed
     ? "No. Applications have closed. We leave this page up so you can still see it."
@@ -817,6 +821,14 @@ function JobDetailPage() {
           </Link>
         </div>
 
+        {!isClosed && (
+          <p className="mt-3 text-[14px] text-muted-foreground">
+            <span className="font-bold text-foreground">{registrationPaused ? "Listed deadline:" : "Closing date:"}</span>{" "}
+            {applyBefore ? `unconfirmed, apply well before ${applyBefore}` : closingLabel(job.closing_date, job.deadline)}
+            {daysLeft && !registrationPaused ? <span className={`ml-2 font-bold ${urgencyClass(job.closing_date)}`}>· {daysLeft}</span> : null}
+          </p>
+        )}
+
         {cover && (
           <img
             src={cover.url}
@@ -825,6 +837,9 @@ function JobDetailPage() {
             width={712}
             height={239}
             className="mt-6 aspect-[712/239] max-h-[239px] w-full rounded-[16px] border border-border bg-muted/60 dark:bg-card object-cover object-center"
+            loading="eager"
+            fetchPriority="high"
+            decoding="async"
           />
         )}
 
@@ -920,7 +935,7 @@ function JobDetailPage() {
             </div>
             <div>
               <div className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Category</div>
-              <div className="mt-1 font-medium text-foreground">{job.category}</div>
+              <div className="mt-1 font-medium text-foreground">{!job.category || /^other$/i.test(job.category) ? (institution.kind === "international" ? "International organisation" : "General") : job.category}</div>
             </div>
             <div>
               <div className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Location</div>
@@ -1018,7 +1033,7 @@ function JobDetailPage() {
                 <KeywordSubscriptionForm
                   queryText={job.agency_acronym}
                   headline={`Get a ${job.agency_acronym} alert when registration opens.`}
-                  description="Sign up free to save this keyword. Email sending has not started yet, so Telegram above is the alert to use now."
+                  description="Join Telegram above for alerts now. Sign up free to save this keyword too."
                 />
                 {primaryActionHref && (
                   <p className="mt-3 text-xs leading-relaxed text-muted-foreground">

@@ -1,7 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { SeoHead } from "../components/SeoHead";
-import { INSTITUTION_CATEGORIES } from "../lib/institutions";
+import { Nav, Footer } from "../components/layout";
+import {
+  INSTITUTION_CATEGORIES,
+  normalizeInstitutionState,
+  normalizeInstitutionStates,
+} from "../lib/institutions";
 import { trackEvent } from "../lib/analytics";
 
 export const Route = createFileRoute("/institutions")({
@@ -84,27 +89,50 @@ function InstitutionsDirectoryPage() {
   }, [debouncedQ, data?.count]);
 
   const rows = data?.results || [];
-  const states = data?.states || [];
+  // Normalise defensively so dirty values (Ibadan, Plataeu, FCT variants)
+  // never show as separate states even against an older API response.
+  const states = normalizeInstitutionStates(data?.states || []);
   const counts = data?.counts || {};
-  const totalCount = data?.total ?? 0;
-  const matchedCount = data?.count ?? 0;
+  const totalCount = data?.total;
+  const matchedCount = data?.count;
   const totalPages = data?.total_pages ?? 1;
 
   return (
-    <main className="mx-auto max-w-6xl px-5 py-12">
+    <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25">
       <SeoHead
         title="Nigerian Institutions Directory | RecruitmentAlert"
         description="Search Nigerian universities, polytechnics, colleges, hospitals, MDAs and other institutions in one directory."
         canonicalUrl="/institutions"
       />
+      <Nav />
+      <main id="main-content" tabIndex={-1} className="mx-auto max-w-6xl px-5 py-12 outline-none">
       <p className="text-sm font-semibold uppercase tracking-widest text-primary">
         Institution database
       </p>
       <h1 className="mt-3 text-4xl font-bold tracking-tight">Nigerian institutions</h1>
       <p className="mt-4 max-w-2xl text-muted-foreground">
-        Search institutions in the order we are building the database. Recruitment status is unknown
-        unless a verified job is open on RecruitmentAlert.
+        Search Nigerian universities, polytechnics, colleges of education, nursing and health
+        schools, hospitals, federal and state MDAs and other institutions in one directory.
+        Institutions are listed in the order we are building the database. Recruitment status is
+        unknown unless a verified job is open on RecruitmentAlert, so use this page to find the
+        institution and its official website, then check open jobs before you apply anywhere.
       </p>
+      <nav aria-label="Next steps" className="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-sm font-semibold">
+        <Link to="/jobs" className="inline-flex min-h-[44px] items-center text-primary hover:underline underline-offset-4">
+          See open jobs <span aria-hidden="true">&nbsp;&rsaquo;</span>
+        </Link>
+        <Link to="/agencies" className="inline-flex min-h-[44px] items-center text-primary hover:underline underline-offset-4">
+          Browse agencies <span aria-hidden="true">&nbsp;&rsaquo;</span>
+        </Link>
+        <a
+          href="https://t.me/RecruitmentAlertch"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex min-h-[44px] items-center text-primary hover:underline underline-offset-4"
+        >
+          Get alerts on Telegram <span aria-hidden="true">&nbsp;&rsaquo;</span>
+        </a>
+      </nav>
 
       <div className="mt-8 grid gap-3 md:grid-cols-3">
         <input
@@ -127,10 +155,13 @@ function InstitutionsDirectoryPage() {
             });
           }}
         >
-          <option value="">All categories ({totalCount.toLocaleString()})</option>
+          <option value="">
+            All categories{totalCount === undefined ? "" : ` (${totalCount.toLocaleString()})`}
+          </option>
           {INSTITUTION_CATEGORIES.map((c) => (
             <option key={c.key} value={c.key}>
-              {c.order}. {c.label} ({(counts[c.key] || 0).toLocaleString()})
+              {c.order}. {c.label}
+              {data ? ` (${(counts[c.key] || 0).toLocaleString()})` : ""}
             </option>
           ))}
         </select>
@@ -156,10 +187,12 @@ function InstitutionsDirectoryPage() {
         </select>
       </div>
 
-      <p className="mt-6 text-sm text-muted-foreground">
-        {loading
-          ? "Loading institutions…"
-          : `${matchedCount.toLocaleString()} matching institutions (page ${page} of ${totalPages})`}
+      <p className="mt-6 text-sm text-muted-foreground" aria-live="polite">
+        {matchedCount === undefined
+          ? loading
+            ? "Loading institutions…"
+            : "Institutions are not loaded yet."
+          : `${matchedCount.toLocaleString()} matching institutions (page ${page} of ${totalPages})${loading ? " · updating…" : ""}`}
       </p>
 
       {error && !loading ? (<div role="alert" className="mt-4 rounded-[16px] border border-border bg-muted/60 p-5"><p className="font-semibold">Institutions did not load</p><p className="mt-1 text-sm text-muted-foreground">{error}</p><button type="button" onClick={() => setRetryKey((k) => k + 1)} className="mt-4 min-h-[44px] rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground">Try again</button></div>) : null}
@@ -187,7 +220,7 @@ function InstitutionsDirectoryPage() {
               </span>
             </div>
             <p className="mt-1 text-sm text-muted-foreground">
-              {[r.abbreviation, r.institution_type, r.ownership, [r.city, r.state].filter(Boolean).join(", ")]
+              {[r.abbreviation, r.institution_type, r.ownership, [r.city, normalizeInstitutionState(r.state)].filter(Boolean).join(", ")]
                 .filter(Boolean)
                 .join(" · ")}
             </p>
@@ -231,6 +264,8 @@ function InstitutionsDirectoryPage() {
           </button>
         </nav>
       )}
-    </main>
+      </main>
+      <Footer />
+    </div>
   );
 }

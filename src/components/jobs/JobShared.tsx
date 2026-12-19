@@ -36,7 +36,7 @@ export function mapApiJobToJob(j: ApiJob): Job {
     deadline: j.deadline || "Not available",
     status: (j.status === "new_opening" ? "new" : j.status) as Status,
     detected: safeFormatDate(j.published_at),
-    category: j.category || "General",
+    category: !j.category || /^other$/i.test(j.category) ? "General" : j.category,
     state: j.location_state || "Active",
     createdAt: j.published_at || "",
     positions: j.positions || "Multiple",
@@ -97,7 +97,7 @@ export function KeywordSubscriptionForm({
     (isSpecificQuery ? `Get "${alertKeyword}" job alerts.` : "Get new job alerts.");
   const resolvedDescription =
     description ??
-    "Create a free account to save this alert. Email sending has not started yet; Telegram alerts continue.";
+    "Join Telegram for alerts now. Create a free account to save this keyword too.";
 
   useEffect(() => {
     let cancelled = false;
@@ -136,8 +136,8 @@ export function KeywordSubscriptionForm({
       trackEvent("alert_created",{source:"alert_form"});
       setConfirmedMessage(
         isSpecificQuery
-          ? `"${alertKeyword}" is saved to your account. Email sending has not started yet, so use Telegram for alerts now.`
-          : "All-openings alerts are saved to your account. Email sending has not started yet, so use Telegram for alerts now.",
+          ? `"${alertKeyword}" is saved to your account. Use Telegram for alerts now.`
+          : "All-openings alerts are saved to your account. Use Telegram for alerts now.",
       );
       toast.success("Keyword alert saved.");
     } catch (err: any) {
@@ -188,7 +188,7 @@ export function KeywordSubscriptionForm({
           <div className="space-y-1 text-center sm:text-left">
             <p className="text-base font-bold text-foreground">{resolvedHeadline}</p>
             <p className="text-sm leading-relaxed text-muted-foreground">
-              Signed in as {signedInEmail}. Email sending has not started yet; Telegram alerts continue.
+              Signed in as {signedInEmail}. Join Telegram for alerts now.
             </p>
           </div>
         ) : null}

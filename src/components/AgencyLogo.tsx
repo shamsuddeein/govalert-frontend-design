@@ -53,6 +53,7 @@ export function AgencyLogo({
   priority = false,
 }: AgencyLogoProps) {
   const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const dbUrl = (url || "").trim();
   const adminUrl = dbUrl && !isClearbitLogoUrl(dbUrl) ? dbUrl : "";
   const src = adminUrl || localAgencyLogoUrl(short);
@@ -64,7 +65,18 @@ export function AgencyLogo({
 
   useEffect(() => {
     setFailed(false);
+    setLoaded(false);
   }, [src]);
+
+  // Cached images can finish before React attaches onLoad; the ref check
+  // keeps the opacity transition from leaving a blank white box.
+  const imgRef = (img: HTMLImageElement | null) => {
+    if (img && img.complete && img.naturalWidth > 0) setLoaded(true);
+  };
+  const imgClass = (extra = "") =>
+    `h-auto w-auto max-h-full max-w-full object-contain transition-opacity duration-200 ${
+      loaded ? "opacity-100" : "opacity-0"
+    } ${extra}`;
 
   if (!src || failed) {
     return (
@@ -84,14 +96,16 @@ export function AgencyLogo({
         className={`flex h-16 w-full items-center justify-center overflow-hidden rounded-[12px] border border-border bg-white dark:bg-white/92 dark:border-white/15 p-1.5 ${className}`}
       >
         <img
+          ref={imgRef}
           src={src}
           alt={altText}
           width={96}
           height={48}
           loading={priority ? "eager" : "lazy"}
           decoding="async"
+          onLoad={() => setLoaded(true)}
           onError={() => setFailed(true)}
-          className={`max-h-full max-w-full object-contain ${darkChip ? "brightness-0 opacity-85" : ""}`}
+          className={imgClass(darkChip ? "brightness-0" : "")}
         />
       </span>
     );
@@ -102,22 +116,29 @@ export function AgencyLogo({
   const resolvedMaxWidth =
     maxWidth ?? (compact ? Math.round(size * 1.45) : Math.round(size * 3));
 
+  // Compact tiles may grow to resolvedMaxWidth (1.45x size) so wide
+  // wordmarks (e.g. AUN) are contained at a readable height instead of
+  // being squeezed into a square sliver; height stays fixed at `size`
+  // and the image is centred with object-contain, never cropped.
   return (
     <span
       className={`inline-flex shrink-0 items-center justify-center overflow-hidden border border-border px-2 py-1 ${
         darkChip ? "bg-[#0a5c38]" : "bg-white dark:bg-white/92"
       } ${rounded} ${className}`}
-      style={{ height: size, width: compact ? size : "fit-content", minWidth: size, maxWidth: compact ? size : resolvedMaxWidth }}
+      style={{ height: size, width: "fit-content", minWidth: size, maxWidth: resolvedMaxWidth }}
     >
       <img
+        ref={imgRef}
         src={src}
         alt={altText}
-        width={compact ? size : resolvedMaxWidth}
+        width={resolvedMaxWidth}
         height={size}
         loading={priority ? "eager" : "lazy"}
         decoding="async"
+        onLoad={() => setLoaded(true)}
         onError={() => setFailed(true)}
-        className="h-full w-auto max-w-full object-contain" style={{ maxWidth: compact ? size - 8 : resolvedMaxWidth - 16 }}
+        className={imgClass()}
+        style={{ maxWidth: resolvedMaxWidth - 16, maxHeight: size - 8 }}
       />
     </span>
   );
