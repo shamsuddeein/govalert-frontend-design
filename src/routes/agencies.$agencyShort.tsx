@@ -355,76 +355,109 @@ function AgencyProfilePage() {
           <ShareButtons title={`Is ${agency.acronym} recruiting now?`} path={`/agencies/${canonicalAgencySlug}`} />
         </div>
 
-        <section
-          aria-label="Recruitment status"
-          className="mt-7 rounded-[16px] bg-muted/70 dark:bg-card border border-border/70 px-5 py-5 sm:px-6"
-        >
+        <section aria-label="Recruitment status" className="mt-7">
           <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">{statusUpdate?.statusHeading ? "Portal status" : "Recruitment status"}</p>
-          <h2 className="mt-1 text-[20px] font-bold tracking-tight text-foreground">{statusUpdate?.statusHeading || `Is ${agency.acronym} recruiting now?`}</h2>
-          <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">{statusAnswer}</p>
-          {statusUpdate && (
-            <div className="mt-4 space-y-3 text-[14px] leading-relaxed text-muted-foreground">
-              <p>
-                <span className="font-bold text-foreground">{statusUpdate.headline}</span>{" "}
-                <span>{statusUpdate.checkedLabel}.</span>
-              </p>
-              <p>{statusUpdate.lastExercise}</p>
-              <p>
-                Official portal:{" "}
-                <a
-                  href={statusUpdate.officialPortalUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="font-semibold text-primary hover:underline underline-offset-4"
-                >
-                  {statusUpdate.officialPortalLabel}
-                </a>
-              </p>
-              <p>{statusUpdate.howToCheck}</p>
-              <p>{statusUpdate.nextStep}</p>
-              <p className="rounded-[12px] bg-background/70 border border-border/70 px-4 py-3">
+          <h2 className="mt-1 text-[24px] font-bold tracking-tight text-foreground">{statusUpdate?.statusHeading || `Is ${agency.acronym} recruiting now?`}</h2>
+          {statusUpdate?.keyDates ? (
+            <div className="mt-4 space-y-7">
+              <div className="rounded-[16px] bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900 px-5 py-4">
+                <p className="text-[17px] font-bold leading-snug text-foreground">{statusUpdate.headline}</p>
+                <p className="mt-1 text-[14px] leading-relaxed text-muted-foreground">{statusAnswer}</p>
+                <span className="mt-3 inline-flex rounded-full bg-background px-3 py-1 text-[12px] font-bold text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900">{statusUpdate.checkedLabel}</span>
+              </div>
+
+              <div>
+                <h3 className="text-[18px] font-bold tracking-tight">Key dates</h3>
+                <div className="mt-3 grid grid-cols-2 gap-3">
+                  {statusUpdate.keyDates.map((d) => (
+                    <div key={d.label} className="rounded-[14px] bg-muted/60 dark:bg-card border border-border/70 px-4 py-3">
+                      <p className="text-[12px] font-semibold leading-snug text-muted-foreground">{d.label}</p>
+                      <p className="mt-1 text-[16px] font-bold leading-snug text-foreground">{d.value}</p>
+                      {d.note && <p className="mt-1 text-[12px] leading-snug text-muted-foreground">{d.note}</p>}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {statusUpdate.fees && (
+                <div>
+                  <h3 className="text-[18px] font-bold tracking-tight">Fees</h3>
+                  <dl className="mt-2 divide-y divide-border border-y border-border">
+                    {statusUpdate.fees.map((f) => (
+                      <div key={f.label} className="flex items-center justify-between gap-4 py-3">
+                        <dt className="text-[15px] text-muted-foreground">{f.label}</dt>
+                        <dd className="text-[15px] font-bold text-foreground">{f.value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+              )}
+
+              {statusUpdate.officialLinks && (
+                <div>
+                  <h3 className="text-[18px] font-bold tracking-tight">Official links</h3>
+                  <div className="mt-2 divide-y divide-border border-y border-border">
+                    {statusUpdate.officialLinks.map((l) => (
+                      <a key={l.url} href={l.url} target="_blank" rel="noopener noreferrer" className="flex min-h-[52px] items-center justify-between gap-4 py-3">
+                        <span><span className="block text-[15px] font-bold text-primary">{l.label}</span><span className="block text-[13px] text-muted-foreground">{l.note}</span></span>
+                        <span aria-hidden="true" className="text-[20px] text-muted-foreground">›</span>
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {statusUpdate.steps && (
+                <div>
+                  <h3 className="text-[18px] font-bold tracking-tight">What to do now</h3>
+                  <ol className="mt-3 space-y-3">
+                    {statusUpdate.steps.map((step, i) => (
+                      <li key={step} className="flex gap-3 text-[15px] leading-relaxed text-muted-foreground">
+                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-[12px] font-bold text-primary-foreground">{i + 1}</span>
+                        <span>{step}</span>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              )}
+
+              <p className="rounded-[14px] bg-muted/70 dark:bg-card border border-border/70 px-4 py-3 text-[14px] leading-relaxed text-muted-foreground">
                 <span className="font-bold text-foreground">Warning:</span> {statusUpdate.warning}
               </p>
+
               {statusUpdate.guideLinks && statusUpdate.guideLinks.length > 0 && (
                 <div>
-                  <h3 className="font-bold text-foreground">Guides and next steps</h3>
-                  <div className="mt-2 flex flex-col gap-2 font-semibold">
+                  <h3 className="text-[18px] font-bold tracking-tight">Guides</h3>
+                  <div className="mt-2 divide-y divide-border border-y border-border">
                     {statusUpdate.guideLinks.map((guide) => (
-                      <Link key={guide.slug} to="/blog/$slug" params={{ slug: guide.slug }} className="text-primary hover:underline underline-offset-4">
-                        {guide.label} <span aria-hidden="true">›</span>
+                      <Link key={guide.slug} to="/blog/$slug" params={{ slug: guide.slug }} className="flex min-h-[52px] items-center justify-between gap-4 py-3 text-[15px] font-semibold text-foreground">
+                        <span>{guide.label}</span><span aria-hidden="true" className="text-[20px] text-muted-foreground">›</span>
                       </Link>
                     ))}
                   </div>
                 </div>
               )}
             </div>
+          ) : (
+            <div className="mt-4 rounded-[16px] bg-muted/70 dark:bg-card border border-border/70 px-5 py-5 sm:px-6">
+              <p className="text-[15px] leading-relaxed text-muted-foreground">{statusAnswer}</p>
+              {statusUpdate && (
+                <div className="mt-4 space-y-3 text-[15px] leading-relaxed text-muted-foreground">
+                  <p><span className="font-bold text-foreground">{statusUpdate.headline}</span> <span>{statusUpdate.checkedLabel}.</span></p>
+                  <p>{statusUpdate.lastExercise}</p>
+                  <p>Official portal: <a href={statusUpdate.officialPortalUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-primary hover:underline underline-offset-4">{statusUpdate.officialPortalLabel}</a></p>
+                  <p>{statusUpdate.howToCheck}</p>
+                  <p>{statusUpdate.nextStep}</p>
+                  <p className="rounded-[12px] bg-background/70 border border-border/70 px-4 py-3"><span className="font-bold text-foreground">Warning:</span> {statusUpdate.warning}</p>
+                  {statusUpdate.guideLinks && statusUpdate.guideLinks.length > 0 && (
+                    <div><h3 className="font-bold text-foreground">Guides and next steps</h3><div className="mt-2 flex flex-col gap-2 font-semibold">{statusUpdate.guideLinks.map((guide) => (<Link key={guide.slug} to="/blog/$slug" params={{ slug: guide.slug }} className="text-primary hover:underline underline-offset-4">{guide.label} <span aria-hidden="true">›</span></Link>))}</div></div>
+                  )}
+                </div>
+              )}
+              {whatToDoNow && <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">{whatToDoNow}</p>}
+              <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">{freeAnswer}</p>
+            </div>
           )}
-          {whatToDoNow && (
-            <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">{whatToDoNow}</p>
-          )}
-          <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">
-            {statusUpdate?.feeAnswer ? (
-              <>{statusUpdate.feeAnswer}</>
-            ) : institution.kind === "private-university" ? (
-              <>
-                <span className="font-bold text-foreground">Private university, not a government job.</span> Check the advert before you apply, and do not pay any third party for a form or shortlist.
-              </>
-            ) : institution.kind === "private-company" ? (
-              isNbPrivateFree ? (
-                <>
-                  <span className="font-bold text-foreground">Application is free</span> on the official careers page. This is a private company, not a government job. Do not pay anybody for this application.
-                </>
-              ) : (
-                <>
-                  <span className="font-bold text-foreground">Private company, not a government job.</span> Apply only on the official careers page and do not pay any third party.
-                </>
-              )
-            ) : (
-              <>
-                <span className="font-bold text-foreground">Do not pay anybody.</span> Government recruitment is free. If somebody asks for money for a form, a slot or a shortlist, it is a scam. Walk away.
-              </>
-            )}
-          </p>
         </section>
 
         <Divider />
@@ -589,11 +622,11 @@ function AgencyProfilePage() {
           <h2 className="text-[22px] font-bold tracking-tight text-foreground">
             {agency.acronym} recruitment questions
           </h2>
-          <dl className="mt-4 space-y-5">
+          <dl className="mt-2 divide-y divide-border border-y border-border">
             {faqSchema.mainEntity.map((item) => (
-              <div key={item.name}>
+              <div key={item.name} className="py-4">
                 <dt className="text-[15px] font-semibold text-foreground">{item.name}</dt>
-                <dd className="mt-1 text-[14px] leading-relaxed text-muted-foreground">
+                <dd className="mt-1 text-[15px] leading-relaxed text-muted-foreground">
                   {item.acceptedAnswer.text}
                 </dd>
               </div>
