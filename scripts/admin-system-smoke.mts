@@ -190,12 +190,14 @@ check("job detail has DB cover + structured description",
   String(detail.json?.cover_image || "").includes("/api/v1/media/") && String(detail.json?.description || "").includes("## Who can apply"),
   `cover=${detail.json?.cover_image}`);
 
-// 9. Trust 70 = Likely official, not Verified.
+// 9. Trust 70 = Likely official, excluded from default list (PR #88) and not labelled Verified on ?status=likely.
 const likely = await api("/api/v1/admin/alerts/", jsonInit("POST", { ...baseJob, title: "Likely Official Test Recruitment 2026", trust_score: 70, status: "APPROVED", source_url: "https://recruitment.customs.gov.ng/apply2" }, token));
-const list3 = await api("/api/v1/jobs/");
-const likelyFound = (list3.json?.results || []).find((j: any) => j.title.includes("Likely Official Test"));
-check("trust 70 not labelled verified", Boolean(likelyFound) && likelyFound.is_verified !== true && likelyFound.status !== "verified",
-  `status=${likelyFound?.status} is_verified=${likelyFound?.is_verified}`);
+const listDefault = await api("/api/v1/jobs/");
+const likelyInDefault = (listDefault.json?.results || []).find((j: any) => j.title.includes("Likely Official Test"));
+const listLikely = await api("/api/v1/jobs/?status=likely");
+const likelyFound = (listLikely.json?.results || []).find((j: any) => j.title.includes("Likely Official Test"));
+check("trust 70 excluded from default list and not labelled verified", !likelyInDefault && Boolean(likelyFound) && likelyFound.is_verified !== true && likelyFound.status !== "verified",
+  `inDefault=${Boolean(likelyInDefault)} status=${likelyFound?.status} is_verified=${likelyFound?.is_verified}`);
 
 // 10. Edit title live.
 await api(`/api/v1/admin/alerts/${newId}/`, jsonInit("PATCH", { title: "Nigeria Customs Service Recruitment 2026 (Updated)" }, token));
