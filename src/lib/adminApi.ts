@@ -157,6 +157,7 @@ export interface AdminBlogPostRecord {
   title: string;
   slug: string;
   excerpt: string;
+  meta_description?: string;
   content: string;
   category: string;
   author: string;
@@ -167,6 +168,8 @@ export interface AdminBlogPostRecord {
   is_published: boolean;
   created_at: string;
   updated_at?: string;
+  create_redirect?: boolean;
+  redirect_created?: { id: number; sourcePath: string; targetPath: string; statusCode: number } | null;
 }
 
 export interface VisitorStats {
@@ -1334,12 +1337,13 @@ export const adminApi = {
     title: string;
     slug?: string;
     excerpt?: string;
+    meta_description?: string;
     content: string;
     category?: string;
     author?: string;
     read_time?: string;
     published_date?: string;
-    cover_image?: string;
+    cover_image?: string | null;
     cover_data_url?: string;
     is_published?: boolean;
   }): Promise<AdminBlogPostRecord> => {

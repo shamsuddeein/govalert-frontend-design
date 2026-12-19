@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import {
   FileText,
@@ -11,6 +11,7 @@ import {
   AlertCircle,
   Loader2,
   History,
+  ExternalLink,
 } from "lucide-react";
 import { adminApi, AdminBlogPostRecord } from "../lib/adminApi";
 import { parseDateValue, safeFormatDateTime } from "../lib/formatDate";
@@ -46,6 +47,7 @@ function AdminBlogManagementComponent() {
   const [formTitle, setFormTitle] = useState("");
   const [formSlug, setFormSlug] = useState("");
   const [formExcerpt, setFormExcerpt] = useState("");
+  const [formMetaDescription, setFormMetaDescription] = useState("");
   const [formContent, setFormContent] = useState("");
   const [formCategory, setFormCategory] = useState("Scam Prevention");
   const [formAuthor, setFormAuthor] = useState("Shamsuddeen Yusuf");
@@ -53,7 +55,31 @@ function AdminBlogManagementComponent() {
   const [formPublishDate, setFormPublishDate] = useState("");
   const [formIsPublished, setFormIsPublished] = useState(true);
   const [formCoverDataUrl, setFormCoverDataUrl] = useState<string | null>(null);
+  const [formCoverImage, setFormCoverImage] = useState("");
+  const [coverDirty, setCoverDirty] = useState(false);
+  const [formCreateRedirect, setFormCreateRedirect] = useState(true);
+  const [libraryCovers, setLibraryCovers] = useState<Array<{ id: number; ownerKey: string; url: string; altText: string | null }>>([]);
+  const [loadingCovers, setLoadingCovers] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+
+  const loadLibraryCovers = async () => {
+    setLoadingCovers(true);
+    try {
+      const res = await adminApi.getMedia({ kind: "blog-cover", status: "active", limit: 100 });
+      setLibraryCovers(
+        (res?.results || []).map((item) => ({
+          id: item.id,
+          ownerKey: item.ownerKey,
+          url: item.url,
+          altText: item.altText,
+        })),
+      );
+    } catch {
+      // Non-fatal: upload input still works
+    } finally {
+      setLoadingCovers(false);
+    }
+  };
 
   const fetchPosts = async () => {
     setLoading(true);
@@ -79,13 +105,18 @@ function AdminBlogManagementComponent() {
     setFormTitle("");
     setFormSlug("");
     setFormExcerpt("");
+    setFormMetaDescription("");
     setFormContent("");
     setFormCategory("Scam Prevention");
     setFormAuthor("Shamsuddeen Yusuf");
     setFormReadTime("5 min read");
-  setFormPublishDate(toDateInputValue(new Date().toISOString()));
+    setFormPublishDate(toDateInputValue(new Date().toISOString()));
     setFormIsPublished(true);
     setFormCoverDataUrl(null);
+    setFormCoverImage("");
+    setCoverDirty(false);
+    setFormCreateRedirect(true);
+    void loadLibraryCovers();
     setIsModalOpen(true);
   };
 
@@ -94,13 +125,18 @@ function AdminBlogManagementComponent() {
     setFormTitle(post.title);
     setFormSlug(post.slug);
     setFormExcerpt(post.excerpt);
+    setFormMetaDescription(post.meta_description || "");
     setFormContent(post.content);
     setFormCategory(post.category);
     setFormAuthor(post.author);
     setFormReadTime(post.read_time);
-  setFormPublishDate(toDateInputValue(post.published_date || post.created_at));
+    setFormPublishDate(toDateInputValue(post.published_date || post.created_at));
     setFormIsPublished(post.is_published);
     setFormCoverDataUrl(null);
+    setFormCoverImage(post.cover_image || "");
+    setCoverDirty(false);
+    setFormCreateRedirect(true);
+    void loadLibraryCovers();
     setIsModalOpen(true);
   };
 
@@ -116,29 +152,47 @@ function AdminBlogManagementComponent() {
 
     try {
       if (editingPost) {
-        await adminApi.updateBlogPost(editingPost.id, {
+        const payload: Partial<AdminBlogPostRecord> = {
           title: formTitle.trim(),
           slug: formSlug.trim(),
           excerpt: formExcerpt.trim(),
+          meta_description: formMetaDescription.trim(),
           content: formContent.trim(),
           category: formCategory.trim(),
           author: formAuthor.trim(),
           read_time: formReadTime.trim(),
-      published_date: formPublishDate ? formPublishDate + "T12:00:00.000Z" : undefined,
-          cover_data_url: formCoverDataUrl || undefined,
+          published_date: formPublishDate ? formPublishDate + "T12:00:00.000Z" : undefined,
           is_published: formIsPublished,
-        });
-        setSuccessMessage("Blog post updated successfully!");
+        };
+        if (formCoverDataUrl) {
+          payload.cover_data_url = formCoverDataUrl;
+        } else if (coverDirty) {
+          payload.cover_image = formCoverImage.trim();
+        }
+        const slugChanged = formSlug.trim() && formSlug.trim() !== editingPost.slug;
+        if (editingPost.is_published && slugChanged) {
+          payload.create_redirect = formCreateRedirect;
+        }
+        const updated = await adminApi.updateBlogPost(editingPost.id, payload);
+        if (updated.redirect_created) {
+          setSuccessMessage(
+            `Blog post updated and 301 redirect created (${updated.redirect_created.sourcePath} -> ${updated.redirect_created.targetPath}).`,
+          );
+        } else {
+          setSuccessMessage("Blog post updated successfully!");
+        }
       } else {
         await adminApi.createBlogPost({
           title: formTitle.trim(),
           slug: formSlug.trim(),
           excerpt: formExcerpt.trim(),
+          meta_description: formMetaDescription.trim() || undefined,
           content: formContent.trim(),
           category: formCategory.trim(),
           author: formAuthor.trim(),
           read_time: formReadTime.trim(),
-      published_date: formPublishDate ? formPublishDate + "T12:00:00.000Z" : undefined,
+          published_date: formPublishDate ? formPublishDate + "T12:00:00.000Z" : undefined,
+          cover_image: !formCoverDataUrl && formCoverImage.trim() ? formCoverImage.trim() : undefined,
           cover_data_url: formCoverDataUrl || undefined,
           is_published: formIsPublished,
         });
@@ -147,8 +201,12 @@ function AdminBlogManagementComponent() {
 
       setIsModalOpen(false);
       fetchPosts();
-    } catch (err: any) {
-      setError(err?.message || "Failed to save blog post.");
+    } catch (err: unknown) {
+      const msg =
+        err && typeof err === "object" && "message" in err && typeof err.message === "string"
+          ? err.message
+          : "Failed to save blog post.";
+      setError(msg);
     } finally {
       setSubmitting(false);
     }
@@ -291,7 +349,19 @@ function AdminBlogManagementComponent() {
                   <td className="p-3.5 font-mono text-muted-foreground">
                     {safeFormatDateTime(post.created_at, "Recent")}
                   </td>
-                  <td className="p-3.5 text-right space-x-2">
+                  <td className="p-3.5 text-right space-x-1 whitespace-nowrap">
+                    <Link
+                      to="/blog/$slug"
+                      params={{ slug: post.slug }}
+                      search={post.is_published ? undefined : { preview: "1" }}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex p-1.5 hover:bg-muted rounded text-foreground transition-colors"
+                      title={post.is_published ? "View public article" : "Preview draft (staff-only)"}
+                      aria-label={post.is_published ? `View ${post.title}` : `Preview draft ${post.title}`}
+                    >
+                      <ExternalLink className="size-4" />
+                    </Link>
                     <button
                       type="button"
                       onClick={() => setHistoryPost(post)}
@@ -414,10 +484,41 @@ function AdminBlogManagementComponent() {
                   rows={2}
                   value={formExcerpt}
                   onChange={(e) => setFormExcerpt(e.target.value)}
-                  placeholder="Summary for search engines and social cards..."
+                  placeholder="Short article summary shown on guide listings..."
                   className="w-full p-2.5 bg-background border border-border rounded-[6px] text-xs text-foreground focus:outline-none focus:border-primary font-sans"
                 />
               </div>
+
+              <div className="space-y-1">
+                <label htmlFor="blog-meta-description" className="font-semibold text-foreground uppercase tracking-wider font-mono">
+                  SEO Meta Description (optional)
+                </label>
+                <input
+                  id="blog-meta-description"
+                  type="text"
+                  maxLength={200}
+                  value={formMetaDescription}
+                  onChange={(e) => setFormMetaDescription(e.target.value)}
+                  placeholder="Defaults to excerpt if left blank (~140-160 characters ideal for Google snippets)..."
+                  className="w-full p-2.5 bg-background border border-border rounded-[6px] text-xs text-foreground focus:outline-none focus:border-primary font-sans"
+                />
+              </div>
+
+              {editingPost && editingPost.is_published && formSlug.trim() && formSlug.trim() !== editingPost.slug && (
+                <div className="flex items-start gap-2 rounded-[6px] border border-amber-500/30 bg-amber-500/10 p-2.5">
+                  <input
+                    type="checkbox"
+                    id="create-blog-redirect"
+                    checked={formCreateRedirect}
+                    onChange={(e) => setFormCreateRedirect(e.target.checked)}
+                    className="mt-0.5 size-4 rounded accent-[#0a5c38]"
+                  />
+                  <label htmlFor="create-blog-redirect" className="text-xs text-foreground cursor-pointer font-sans leading-snug">
+                    Create a <strong>301 redirect</strong> from <code className="font-mono">/blog/{editingPost.slug}</code> to{" "}
+                    <code className="font-mono">/blog/{formSlug.trim()}</code> to prevent broken links (requires <code className="font-mono">redirects:write</code> permission).
+                  </label>
+                </div>
+              )}
 
               <div className="space-y-1">
                 <label htmlFor="blog-content" className="font-semibold text-foreground uppercase tracking-wider font-mono">Article Content (Markdown supported)</label>
@@ -435,10 +536,52 @@ function AdminBlogManagementComponent() {
               <ImageUpload
                 kind="cover"
                 label="Cover image"
-                currentUrl={editingPost?.cover_image}
-                onChange={setFormCoverDataUrl}
+                currentUrl={formCoverImage || null}
+                onChange={(val) => {
+                  setFormCoverDataUrl(val);
+                  if (val) setCoverDirty(true);
+                }}
                 hint="Clean flat illustration, Nigerian people, white background, emerald accent, no text or logos."
               />
+
+              <div className="rounded-[6px] border border-border bg-muted/20 p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label htmlFor="blog-cover-library" className="font-semibold text-foreground uppercase tracking-wider font-mono text-[11px]">
+                    Or Pick Active Cover from Media Library
+                  </label>
+                  {(formCoverImage || formCoverDataUrl) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFormCoverDataUrl(null);
+                        setFormCoverImage("");
+                        setCoverDirty(true);
+                      }}
+                      className="text-[11px] font-semibold text-destructive hover:underline cursor-pointer"
+                    >
+                      Clear Cover (Use Branded Band)
+                    </button>
+                  )}
+                </div>
+                <select
+                  id="blog-cover-library"
+                  value={formCoverDataUrl ? "" : formCoverImage}
+                  disabled={loadingCovers}
+                  onChange={(e) => {
+                    setFormCoverDataUrl(null);
+                    setFormCoverImage(e.target.value);
+                    setCoverDirty(true);
+                  }}
+                  className="w-full p-2 bg-background border border-border rounded-[6px] text-xs text-foreground focus:outline-none focus:border-primary font-sans"
+                >
+                  <option value="">{loadingCovers ? "Loading media library covers..." : "— No custom cover (use branded band fallback) —"}</option>
+                  {libraryCovers.map((asset) => (
+                    <option key={asset.id} value={asset.url}>
+                      {asset.ownerKey} ({asset.url})
+                    </option>
+                  ))}
+                </select>
+              </div>
 
               <div className="flex items-center gap-2 pt-1">
                 <input

@@ -3,14 +3,15 @@ import { useState, useEffect } from "react";
 import { Nav, Footer } from "../components/layout";
 import { api, ApiJob, validateAndSanitizeJob } from "../lib/api";
 import { searchMatches } from "../lib/jobFilters";
-import { fetchJobsListForSsr } from "../lib/ssr-data";
+import { fetchJobsListForSsr, fetchBlogListForSsr } from "../lib/ssr-data";
 import { closingLabel, isJobClosed, daysLeftLabel , urgencyClass } from "../lib/formatDate";
 import { selectClosingSoonJobs } from "../lib/closingSoon";
 import { safeScrollBehavior } from "../lib/motion";
 import { AgencyLogo } from "../components/AgencyLogo";
 import { SeoHead } from "../components/SeoHead";
 import { jobSlug } from "../lib/jobSlug";
-import { blogPosts } from "../lib/blogData";
+import { blogPosts, type BlogPost } from "../lib/blogData";
+import { BLOG_SLUG_REDIRECTS } from "../lib/permanent-redirects";
 import { SITE_SELF_DESCRIPTION } from "../lib/siteCopy";
 import {
   JobCardSkeleton,
@@ -37,21 +38,60 @@ export {
   type Status,
 };
 
+function mapGuideRecords(results: Array<Record<string, unknown>>): BlogPost[] {
+  const seen = new Set<string>();
+  const out: BlogPost[] = [];
+  for (const raw of results) {
+    const rawSlug = String(raw?.slug || "");
+    const slug = BLOG_SLUG_REDIRECTS[rawSlug] ?? rawSlug;
+    if (!slug || seen.has(slug)) continue;
+    seen.add(slug);
+    const fb = blogPosts.find((p) => p.slug === slug);
+    const isTech =
+      slug === "free-ai-course-dubai-s-one-million-prompters-is-open-certificate-included" ||
+      String(raw.category || fb?.category || "").toLowerCase().includes("tech");
+    out.push({
+      id: typeof raw.id === "number" ? raw.id : undefined,
+      slug,
+      title: String(raw.title || fb?.title || slug),
+      excerpt: String(raw.excerpt || fb?.excerpt || ""),
+      meta_description: String(raw.metaDescription || raw.meta_description || fb?.meta_description || "") || undefined,
+      author: String(raw.author || fb?.author || "Shamsuddeen Yusuf"),
+      category: String(raw.category || fb?.category || (isTech ? "tech" : "recruitment")),
+      category_display:
+        typeof raw.category_display === "string"
+          ? raw.category_display
+          : isTech
+            ? "Tech Guides"
+            : "Recruitment Guides",
+      content: String(raw.body || raw.content || fb?.content || ""),
+    });
+  }
+  return out;
+}
+
 export const Route = createFileRoute("/")({
   loader: async () => {
     let initialJobs: Job[] | null = null;
+    let initialGuides: BlogPost[] | null = null;
     try {
-      const jobsRes = await fetchJobsListForSsr({ data: { ordering: "deadline", pageSize: 100 } });
+      const [jobsRes, blogRes] = await Promise.all([
+        fetchJobsListForSsr({ data: { ordering: "deadline", pageSize: 100 } }),
+        fetchBlogListForSsr(),
+      ]);
       if (jobsRes && Array.isArray(jobsRes.results)) {
         initialJobs = jobsRes.results
           .map((raw: any) => validateAndSanitizeJob(raw))
           .filter((j: ApiJob | null): j is ApiJob => j !== null)
           .map(mapApiJobToJob);
       }
+      if (blogRes && Array.isArray(blogRes.results) && blogRes.results.length > 0) {
+        initialGuides = mapGuideRecords(blogRes.results);
+      }
     } catch {
       // Client fetch fallback
     }
-    return { initialJobs };
+    return { initialJobs, initialGuides };
   },
   component: Index,
 });
@@ -435,13 +475,14 @@ function LatestJobs({
 }
 
 /** Clean Apple-style hairline guide rows (no 3-card AI feature row). */
-function GuidesSection() {
-  const preferred = FEATURED_GUIDE_SLUGS.map((slug) => blogPosts.find((p) => p.slug === slug)).filter(
-    (p): p is (typeof blogPosts)[number] => Boolean(p),
+function GuidesSection({ guides = blogPosts }: { guides?: BlogPost[] }) {
+  const pool = guides.length > 0 ? guides : blogPosts;
+  const preferred = FEATURED_GUIDE_SLUGS.map((slug) => pool.find((p) => p.slug === slug)).filter(
+    (p): p is BlogPost => Boolean(p),
   );
   const featured = [
     ...preferred,
-    ...blogPosts.filter((p) => !preferred.includes(p) && p.category !== "tech"),
+    ...pool.filter((p) => !preferred.includes(p) && !String(p.category || "").toLowerCase().includes("tech")),
   ].slice(0, 3);
   if (featured.length === 0) return null;
 
@@ -552,8 +593,9 @@ function FreeNotice() {
 }
 
 export function Index() {
-  const { initialJobs } = Route.useLoaderData();
+  const { initialJobs, initialGuides } = Route.useLoaderData();
   const [jobs, setJobs] = useState<Job[]>(initialJobs ?? []);
+  const [guides, setGuides] = useState<BlogPost[]>(initialGuides ?? blogPosts);
   const [loading, setLoading] = useState(initialJobs === null);
   const [error, setError] = useState<string | null>(null);
 
@@ -578,8 +620,19 @@ export function Index() {
   };
 
   useEffect(() => {
-    if (initialJobs !== null) return;
-    loadData();
+    if (initialJobs === null) {
+      loadData();
+    }
+    if (initialGuides === null) {
+      api
+        .getBlogPosts()
+        .then((res) => {
+          if (res?.results && res.results.length > 0) {
+            setGuides(mapGuideRecords(res.results));
+          }
+        })
+        .catch(() => {});
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -653,7 +706,7 @@ export function Index() {
           selectedCategory={selectedCategory}
           setSelectedCategory={setSelectedCategory}
         />
-        <GuidesSection />
+        <GuidesSection guides={guides} />
         <EmailCapture />
         <FreeNotice />
       </main>

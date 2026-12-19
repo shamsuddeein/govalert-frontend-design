@@ -20,12 +20,15 @@ import { resolve, sep } from "node:path";
 import { client } from "../db/index";
 import { redirectManager } from "./redirects-instance";
 import { agencyLogoSlug } from "../src/lib/agencyLogos";
+import { BLOG_COVER_ENTRIES } from "../src/lib/blogCovers";
 import { blogPosts as staticBlogPosts } from "../src/lib/blogData";
+import { JOB_COVER_ENTRIES } from "../src/lib/jobCovers";
 import {
   structuredJobDescriptions,
   jobPositionSummaries,
 } from "../src/lib/jobStructuredContent";
 import { jobFactCorrections } from "../src/lib/jobFactCorrections";
+import { BLOG_SLUG_REDIRECTS } from "../src/lib/permanent-redirects";
 import { reconcileAdditiveSchemaColumns } from "./schema-migrations";
 import {
   MEDIA_KINDS,
@@ -201,6 +204,7 @@ export function parseUploadedImage(
 // ─── One-time content migration ────────────────────────────────────
 
 const MIGRATION_NAME = "admin-system-v1";
+const BACKFILL_V2_MARKER = "admin-system-v2-covers-and-blogs";
 const TRUSTED_PUBLIC_ORIGIN = "https://www.recruitmentalert.com.ng";
 const PUBLIC_ROOT = resolve(process.cwd(), "public");
 let migrationPromise: Promise<{ migrated: boolean; detail: string }> | null = null;
@@ -473,6 +477,199 @@ async function applyJobFactCorrections(): Promise<void> {
   }
 }
 
+export async function runCoversAndBlogsBackfill(): Promise<{
+  logos: number;
+  jobCovers: number;
+  blogCovers: number;
+  blogInserted: number;
+  metaBackfilled: number;
+}> {
+  const counts = { logos: 0, jobCovers: 0, blogCovers: 0, blogInserted: 0, metaBackfilled: 0 };
+  const unwrapSvgIfRaster = (b64: string): { mimeType: string; dataBase64: string } => {
+    const unwrapped = extractRasterFromSvgWrapper(Buffer.from(b64, "base64").toString("utf8"));
+    return unwrapped || { mimeType: "image/svg+xml", dataBase64: b64 };
+  };
+
+  // 1. Backfill any missing agency logos & empty/legacy logo URLs (never overwrites custom /api/v1/media/ URLs)
+  const agencyRows = await client
+    .execute("SELECT id, acronym, slug, logo_url FROM agencies")
+    .catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
+  const agencyByKey = new Map<string, Record<string, unknown>>();
+  for (const row of agencyRows.rows as Array<Record<string, unknown>>) {
+    const acronym = String(row.acronym || "").toLowerCase();
+    const rowSlug = String(row.slug || "").toLowerCase();
+    const mappedSlug = agencyLogoSlug(String(row.acronym || ""));
+    if (acronym) agencyByKey.set(acronym, row);
+    if (rowSlug) agencyByKey.set(rowSlug, row);
+    if (mappedSlug) agencyByKey.set(mappedSlug, row);
+  }
+  for (const slug of LEGACY_LOGOS) {
+    const existing = await getMedia("logo", slug);
+    let url = mediaUrl("logo", slug);
+    if (!existing) {
+      const b64 = await loadPublicAssetAsBase64(`/agencies/${slug}.svg`);
+      if (!b64) continue;
+      const asset = unwrapSvgIfRaster(b64);
+      url = await storeMedia("logo", slug, asset.mimeType, asset.dataBase64, {
+        allowLegacyMigrationSvg: true,
+        allowIdempotentExisting: true,
+      });
+      counts.logos++;
+    }
+    const agency = agencyByKey.get(slug);
+    if (agency && !String(agency.logo_url || "").includes("/api/v1/media/")) {
+      await client
+        .execute({
+          sql: "UPDATE agencies SET logo_url = ? WHERE id = ?",
+          args: [url, Number(agency.id)],
+        })
+        .catch(() => undefined);
+    }
+  }
+
+  // 2. Backfill ALL 15 job covers -> media_assets + alerts.cover_image_url (empty or legacy /jobs/ only)
+  const alertRows = await client
+    .execute("SELECT id, cover_image_url FROM alerts")
+    .catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
+  const alertByRef = new Map<string, { id: number; coverUrl: string }>();
+  for (const row of alertRows.rows as Array<Record<string, unknown>>) {
+    const id = Number(row.id);
+    if (!Number.isFinite(id) || id <= 0) continue;
+    alertByRef.set(formatRef(id), { id, coverUrl: String(row.cover_image_url || "") });
+  }
+  for (const [ref, entry] of Object.entries(JOB_COVER_ENTRIES)) {
+    const existing = await getMedia("job-cover", ref);
+    let url = mediaUrl("job-cover", ref);
+    let coverAvailable = Boolean(existing);
+    if (!existing) {
+      const b64 = await loadPublicAssetAsBase64(`/jobs/${entry.file}`);
+      if (b64) {
+        const asset = unwrapSvgIfRaster(b64);
+        url = await storeMedia("job-cover", ref, asset.mimeType, asset.dataBase64, {
+          allowLegacyMigrationSvg: true,
+          allowIdempotentExisting: true,
+        });
+        counts.jobCovers++;
+        coverAvailable = true;
+      }
+    }
+    const targetAlert = alertByRef.get(ref);
+    if (
+      coverAvailable &&
+      targetAlert &&
+      (!targetAlert.coverUrl || targetAlert.coverUrl.startsWith("/jobs/"))
+    ) {
+      await client
+        .execute({
+          sql: "UPDATE alerts SET cover_image_url = ? WHERE id = ? AND (cover_image_url IS NULL OR cover_image_url = '' OR cover_image_url LIKE '/jobs/%')",
+          args: [url, targetAlert.id],
+        })
+        .catch(() => undefined);
+    }
+  }
+
+  // 3. Backfill ALL 22 static blog posts (insert missing only; fill empty meta_description only)
+  for (const post of staticBlogPosts) {
+    const existing = await client
+      .execute({
+        sql: "SELECT id, meta_description FROM blog_posts WHERE slug = ? LIMIT 1",
+        args: [post.slug],
+      })
+      .catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
+    const fallbackMeta = (post.meta_description || post.excerpt || post.title || "").trim();
+    if (existing.rows.length > 0) {
+      const curMeta = String(existing.rows[0].meta_description || "").trim();
+      if (!curMeta && fallbackMeta) {
+        await client
+          .execute({
+            sql: "UPDATE blog_posts SET meta_description = ? WHERE id = ? AND (meta_description IS NULL OR meta_description = '')",
+            args: [fallbackMeta, Number(existing.rows[0].id)],
+          })
+          .then((res) => {
+            if (Number(res.rowsAffected || 0) > 0) counts.metaBackfilled++;
+          })
+          .catch(() => undefined);
+      }
+      continue;
+    }
+
+    const now = nowIso();
+    const published = post.published_date || now;
+    await client
+      .execute({
+        sql: `INSERT INTO blog_posts (
+                title, slug, excerpt, category, author, read_time, is_published,
+                created_at, updated_at, body, meta_description, published_date,
+                reading_time, content
+              ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)
+              ON CONFLICT(slug) DO NOTHING`,
+        args: [
+          post.title,
+          post.slug,
+          post.excerpt || "",
+          post.category || "recruitment",
+          post.author || "Shamsuddeen Yusuf",
+          post.readTime || "5 min read",
+          published,
+          now,
+          post.content || "",
+          fallbackMeta,
+          published,
+          5,
+          post.content || "",
+        ],
+      })
+      .then((res) => {
+        if (Number(res.rowsAffected || 0) > 0) counts.blogInserted++;
+      })
+      .catch(() => undefined);
+  }
+
+  // 4. Backfill canonical blog covers (24 unique files) -> media_assets + blog_posts.cover_image_url
+  const canonicalUrlByFile = new Map<string, string>();
+  for (const [slug, entry] of Object.entries(BLOG_COVER_ENTRIES)) {
+    if (BLOG_SLUG_REDIRECTS[slug]) continue; // store canonical asset once cleanly
+    const existing = await getMedia("blog-cover", slug);
+    let url = mediaUrl("blog-cover", slug);
+    let coverAvailable = Boolean(existing);
+    if (!existing) {
+      const b64 = await loadPublicAssetAsBase64(`/blog/${entry.file}`);
+      if (b64) {
+        const asset = unwrapSvgIfRaster(b64);
+        url = await storeMedia("blog-cover", slug, asset.mimeType, asset.dataBase64, {
+          allowLegacyMigrationSvg: true,
+          allowIdempotentExisting: true,
+        });
+        counts.blogCovers++;
+        coverAvailable = true;
+      }
+    }
+    if (coverAvailable) {
+      canonicalUrlByFile.set(entry.file, url);
+      await client
+        .execute({
+          sql: "UPDATE blog_posts SET cover_image_url = ? WHERE slug = ? AND (cover_image_url IS NULL OR cover_image_url = '' OR cover_image_url LIKE '/blog/%')",
+          args: [url, slug],
+        })
+        .catch(() => undefined);
+    }
+  }
+  for (const [aliasSlug, targetSlug] of Object.entries(BLOG_SLUG_REDIRECTS)) {
+    const file = BLOG_COVER_ENTRIES[aliasSlug]?.file || BLOG_COVER_ENTRIES[targetSlug]?.file;
+    const url = file ? canonicalUrlByFile.get(file) : undefined;
+    if (url) {
+      await client
+        .execute({
+          sql: "UPDATE blog_posts SET cover_image_url = ? WHERE slug = ? AND (cover_image_url IS NULL OR cover_image_url = '' OR cover_image_url LIKE '/blog/%')",
+          args: [url, aliasSlug],
+        })
+        .catch(() => undefined);
+    }
+  }
+
+  return counts;
+}
+
 export function ensureContentMigrated(_origin?: string): Promise<{ migrated: boolean; detail: string }> {
   if (!migrationPromise) {
     migrationPromise = (async () => {
@@ -482,20 +679,40 @@ export function ensureContentMigrated(_origin?: string): Promise<{ migrated: boo
         sql: "SELECT name, detail FROM content_migrations WHERE name = ? LIMIT 1",
         args: [MIGRATION_NAME],
       }).catch(() => ({ rows: [] as any[] }));
+      let detail = "";
+      let migrated = false;
       if (done.rows.length > 0) {
-        if (!(await mediaStorage.isReconciled())) {
-          await mediaStorage.reconcileUsages();
-        }
-        return { migrated: false, detail: String((done.rows[0] as any).detail || "already applied") };
+        detail = String((done.rows[0] as any).detail || "already applied");
+      } else {
+        detail = await runMigration();
+        await client.execute({
+          sql: "INSERT INTO content_migrations (name, detail, applied_at) VALUES (?, ?, ?) ON CONFLICT(name) DO NOTHING",
+          args: [MIGRATION_NAME, detail, nowIso()],
+        });
+        migrated = true;
       }
-      const detail = await runMigration();
-      await client.execute({
-        sql: "INSERT INTO content_migrations (name, detail, applied_at) VALUES (?, ?, ?) ON CONFLICT(name) DO NOTHING",
-        args: [MIGRATION_NAME, detail, nowIso()],
-      });
-      await mediaStorage.reconcileUsages();
-      await redirectManager.ensureLegacySeeded("system:content-migration").catch(() => undefined);
-      return { migrated: true, detail };
+
+      const v2Done = await client.execute({
+        sql: "SELECT name FROM content_migrations WHERE name = ? LIMIT 1",
+        args: [BACKFILL_V2_MARKER],
+      }).catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
+      let v2Ran = false;
+      if (v2Done.rows.length === 0) {
+        const v2Counts = await runCoversAndBlogsBackfill();
+        await client.execute({
+          sql: "INSERT INTO content_migrations (name, detail, applied_at) VALUES (?, ?, ?) ON CONFLICT(name) DO NOTHING",
+          args: [BACKFILL_V2_MARKER, JSON.stringify(v2Counts), nowIso()],
+        });
+        v2Ran = true;
+      }
+
+      if (migrated || v2Ran || !(await mediaStorage.isReconciled())) {
+        await mediaStorage.reconcileUsages();
+      }
+      if (migrated) {
+        await redirectManager.ensureLegacySeeded("system:content-migration").catch(() => undefined);
+      }
+      return { migrated: migrated || v2Ran, detail };
     })().catch((err) => {
       // Never let a migration failure take the site down; the legacy
       // code fallbacks keep serving, and the next request retries.

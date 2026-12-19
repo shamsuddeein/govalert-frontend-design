@@ -114,10 +114,15 @@ const logoCount = await count("SELECT COUNT(*) AS c FROM media_assets WHERE kind
 const jobCoverCount = await count("SELECT COUNT(*) AS c FROM media_assets WHERE kind='job-cover'");
 const blogCoverCount = await count("SELECT COUNT(*) AS c FROM media_assets WHERE kind='blog-cover'");
 const blogCount = await count("SELECT COUNT(*) AS c FROM blog_posts");
-check("migration stored agency logos in DB", logoCount >= 50, `${logoCount} logos`);
-check("migration stored job covers in DB", jobCoverCount === 7, `${jobCoverCount} job covers`);
-check("migration stored blog covers in DB", blogCoverCount === 9, `${blogCoverCount} blog covers`);
+const { JOB_COVER_ENTRIES } = await import(pathToFileURL(join(process.cwd(), "src/lib/jobCovers.ts")).href);
+const { BLOG_COVER_ENTRIES } = await import(pathToFileURL(join(process.cwd(), "src/lib/blogCovers.ts")).href);
+const { BLOG_SLUG_REDIRECTS } = await import(pathToFileURL(join(process.cwd(), "src/lib/permanent-redirects.ts")).href);
 const { blogPosts: staticBlogPosts } = await import(pathToFileURL(join(process.cwd(), "src/lib/blogData.ts")).href);
+const expectedJobCoverCount = Object.keys(JOB_COVER_ENTRIES).length;
+const expectedBlogCoverCount = Object.keys(BLOG_COVER_ENTRIES).filter((slug) => !BLOG_SLUG_REDIRECTS[slug]).length;
+check("migration stored agency logos in DB", logoCount >= 50, `${logoCount} logos`);
+check("migration stored job covers in DB", jobCoverCount === expectedJobCoverCount, `${jobCoverCount}/${expectedJobCoverCount} job covers`);
+check("migration stored blog covers in DB", blogCoverCount === expectedBlogCoverCount, `${blogCoverCount}/${expectedBlogCoverCount} blog covers`);
 check("migration seeded static blog articles in DB (prod DB rows preserved)", blogCount === staticBlogPosts.length, `${blogCount} articles seeded from static list (expected ${staticBlogPosts.length})`);
 const structured = await db.execute("SELECT description, cover_image_url, positions_summary FROM alerts WHERE id=32");
 check("structured description migrated to DB", String(structured.rows[0].description).includes("##"), String(structured.rows[0].description).slice(0, 60));
@@ -1842,6 +1847,101 @@ check("Gate 7 cron auth fails closed (503/401/200), RBAC enforces jobs:read/mana
   g7SchedulePause.json?.schedule?.enabled === false &&
   g7SchedulePause.json?.schedule?.intervalMinutes === 720,
   `cron=${cronUnconfigured.status}/${cronBadToken.status}/${cronOk.status} cm=${cmOpsReadBlocked.status}/${cmOpsWorkerBlocked.status} enq=${g7Enqueue1.status}/${g7EnqueueDup.status} digest=${g7DigestRow?.status} cancel=${g7CancelRes.json?.job?.status}`);
+
+// 40. Phase 2 Gate 1: Draft Blog Preview (D1), Media Library Attach/Clear (D3/D5), & Published Slug 301 Redirect RBAC (D2).
+const sharedBlogCoverUrl = "/api/v1/media/blog-cover/how-to-spot-a-fake-nnpc-recruitment";
+const p2DraftCreate = await api("/api/v1/admin/blog", {
+  method: "POST",
+  headers: { cookie: cmCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    title: "Gate 1 Draft Preview Article",
+    slug: "gate1-draft-preview-article",
+    excerpt: "Draft excerpt summary",
+    meta_description: "Gate 1 SEO meta description override",
+    content: "## Verification Steps\n\nAlways verify official portals first.",
+    category: "recruitment",
+    cover_image: sharedBlogCoverUrl,
+    is_published: false,
+  }),
+});
+const draftId = Number(p2DraftCreate.json?.id || 0);
+const pubDraftHidden = await api("/api/v1/blog/gate1-draft-preview-article");
+const unauthPreviewHidden = await api("/api/v1/blog/gate1-draft-preview-article?preview=1");
+const staffPreviewOk = await api("/api/v1/blog/gate1-draft-preview-article?preview=1", {
+  headers: { cookie: cmCookies },
+});
+const previewCacheHeader = String(staffPreviewOk.headers.get("cache-control") || "").toLowerCase();
+
+const attachedUsageRow = await db.execute({
+  sql: "SELECT COUNT(*) AS c FROM media_usages WHERE entity_type='blog_post' AND entity_id = ? AND usage_role='blog_cover'",
+  args: [draftId],
+});
+const clearCoverRes = await api(`/api/v1/admin/blog/${draftId}`, {
+  method: "PATCH",
+  headers: { cookie: cmCookies, "content-type": "application/json" },
+  body: JSON.stringify({ cover_image: "", slug: "gate1-draft-renamed" }),
+});
+const clearedUsageRow = await db.execute({
+  sql: "SELECT COUNT(*) AS c FROM media_usages WHERE entity_type='blog_post' AND entity_id = ? AND usage_role='blog_cover'",
+  args: [draftId],
+});
+const sharedCoverStillAlive = await handleApiRequest(new Request(`${ORIGIN}${sharedBlogCoverUrl}`));
+
+// Publish draft, then test D2 RBAC for published slug rename -> 301 redirect
+await api(`/api/v1/admin/blog/${draftId}`, {
+  method: "PATCH",
+  headers: { cookie: cmCookies, "content-type": "application/json" },
+  body: JSON.stringify({ is_published: true }),
+});
+const cmPublishedRenameBlocked = await api(`/api/v1/admin/blog/${draftId}`, {
+  method: "PATCH",
+  headers: { cookie: cmCookies, "content-type": "application/json" },
+  body: JSON.stringify({ slug: "gate1-published-blocked" }),
+});
+const adminPublishedRenameOk = await api(`/api/v1/admin/blog/${draftId}`, {
+  method: "PATCH",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ slug: "gate1-published-renamed" }),
+});
+const redirLookup = await api("/api/v1/admin/redirects?search=gate1-draft-renamed", {
+  headers: { cookie: phaseBCookies },
+});
+const hasAuto301 = ((redirLookup.json?.results || []) as Array<{
+  sourcePath?: string;
+  targetPath?: string;
+  statusCode?: number;
+  isActive?: boolean;
+}>).some(
+  (r) =>
+    r.sourcePath === "/blog/gate1-draft-renamed" &&
+    r.targetPath === "/blog/gate1-published-renamed" &&
+    Number(r.statusCode) === 301 &&
+    Boolean(r.isActive),
+);
+const renamedPubGet = await api("/api/v1/blog/gate1-published-renamed");
+
+check(
+  "Phase 2 Gate 1: staff-only draft ?preview=1 (404 pub/unauth -> 200 no-store staff), cover attach/clear syncs usages safely, and published slug rename enforces redirects:write & creates 301",
+  p2DraftCreate.status === 201 &&
+  p2DraftCreate.json?.meta_description === "Gate 1 SEO meta description override" &&
+  pubDraftHidden.status === 404 &&
+  unauthPreviewHidden.status === 404 &&
+  staffPreviewOk.status === 200 &&
+  staffPreviewOk.json?._draft_preview === true &&
+  previewCacheHeader.includes("no-store") &&
+  Number(attachedUsageRow.rows[0].c) === 1 &&
+  clearCoverRes.status === 200 &&
+  clearCoverRes.json?.cover_image === null &&
+  clearCoverRes.json?.slug === "gate1-draft-renamed" &&
+  Number(clearedUsageRow.rows[0].c) === 0 &&
+  sharedCoverStillAlive.status === 200 &&
+  cmPublishedRenameBlocked.status === 403 &&
+  adminPublishedRenameOk.status === 200 &&
+  adminPublishedRenameOk.json?.redirect_created?.targetPath === "/blog/gate1-published-renamed" &&
+  hasAuto301 &&
+  renamedPubGet.status === 200,
+  `create=${p2DraftCreate.status} pub=${pubDraftHidden.status} unauthPrev=${unauthPreviewHidden.status} staffPrev=${staffPreviewOk.status} clear=${clearCoverRes.status} cmBlk=${cmPublishedRenameBlocked.status} adminRename=${adminPublishedRenameOk.status} redir=${hasAuto301}`,
+);
 
 db.close();
 staticServer.close();

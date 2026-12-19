@@ -610,8 +610,9 @@ export const api = {
     return { results: cleanVisibleValue(res.results), count: res.count || res.results.length };
   },
 
-  getBlogPostDetail: async (slug: string): Promise<any | null> => {
-    const post = await request<any>(`/blog/${slug}/`);
+  getBlogPostDetail: async (slug: string, opts?: { preview?: boolean }): Promise<any | null> => {
+    const query = opts?.preview ? "?preview=1" : "";
+    const post = await request<any>(`/blog/${slug}/${query}`);
     return post ? cleanVisibleValue(post) : post;
   },
 
