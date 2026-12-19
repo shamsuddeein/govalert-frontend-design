@@ -2400,6 +2400,12 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       if (locationFilter) {
         filtered = filtered.filter((r) => locationMatches(locationFilter, r.locationState || r.portalLocationState, null, r.location));
       }
+      if (!statusFilter || statusFilter === "all") {
+        // Unconfirmed listings (likely/updating) are not open jobs and
+        // must not appear in the default list or inflate its total.
+        // Their direct page stays reachable with its warning.
+        filtered = filtered.filter((r) => ["verified", "closed"].includes(publicJobStatus(r)));
+      }
       if (statusFilter) {
         const today = lagosToday();
         const inDays = (iso: string | null, days: number) => {
@@ -2485,7 +2491,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         return diff >= 0 && diff <= days;
       };
       const counts = {
-        total: rows.length,
+        total: rows.filter((r) => ["verified", "closed"].includes(publicJobStatus(r))).length,
         open: rows.filter((r) => publicJobStatus(r) === "verified").length,
         closed: rows.filter((r) => publicJobStatus(r) === "closed").length,
         verified: rows.filter((r) => publicJobStatus(r) === "verified").length,

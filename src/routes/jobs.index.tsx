@@ -356,7 +356,7 @@ function JobsPage() {
       return true;
     });
     return {
-      openJobs: unique.filter((j) => !isJobClosed(j.status, j.closingDate)),
+      openJobs: unique.filter((j) => j.status === "verified" && !isJobClosed(j.status, j.closingDate)),
       closedJobs: unique.filter((j) => isJobClosed(j.status, j.closingDate)),
     };
   }, [jobs]);
@@ -567,7 +567,6 @@ function JobsPage() {
                 <option value="open">Open{counts ? ` (${counts.open})` : ""}</option>
                 <option value="new_opening">Newly added{counts ? ` (${counts.new_opening})` : ""}</option>
                 <option value="verified">Verified source{counts ? ` (${counts.verified})` : ""}</option>
-                <option value="likely">Check source{counts ? ` (${counts.likely})` : ""}</option>
                 <option value="closing_soon">Closing Soon{counts ? ` (${counts.closing_soon})` : ""}</option>
                 <option value="closed">Closed{counts ? ` (${counts.closed})` : ""}</option>
               </select>
