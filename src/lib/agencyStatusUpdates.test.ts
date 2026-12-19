@@ -46,8 +46,11 @@ describe("getAgencyStatusUpdate", () => {
     const update = getAgencyStatusUpdate("jamb");
     expect(update?.checkedDate).toBe("2026-12-19");
     expect(update?.applicationsOpen).toBe(true);
-    expect(update?.summary).toContain("Mock selection closes 20 Dec 2026");
-    expect(update?.summary).toContain("CAPS");
+    expect(update?.summary).toContain("not a JAMB staff job");
+    expect(update?.keyDates).toContainEqual(expect.objectContaining({ label: "Mock selection closes", value: "20 Dec 2026" }));
+    expect(update?.fees).toContainEqual({ label: "UTME without mock", value: "₦7,200" });
+    expect(update?.officialLinks?.map((l) => l.label)).toContain("efacility.jamb.gov.ng");
+    expect(update?.steps?.length).toBeGreaterThanOrEqual(4);
     expect(update?.officialPortalUrl).toBe("https://jamb.gov.ng");
     expect(update?.feeAnswer).toContain("₦7,200");
     expect(update?.coverImage).toContain("jamb-2027-utme");
