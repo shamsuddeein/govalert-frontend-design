@@ -23,6 +23,110 @@ export interface BlogPost {
 
 export const blogPosts: BlogPost[] = [
   {
+    slug: "inec-ad-hoc-staff-training-shortlist-status-2026",
+    title: "INEC ad-hoc staff training and shortlist: status checked 19 December 2026",
+    excerpt: "INECPRES registration is closed. Registered applicants can log in for their acknowledgement slip. We found no official INEC training timetable on 19 December 2026, so do not travel on a WhatsApp date.",
+    date: "19 December 2026",
+    published_date: "2026-12-19T09:05:00Z",
+    author: "Shamsuddeen Yusuf",
+    category: "recruitment",
+    category_display: "Recruitment Guides",
+    meta_description: "INEC ad-hoc staff shortlist and training status checked 19 December 2026. Registration closed on INECPRES. No official training timetable found. How to check safely.",
+    content: `Many applicants are searching for INEC ad-hoc staff shortlist and training dates. Here is the truth we checked on 19 December 2026.
+
+### Status today
+
+- The official INECPRES portal says registration is closed.
+- New applications are no longer being accepted.
+- Already registered applicants can log in to view their application or download their acknowledgement slip.
+- We found no official INEC training timetable or shortlist notice on the official INEC website on 19 December 2026.
+
+Some blogs are sharing proposed training dates. Proposed is not confirmed. Do not travel, and do not pay anybody, based on a date from WhatsApp or a blog.
+
+### What to do now
+
+1. Log in only at pres.inecnigeria.org, typed by yourself.
+2. Download and keep your acknowledgement slip.
+3. Keep the phone number and email you registered with active.
+4. Wait for INEC to publish training or shortlist information on inecnigeria.org or INECPRES.
+5. Sign up for a free INEC alert on RecruitmentAlert.
+
+### Warning
+
+INEC ad-hoc recruitment is free. Anybody asking for money for shortlist, training slot or posting is not helping you.`,
+  },
+  {
+    slug: "efcc-recruitment-shortlist-status-2026",
+    title: "EFCC recruitment shortlist: no official update yet, checked 19 December 2026",
+    excerpt: "EFCC said on 29 November 2026 it had made no statement, update or directive on the recruitment exercise and told applicants to disregard purported aptitude test schedules. Checked again 19 December 2026.",
+    date: "19 December 2026",
+    published_date: "2026-12-19T09:06:00Z",
+    author: "Shamsuddeen Yusuf",
+    category: "recruitment",
+    category_display: "Recruitment Guides",
+    meta_description: "EFCC recruitment shortlist status checked 19 December 2026. EFCC official statement says no update or aptitude test schedule. Do not pay.",
+    content: `If you applied for EFCC recruitment and you are waiting for shortlist or aptitude test date, read this first.
+
+### Official status
+
+On 29 November 2026, EFCC published a press statement titled No Update on EFCC Recruitment Exercise. EFCC said it had not made any statement, update or directive to applicants on the exercise.
+
+EFCC told the public to disregard online information about a purported aptitude test schedule.
+
+We checked EFCC official news again on 19 December 2026. We found no newer EFCC recruitment shortlist or test notice.
+
+### What this means
+
+- No official shortlist date has been announced by EFCC.
+- No official aptitude test date has been announced by EFCC.
+- A viral date is not an EFCC date.
+
+### What to do now
+
+1. Check only efcc.gov.ng and the official EFCC recruitment portal.
+2. Keep your application details and registered email safe.
+3. Do not pay anybody. EFCC said it does not charge any fee or make any demand on applicants regarding job offers.
+4. Sign up for a free EFCC alert on RecruitmentAlert.
+
+When EFCC publishes a real update, with official date and instructions, we will publish it here.`,
+  },
+  {
+    slug: "police-constables-training-date-status-2026",
+    title: "Police constables training date: no official date yet, checked 19 December 2026",
+    excerpt: "50,000 police constables were selected in the last exercise, but we found no official training start date on PSC news on 19 December 2026. Do not report on a fake notice.",
+    date: "19 December 2026",
+    published_date: "2026-12-19T09:07:00Z",
+    author: "Shamsuddeen Yusuf",
+    category: "recruitment",
+    category_display: "Recruitment Guides",
+    meta_description: "Nigeria Police constables training date status checked 19 December 2026. No official PSC training date found. Official portal and fake notice warning.",
+    content: `Successful police constable candidates are asking one question: when will training start?
+
+Here is what we checked on 19 December 2026.
+
+### Status today
+
+- The Police Service Commission recruited 50,000 constables in the last exercise.
+- The application portal was npfapplication.psc.gov.ng.
+- Applications closed on 8 February 2026 after extension.
+- We checked PSC official news on 19 December 2026 and found no official training start date notice.
+
+That means any training reporting date you see on WhatsApp, Facebook or a blog is not confirmed until PSC or Nigeria Police Force publishes it officially.
+
+### What to do now
+
+1. Keep your call-up or success documents, NIN slip and certificates together.
+2. Keep the phone number and email you applied with active.
+3. Check only psc.gov.ng and npf.gov.ng for training notice.
+4. Do not travel to any police college on a forwarded notice.
+5. Sign up for a free Police alert on RecruitmentAlert.
+
+### Warning
+
+Police recruitment is free. Do not pay for training slot, posting or call-up letter.`,
+  },
+
+  {
     slug: "nnpc-akk-training-2027-not-verified-yet",
     title: "NNPC AKK Training 2027: what we know, what is not verified yet",
     excerpt: "A flyer claims NNPC AKK training for HND and degree holders closes 15 January 2027. We checked NNPC and NCDMB official websites on 19 December 2026 and found no notice. Do not pay, and do not send your NIN or bank details.",
