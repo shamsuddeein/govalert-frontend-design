@@ -26,6 +26,10 @@ export interface AgencyStatusUpdate {
   // recruitment intent: the template uses these instead of the
   // generic recruitment title, headings and duplicate FAQs.
   candidateHub?: boolean;
+  candidateAlertHeading?: string;
+  candidateAlertText?: string;
+  portalSafetyText?: string;
+  closingSafetyText?: string;
   seoTitle?: string;
   seoDescription?: string;
   guideLinks?: { slug: string; label: string }[];
@@ -51,6 +55,10 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
     warning: "RecruitmentAlert is not NYSC. Do not pay anybody for mobilisation, preferred posting, relocation or call-up letter. Never register by proxy and never send your portal password to an agent.",
     nextStep: "Next step: verify your senate list details with your institution now, prepare email, phone and passport photo, then register only when the official portal shows an open batch.",
     candidateHub: true,
+    candidateAlertHeading: "NYSC registration is closed right now",
+    candidateAlertText: "Join Telegram for NYSC mobilisation, senate list, call-up letter and camp updates, and save NYSC below.",
+    portalSafetyText: "Use nysc.gov.ng for official news and timetable, and portal.nysc.org.ng for registration and dashboard. Ignore any other NYSC link shared on WhatsApp.",
+    closingSafetyText: "No batch is open right now, checked 20 Dec 2026. Verify your senate list details and wait for the official portal to show the next batch.",
     seoTitle: "NYSC Portal: Registration, Mobilisation, Call-Up Letter & Exemption | RecruitmentAlert",
     seoDescription: "NYSC portal guide for corps members: registration status, senate list, call-up letter, exemption and exclusion, relocation, orientation camp, PPA and certificate. Checked 20 Dec 2026.",
     statusHeading: "NYSC portal status: mobilisation and registration",
@@ -117,6 +125,10 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
     nextStep: "Next step: if you want the mock, finish registration and mock selection by 20 Dec 2026. Otherwise buy the correct e-PIN before 15 Jan and complete CBT registration by 17 Jan 2027.",
     applicationsOpen: true,
     candidateHub: true,
+    candidateAlertHeading: "JAMB UTME registration is open",
+    candidateAlertText: "Join Telegram for candidate updates on registration, CAPS, admission and result, and save JAMB below.",
+    portalSafetyText: "Use prereg.jamb.gov.ng to start pre-registration and efacility.jamb.gov.ng for CAPS. Ignore any other JAMB link shared on WhatsApp.",
+    closingSafetyText: "Mock selection closes 20 Dec 2026, e-PIN sales close 15 Jan 2027 and registration closes 17 Jan 2027. Finish at an accredited CBT centre.",
     seoTitle: "JAMB Portal 2027: UTME Registration, CAPS, Profile Code & Result | RecruitmentAlert",
     seoDescription: "JAMB portal guide for candidates: 2027 UTME registration dates and fees, profile code, e-PIN, CAPS admission status, change of course, Direct Entry, mock and result checking. Checked 19 Dec 2026.",
     statusHeading: "JAMB portal status: UTME and CAPS",

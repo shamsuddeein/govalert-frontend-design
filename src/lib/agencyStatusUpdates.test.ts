@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getAgencyStatusUpdate, getRelatedAgencyStatusLinks } from "./agencyStatusUpdates";
+import { blogPosts } from "./blogData";
 
 describe("getAgencyStatusUpdate", () => {
   it("returns the checked EFCC status update", () => {
@@ -66,6 +67,34 @@ describe("getAgencyStatusUpdate", () => {
     const questions = update?.faqs.map((f) => f.question) ?? [];
     expect(new Set(questions).size).toBe(questions.length);
     expect(questions.join(" ")).not.toContain("recruitment");
+  });
+
+  it("returns NYSC portal status with blog guide slugs, official FAQ and no JAMB candidate copy", () => {
+    const update = getAgencyStatusUpdate("nysc");
+    expect(update?.candidateHub).toBe(true);
+    expect(update?.applicationsOpen).toBeFalsy();
+    expect(update?.guideLinks?.map((guide) => guide.slug)).toEqual([
+      "nysc-portal-registration-mobilisation-guide",
+      "nysc-senate-list-call-up-letter-how-to-check",
+      "nysc-exemption-exclusion-certificate-who-qualifies",
+      "nysc-relocation-redeployment-marital-health-grounds",
+      "nysc-orientation-camp-ppa-certificate-guide",
+    ]);
+    const blogSlugs = new Set(blogPosts.map((post) => post.slug));
+    for (const guide of update?.guideLinks ?? []) {
+      expect(blogSlugs.has(guide.slug)).toBe(true);
+    }
+    expect(update?.officialLinks).toContainEqual(
+      expect.objectContaining({ label: "NYSC FAQ", url: "https://www.nysc.gov.ng/faq.html" }),
+    );
+    const candidateCopy = [
+      update?.candidateAlertHeading,
+      update?.candidateAlertText,
+      update?.portalSafetyText,
+      update?.closingSafetyText,
+    ].join(" ");
+    expect(candidateCopy).toContain("NYSC");
+    expect(candidateCopy).not.toMatch(/JAMB|UTME|CAPS|e-PIN|CBT/);
   });
 
   it("marks NDA applications open with the checked fee, not free", () => {
