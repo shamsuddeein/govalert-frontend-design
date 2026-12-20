@@ -844,6 +844,52 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
       { question: "Has the FUEK shortlist come out?", answer: "No shortlist date is stated in the checked advert. Watch RecruitmentAlert alerts and official notices." },
     ],
   },
+  "kaduna-subeb": {
+    checkedDate: "2026-12-20",
+    checkedLabel: "Checked 20 Dec 2026",
+    headline: "Kaduna SUBEB recruitment opens Monday 21 Dec 2026, closes Sunday 3 Jan 2027.",
+    summary: "Kaduna State Universal Basic Education Board (Kaduna SUBEB) recruitment opens Monday 21 December 2026 at 12:00 a.m. and closes Sunday 3 January 2027 at 11:59 p.m. (14-day window). Vacancies cover Assistant Education Officer (GL07, NCE), Education Officer II (GL08, B.Ed. + NYSC) and Education Officer I (GL09, M.Ed. + NYSC). Applicants across all three grades must be 40 years of age or below and computer literate.",
+    lastExercise: "Checked 20 Dec 2026: portal opens 21 Dec 2026 at 12:00 a.m. and closes 3 Jan 2027 at 11:59 p.m. Age limit is 40 years or below for all grades (GL07, GL08 and GL09).",
+    officialPortalLabel: "portal.subeb.kdsg.gov.ng",
+    officialPortalUrl: "https://portal.subeb.kdsg.gov.ng",
+    howToCheck: "Wait for Monday 21 December 2026 at 12:00 a.m., then apply only at portal.subeb.kdsg.gov.ng. Prepare NCE (GL07), B.Ed. + NYSC (GL08) or M.Ed. + NYSC (GL09), TRCN (advantage), evidence of computer literacy, valid ID, phone number and email.",
+    warning: "Application is free. Do not pay anybody for a slot, form, shortlist or posting. Do not apply on any other website before Monday 21 December 2026.",
+    nextStep: "Next step: prepare your NCE, B.Ed. or M.Ed., NYSC certificate (GL08/GL09), TRCN certificate if you have it, computer literacy evidence and ID now, then apply on portal.subeb.kdsg.gov.ng when it opens 21 Dec 2026.",
+    seoTitle: "Kaduna SUBEB Recruitment 2026 Portal: Opens 21 Dec, Closes 3 Jan 2027 | RecruitmentAlert",
+    seoDescription: "Kaduna SUBEB recruitment 2026 opens Monday 21 December 2026 and closes Sunday 3 January 2027. Age limit 40 or below for GL07, GL08 and GL09. Requirements and official portal: portal.subeb.kdsg.gov.ng.",
+    coverImage: "/blog/kaduna-subeb-recruitment-2026-opens-21-december.svg",
+    coverAlt: "Nigerian teachers preparing documents for Kaduna SUBEB 2026 recruitment",
+    keyDates: [
+      { label: "Portal opens", value: "21 Dec 2026", note: "Monday at 12:00 a.m." },
+      { label: "Portal closes", value: "3 Jan 2027", note: "Sunday at 11:59 p.m." },
+      { label: "Application window", value: "14 days", note: "21 Dec 2026 to 3 Jan 2027" },
+      { label: "Age limit (all grades)", value: "40 or below", note: "GL07, GL08 and GL09" },
+    ],
+    fees: [
+      { label: "Application form", value: "Free" },
+      { label: "TRCN certificate", value: "Advantage only" },
+      { label: "Agent / paid slot", value: "Scam — do not pay" },
+    ],
+    officialLinks: [
+      { label: "portal.subeb.kdsg.gov.ng", url: "https://portal.subeb.kdsg.gov.ng", note: "Official Kaduna SUBEB recruitment portal" },
+    ],
+    steps: [
+      "Confirm you are 40 years of age or below and computer literate (applies to GL07, GL08 and GL09).",
+      "Prepare NCE (GL07), B.Ed. + NYSC (GL08) or M.Ed. + NYSC (GL09), plus TRCN if you have it.",
+      "Prepare evidence of computer literacy, valid means of identification, active phone number and email address.",
+      "Open portal.subeb.kdsg.gov.ng when it opens on Monday 21 December 2026 and apply directly before Sunday 3 January 2027.",
+    ],
+    guideLinks: [
+      { slug: "kaduna-subeb-recruitment-2026-opens-21-december", label: "Kaduna SUBEB recruitment 2026: opens 21 Dec, closes 3 Jan (full requirements)" },
+      { slug: "documents-to-prepare-before-government-recruitment", label: "Documents to prepare before government recruitment" },
+    ],
+    faqs: [
+      { question: "When does Kaduna SUBEB recruitment open and close?", answer: "The official portal (portal.subeb.kdsg.gov.ng) opens Monday 21 December 2026 at 12:00 a.m. and closes Sunday 3 January 2027 at 11:59 p.m. (14 days)." },
+      { question: "What is the Kaduna SUBEB recruitment age limit?", answer: "Applicants must be 40 years of age or below across all three grades: Assistant Education Officer (GL07), Education Officer II (GL08) and Education Officer I (GL09)." },
+      { question: "What qualifications do GL07, GL08 and GL09 require?", answer: "Assistant Education Officer (GL07) requires NCE; Education Officer II (GL08) requires B.Ed. and NYSC discharge certificate; Education Officer I (GL09) requires M.Ed. and NYSC discharge certificate. All grades require computer literacy, and TRCN is an added advantage." },
+      { question: "What is the official Kaduna SUBEB portal and is it free?", answer: "Apply only on https://portal.subeb.kdsg.gov.ng once it opens on 21 December 2026. Application is free; never pay anybody for a form, slot or shortlist." },
+    ],
+  },
 };
 
 export function getAgencyStatusUpdate(slug: string | null | undefined): AgencyStatusUpdate | null {
@@ -882,10 +928,11 @@ const RELATED_STATUS_SLUGS: Record<string, string[]> = {
   cbn: ["nnpc", "fcsc", "nimc"],
   unizik: ["mouau", "fuek", "ogunteach", "asceta"],
   mouau: ["unizik", "fuek", "ogunteach", "asceta"],
-  ogunteach: ["unizik", "mouau", "fuek", "asceta"],
+  ogunteach: ["kaduna-subeb", "unizik", "mouau", "fuek", "asceta"],
+  "kaduna-subeb": ["ogunteach", "unizik", "mouau", "fuek"],
   asceta: ["unizik", "mouau", "fuek", "ogunteach"],
-  fuek: ["unizik", "mouau", "ogunteach", "asceta"],
-  adsphcda: ["unizik", "mouau", "ogunteach", "fuek"],
+  fuek: ["unizik", "mouau", "ogunteach", "kaduna-subeb"],
+  adsphcda: ["kaduna-subeb", "unizik", "mouau", "ogunteach", "fuek"],
 };
 
 const STATUS_LINK_LABELS: Record<string, string> = {
@@ -925,7 +972,17 @@ const STATUS_LINK_LABELS: Record<string, string> = {
   asceta: "Abia State College of Education (Technical), Arochukwu (ASCETA)",
   fuek: "Federal University of Education, Kontagora (FUEK)",
   adsphcda: "Adamawa State Primary Health Care Development Agency (ADSPHCDA)",
+  "kaduna-subeb": "Kaduna State Universal Basic Education Board (Kaduna SUBEB)",
 };
+
+export const AGENCY_STATUS_UPDATE_ENTRIES: Readonly<Record<string, AgencyStatusUpdate>> =
+  AGENCY_STATUS_UPDATES;
+
+export const RELATED_AGENCY_STATUS_SLUGS: Readonly<Record<string, string[]>> =
+  RELATED_STATUS_SLUGS;
+
+export const AGENCY_STATUS_LINK_LABELS: Readonly<Record<string, string>> =
+  STATUS_LINK_LABELS;
 
 export function getRelatedAgencyStatusLinks(
   slug: string | null | undefined,

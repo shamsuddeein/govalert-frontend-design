@@ -17,6 +17,7 @@ import { safeFormatDate } from "../lib/formatDate";
 import { AccessibleModal } from "../components/AccessibleModal";
 import { ConfirmDialog } from "../components/admin/ConfirmDialog";
 import { ContentHistoryModal } from "../components/admin/ContentHistoryModal";
+import { StatusHubsPanel } from "../components/admin/StatusHubsPanel";
 import { StepUpModal } from "../components/admin/StepUpModal";
 import { ImageUpload } from "../components/admin/ImageUpload";
 import {
@@ -54,6 +55,7 @@ const AGENCY_CATEGORIES = [
 
 function AdminAgenciesComponent() {
   const [agencies, setAgencies] = useState<AdminAgency[]>([]);
+  const [activeTab, setActiveTab] = useState<"agencies" | "status_hubs">("agencies");
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
@@ -228,6 +230,36 @@ function AdminAgenciesComponent() {
         </div>
       </div>
 
+      {/* Section Tabs: Agencies vs Checked Status Hubs */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
+        <button
+          type="button"
+          onClick={() => setActiveTab("agencies")}
+          className={`px-3.5 py-2 rounded-[6px] text-xs font-semibold border cursor-pointer transition-colors ${
+            activeTab === "agencies"
+              ? "bg-primary text-primary-foreground border-primary"
+              : "bg-card text-muted-foreground border-border hover:text-foreground"
+          }`}
+        >
+          Agencies ({agencies.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("status_hubs")}
+          className={`px-3.5 py-2 rounded-[6px] text-xs font-semibold border cursor-pointer transition-colors ${
+            activeTab === "status_hubs"
+              ? "bg-primary text-primary-foreground border-primary"
+              : "bg-card text-muted-foreground border-border hover:text-foreground"
+          }`}
+        >
+          Status &amp; Candidate Hubs
+        </button>
+      </div>
+
+      {activeTab === "status_hubs" ? (
+        <StatusHubsPanel agencies={agencies} />
+      ) : (
+      <>
       {/* Independent Domain Verification Queue */}
       {(showDomainQueue || verificationCounts.pending > 0) && (
         <section className="bg-card border border-border rounded-[8px] p-4 space-y-3">
@@ -636,6 +668,8 @@ function AdminAgenciesComponent() {
           onClose={() => setHistoryAgency(null)}
           onRestored={() => void loadAgencies()}
         />
+      )}
+      </>
       )}
     </div>
   );

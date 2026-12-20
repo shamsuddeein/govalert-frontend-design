@@ -1,5 +1,5 @@
 import { eq, desc } from "drizzle-orm";
-import { db, agencies, alerts, blogPosts } from "../db/index";
+import { db, agencies, agencyStatusHubs, alerts, blogPosts } from "../db/index";
 import { BLOG_SLUG_REDIRECTS } from "../src/lib/permanent-redirects";
 import { redirectManager } from "./redirects-instance";
 import { jobSlug } from "../src/lib/jobSlug";
@@ -90,7 +90,7 @@ export async function handleSitemapRequest(): Promise<Response> {
     { loc: "/terms", lastmod: STATIC_LASTMOD, changefreq: "yearly", priority: "0.3" },
   ];
 
-  const [jobRows, agencyRows, postRows] = await Promise.all([
+  const [jobRows, agencyRows, statusHubRows, postRows] = await Promise.all([
     db
       .select({
         id: alerts.id,
@@ -110,6 +110,14 @@ export async function handleSitemapRequest(): Promise<Response> {
       .where(eq(agencies.isActive, true)),
     db
       .select({
+        agencySlug: agencyStatusHubs.agencySlug,
+        checkedDate: agencyStatusHubs.checkedDate,
+      })
+      .from(agencyStatusHubs)
+      .where(eq(agencyStatusHubs.isActive, true))
+      .catch(() => [] as Array<{ agencySlug: string; checkedDate: string }>),
+    db
+      .select({
         slug: blogPosts.slug,
         updatedAt: blogPosts.updatedAt,
         publishedDate: blogPosts.publishedDate,
@@ -119,6 +127,15 @@ export async function handleSitemapRequest(): Promise<Response> {
       .where(eq(blogPosts.isPublished, true))
       .orderBy(desc(blogPosts.createdAt)),
   ]);
+
+  const hubCheckedDateBySlug = new Map<string, string>();
+  for (const h of statusHubRows) {
+    const slugKey = String(h.agencySlug || "").trim().toLowerCase();
+    const checked = String(h.checkedDate || "").trim();
+    if (slugKey && checked) {
+      hubCheckedDateBySlug.set(slugKey, checked);
+    }
+  }
 
   for (const job of jobRows) {
     // Expired jobs leave the sitemap (the page stays up, labelled
@@ -160,7 +177,9 @@ export async function handleSitemapRequest(): Promise<Response> {
     // updatedAt can be months older than the real page change
     // (22 status pages checked 2026-12-15 still showed July 2026).
     // Floor lastmod at the checked date; a later DB update wins.
-    const checkedDate = getAgencyStatusUpdate(agency.slug)?.checkedDate;
+    const checkedDate =
+      hubCheckedDateBySlug.get(agency.slug.toLowerCase()) ||
+      getAgencyStatusUpdate(agency.slug)?.checkedDate;
     const dbLastmod = flooredLastmod(agency.slug, agency.updatedAt, today);
     urls.push({
       loc: `/agencies/${agency.slug}`,

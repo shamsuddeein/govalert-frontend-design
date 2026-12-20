@@ -206,16 +206,26 @@ function AgencyProfilePage() {
     (agency.slug || "").toLowerCase() === "nigerian-breweries" ||
     advertStatesApplicationFree(agency.description);
 
-  const statusUpdate = !isRecruiting ? getAgencyStatusUpdate(agency.slug) : null;
+  const resolvedStatusHub =
+    agency.status_hub !== undefined && agency.status_hub !== null
+      ? agency.status_hub
+      : agency.status_hub_disabled
+        ? null
+        : getAgencyStatusUpdate(agency.slug);
+  const statusUpdate = !isRecruiting ? resolvedStatusHub : null;
 
   // A checked status update carries the portal we verified; it wins
   // over the database portal_url in every generic template line, so
   // the page never names two different official portals (Customs:
   // checked customs.gov.ng vs stored updates.customs.gov.ng).
-  const effectivePortalUrl = statusUpdate?.officialPortalUrl ?? safePortalUrl;
-  const effectivePortalHostname = statusUpdate?.officialPortalLabel ?? portalHostname;
+  const effectivePortalUrl = statusUpdate?.officialPortalUrl || safePortalUrl;
+  const effectivePortalHostname = statusUpdate?.officialPortalLabel || portalHostname;
   const applicationsOpen = Boolean(statusUpdate?.applicationsOpen);
-  const relatedStatusLinks = statusUpdate ? getRelatedAgencyStatusLinks(agency.slug) : [];
+  const relatedStatusLinks = statusUpdate
+    ? agency.related_status_links !== undefined
+      ? agency.related_status_links
+      : getRelatedAgencyStatusLinks(agency.slug)
+    : [];
 
   const statusAnswer = statusUpdate
     ? statusUpdate.summary

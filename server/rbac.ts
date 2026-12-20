@@ -314,6 +314,9 @@ export function resolveAdminRoutePermission(
   if (/^\/api\/v1\/admin\/content-versions\/agency\/\d+\/restore$/.test(pathname) && m === "POST") {
     return "agencies:write";
   }
+  if (/^\/api\/v1\/admin\/content-versions\/agency_status_hub\/\d+\/restore$/.test(pathname) && m === "POST") {
+    return "agencies:write";
+  }
 
   // Analytics & System Health & Content Audit
   if (pathname === "/api/v1/admin/analytics" && m === "GET") return "analytics:read";
@@ -345,6 +348,11 @@ export function resolveAdminRoutePermission(
   if (pathname === "/api/v1/admin/agencies" && m === "POST") return "agencies:write";
   if (/^\/api\/v1\/admin\/agencies\/\d+$/.test(pathname) && m === "PATCH") return "agencies:write";
   if (/^\/api\/v1\/admin\/agencies\/\d+$/.test(pathname) && m === "DELETE") return "agencies:delete";
+  if (pathname === "/api/v1/admin/status-hubs" && m === "GET") return "agencies:read";
+  if (/^\/api\/v1\/admin\/status-hubs\/\d+$/.test(pathname) && m === "GET") return "agencies:read";
+  if (pathname === "/api/v1/admin/status-hubs" && m === "POST") return "agencies:write";
+  if (/^\/api\/v1\/admin\/status-hubs\/\d+$/.test(pathname) && m === "PATCH") return "agencies:write";
+  if (/^\/api\/v1\/admin\/status-hubs\/\d+$/.test(pathname) && m === "DELETE") return "agencies:delete";
   if (pathname === "/api/v1/admin/domain-verifications" && m === "GET") return "domains:read";
   if (/^\/api\/v1\/admin\/agencies\/\d+\/domains$/.test(pathname) && m === "POST") return "domains:submit";
   if (/^\/api\/v1\/admin\/domain-verifications\/\d+\/review$/.test(pathname) && m === "POST") {

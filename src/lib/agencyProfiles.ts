@@ -81,6 +81,7 @@ const AGENCY_PROFILES: Record<string, string> = {
   fpe: "Federal polytechnic in Ede, Osun State. Recruits lecturers, technologists, instructors and non-teaching staff.",
   asceta: "Abia State government college of education (technical) in Arochukwu. Recruits lecturers, instructors, librarians and non-teaching staff.",
   ogunteach: "Ogun State teaching internship in public schools. Internship, not permanent appointment.",
+  "kaduna-subeb": "Manages public primary and basic education schools across Kaduna State. Recruits Assistant Education Officers (GL07), Education Officers II (GL08) and Education Officers I (GL09).",
 
   // Teaching & Specialist Hospitals
   uduth: "Federal teaching hospital in Sokoto State. Recruits resident doctors, medical officers, nurses, pharmacists, radiographers and allied health staff.",

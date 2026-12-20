@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { db, client, agencies, portals, alerts, blogPosts, auditLogs, keywordSubscriptions, snapshots, recruitmentEvents } from "../db/index";
+import { db, client, agencies, agencyStatusHubs, portals, alerts, blogPosts, auditLogs, keywordSubscriptions, snapshots, recruitmentEvents } from "../db/index";
 import { eq, desc, asc, like, and, sql, or } from "drizzle-orm";
 import { bot, broadcastAlert , broadcastMessage} from "./telegram";
 import { jobSlug } from "../src/lib/jobSlug";
@@ -12,6 +12,10 @@ import {
   agencyLogoIsWide,
   agencyLogoNeedsDarkChip,
 } from "../src/lib/agencyLogos";
+import {
+  AGENCY_STATUS_LINK_LABELS,
+  getAgencyStatusUpdate,
+} from "../src/lib/agencyStatusUpdates";
 import { blogPosts as staticBlogPosts } from "../src/lib/blogData";
 import { structuredJobDescriptions } from "../src/lib/jobStructuredContent";
 import { isRegistrationPaused } from "../src/lib/pausedRegistration";
@@ -100,6 +104,7 @@ import {
 } from "./staff-invitations";
 import {
   ensureContentMigrated,
+  ensureContentSchema,
   extractRasterFromSvgWrapper,
   getMedia,
   mediaStorage,
@@ -145,6 +150,7 @@ import {
   restoreContentVersion,
   sanitizeForAuditJson,
   snapshotAgencyRecord,
+  snapshotAgencyStatusHubRecord,
   snapshotAlertRecord,
   snapshotBlogRecord,
   type AuditDiffPayload,
@@ -733,6 +739,386 @@ function normalizePortalStatus(p?: { status?: string | null; healthStatus?: stri
   return "unknown";
 }
 
+function safeStatusJsonArray<T = unknown>(raw: unknown): T[] {
+  if (Array.isArray(raw)) return raw as T[];
+  const s = String(raw || "").trim();
+  if (!s) return [];
+  try {
+    const parsed = JSON.parse(s);
+    return Array.isArray(parsed) ? (parsed as T[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function mapDbStatusHubRowToPublic(row: Record<string, unknown>) {
+  return {
+    checkedDate: String(row.checked_date ?? row.checkedDate ?? ""),
+    checkedLabel: String(row.checked_label ?? row.checkedLabel ?? ""),
+    headline: String(row.headline || ""),
+    summary: String(row.summary || ""),
+    lastExercise: String(row.last_exercise ?? row.lastExercise ?? ""),
+    officialPortalLabel: String(row.official_portal_label ?? row.officialPortalLabel ?? ""),
+    officialPortalUrl: String(row.official_portal_url ?? row.officialPortalUrl ?? ""),
+    howToCheck: String(row.how_to_check ?? row.howToCheck ?? ""),
+    warning: String(row.warning || ""),
+    nextStep: String(row.next_step ?? row.nextStep ?? ""),
+    applicationsOpen:
+      row.applications_open !== undefined
+        ? Boolean(row.applications_open)
+        : Boolean(row.applicationsOpen ?? false),
+    feeAnswer: (row.fee_answer ?? row.feeAnswer) ? String(row.fee_answer ?? row.feeAnswer) : undefined,
+    statusHeading: (row.status_heading ?? row.statusHeading) ? String(row.status_heading ?? row.statusHeading) : undefined,
+    candidateHub:
+      row.candidate_hub !== undefined
+        ? Boolean(row.candidate_hub)
+        : Boolean(row.candidateHub ?? false),
+    candidateAlertHeading:
+      (row.candidate_alert_heading ?? row.candidateAlertHeading)
+        ? String(row.candidate_alert_heading ?? row.candidateAlertHeading)
+        : undefined,
+    candidateAlertText:
+      (row.candidate_alert_text ?? row.candidateAlertText)
+        ? String(row.candidate_alert_text ?? row.candidateAlertText)
+        : undefined,
+    portalSafetyText:
+      (row.portal_safety_text ?? row.portalSafetyText)
+        ? String(row.portal_safety_text ?? row.portalSafetyText)
+        : undefined,
+    closingSafetyText:
+      (row.closing_safety_text ?? row.closingSafetyText)
+        ? String(row.closing_safety_text ?? row.closingSafetyText)
+        : undefined,
+    seoTitle: (row.seo_title ?? row.seoTitle) ? String(row.seo_title ?? row.seoTitle) : undefined,
+    seoDescription:
+      (row.seo_description ?? row.seoDescription)
+        ? String(row.seo_description ?? row.seoDescription)
+        : undefined,
+    guideLinks: safeStatusJsonArray<{ slug: string; label: string }>(
+      row.guide_links ?? row.guide_links_json ?? row.guideLinksJson,
+    ),
+    keyDates: safeStatusJsonArray<{ label: string; value: string; note?: string }>(
+      row.key_dates ?? row.key_dates_json ?? row.keyDatesJson,
+    ),
+    fees: safeStatusJsonArray<{ label: string; value: string }>(
+      row.fees ?? row.fees_json ?? row.feesJson,
+    ),
+    officialLinks: safeStatusJsonArray<{ label: string; url: string; note: string }>(
+      row.official_links ?? row.official_links_json ?? row.officialLinksJson,
+    ),
+    steps: safeStatusJsonArray<string>(row.steps ?? row.steps_json ?? row.stepsJson),
+    coverImage: (row.cover_image ?? row.coverImage) ? String(row.cover_image ?? row.coverImage) : undefined,
+    coverAlt: (row.cover_alt ?? row.coverAlt) ? String(row.cover_alt ?? row.coverAlt) : undefined,
+    faqs: safeStatusJsonArray<{ question: string; answer: string }>(
+      row.faqs ?? row.faqs_json ?? row.faqsJson,
+    ),
+    relatedSlugs: safeStatusJsonArray<string>(
+      row.related_slugs ?? row.related_slugs_json ?? row.relatedSlugsJson,
+    ),
+  };
+}
+
+function mapDbStatusHubRowToAdmin(row: Record<string, unknown>) {
+  const base = mapDbStatusHubRowToPublic(row);
+  return {
+    id: Number(row.id),
+    agency_id: row.agency_id != null ? Number(row.agency_id) : null,
+    agency_name: row.agency_name ? String(row.agency_name) : "",
+    agency_acronym: row.agency_acronym ? String(row.agency_acronym) : "",
+    agency_slug: String(row.agency_slug || ""),
+    checked_date: base.checkedDate,
+    checked_label: base.checkedLabel,
+    headline: base.headline,
+    summary: base.summary,
+    last_exercise: base.lastExercise,
+    official_portal_label: base.officialPortalLabel,
+    official_portal_url: base.officialPortalUrl,
+    how_to_check: base.howToCheck,
+    warning: base.warning,
+    next_step: base.nextStep,
+    applications_open: base.applicationsOpen,
+    fee_answer: base.feeAnswer || "",
+    status_heading: base.statusHeading || "",
+    candidate_hub: base.candidateHub,
+    candidate_alert_heading: base.candidateAlertHeading || "",
+    candidate_alert_text: base.candidateAlertText || "",
+    portal_safety_text: base.portalSafetyText || "",
+    closing_safety_text: base.closingSafetyText || "",
+    seo_title: base.seoTitle || "",
+    seo_description: base.seoDescription || "",
+    guide_links: base.guideLinks,
+    key_dates: base.keyDates,
+    fees: base.fees,
+    official_links: base.officialLinks,
+    steps: base.steps,
+    cover_image: base.coverImage || "",
+    cover_alt: base.coverAlt || "",
+    faqs: base.faqs,
+    related_slugs: base.relatedSlugs,
+    is_active: row.is_active !== undefined ? Boolean(row.is_active) : true,
+    updated_by: String(row.updated_by || "System"),
+    created_at: String(row.created_at || ""),
+    updated_at: String(row.updated_at || ""),
+  };
+}
+
+function isValidIsoCalendarDate(raw: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return false;
+  const [y, m, d] = raw.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() + 1 === m && dt.getUTCDate() === d;
+}
+
+function normalizeAndValidateStatusHubInput(
+  body: Record<string, unknown>,
+  existing?: Record<string, unknown> | null,
+): { ok: true; data: Record<string, unknown> } | { ok: false; error: string } {
+  const isCreate = !existing;
+  const rawSlug =
+    body.agency_slug !== undefined
+      ? slugifyClean(String(body.agency_slug || "").trim())
+      : existing
+        ? String(existing.agency_slug || "").trim().toLowerCase()
+        : "";
+  if (!rawSlug || !VALID_SLUG_RE.test(rawSlug)) {
+    return { ok: false, error: "agency_slug must use lowercase letters, numbers, and hyphens only." };
+  }
+
+  const checkedDate =
+    body.checked_date !== undefined
+      ? String(body.checked_date || "").trim()
+      : String(existing?.checked_date || "");
+  if (!checkedDate || !isValidIsoCalendarDate(checkedDate)) {
+    return { ok: false, error: "checked_date must be a valid YYYY-MM-DD date." };
+  }
+
+  const checkedLabel =
+    body.checked_label !== undefined
+      ? String(body.checked_label || "").trim()
+      : String(existing?.checked_label || "");
+  if (!checkedLabel) return { ok: false, error: "checked_label is required." };
+
+  const headline =
+    body.headline !== undefined
+      ? String(body.headline || "").trim()
+      : String(existing?.headline || "");
+  if (!headline) return { ok: false, error: "headline is required." };
+
+  const summary =
+    body.summary !== undefined
+      ? String(body.summary || "").trim()
+      : String(existing?.summary || "");
+  if (!summary) return { ok: false, error: "summary is required." };
+
+  const lastExercise =
+    body.last_exercise !== undefined
+      ? String(body.last_exercise || "").trim()
+      : String(existing?.last_exercise || "");
+  const officialPortalLabel =
+    body.official_portal_label !== undefined
+      ? String(body.official_portal_label || "").trim()
+      : String(existing?.official_portal_label || "");
+  const officialPortalUrl =
+    body.official_portal_url !== undefined
+      ? String(body.official_portal_url || "").trim()
+      : String(existing?.official_portal_url || "");
+  if (officialPortalUrl && !isSafeExternalHttpUrl(officialPortalUrl)) {
+    return { ok: false, error: "official_portal_url must be a valid http(s) URL." };
+  }
+
+  const howToCheck =
+    body.how_to_check !== undefined
+      ? String(body.how_to_check || "").trim()
+      : String(existing?.how_to_check || "");
+  const warning =
+    body.warning !== undefined
+      ? String(body.warning || "").trim()
+      : String(existing?.warning || "");
+  const nextStep =
+    body.next_step !== undefined
+      ? String(body.next_step || "").trim()
+      : String(existing?.next_step || "");
+
+  const applicationsOpen =
+    body.applications_open !== undefined
+      ? Boolean(body.applications_open)
+      : existing
+        ? Boolean(existing.applications_open)
+        : false;
+  const candidateHub =
+    body.candidate_hub !== undefined
+      ? Boolean(body.candidate_hub)
+      : existing
+        ? Boolean(existing.candidate_hub)
+        : false;
+  const isActive =
+    body.is_active !== undefined
+      ? Boolean(body.is_active)
+      : existing
+        ? Boolean(existing.is_active)
+        : true;
+
+  const optText = (key: string, prevKey: string): string | null => {
+    if (body[key] !== undefined) {
+      const s = String(body[key] ?? "").trim();
+      return s || null;
+    }
+    if (existing && existing[prevKey] != null) {
+      const s = String(existing[prevKey]).trim();
+      return s || null;
+    }
+    return null;
+  };
+
+  const coverImage = optText("cover_image", "cover_image");
+  if (coverImage && !isSafeImageRef(coverImage)) {
+    return { ok: false, error: "Invalid cover_image URL." };
+  }
+
+  const parseArrayField = (key: string, fallbackJson: unknown): unknown[] | null => {
+    if (body[key] === undefined) {
+      return isCreate ? [] : safeStatusJsonArray(fallbackJson);
+    }
+    if (Array.isArray(body[key])) return body[key] as unknown[];
+    if (typeof body[key] === "string") {
+      try {
+        const parsed = JSON.parse(String(body[key]));
+        return Array.isArray(parsed) ? parsed : null;
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  };
+
+  const rawGuideLinks = parseArrayField("guide_links", existing?.guide_links_json);
+  const rawKeyDates = parseArrayField("key_dates", existing?.key_dates_json);
+  const rawFees = parseArrayField("fees", existing?.fees_json);
+  const rawOfficialLinks = parseArrayField("official_links", existing?.official_links_json);
+  const rawSteps = parseArrayField("steps", existing?.steps_json);
+  const rawFaqs = parseArrayField("faqs", existing?.faqs_json);
+  const rawRelatedSlugs = parseArrayField("related_slugs", existing?.related_slugs_json);
+
+  if (
+    !rawGuideLinks ||
+    !rawKeyDates ||
+    !rawFees ||
+    !rawOfficialLinks ||
+    !rawSteps ||
+    !rawFaqs ||
+    !rawRelatedSlugs
+  ) {
+    return { ok: false, error: "Structured status hub fields (guide_links, key_dates, fees, official_links, steps, faqs, related_slugs) must be JSON arrays." };
+  }
+
+  const guideLinks: Array<{ slug: string; label: string }> = [];
+  for (const item of rawGuideLinks) {
+    const o = item as Record<string, unknown>;
+    const slug = slugifyClean(String(o?.slug || "").trim());
+    const label = String(o?.label || "").trim();
+    if (!slug || !VALID_SLUG_RE.test(slug) || !label) {
+      return { ok: false, error: "Each guide_links entry requires a valid slug and label." };
+    }
+    guideLinks.push({ slug, label });
+  }
+
+  const keyDates: Array<{ label: string; value: string; note?: string }> = [];
+  for (const item of rawKeyDates) {
+    const o = item as Record<string, unknown>;
+    const label = String(o?.label || "").trim();
+    const value = String(o?.value || "").trim();
+    const note = o?.note ? String(o.note).trim() : "";
+    if (!label || !value) {
+      return { ok: false, error: "Each key_dates entry requires label and value." };
+    }
+    keyDates.push(note ? { label, value, note } : { label, value });
+  }
+
+  const fees: Array<{ label: string; value: string }> = [];
+  for (const item of rawFees) {
+    const o = item as Record<string, unknown>;
+    const label = String(o?.label || "").trim();
+    const value = String(o?.value || "").trim();
+    if (!label || !value) {
+      return { ok: false, error: "Each fees entry requires label and value." };
+    }
+    fees.push({ label, value });
+  }
+
+  const officialLinks: Array<{ label: string; url: string; note: string }> = [];
+  for (const item of rawOfficialLinks) {
+    const o = item as Record<string, unknown>;
+    const label = String(o?.label || "").trim();
+    const linkUrl = String(o?.url || "").trim();
+    const note = String(o?.note || "").trim();
+    if (!label || !linkUrl || !isSafeExternalHttpUrl(linkUrl)) {
+      return { ok: false, error: "Each official_links entry requires a label and a valid http(s) url." };
+    }
+    officialLinks.push({ label, url: linkUrl, note });
+  }
+
+  const steps = rawSteps.map((s) => String(s || "").trim()).filter(Boolean);
+
+  const faqs: Array<{ question: string; answer: string }> = [];
+  for (const item of rawFaqs) {
+    const o = item as Record<string, unknown>;
+    const question = String(o?.question || "").trim();
+    const answer = String(o?.answer || "").trim();
+    if (!question || !answer) {
+      return { ok: false, error: "Each faqs entry requires question and answer." };
+    }
+    faqs.push({ question, answer });
+  }
+
+  const relatedSlugs: string[] = [];
+  for (const s of rawRelatedSlugs) {
+    const cleaned = slugifyClean(String(s || "").trim());
+    if (!cleaned || !VALID_SLUG_RE.test(cleaned)) {
+      return { ok: false, error: `Invalid related_slugs entry: ${String(s)}` };
+    }
+    if (cleaned !== rawSlug && !relatedSlugs.includes(cleaned)) {
+      relatedSlugs.push(cleaned);
+    }
+  }
+
+  return {
+    ok: true,
+    data: {
+      agency_slug: rawSlug,
+      checked_date: checkedDate,
+      checked_label: checkedLabel,
+      headline,
+      summary,
+      last_exercise: lastExercise,
+      official_portal_label: officialPortalLabel,
+      official_portal_url: officialPortalUrl,
+      how_to_check: howToCheck,
+      warning,
+      next_step: nextStep,
+      applications_open: applicationsOpen,
+      fee_answer: optText("fee_answer", "fee_answer"),
+      status_heading: optText("status_heading", "status_heading"),
+      candidate_hub: candidateHub,
+      candidate_alert_heading: optText("candidate_alert_heading", "candidate_alert_heading"),
+      candidate_alert_text: optText("candidate_alert_text", "candidate_alert_text"),
+      portal_safety_text: optText("portal_safety_text", "portal_safety_text"),
+      closing_safety_text: optText("closing_safety_text", "closing_safety_text"),
+      seo_title: optText("seo_title", "seo_title"),
+      seo_description: optText("seo_description", "seo_description"),
+      guide_links_json: JSON.stringify(guideLinks),
+      key_dates_json: JSON.stringify(keyDates),
+      fees_json: JSON.stringify(fees),
+      official_links_json: JSON.stringify(officialLinks),
+      steps_json: JSON.stringify(steps),
+      cover_image: coverImage,
+      cover_alt: optText("cover_alt", "cover_alt"),
+      faqs_json: JSON.stringify(faqs),
+      related_slugs_json: JSON.stringify(relatedSlugs),
+      is_active: isActive,
+    },
+  };
+}
+
 // Agency crests: a stored logo_url pointing at logo.clearbit.com is
 // treated as unset on the public surface. Clearbit is a third-party logo
 // service this site does not control, so a stored Clearbit URL must not
@@ -1056,6 +1442,7 @@ function getBodySizeLimitBytes(pathname: string): number {
   if (
     pathname.startsWith("/api/v1/admin/alerts") ||
     pathname.startsWith("/api/v1/admin/agencies") ||
+    pathname.startsWith("/api/v1/admin/status-hubs") ||
     pathname.startsWith("/api/v1/admin/blog") ||
     pathname.startsWith("/api/v1/admin/media")
   ) {
@@ -2601,6 +2988,64 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         || agencyPortals.find(p => p.isActive)
         || agencyPortals[0];
 
+      let statusHubPayload: ReturnType<typeof mapDbStatusHubRowToPublic> | null = null;
+      let statusHubDisabled = false;
+      let relatedStatusLinks: Array<{ slug: string; label: string }> | undefined = undefined;
+      try {
+        const hubRes = await client.execute({
+          sql: "SELECT * FROM agency_status_hubs WHERE LOWER(agency_slug) = LOWER(?) LIMIT 1",
+          args: [agency.slug],
+        });
+        const hubRow = hubRes.rows[0] as Record<string, unknown> | undefined;
+        if (hubRow) {
+          if (Number(hubRow.is_active ?? 1) === 1) {
+            statusHubPayload = mapDbStatusHubRowToPublic(hubRow);
+            const relSlugs = statusHubPayload.relatedSlugs || [];
+            if (relSlugs.length > 0) {
+              const allActiveHubs = await client
+                .execute(
+                  `SELECT h.agency_slug, a.name AS agency_name, a.acronym AS agency_acronym
+                   FROM agency_status_hubs h
+                   LEFT JOIN agencies a ON LOWER(a.slug) = LOWER(h.agency_slug)
+                   WHERE h.is_active = 1`,
+                )
+                .catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
+              const hubMap = new Map<string, { name?: string; acronym?: string }>();
+              for (const r of allActiveHubs.rows as Array<Record<string, unknown>>) {
+                const s = String(r.agency_slug || "").toLowerCase();
+                if (s) {
+                  hubMap.set(s, {
+                    name: r.agency_name ? String(r.agency_name) : undefined,
+                    acronym: r.agency_acronym ? String(r.agency_acronym) : undefined,
+                  });
+                }
+              }
+              relatedStatusLinks = relSlugs
+                .map((rel) => rel.toLowerCase())
+                .filter((rel) => rel !== agency.slug.toLowerCase() && (hubMap.has(rel) || getAgencyStatusUpdate(rel)))
+                .map((rel) => {
+                  const meta = hubMap.get(rel);
+                  const knownLabel = AGENCY_STATUS_LINK_LABELS[rel];
+                  const fallbackName = meta?.name && meta?.acronym
+                    ? `${meta.name} (${meta.acronym})`
+                    : meta?.name || rel.toUpperCase();
+                  return {
+                    slug: rel,
+                    label: `${knownLabel || fallbackName} recruitment status`,
+                  };
+                });
+            } else {
+              relatedStatusLinks = [];
+            }
+          } else {
+            statusHubDisabled = true;
+            relatedStatusLinks = [];
+          }
+        }
+      } catch {
+        // Fallback smoothly to code-based status hubs if DB table unavailable
+      }
+
       return jsonResponse({
         id: agency.id,
         name: agency.name,
@@ -2615,6 +3060,9 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         jobs_available: activeJobs.length,
         official_domains: parseOfficialDomains(agency.officialDomains),
         recruitment_history: [],
+        status_hub: statusHubPayload,
+        status_hub_disabled: statusHubDisabled,
+        ...(relatedStatusLinks !== undefined ? { related_status_links: relatedStatusLinks } : {}),
       });
     } catch (err: any) {
       return serverError(err);
@@ -7669,6 +8117,483 @@ if (
     }
   }
 
+  // ─── 10a2. Admin Status Hubs (Agency & Candidate Hubs) ───────────────────────
+  if (pathname === "/api/v1/admin/status-hubs" && method === "GET") {
+    try {
+      await ensureContentSchema();
+      const search = (url.searchParams.get("search") || "").trim().toLowerCase();
+      const statusFilter = (url.searchParams.get("status") || "all").trim().toLowerCase();
+      const rowsRes = await client.execute(
+        `SELECT h.*, a.name AS agency_name, a.acronym AS agency_acronym
+         FROM agency_status_hubs h
+         LEFT JOIN agencies a ON a.id = h.agency_id OR LOWER(a.slug) = LOWER(h.agency_slug)
+         ORDER BY LOWER(h.agency_slug) ASC`,
+      );
+      let results = (rowsRes.rows as Array<Record<string, unknown>>).map(mapDbStatusHubRowToAdmin);
+      if (statusFilter === "active") {
+        results = results.filter((h) => h.is_active);
+      } else if (statusFilter === "inactive") {
+        results = results.filter((h) => !h.is_active);
+      }
+      if (search) {
+        results = results.filter((h) =>
+          [h.agency_slug, h.agency_name, h.agency_acronym, h.headline, h.seo_title]
+            .some((v) => String(v || "").toLowerCase().includes(search)),
+        );
+      }
+      return jsonResponse({ results, count: results.length });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/status-hubs\/(\d+)$/) && method === "GET") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/status-hubs\/(\d+)$/)![1], 10);
+    try {
+      await ensureContentSchema();
+      const res = await client.execute({
+        sql: `SELECT h.*, a.name AS agency_name, a.acronym AS agency_acronym
+              FROM agency_status_hubs h
+              LEFT JOIN agencies a ON a.id = h.agency_id OR LOWER(a.slug) = LOWER(h.agency_slug)
+              WHERE h.id = ? LIMIT 1`,
+        args: [id],
+      });
+      if (res.rows.length === 0) return jsonResponse({ error: "Status hub not found." }, 404);
+      return jsonResponse(mapDbStatusHubRowToAdmin(res.rows[0] as Record<string, unknown>));
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/status-hubs" && method === "POST") {
+    try {
+      await ensureContentSchema();
+      await mediaStorage.ensureSchema();
+      await ensureAuditDiffSchema();
+      const body = (await request.json()) as Record<string, unknown>;
+      const val = normalizeAndValidateStatusHubInput(body, null);
+      if (!val.ok) return jsonResponse({ error: val.error }, 400);
+      const d = val.data;
+      const slug = String(d.agency_slug);
+
+      const dupRes = await client.execute({
+        sql: "SELECT id FROM agency_status_hubs WHERE LOWER(agency_slug) = LOWER(?) LIMIT 1",
+        args: [slug],
+      });
+      if (dupRes.rows.length > 0) {
+        return jsonResponse({ error: `Status hub already exists for '${slug}'. Edit the existing record instead.` }, 409);
+      }
+
+      if (d.cover_image && !body.cover_data_url) {
+        const refCheck = await mediaStorage.assertActiveMediaReference(String(d.cover_image));
+        if (!refCheck.ok) return jsonResponse({ error: refCheck.error }, refCheck.status);
+      }
+      const embCheck = await mediaStorage.assertActiveEmbeddedMediaRefs([
+        String(d.summary),
+        String(d.how_to_check),
+        String(d.warning),
+        String(d.next_step),
+      ]);
+      if (!embCheck.ok) return jsonResponse({ error: embCheck.error }, embCheck.status);
+
+      let parsedCover: ValidatedImageUpload | null = null;
+      if (body.cover_data_url) {
+        const parsed = parseUploadedImage(body.cover_data_url, "blog-cover");
+        if (!parsed.ok) return jsonResponse({ error: parsed.error }, 400);
+        parsedCover = parsed;
+      }
+
+      const actor = currentStaffAuth?.username || "admin";
+      const ip = clientIp(request);
+      let uploadedCoverKey: string | null = null;
+      if (parsedCover) {
+        uploadedCoverKey = await mediaStorage.allocateUniqueOwnerKey("blog-cover", `${slug}-hub`, parsedCover.sha256);
+        d.cover_image = await storeMedia("blog-cover", uploadedCoverKey, parsedCover.mimeType, parsedCover.dataBase64, {
+          uploadedBy: actor,
+        });
+      }
+
+      const agencyMatchRes = await client.execute({
+        sql: "SELECT id FROM agencies WHERE LOWER(slug) = LOWER(?) LIMIT 1",
+        args: [slug],
+      });
+      const linkedAgencyId =
+        body.agency_id != null
+          ? Number(body.agency_id)
+          : agencyMatchRes.rows[0]
+            ? Number((agencyMatchRes.rows[0] as { id?: unknown }).id)
+            : null;
+
+      const nowHub = new Date().toISOString();
+      let insertedRow: Record<string, unknown> | null = null;
+      const tx = await client.transaction("write");
+      try {
+        const ins = await tx.execute({
+          sql: `INSERT INTO agency_status_hubs (
+                  agency_id, agency_slug, checked_date, checked_label, headline, summary,
+                  last_exercise, official_portal_label, official_portal_url, how_to_check,
+                  warning, next_step, applications_open, fee_answer, status_heading,
+                  candidate_hub, candidate_alert_heading, candidate_alert_text,
+                  portal_safety_text, closing_safety_text, seo_title, seo_description,
+                  guide_links_json, key_dates_json, fees_json, official_links_json,
+                  steps_json, cover_image, cover_alt, faqs_json, related_slugs_json,
+                  is_active, updated_by, created_at, updated_at
+                ) VALUES (
+                  ?, ?, ?, ?, ?, ?,
+                  ?, ?, ?, ?,
+                  ?, ?, ?, ?, ?,
+                  ?, ?, ?,
+                  ?, ?, ?, ?,
+                  ?, ?, ?, ?,
+                  ?, ?, ?, ?, ?,
+                  ?, ?, ?, ?
+                ) RETURNING *`,
+          args: [
+            linkedAgencyId,
+            slug,
+            String(d.checked_date),
+            String(d.checked_label),
+            String(d.headline),
+            String(d.summary),
+            String(d.last_exercise),
+            String(d.official_portal_label),
+            String(d.official_portal_url),
+            String(d.how_to_check),
+            String(d.warning),
+            String(d.next_step),
+            d.applications_open ? 1 : 0,
+            d.fee_answer ? String(d.fee_answer) : null,
+            d.status_heading ? String(d.status_heading) : null,
+            d.candidate_hub ? 1 : 0,
+            d.candidate_alert_heading ? String(d.candidate_alert_heading) : null,
+            d.candidate_alert_text ? String(d.candidate_alert_text) : null,
+            d.portal_safety_text ? String(d.portal_safety_text) : null,
+            d.closing_safety_text ? String(d.closing_safety_text) : null,
+            d.seo_title ? String(d.seo_title) : null,
+            d.seo_description ? String(d.seo_description) : null,
+            String(d.guide_links_json),
+            String(d.key_dates_json),
+            String(d.fees_json),
+            String(d.official_links_json),
+            String(d.steps_json),
+            d.cover_image ? String(d.cover_image) : null,
+            d.cover_alt ? String(d.cover_alt) : null,
+            String(d.faqs_json),
+            String(d.related_slugs_json),
+            d.is_active ? 1 : 0,
+            actor,
+            nowHub,
+            nowHub,
+          ],
+        });
+        insertedRow = (ins.rows[0] as Record<string, unknown>) || null;
+        if (insertedRow) {
+          const hubId = Number(insertedRow.id);
+          const usageStmts = buildEntityUsageSyncStatements({
+            entityType: "agency_status_hub",
+            entityId: hubId,
+            dedicatedRole: "status_hub_cover",
+            dedicatedUrl: d.cover_image ? String(d.cover_image) : null,
+            contentRole: "status_hub_content",
+            contentTexts: [
+              String(d.summary),
+              String(d.how_to_check),
+              String(d.warning),
+              String(d.next_step),
+            ],
+            now: nowHub,
+          });
+          for (const stmt of usageStmts) {
+            await tx.execute(stmt);
+          }
+        }
+        await tx.commit();
+      } catch (insErr) {
+        await tx.rollback().catch(() => {});
+        if (uploadedCoverKey) {
+          await mediaStorage.quarantineByExactKey("blog-cover", uploadedCoverKey, actor, "Rollback: status hub create failed").catch(() => {});
+        }
+        if (isMediaInactiveTriggerError(insErr)) {
+          return jsonResponse({ error: "Referenced media asset does not exist or is quarantined." }, 409);
+        }
+        throw insErr;
+      }
+
+      if (uploadedCoverKey && insertedRow) {
+        await recordAdminAudit("MEDIA_UPLOADED", `kind:blog-cover key:${uploadedCoverKey} entity:agency_status_hub:${insertedRow.id}`, actor, ip);
+      }
+      if (insertedRow) {
+        const snap = snapshotAgencyStatusHubRecord(insertedRow);
+        await recordContentVersion(client, {
+          entityType: "agency_status_hub",
+          entityId: Number(insertedRow.id),
+          action: "CREATED",
+          actor,
+          afterSnapshot: snap,
+        }).catch(() => {});
+        await recordAdminAudit("STATUS_HUB_CREATED", `status_hub:${insertedRow.id} slug:${slug}`, actor, ip, {
+          entityType: "agency_status_hub",
+          entityId: Number(insertedRow.id),
+          before: null,
+          after: snap,
+        });
+      }
+
+      return jsonResponse(insertedRow ? mapDbStatusHubRowToAdmin(insertedRow) : null, 201);
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/status-hubs\/(\d+)$/) && method === "PATCH") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/status-hubs\/(\d+)$/)![1], 10);
+    try {
+      await ensureContentSchema();
+      await mediaStorage.ensureSchema();
+      await ensureAuditDiffSchema();
+      const curRes = await client.execute({
+        sql: "SELECT * FROM agency_status_hubs WHERE id = ? LIMIT 1",
+        args: [id],
+      });
+      const existingRow = curRes.rows[0] as Record<string, unknown> | undefined;
+      if (!existingRow) return jsonResponse({ error: "Status hub not found." }, 404);
+
+      const body = (await request.json()) as Record<string, unknown>;
+      const val = normalizeAndValidateStatusHubInput(body, existingRow);
+      if (!val.ok) return jsonResponse({ error: val.error }, 400);
+      const d = val.data;
+      const nextSlug = String(d.agency_slug);
+      if (nextSlug !== String(existingRow.agency_slug || "").toLowerCase()) {
+        const dupRes = await client.execute({
+          sql: "SELECT id FROM agency_status_hubs WHERE LOWER(agency_slug) = LOWER(?) AND id != ? LIMIT 1",
+          args: [nextSlug, id],
+        });
+        if (dupRes.rows.length > 0) {
+          return jsonResponse({ error: `Status hub already exists for '${nextSlug}'.` }, 409);
+        }
+      }
+
+      if (body.cover_image !== undefined && d.cover_image && !body.cover_data_url) {
+        const refCheck = await mediaStorage.assertActiveMediaReference(String(d.cover_image));
+        if (!refCheck.ok) return jsonResponse({ error: refCheck.error }, refCheck.status);
+      }
+      const embCheck = await mediaStorage.assertActiveEmbeddedMediaRefs([
+        String(d.summary),
+        String(d.how_to_check),
+        String(d.warning),
+        String(d.next_step),
+      ]);
+      if (!embCheck.ok) return jsonResponse({ error: embCheck.error }, embCheck.status);
+
+      const actor = currentStaffAuth?.username || "admin";
+      const ip = clientIp(request);
+      const canDeleteMedia = Boolean(currentStaffAuth && hasAdminPermission(currentStaffAuth.role, "media:delete"));
+      const oldCoverRef = parseMediaUrl(existingRow.cover_image ? String(existingRow.cover_image) : null);
+
+      let uploadedCoverKey: string | null = null;
+      if (body.cover_data_url) {
+        const parsed = parseUploadedImage(body.cover_data_url, "blog-cover");
+        if (!parsed.ok) return jsonResponse({ error: parsed.error }, 400);
+        uploadedCoverKey = await mediaStorage.allocateUniqueOwnerKey("blog-cover", `${nextSlug}-hub`, parsed.sha256);
+        d.cover_image = await storeMedia("blog-cover", uploadedCoverKey, parsed.mimeType, parsed.dataBase64, {
+          uploadedBy: actor,
+        });
+      }
+
+      const nowHub = new Date().toISOString();
+      const tx = await client.transaction("write");
+      try {
+        await tx.execute({
+          sql: `UPDATE agency_status_hubs SET
+                  agency_slug = ?,
+                  checked_date = ?,
+                  checked_label = ?,
+                  headline = ?,
+                  summary = ?,
+                  last_exercise = ?,
+                  official_portal_label = ?,
+                  official_portal_url = ?,
+                  how_to_check = ?,
+                  warning = ?,
+                  next_step = ?,
+                  applications_open = ?,
+                  fee_answer = ?,
+                  status_heading = ?,
+                  candidate_hub = ?,
+                  candidate_alert_heading = ?,
+                  candidate_alert_text = ?,
+                  portal_safety_text = ?,
+                  closing_safety_text = ?,
+                  seo_title = ?,
+                  seo_description = ?,
+                  guide_links_json = ?,
+                  key_dates_json = ?,
+                  fees_json = ?,
+                  official_links_json = ?,
+                  steps_json = ?,
+                  cover_image = ?,
+                  cover_alt = ?,
+                  faqs_json = ?,
+                  related_slugs_json = ?,
+                  is_active = ?,
+                  updated_by = ?,
+                  updated_at = ?
+                WHERE id = ?`,
+          args: [
+            nextSlug,
+            String(d.checked_date),
+            String(d.checked_label),
+            String(d.headline),
+            String(d.summary),
+            String(d.last_exercise),
+            String(d.official_portal_label),
+            String(d.official_portal_url),
+            String(d.how_to_check),
+            String(d.warning),
+            String(d.next_step),
+            d.applications_open ? 1 : 0,
+            d.fee_answer ? String(d.fee_answer) : null,
+            d.status_heading ? String(d.status_heading) : null,
+            d.candidate_hub ? 1 : 0,
+            d.candidate_alert_heading ? String(d.candidate_alert_heading) : null,
+            d.candidate_alert_text ? String(d.candidate_alert_text) : null,
+            d.portal_safety_text ? String(d.portal_safety_text) : null,
+            d.closing_safety_text ? String(d.closing_safety_text) : null,
+            d.seo_title ? String(d.seo_title) : null,
+            d.seo_description ? String(d.seo_description) : null,
+            String(d.guide_links_json),
+            String(d.key_dates_json),
+            String(d.fees_json),
+            String(d.official_links_json),
+            String(d.steps_json),
+            d.cover_image ? String(d.cover_image) : null,
+            d.cover_alt ? String(d.cover_alt) : null,
+            String(d.faqs_json),
+            String(d.related_slugs_json),
+            d.is_active ? 1 : 0,
+            actor,
+            nowHub,
+            id,
+          ],
+        });
+        const usageStmts = buildEntityUsageSyncStatements({
+          entityType: "agency_status_hub",
+          entityId: id,
+          dedicatedRole: "status_hub_cover",
+          dedicatedUrl: d.cover_image ? String(d.cover_image) : null,
+          contentRole: "status_hub_content",
+          contentTexts: [
+            String(d.summary),
+            String(d.how_to_check),
+            String(d.warning),
+            String(d.next_step),
+          ],
+          now: nowHub,
+        });
+        for (const stmt of usageStmts) {
+          await tx.execute(stmt);
+        }
+        await tx.commit();
+      } catch (updErr) {
+        await tx.rollback().catch(() => {});
+        if (uploadedCoverKey) {
+          await mediaStorage.quarantineByExactKey("blog-cover", uploadedCoverKey, actor, "Rollback: status hub update failed").catch(() => {});
+        }
+        if (isMediaInactiveTriggerError(updErr)) {
+          return jsonResponse({ error: "Referenced media asset does not exist or is quarantined." }, 409);
+        }
+        throw updErr;
+      }
+
+      if (uploadedCoverKey) {
+        await recordAdminAudit("MEDIA_UPLOADED", `kind:blog-cover key:${uploadedCoverKey} entity:agency_status_hub:${id}`, actor, ip);
+      }
+      if (canDeleteMedia && oldCoverRef && oldCoverRef.ownerKey !== uploadedCoverKey) {
+        const nextCoverRef = parseMediaUrl(d.cover_image ? String(d.cover_image) : null);
+        if (!nextCoverRef || nextCoverRef.kind !== oldCoverRef.kind || nextCoverRef.ownerKey !== oldCoverRef.ownerKey) {
+          const qRes = await mediaStorage.quarantineByExactKey(oldCoverRef.kind, oldCoverRef.ownerKey, actor, `Replaced on status_hub:${id}`);
+          if (qRes.ok) {
+            await recordAdminAudit("MEDIA_QUARANTINED", `kind:${oldCoverRef.kind} key:${oldCoverRef.ownerKey} reason:replaced_on_status_hub_${id}`, actor, ip);
+          }
+        }
+      }
+
+      const afterRes = await client.execute({
+        sql: `SELECT h.*, a.name AS agency_name, a.acronym AS agency_acronym
+              FROM agency_status_hubs h
+              LEFT JOIN agencies a ON a.id = h.agency_id OR LOWER(a.slug) = LOWER(h.agency_slug)
+              WHERE h.id = ? LIMIT 1`,
+        args: [id],
+      });
+      const afterRow = afterRes.rows[0] as Record<string, unknown>;
+      const beforeSnap = snapshotAgencyStatusHubRecord(existingRow);
+      const afterSnap = snapshotAgencyStatusHubRecord(afterRow);
+      await recordContentVersion(client, {
+        entityType: "agency_status_hub",
+        entityId: id,
+        action: "UPDATED",
+        actor,
+        beforeSnapshot: beforeSnap,
+        afterSnapshot: afterSnap,
+      }).catch(() => {});
+      await recordAdminAudit("STATUS_HUB_UPDATED", `status_hub:${id} slug:${nextSlug}`, actor, ip, {
+        entityType: "agency_status_hub",
+        entityId: id,
+        before: beforeSnap,
+        after: afterSnap,
+      });
+
+      return jsonResponse(mapDbStatusHubRowToAdmin(afterRow));
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/status-hubs\/(\d+)$/) && method === "DELETE") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/status-hubs\/(\d+)$/)![1], 10);
+    try {
+      await ensureContentSchema();
+      await ensureAuditDiffSchema();
+      const curRes = await client.execute({
+        sql: "SELECT * FROM agency_status_hubs WHERE id = ? LIMIT 1",
+        args: [id],
+      });
+      const existingRow = curRes.rows[0] as Record<string, unknown> | undefined;
+      if (!existingRow) return jsonResponse({ error: "Status hub not found." }, 404);
+
+      const actor = currentStaffAuth?.username || "admin";
+      const ip = clientIp(request);
+      const nowHub = new Date().toISOString();
+      await client.execute({
+        sql: "UPDATE agency_status_hubs SET is_active = 0, updated_by = ?, updated_at = ? WHERE id = ?",
+        args: [actor, nowHub, id],
+      });
+      const afterRes = await client.execute({
+        sql: "SELECT * FROM agency_status_hubs WHERE id = ? LIMIT 1",
+        args: [id],
+      });
+      const beforeSnap = snapshotAgencyStatusHubRecord(existingRow);
+      const afterSnap = snapshotAgencyStatusHubRecord(afterRes.rows[0] as Record<string, unknown>);
+      await recordContentVersion(client, {
+        entityType: "agency_status_hub",
+        entityId: id,
+        action: "DEACTIVATED",
+        actor,
+        beforeSnapshot: beforeSnap,
+        afterSnapshot: afterSnap,
+      }).catch(() => {});
+      await recordAdminAudit("STATUS_HUB_DEACTIVATED", `status_hub:${id} slug:${existingRow.agency_slug}`, actor, ip, {
+        entityType: "agency_status_hub",
+        entityId: id,
+        before: beforeSnap,
+        after: afterSnap,
+      });
+      return jsonResponse({ detail: "Status hub deactivated.", id, is_active: false });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
   // ─── 10b. Independent Agency Domain Verification Workflow ───────────────────
   if (pathname === "/api/v1/admin/domain-verifications" && method === "GET") {
     try {
@@ -8792,6 +9717,7 @@ if (
     alert: { read: "alerts:read", write: "alerts:edit" },
     blog_post: { read: "blog:read", write: "blog:write" },
     agency: { read: "agencies:read", write: "agencies:write" },
+    agency_status_hub: { read: "agencies:read", write: "agencies:write" },
   };
 
   if (pathname === "/api/v1/admin/content-versions" && method === "GET") {
@@ -8852,8 +9778,8 @@ if (
     }
   }
 
-  if (pathname.match(/^\/api\/v1\/admin\/content-versions\/(alert|blog_post|agency)\/(\d+)$/) && method === "GET") {
-    const m = pathname.match(/^\/api\/v1\/admin\/content-versions\/(alert|blog_post|agency)\/(\d+)$/)!;
+  if (pathname.match(/^\/api\/v1\/admin\/content-versions\/(alert|blog_post|agency|agency_status_hub)\/(\d+)$/) && method === "GET") {
+    const m = pathname.match(/^\/api\/v1\/admin\/content-versions\/(alert|blog_post|agency|agency_status_hub)\/(\d+)$/)!;
     const entityType = m[1] as VersionedEntityType;
     const entityId = parseInt(m[2], 10);
     try {
@@ -8878,8 +9804,8 @@ if (
     }
   }
 
-  if (pathname.match(/^\/api\/v1\/admin\/content-versions\/(alert|blog_post|agency)\/(\d+)\/restore$/) && method === "POST") {
-    const m = pathname.match(/^\/api\/v1\/admin\/content-versions\/(alert|blog_post|agency)\/(\d+)\/restore$/)!;
+  if (pathname.match(/^\/api\/v1\/admin\/content-versions\/(alert|blog_post|agency|agency_status_hub)\/(\d+)\/restore$/) && method === "POST") {
+    const m = pathname.match(/^\/api\/v1\/admin\/content-versions\/(alert|blog_post|agency|agency_status_hub)\/(\d+)\/restore$/)!;
     const entityType = m[1] as VersionedEntityType;
     const entityId = parseInt(m[2], 10);
     try {
