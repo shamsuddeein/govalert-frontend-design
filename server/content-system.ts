@@ -205,7 +205,7 @@ export function parseUploadedImage(
 // ─── One-time content migration ────────────────────────────────────
 
 const MIGRATION_NAME = "admin-system-v1";
-const BACKFILL_V2_MARKER = "admin-system-v2-covers-and-blogs";
+const BACKFILL_V2_MARKER = "admin-system-v3-covers-and-blogs-nysc";
 const TRUSTED_PUBLIC_ORIGIN = "https://www.recruitmentalert.com.ng";
 const PUBLIC_ROOT = resolve(process.cwd(), "public");
 let migrationPromise: Promise<{ migrated: boolean; detail: string }> | null = null;

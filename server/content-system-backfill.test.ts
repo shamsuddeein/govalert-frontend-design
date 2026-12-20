@@ -71,7 +71,7 @@ describe("Phase 2 Gate 1: Covers, Logos & Blogs Backfill v2", () => {
     );
     const markerRow = await dbClient.execute({
       sql: "SELECT detail FROM content_migrations WHERE name = ? LIMIT 1",
-      args: ["admin-system-v2-covers-and-blogs"],
+      args: ["admin-system-v3-covers-and-blogs-nysc"],
     });
 
     const expectedJobCovers = Object.keys(JOB_COVER_ENTRIES).length;
