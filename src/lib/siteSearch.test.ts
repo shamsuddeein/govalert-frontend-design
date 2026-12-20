@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { searchAgencyHubs, searchGuides, type AgencySearchInput } from "./siteSearch";
+import { blogPosts } from "./blogData";
 
 const AGENCIES: AgencySearchInput[] = [
   {
@@ -56,7 +57,7 @@ describe("searchAgencyHubs", () => {
 
 describe("searchGuides", () => {
   it("surfaces the JAMB guides", () => {
-    const results = searchGuides("JAMB");
+    const results = searchGuides("JAMB", blogPosts);
     expect(results.length).toBeGreaterThanOrEqual(6);
     expect(results.every((r) => r.type === "guide")).toBe(true);
     expect(results.map((r) => r.slug)).toContain("jamb-2027-utme-registration-dates-fees-how-to-register");
@@ -64,14 +65,14 @@ describe("searchGuides", () => {
   });
 
   it("finds NNPC and Army guides", () => {
-    expect(searchGuides("NNPC").map((r) => r.slug)).toContain("how-to-spot-a-fake-nnpc-recruitment");
-    expect(searchGuides("Army").map((r) => r.slug)).toContain(
+    expect(searchGuides("NNPC", blogPosts).map((r) => r.slug)).toContain("how-to-spot-a-fake-nnpc-recruitment");
+    expect(searchGuides("Army", blogPosts).map((r) => r.slug)).toContain(
       "nigerian-army-92rri-final-list-training-date-status-2026",
     );
   });
 
   it("returns nothing for a query with no matches or an empty query", () => {
-    expect(searchGuides("zzzznotathing")).toEqual([]);
-    expect(searchGuides("")).toEqual([]);
+    expect(searchGuides("zzzznotathing", blogPosts)).toEqual([]);
+    expect(searchGuides("", blogPosts)).toEqual([]);
   });
 });

@@ -4,7 +4,7 @@ import { Nav, Footer } from "../components/layout";
 import { blogPosts as fallbackPosts, BlogPost } from "../lib/blogData";
 import { api } from "../lib/api";
 import { fetchBlogPostForSsr } from "../lib/ssr-data";
-import { BLOG_SLUG_REDIRECTS } from "../lib/permanent-redirects";
+import { BLOG_SLUG_REDIRECTS } from "../lib/blogSlugRedirects";
 import { formatBlogDate } from "../lib/formatDate";
 import { formatReadTime } from "../lib/readTime";
 import { SeoHead, toAbsoluteSiteUrl } from "../components/SeoHead";
