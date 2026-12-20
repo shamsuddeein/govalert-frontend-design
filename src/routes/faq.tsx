@@ -6,8 +6,19 @@ import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 import { linkifyText } from "../components/linkifyText";
 import { SITE_SELF_DESCRIPTION } from "../lib/siteCopy";
+import { fetchCmsPageForSsr } from "../lib/ssr-data";
+import {
+  DEFAULT_FAQ_PAGE,
+  isSafeCmsLinkUrl,
+  mergeCmsPageWithFallback,
+  type CmsFaqContent,
+} from "../lib/cmsDefaults";
 
 export const Route = createFileRoute("/faq")({
+  loader: async () => {
+    const rawCms = await fetchCmsPageForSsr({ data: { pageKey: "faq" } }).catch(() => null);
+    return { rawCms };
+  },
   component: FaqPage,
 });
 
@@ -63,16 +74,22 @@ const faqList: FaqItem[] = [
 ];
 
 function FaqPage() {
+  const { rawCms } = Route.useLoaderData();
+  const cmsPage = mergeCmsPageWithFallback<CmsFaqContent>("faq", rawCms) ?? DEFAULT_FAQ_PAGE;
+  const activeFaqs = useMemo(
+    () => (Array.isArray(cmsPage.content.faqs) && cmsPage.content.faqs.length > 0 ? cmsPage.content.faqs : faqList),
+    [cmsPage.content.faqs],
+  );
   const [openIndices, setOpenIndices] = useState<Set<number>>(() => new Set([0]));
   const [query, setQuery] = useState("");
 
   const filteredFaq = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return faqList.map((item, idx) => ({ item, idx }));
-    return faqList
+    if (!q) return activeFaqs.map((item, idx) => ({ item, idx }));
+    return activeFaqs
       .map((item, idx) => ({ item, idx }))
       .filter(({ item }) => item.q.toLowerCase().includes(q) || item.a.toLowerCase().includes(q));
-  }, [query]);
+  }, [activeFaqs, query]);
 
   const toggleIndex = (idx: number) => {
     setOpenIndices((prev) => {
@@ -95,18 +112,28 @@ function FaqPage() {
   const faqSchema = {
     "@context": "https://schema.org",
     "@type": "FAQPage",
-    mainEntity: faqList.map((item) => ({
+    mainEntity: activeFaqs.map((item) => ({
       "@type": "Question",
       name: item.q,
       acceptedAnswer: { "@type": "Answer", text: item.a },
     })),
   };
 
+  const telegramUrl = isSafeCmsLinkUrl(cmsPage.content.telegramCtaUrl, true)
+    ? cmsPage.content.telegramCtaUrl
+    : "https://t.me/RecruitmentAlertch";
+  const jobsTo = isSafeCmsLinkUrl(cmsPage.content.jobsCtaTo, false)
+    ? cmsPage.content.jobsCtaTo
+    : "/jobs";
+
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans selection:bg-secondary/25">
       <SeoHead
-        title="Frequently Asked Questions | RecruitmentAlert"
-        description="Answers about RecruitmentAlert | official sources, closing dates, and how to spot recruitment scams."
+        title={cmsPage.seoTitle || "Frequently Asked Questions | RecruitmentAlert"}
+        description={
+          cmsPage.seoDescription ||
+          "Answers about RecruitmentAlert | official sources, closing dates, and how to spot recruitment scams."
+        }
         canonicalUrl="/faq"
         jsonLd={[faqSchema]}
       />
@@ -119,10 +146,10 @@ function FaqPage() {
         <div className="space-y-4 text-left">
           <div>
             <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground font-sans">
-              FAQ
+              {cmsPage.eyebrow || "FAQ"}
             </span>
             <h1 className="text-[clamp(2rem,6vw,2.75rem)] font-bold tracking-tight text-foreground leading-[1.08] mt-1">
-              Frequently Asked Questions
+              {cmsPage.headline || "Frequently Asked Questions"}
             </h1>
           </div>
 
@@ -137,7 +164,10 @@ function FaqPage() {
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search questions (e.g., fees, closing dates, Telegram)..."
+                placeholder={
+                  cmsPage.content.searchPlaceholder ||
+                  "Search questions (e.g., fees, closing dates, Telegram)..."
+                }
                 className="min-h-[44px] w-full rounded-full border border-border bg-card px-4 text-base sm:text-sm text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-primary focus:border-primary"
               />
             </div>
@@ -205,19 +235,19 @@ function FaqPage() {
 
         <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
           <a
-            href="https://t.me/RecruitmentAlertch"
+            href={telegramUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-primary px-6 text-[15px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary"
           >
-            <span>Join Telegram channel</span>
+            <span>{cmsPage.content.telegramCtaLabel || "Join Telegram channel"}</span>
             <span aria-hidden="true">›</span>
           </a>
           <Link
-            to="/jobs"
+            to={jobsTo as "/jobs"}
             className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-full border border-border bg-card px-6 text-[15px] font-semibold text-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary"
           >
-            <span>Browse job openings</span>
+            <span>{cmsPage.content.jobsCtaLabel || "Browse job openings"}</span>
             <span aria-hidden="true">›</span>
           </Link>
         </div>

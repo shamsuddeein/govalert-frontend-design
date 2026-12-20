@@ -2,12 +2,30 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { Nav, Footer } from "../components/layout";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
+import { fetchCmsPageForSsr } from "../lib/ssr-data";
+import {
+  DEFAULT_TELEGRAM_PAGE,
+  isSafeCmsLinkUrl,
+  mergeCmsPageWithFallback,
+  type CmsTelegramContent,
+} from "../lib/cmsDefaults";
 
 export const Route = createFileRoute("/telegram")({
+  loader: async () => {
+    const rawCms = await fetchCmsPageForSsr({ data: { pageKey: "telegram" } }).catch(() => null);
+    return { rawCms };
+  },
   component: TelegramVerificationPage,
 });
 
 function TelegramVerificationPage() {
+  const { rawCms } = Route.useLoaderData();
+  const cmsPage =
+    mergeCmsPageWithFallback<CmsTelegramContent>("telegram", rawCms) ?? DEFAULT_TELEGRAM_PAGE;
+  const channelUrl = isSafeCmsLinkUrl(cmsPage.content.channelUrl, true)
+    ? cmsPage.content.channelUrl
+    : "https://t.me/RecruitmentAlertch";
+
   const breadcrumbSchema = {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
@@ -20,8 +38,11 @@ function TelegramVerificationPage() {
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans selection:bg-secondary/25">
       <SeoHead
-        title="RecruitmentAlert on Telegram"
-        description="Join @RecruitmentAlertch for job alerts. Check the username well, fake channels copy our name and ask for money."
+        title={cmsPage.seoTitle || "RecruitmentAlert on Telegram"}
+        description={
+          cmsPage.seoDescription ||
+          "Join @RecruitmentAlertch for job alerts. Check the username well, fake channels copy our name and ask for money."
+        }
         canonicalUrl="/telegram"
         jsonLd={[breadcrumbSchema]}
       />
@@ -33,16 +54,17 @@ function TelegramVerificationPage() {
 
         <div className="space-y-4 text-left">
           <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground font-sans">
-            Telegram Alerts
+            {cmsPage.eyebrow || "Telegram Alerts"}
           </span>
           <h1 className="text-[clamp(2rem,6vw,2.75rem)] font-bold tracking-tight text-foreground leading-[1.08]">
-            RecruitmentAlert on Telegram
+            {cmsPage.headline || "RecruitmentAlert on Telegram"}
           </h1>
           <p className="text-sm sm:text-base text-muted-foreground leading-relaxed max-w-2xl">
-            Check the username well. Fake channels copy our name and ask for money.
+            {cmsPage.subtitle}
           </p>
           <p className="rounded-[10px] border border-border bg-muted/60 dark:bg-card px-4 py-3 text-xs text-muted-foreground leading-relaxed">
-            <strong className="text-foreground">Not a government site:</strong> RecruitmentAlert is independent. We are not part of the Federal Government, FCSC, or any agency hiring here.
+            <strong className="text-foreground">{cmsPage.content.independenceNoticeStrong}</strong>{" "}
+            {cmsPage.content.independenceNoticeText}
           </p>
         </div>
 
@@ -55,27 +77,29 @@ function TelegramVerificationPage() {
             </div>
             <div>
               <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground font-sans">
-                Verified Channel
+                {cmsPage.content.channelBadge || "Verified Channel"}
               </span>
               <h2 className="text-xl sm:text-2xl font-bold text-foreground">
-                @RecruitmentAlertch
+                {cmsPage.content.channelHandle || "@RecruitmentAlertch"}
               </h2>
             </div>
           </div>
 
           <div className="grid grid-cols-1 gap-4 max-w-xl">
             <div className="rounded-[14px] border border-border bg-card p-5 space-y-3">
-              <h3 className="text-base font-bold text-foreground">Alert Broadcast Channel</h3>
+              <h3 className="text-base font-bold text-foreground">
+                {cmsPage.content.channelCardTitle || "Alert Broadcast Channel"}
+              </h3>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                Every new alert is posted to <strong className="text-foreground">@RecruitmentAlertch</strong> with its closing date and link back to the listing page. The channel only posts alerts and does not reply to messages.
+                {cmsPage.content.channelCardDescription}
               </p>
               <a
-                href="https://t.me/RecruitmentAlertch"
+                href={channelUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex min-h-[44px] items-center justify-center px-5 rounded-full bg-primary hover:bg-primary/90 text-primary-foreground text-[13px] font-semibold transition-colors"
               >
-                Join @RecruitmentAlertch <span aria-hidden="true" className="ml-1">›</span>
+                {cmsPage.content.channelCtaLabel || "Join @RecruitmentAlertch"} <span aria-hidden="true" className="ml-1">›</span>
               </a>
             </div>
 
@@ -89,12 +113,12 @@ function TelegramVerificationPage() {
               <svg className="size-5 text-warning shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
               </svg>
-              <h2 className="text-sm font-bold text-foreground">Do not pay anybody</h2>
+              <h2 className="text-sm font-bold text-foreground">{cmsPage.content.warningTitle || "Do not pay anybody"}</h2>
             </div>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              We will never message you first to ask for money. To ask a question or report a fake Telegram channel, use the{" "}
+              {cmsPage.content.warningBodyPrefix}{" "}
               <Link to="/contact" className="text-primary font-semibold hover:underline underline-offset-2">
-                Contact page
+                {cmsPage.content.warningContactLabel || "Contact page"}
               </Link>
               .
             </p>

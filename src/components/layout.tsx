@@ -1,7 +1,14 @@
 import { useState, useEffect, useRef } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { isAuthenticated, api } from "../lib/api";
-import { SITE_SELF_DESCRIPTION } from "../lib/siteCopy";
+import {
+  DEFAULT_SITE_CHROME,
+  isSafeCmsLinkUrl,
+  sanitizeCmsLinkList,
+  type CmsFooterColumn,
+  type CmsLinkItem,
+  type CmsSiteChromeContent,
+} from "../lib/cmsDefaults";
 
 export const THEME_CHANGE_EVENT = "recruitmentalert-theme-change";
 
@@ -109,21 +116,153 @@ export function ThemeToggle({ storageKey = "theme" }: ThemeToggleProps = {}) {
   );
 }
 
-const PRIMARY_LINKS = [
-  { label: "Home", to: "/" },
-  { label: "Jobs", to: "/jobs" },
-  { label: "Agencies", to: "/agencies" },
-        { label: "Institutions", to: "/institutions" },
-  { label: "Verification", to: "/verification" },
-  { label: "About", to: "/about" },
-  { label: "Blog", to: "/blog" },
-] as const;
+type SiteChromeState = {
+  chrome: CmsSiteChromeContent;
+  announcement: { text: string; href: string } | null;
+};
 
-export function Nav() {
+let cachedSiteChromeState: SiteChromeState = {
+  chrome: DEFAULT_SITE_CHROME.content,
+  announcement: null,
+};
+let siteChromeFetchInFlight: Promise<SiteChromeState> | null = null;
+const siteChromeListeners = new Set<(state: SiteChromeState) => void>();
+
+function normalizeSiteChrome(raw: unknown): CmsSiteChromeContent {
+  const base = DEFAULT_SITE_CHROME.content;
+  if (!raw || typeof raw !== "object") return base;
+  const r = raw as Record<string, unknown>;
+  const footerColumns: CmsFooterColumn[] = Array.isArray(r.footerColumns)
+    ? r.footerColumns
+        .map((c) => {
+          const col = c as Record<string, unknown>;
+          const heading = String(col?.heading || "").trim();
+          const links = sanitizeCmsLinkList(col?.links, [], true);
+          if (!heading || links.length === 0) return null;
+          return { heading, links };
+        })
+        .filter((c): c is CmsFooterColumn => c !== null)
+    : base.footerColumns;
+
+  return {
+    primaryLinks: sanitizeCmsLinkList(r.primaryLinks, base.primaryLinks, false),
+    mobileSearchLabel:
+      typeof r.mobileSearchLabel === "string" && r.mobileSearchLabel.trim()
+        ? r.mobileSearchLabel.trim()
+        : base.mobileSearchLabel,
+    mobileSupportHeading:
+      typeof r.mobileSupportHeading === "string" && r.mobileSupportHeading.trim()
+        ? r.mobileSupportHeading.trim()
+        : base.mobileSupportHeading,
+    mobileSupportLinks: sanitizeCmsLinkList(r.mobileSupportLinks, base.mobileSupportLinks, true),
+    footerTagline:
+      typeof r.footerTagline === "string" && r.footerTagline.trim()
+        ? r.footerTagline.trim()
+        : base.footerTagline,
+    footerColumns: footerColumns.length > 0 ? footerColumns : base.footerColumns,
+    footerCopyrightLabel:
+      typeof r.footerCopyrightLabel === "string" && r.footerCopyrightLabel.trim()
+        ? r.footerCopyrightLabel.trim()
+        : base.footerCopyrightLabel,
+    footerLogoDisclaimer:
+      typeof r.footerLogoDisclaimer === "string" && r.footerLogoDisclaimer.trim()
+        ? r.footerLogoDisclaimer.trim()
+        : base.footerLogoDisclaimer,
+  };
+}
+
+function loadSharedSiteChrome(): Promise<SiteChromeState> {
+  if (!siteChromeFetchInFlight) {
+    siteChromeFetchInFlight = fetch("/api/v1/site-config", { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { settings?: Record<string, unknown>; site_chrome?: unknown } | null) => {
+        if (!data) return cachedSiteChromeState;
+        const enabled = data.settings?.["site.announcement_banner_enabled"] === true;
+        const text = typeof data.settings?.["site.announcement_banner_text"] === "string"
+          ? data.settings["site.announcement_banner_text"].trim()
+          : "";
+        const href = typeof data.settings?.["site.announcement_banner_href"] === "string"
+          ? data.settings["site.announcement_banner_href"].trim()
+          : "";
+        const announcement =
+          enabled && text
+            ? { text, href: href.startsWith("/") && !href.startsWith("//") ? href : "" }
+            : null;
+        const chrome = data.site_chrome ? normalizeSiteChrome(data.site_chrome) : cachedSiteChromeState.chrome;
+        cachedSiteChromeState = { chrome, announcement };
+        for (const cb of siteChromeListeners) cb(cachedSiteChromeState);
+        return cachedSiteChromeState;
+      })
+      .catch(() => cachedSiteChromeState)
+      .finally(() => {
+        setTimeout(() => {
+          siteChromeFetchInFlight = null;
+        }, 15_000);
+      });
+  }
+  return siteChromeFetchInFlight;
+}
+
+function useSharedSiteChrome(overrideChrome?: CmsSiteChromeContent): SiteChromeState {
+  const [state, setState] = useState<SiteChromeState>(() => ({
+    chrome: overrideChrome || cachedSiteChromeState.chrome,
+    announcement: cachedSiteChromeState.announcement,
+  }));
+
+  useEffect(() => {
+    const onUpdate = (next: SiteChromeState) => {
+      setState({
+        chrome: overrideChrome || next.chrome,
+        announcement: next.announcement,
+      });
+    };
+    siteChromeListeners.add(onUpdate);
+    void loadSharedSiteChrome();
+    return () => {
+      siteChromeListeners.delete(onUpdate);
+    };
+  }, [overrideChrome]);
+
+  return state;
+}
+
+function ChromeNavLink({
+  item,
+  className,
+  activeProps,
+  onClick,
+}: {
+  item: CmsLinkItem;
+  className: string;
+  activeProps?: { className: string };
+  onClick?: () => void;
+}) {
+  const to = isSafeCmsLinkUrl(item.to, true) ? item.to : "/";
+  if (item.external || /^https?:\/\//i.test(to)) {
+    return (
+      <a
+        href={to}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={onClick}
+        className={className}
+      >
+        {item.label}
+      </a>
+    );
+  }
+  return (
+    <Link to={to as "/"} onClick={onClick} className={className} activeProps={activeProps}>
+      {item.label}
+    </Link>
+  );
+}
+
+export function Nav({ siteChrome }: { siteChrome?: CmsSiteChromeContent } = {}) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [authed, setAuthed] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
-  const [announcement, setAnnouncement] = useState<{ text: string; href: string } | null>(null);
+  const { chrome, announcement } = useSharedSiteChrome(siteChrome);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
 
@@ -138,33 +277,6 @@ export function Nav() {
       setUnreadCount(0);
     }
   }, [pathname]);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/v1/site-config", { credentials: "include" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data: { settings?: Record<string, unknown> } | null) => {
-        if (cancelled || !data?.settings) return;
-        const enabled = data.settings["site.announcement_banner_enabled"] === true;
-        const text = typeof data.settings["site.announcement_banner_text"] === "string"
-          ? data.settings["site.announcement_banner_text"].trim()
-          : "";
-        const href = typeof data.settings["site.announcement_banner_href"] === "string"
-          ? data.settings["site.announcement_banner_href"].trim()
-          : "";
-        if (enabled && text) {
-          setAnnouncement({ text, href: href.startsWith("/") && !href.startsWith("//") ? href : "" });
-        } else {
-          setAnnouncement(null);
-        }
-      })
-      .catch(() => {
-        // Non-fatal fallback: omit banner
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   useEffect(() => {
     setMobileMenuOpen(false);
@@ -210,15 +322,13 @@ export function Nav() {
           <div className="flex items-center gap-3 lg:gap-8 min-w-0 shrink">
             <Logo />
             <div className="hidden items-center gap-5 lg:flex">
-              {PRIMARY_LINKS.map((item) => (
-                <Link
-                  key={item.to}
-                  to={item.to}
+              {chrome.primaryLinks.map((item) => (
+                <ChromeNavLink
+                  key={`${item.to}:${item.label}`}
+                  item={item}
                   className="nav-link-underline inline-flex min-h-[44px] items-center text-[13px] font-medium text-muted-foreground transition-colors hover:text-primary py-1.5 whitespace-nowrap"
                   activeProps={{ className: "text-primary font-semibold" }}
-                >
-                  {item.label}
-                </Link>
+                />
               ))}
             </div>
           </div>
@@ -314,16 +424,14 @@ export function Nav() {
             >
               {/* Section 1: Navigation */}
               <div className="flex flex-col space-y-1">
-                {PRIMARY_LINKS.map((item) => (
-                  <Link
-                    key={item.to}
-                    to={item.to}
+                {chrome.primaryLinks.map((item) => (
+                  <ChromeNavLink
+                    key={`${item.to}:${item.label}`}
+                    item={item}
                     onClick={() => setMobileMenuOpen(false)}
                     className="flex items-center min-h-[44px] px-3 rounded-[8px] text-[15px] font-medium text-foreground hover:bg-muted transition-colors"
                     activeProps={{ className: "bg-primary/10 text-primary font-semibold" }}
-                  >
-                    {item.label}
-                  </Link>
+                  />
                 ))}
                 <Link
                   to="/search"
@@ -331,7 +439,7 @@ export function Nav() {
                   className="flex items-center min-h-[44px] px-3 rounded-[8px] text-[15px] font-medium text-foreground hover:bg-muted transition-colors"
                   activeProps={{ className: "bg-primary/10 text-primary font-semibold" }}
                 >
-                  Search jobs
+                  {chrome.mobileSearchLabel}
                 </Link>
               </div>
 
@@ -382,14 +490,17 @@ export function Nav() {
               {/* Section 3: Support & Legal (no duplicate Verification) */}
               <div>
                 <p className="font-sans text-[11px] font-semibold uppercase tracking-wider text-muted-foreground px-3 mb-1">
-                  Support &amp; Legal
+                  {chrome.mobileSupportHeading}
                 </p>
                 <div className="flex flex-col space-y-0.5">
-                  <Link to="/telegram" onClick={() => setMobileMenuOpen(false)} className="flex items-center min-h-[44px] px-3 rounded-[8px] text-[14px] text-muted-foreground hover:text-primary hover:bg-muted">Telegram Alerts</Link>
-                  <Link to="/contact" onClick={() => setMobileMenuOpen(false)} className="flex items-center min-h-[44px] px-3 rounded-[8px] text-[14px] text-muted-foreground hover:text-primary hover:bg-muted">Contact</Link>
-                  <Link to="/faq" onClick={() => setMobileMenuOpen(false)} className="flex items-center min-h-[44px] px-3 rounded-[8px] text-[14px] text-muted-foreground hover:text-primary hover:bg-muted">FAQ</Link>
-                  <Link to="/privacy" onClick={() => setMobileMenuOpen(false)} className="flex items-center min-h-[44px] px-3 rounded-[8px] text-[14px] text-muted-foreground hover:text-primary hover:bg-muted">Privacy Policy</Link>
-                  <Link to="/terms" onClick={() => setMobileMenuOpen(false)} className="flex items-center min-h-[44px] px-3 rounded-[8px] text-[14px] text-muted-foreground hover:text-primary hover:bg-muted">Terms of Service</Link>
+                  {chrome.mobileSupportLinks.map((item) => (
+                    <ChromeNavLink
+                      key={`${item.to}:${item.label}`}
+                      item={item}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="flex items-center min-h-[44px] px-3 rounded-[8px] text-[14px] text-muted-foreground hover:text-primary hover:bg-muted"
+                    />
+                  ))}
                 </div>
               </div>
             </div>
@@ -400,37 +511,8 @@ export function Nav() {
   );
 }
 
-export function Footer() {
-  const cols = [
-    {
-      heading: "Directory",
-      links: [
-        { label: "Latest jobs", to: "/jobs" },
-        { label: "University jobs", to: "/university-jobs" },
-        { label: "Healthcare jobs", to: "/healthcare-jobs" },
-        { label: "Search jobs", to: "/search" },
-        { label: "Agencies", to: "/agencies" },
-        { label: "Telegram alerts", to: "/telegram" },
-      ],
-    },
-    {
-      heading: "Guides & Safety",
-      links: [
-        { label: "Guides", to: "/blog" },
-        { label: "How to know a job is real", to: "/verification" },
-        { label: "FAQ", to: "/faq" },
-        { label: "Contact", to: "/contact" },
-      ],
-    },
-    {
-      heading: "About",
-      links: [
-        { label: "About RecruitmentAlert", to: "/about" },
-        { label: "Privacy Policy", to: "/privacy" },
-        { label: "Terms of Service", to: "/terms" },
-      ],
-    },
-  ];
+export function Footer({ siteChrome }: { siteChrome?: CmsSiteChromeContent } = {}) {
+  const { chrome } = useSharedSiteChrome(siteChrome);
 
   return (
     <footer className="bg-muted dark:bg-card border-t border-border/60 font-sans">
@@ -439,21 +521,19 @@ export function Footer() {
           <div className="col-span-2 md:col-span-1">
             <Logo />
             <p className="mt-4 max-w-xs text-xs leading-relaxed text-muted-foreground">
-              {SITE_SELF_DESCRIPTION}
+              {chrome.footerTagline}
             </p>
           </div>
-          {cols.map((c) => (
+          {chrome.footerColumns.map((c) => (
             <div key={c.heading}>
               <h2 className="text-xs font-semibold text-foreground">{c.heading}</h2>
               <ul className="mt-2.5 space-y-1 text-xs text-muted-foreground">
                 {c.links.map((l) => (
-                  <li key={l.label}>
-                    <Link
-                      to={l.to}
+                  <li key={`${l.to}:${l.label}`}>
+                    <ChromeNavLink
+                      item={l}
                       className="inline-flex min-h-[44px] items-center py-1 transition-colors hover:text-foreground hover:underline underline-offset-2"
-                    >
-                      {l.label}
-                    </Link>
+                    />
                   </li>
                 ))}
               </ul>
@@ -462,10 +542,10 @@ export function Footer() {
         </div>
         <div className="mt-10 border-t border-border pt-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <p className="text-xs text-muted-foreground">
-            {"© " + new Date().getFullYear() + " RecruitmentAlert. All rights reserved."}
+            {"© " + new Date().getFullYear() + " " + chrome.footerCopyrightLabel}
           </p>
           <p className="text-[11px] text-muted-foreground">
-            Logos only help you recognise the agency. They don&apos;t mean the agency supports us.
+            {chrome.footerLogoDisclaimer}
           </p>
         </div>
       </div>

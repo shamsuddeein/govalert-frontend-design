@@ -153,9 +153,17 @@ import {
   snapshotAgencyStatusHubRecord,
   snapshotAlertRecord,
   snapshotBlogRecord,
+  snapshotCmsPageRecord,
   type AuditDiffPayload,
   type VersionedEntityType,
 } from "./content-versions";
+import {
+  ALL_DEFAULT_CMS_PAGES,
+  getDefaultCmsPage,
+  isSafeCmsLinkUrl,
+  mergeCmsPageWithFallback,
+  type CmsPageType,
+} from "../src/lib/cmsDefaults";
 import {
   dedupeBlogPosts,
   inspectBlogDuplicates,
@@ -1115,6 +1123,212 @@ function normalizeAndValidateStatusHubInput(
       faqs_json: JSON.stringify(faqs),
       related_slugs_json: JSON.stringify(relatedSlugs),
       is_active: isActive,
+    },
+  };
+}
+
+const VALID_CMS_PAGE_TYPES = new Set<CmsPageType>(["navigation", "homepage", "faq", "seo_hub", "page"]);
+const VALID_CMS_KEY_RE = /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/;
+
+function mapDbCmsPageRowToApi(row: Record<string, unknown>) {
+  let contentObj: Record<string, unknown> = {};
+  try {
+    const parsed = JSON.parse(String(row.content_json || "{}"));
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      contentObj = parsed as Record<string, unknown>;
+    }
+  } catch {
+    contentObj = {};
+  }
+  return {
+    id: Number(row.id),
+    page_key: String(row.page_key || ""),
+    page_type: String(row.page_type || "page") as CmsPageType,
+    route_path: String(row.route_path || "/"),
+    nav_label: String(row.nav_label || ""),
+    eyebrow: String(row.eyebrow || ""),
+    headline: String(row.headline || ""),
+    subtitle: String(row.subtitle || ""),
+    seo_title: String(row.seo_title || ""),
+    seo_description: String(row.seo_description || ""),
+    content: contentObj,
+    is_active: Number(row.is_active ?? 1) === 1,
+    checked_date: String(row.checked_date || ""),
+    updated_by: String(row.updated_by || "System"),
+    created_at: String(row.created_at || ""),
+    updated_at: String(row.updated_at || ""),
+  };
+}
+
+function validateCmsContentObject(
+  pageType: CmsPageType,
+  rawContent: unknown,
+): { ok: true; content: Record<string, unknown> } | { ok: false; error: string } {
+  let obj: unknown = rawContent;
+  if (typeof rawContent === "string") {
+    try {
+      obj = rawContent.trim() ? JSON.parse(rawContent) : {};
+    } catch {
+      return { ok: false, error: "content JSON is malformed." };
+    }
+  }
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) {
+    return { ok: false, error: "content must be a JSON object." };
+  }
+  const serialized = JSON.stringify(obj);
+  if (serialized.length > 250_000) {
+    return { ok: false, error: "content exceeds maximum 250 KB limit." };
+  }
+  if (/(?:javascript|vbscript|data:text\/html):/i.test(serialized)) {
+    return { ok: false, error: "content contains unsafe URI schemes." };
+  }
+
+  const record = obj as Record<string, unknown>;
+  if (pageType === "navigation") {
+    const validateLinks = (arr: unknown, field: string): string | null => {
+      if (arr === undefined) return null;
+      if (!Array.isArray(arr)) return `${field} must be an array of { label, to } objects.`;
+      for (const item of arr) {
+        const l = item as Record<string, unknown>;
+        const label = String(l?.label || "").trim();
+        const to = String(l?.to || "").trim();
+        if (!label || !to) return `Each entry in ${field} requires label and to.`;
+        if (!isSafeCmsLinkUrl(to, true)) {
+          return `Unsafe link destination '${to}' in ${field}. Use internal '/...' paths or https:// URLs.`;
+        }
+      }
+      return null;
+    };
+    const e1 = validateLinks(record.primaryLinks, "primaryLinks");
+    if (e1) return { ok: false, error: e1 };
+    const e2 = validateLinks(record.mobileSupportLinks, "mobileSupportLinks");
+    if (e2) return { ok: false, error: e2 };
+    if (record.footerColumns !== undefined) {
+      if (!Array.isArray(record.footerColumns)) {
+        return { ok: false, error: "footerColumns must be an array." };
+      }
+      for (const col of record.footerColumns) {
+        const c = col as Record<string, unknown>;
+        if (!String(c?.heading || "").trim()) {
+          return { ok: false, error: "Each footer column requires a heading." };
+        }
+        const ce = validateLinks(c?.links, `footerColumns[${String(c.heading)}]`);
+        if (ce) return { ok: false, error: ce };
+      }
+    }
+  } else if (pageType === "faq" && record.faqs !== undefined) {
+    if (!Array.isArray(record.faqs)) {
+      return { ok: false, error: "faqs must be an array of { q, a } entries." };
+    }
+    for (const faq of record.faqs) {
+      const f = faq as Record<string, unknown>;
+      if (!String(f?.q || "").trim() || !String(f?.a || "").trim()) {
+        return { ok: false, error: "Each FAQ item requires both question (q) and answer (a)." };
+      }
+    }
+  }
+
+  return { ok: true, content: record };
+}
+
+function normalizeAndValidateCmsPageInput(
+  body: Record<string, unknown>,
+  existing?: Record<string, unknown> | null,
+): { ok: true; data: Record<string, unknown> } | { ok: false; error: string } {
+  const isCreate = !existing;
+  const pageKey =
+    body.page_key !== undefined
+      ? String(body.page_key || "").trim().toLowerCase()
+      : existing
+        ? String(existing.page_key || "").trim().toLowerCase()
+        : "";
+  if (!pageKey || !VALID_CMS_KEY_RE.test(pageKey)) {
+    return { ok: false, error: "page_key must use lowercase letters, numbers, hyphens, or underscores." };
+  }
+
+  const rawPageType =
+    body.page_type !== undefined
+      ? String(body.page_type || "").trim().toLowerCase()
+      : existing
+        ? String(existing.page_type || "page").trim().toLowerCase()
+        : "page";
+  if (!VALID_CMS_PAGE_TYPES.has(rawPageType as CmsPageType)) {
+    return { ok: false, error: "page_type must be navigation, homepage, faq, seo_hub, or page." };
+  }
+  const pageType = rawPageType as CmsPageType;
+
+  const routePath =
+    body.route_path !== undefined
+      ? String(body.route_path || "").trim()
+      : String(existing?.route_path || (pageType === "navigation" ? "/" : `/${pageKey}`));
+  if (!routePath.startsWith("/") || routePath.startsWith("//") || /[\s<>"]/.test(routePath)) {
+    return { ok: false, error: "route_path must be a safe internal '/' path." };
+  }
+
+  const headline =
+    body.headline !== undefined
+      ? String(body.headline || "").trim()
+      : String(existing?.headline || "");
+  if (!headline) {
+    return { ok: false, error: "headline is required." };
+  }
+
+  const checkedDate =
+    body.checked_date !== undefined
+      ? String(body.checked_date || "").trim()
+      : String(existing?.checked_date || "");
+  if (checkedDate && !isValidIsoCalendarDate(checkedDate)) {
+    return { ok: false, error: "checked_date must be empty or a valid YYYY-MM-DD date." };
+  }
+
+  const rawContentInput =
+    body.content !== undefined
+      ? body.content
+      : body.content_json !== undefined
+        ? body.content_json
+        : isCreate
+          ? {}
+          : String(existing?.content_json || "{}");
+  const validatedContent = validateCmsContentObject(pageType, rawContentInput);
+  if (!validatedContent.ok) return validatedContent;
+
+  const isActive =
+    body.is_active !== undefined
+      ? Boolean(body.is_active)
+      : existing
+        ? Boolean(Number(existing.is_active ?? 1))
+        : true;
+
+  return {
+    ok: true,
+    data: {
+      page_key: pageKey,
+      page_type: pageType,
+      route_path: routePath,
+      nav_label:
+        body.nav_label !== undefined
+          ? String(body.nav_label || "").trim()
+          : String(existing?.nav_label || ""),
+      eyebrow:
+        body.eyebrow !== undefined
+          ? String(body.eyebrow || "").trim()
+          : String(existing?.eyebrow || ""),
+      headline,
+      subtitle:
+        body.subtitle !== undefined
+          ? String(body.subtitle || "").trim()
+          : String(existing?.subtitle || ""),
+      seo_title:
+        body.seo_title !== undefined
+          ? String(body.seo_title || "").trim()
+          : String(existing?.seo_title || ""),
+      seo_description:
+        body.seo_description !== undefined
+          ? String(body.seo_description || "").trim()
+          : String(existing?.seo_description || ""),
+      content_json: JSON.stringify(validatedContent.content),
+      is_active: isActive,
+      checked_date: checkedDate,
     },
   };
 }
@@ -9718,6 +9932,7 @@ if (
     blog_post: { read: "blog:read", write: "blog:write" },
     agency: { read: "agencies:read", write: "agencies:write" },
     agency_status_hub: { read: "agencies:read", write: "agencies:write" },
+    cms_page: { read: "cms:read", write: "cms:write" },
   };
 
   if (pathname === "/api/v1/admin/content-versions" && method === "GET") {
@@ -9778,8 +9993,8 @@ if (
     }
   }
 
-  if (pathname.match(/^\/api\/v1\/admin\/content-versions\/(alert|blog_post|agency|agency_status_hub)\/(\d+)$/) && method === "GET") {
-    const m = pathname.match(/^\/api\/v1\/admin\/content-versions\/(alert|blog_post|agency|agency_status_hub)\/(\d+)$/)!;
+  if (pathname.match(/^\/api\/v1\/admin\/content-versions\/(alert|blog_post|agency|agency_status_hub|cms_page)\/(\d+)$/) && method === "GET") {
+    const m = pathname.match(/^\/api\/v1\/admin\/content-versions\/(alert|blog_post|agency|agency_status_hub|cms_page)\/(\d+)$/)!;
     const entityType = m[1] as VersionedEntityType;
     const entityId = parseInt(m[2], 10);
     try {
@@ -9804,8 +10019,8 @@ if (
     }
   }
 
-  if (pathname.match(/^\/api\/v1\/admin\/content-versions\/(alert|blog_post|agency|agency_status_hub)\/(\d+)\/restore$/) && method === "POST") {
-    const m = pathname.match(/^\/api\/v1\/admin\/content-versions\/(alert|blog_post|agency|agency_status_hub)\/(\d+)\/restore$/)!;
+  if (pathname.match(/^\/api\/v1\/admin\/content-versions\/(alert|blog_post|agency|agency_status_hub|cms_page)\/(\d+)\/restore$/) && method === "POST") {
+    const m = pathname.match(/^\/api\/v1\/admin\/content-versions\/(alert|blog_post|agency|agency_status_hub|cms_page)\/(\d+)\/restore$/)!;
     const entityType = m[1] as VersionedEntityType;
     const entityId = parseInt(m[2], 10);
     try {
@@ -9939,15 +10154,342 @@ if (
     }
   }
 
-  // ─── 13. Public Site Config & Admin Settings / Feature Flags (Gate 3) ─────
+  // ─── 13. Public Site Config, Public CMS Pages & Admin Settings / CMS (Phase 1 Gate 3 + Phase 2 Gate 4) ─────
   if (pathname === "/api/v1/site-config" && method === "GET") {
     try {
       const staffAuth = await getAuthUser(request, "admin").catch(() => null);
       const isStaff = Boolean(staffAuth?.isStaff);
       const cfg = await settingsFlagsStore.getPublicSiteConfig({ isStaff });
-      return jsonResponse(cfg, 200, {
-        "Cache-Control": isStaff ? "private, no-store" : "public, max-age=15",
+      let siteChromeContent = getDefaultCmsPage("site_chrome")?.content ?? {};
+      try {
+        const chromeRes = await client.execute({
+          sql: "SELECT * FROM cms_pages WHERE page_key = 'site_chrome' LIMIT 1",
+          args: [],
+        });
+        const chromeRow = chromeRes.rows[0] as Record<string, unknown> | undefined;
+        if (chromeRow && Number(chromeRow.is_active ?? 1) === 1) {
+          const merged = mergeCmsPageWithFallback("site_chrome", mapDbCmsPageRowToApi(chromeRow));
+          if (merged) siteChromeContent = merged.content;
+        }
+      } catch {
+        // Fallback to code default site_chrome if cms_pages table does not exist yet
+      }
+      return jsonResponse(
+        {
+          ...cfg,
+          site_chrome: siteChromeContent,
+        },
+        200,
+        {
+          "Cache-Control": isStaff ? "private, no-store" : "public, max-age=15",
+        },
+      );
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/cms" && method === "GET") {
+    try {
+      const pageTypeFilter = String(url.searchParams.get("page_type") || "").trim().toLowerCase();
+      const dbByKey = new Map<string, Record<string, unknown>>();
+      try {
+        const res = await client.execute("SELECT * FROM cms_pages ORDER BY id ASC");
+        for (const r of res.rows as Record<string, unknown>[]) {
+          const mapped = mapDbCmsPageRowToApi(r);
+          dbByKey.set(mapped.page_key.toLowerCase(), mapped);
+        }
+      } catch {
+        // Empty fallback when cms_pages table does not exist yet
+      }
+
+      const keys = new Set<string>([
+        ...ALL_DEFAULT_CMS_PAGES.map((p) => p.pageKey.toLowerCase()),
+        ...Array.from(dbByKey.keys()),
+      ]);
+      const results: Record<string, unknown>[] = [];
+      const pages: Record<string, unknown> = {};
+      for (const k of keys) {
+        const dbRow = dbByKey.get(k);
+        if (dbRow && !dbRow.is_active) continue;
+        const merged = mergeCmsPageWithFallback(k, dbRow);
+        if (!merged || !merged.isActive) continue;
+        if (pageTypeFilter && merged.pageType !== pageTypeFilter) continue;
+        results.push(merged);
+        pages[merged.pageKey] = merged;
+      }
+      return jsonResponse({ results, pages, count: results.length });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  const publicCmsMatch = pathname.match(/^\/api\/v1\/cms\/([^/]+)$/);
+  if (publicCmsMatch && method === "GET") {
+    const rawKey = decodeURIComponent(publicCmsMatch[1]).trim().toLowerCase();
+    if (!rawKey || !VALID_CMS_KEY_RE.test(rawKey)) {
+      return jsonResponse({ error: "Invalid CMS page key." }, 400);
+    }
+    try {
+      let dbRow: Record<string, unknown> | null = null;
+      try {
+        const res = await client.execute({
+          sql: "SELECT * FROM cms_pages WHERE LOWER(page_key) = LOWER(?) LIMIT 1",
+          args: [rawKey],
+        });
+        if (res.rows[0]) {
+          dbRow = mapDbCmsPageRowToApi(res.rows[0] as Record<string, unknown>);
+        }
+      } catch {
+        dbRow = null;
+      }
+
+      if (dbRow && !dbRow.is_active) {
+        return jsonResponse({ error: "CMS page is inactive.", is_active: false }, 404);
+      }
+
+      const merged = mergeCmsPageWithFallback(rawKey, dbRow);
+      if (!merged) {
+        return jsonResponse({ error: "CMS page not found." }, 404);
+      }
+      return jsonResponse(merged);
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/cms-pages" && method === "GET") {
+    try {
+      await ensureContentSchema();
+      const pageTypeFilter = String(url.searchParams.get("page_type") || "").trim().toLowerCase();
+      const searchQ = String(url.searchParams.get("search") || "").trim().toLowerCase();
+      const res = await client.execute(
+        `SELECT * FROM cms_pages
+         ORDER BY CASE page_type
+           WHEN 'navigation' THEN 0
+           WHEN 'homepage' THEN 1
+           WHEN 'faq' THEN 2
+           WHEN 'seo_hub' THEN 3
+           ELSE 4
+         END, page_key ASC`,
+      );
+      let results = (res.rows as Record<string, unknown>[]).map(mapDbCmsPageRowToApi);
+      if (pageTypeFilter && pageTypeFilter !== "all") {
+        results = results.filter((p) => p.page_type === pageTypeFilter);
+      }
+      if (searchQ) {
+        results = results.filter(
+          (p) =>
+            p.page_key.toLowerCase().includes(searchQ) ||
+            p.nav_label.toLowerCase().includes(searchQ) ||
+            p.headline.toLowerCase().includes(searchQ) ||
+            p.route_path.toLowerCase().includes(searchQ) ||
+            p.seo_title.toLowerCase().includes(searchQ),
+        );
+      }
+      return jsonResponse({ results, count: results.length });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  const adminCmsIdMatch = pathname.match(/^\/api\/v1\/admin\/cms-pages\/(\d+)$/);
+  if (adminCmsIdMatch && method === "GET") {
+    const id = parseInt(adminCmsIdMatch[1], 10);
+    try {
+      await ensureContentSchema();
+      const res = await client.execute({
+        sql: "SELECT * FROM cms_pages WHERE id = ? LIMIT 1",
+        args: [id],
       });
+      const row = res.rows[0] as Record<string, unknown> | undefined;
+      if (!row) return jsonResponse({ error: "CMS page not found." }, 404);
+      return jsonResponse(mapDbCmsPageRowToApi(row));
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/cms-pages" && method === "POST") {
+    try {
+      await ensureContentSchema();
+      await ensureAuditDiffSchema();
+      const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+      if (!body || typeof body !== "object") {
+        return jsonResponse({ error: "JSON object body required." }, 400);
+      }
+      const val = normalizeAndValidateCmsPageInput(body, null);
+      if (!val.ok) return jsonResponse({ error: val.error }, 400);
+      const d = val.data;
+
+      const dup = await client.execute({
+        sql: "SELECT id FROM cms_pages WHERE LOWER(page_key) = LOWER(?) LIMIT 1",
+        args: [String(d.page_key)],
+      });
+      if (dup.rows.length > 0) {
+        return jsonResponse(
+          { error: `CMS page '${d.page_key}' already exists. Edit the existing record instead.` },
+          409,
+        );
+      }
+
+      const actor = currentStaffAuth?.username || "admin";
+      const ip = clientIp(request);
+      const nowStamp = new Date().toISOString();
+      const tx = await client.transaction("write");
+      let insertedRow: Record<string, unknown> | null = null;
+      try {
+        const ins = await tx.execute({
+          sql: `INSERT INTO cms_pages (
+                  page_key, page_type, route_path, nav_label, eyebrow,
+                  headline, subtitle, seo_title, seo_description, content_json,
+                  is_active, checked_date, updated_by, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
+          args: [
+            String(d.page_key),
+            String(d.page_type),
+            String(d.route_path),
+            String(d.nav_label),
+            String(d.eyebrow),
+            String(d.headline),
+            String(d.subtitle),
+            String(d.seo_title),
+            String(d.seo_description),
+            String(d.content_json),
+            d.is_active ? 1 : 0,
+            String(d.checked_date),
+            actor,
+            nowStamp,
+            nowStamp,
+          ],
+        });
+        insertedRow = (ins.rows[0] as Record<string, unknown>) || null;
+        if (insertedRow) {
+          await recordContentVersion(tx, {
+            entityType: "cms_page",
+            entityId: Number(insertedRow.id),
+            action: "CREATED",
+            actor,
+            afterSnapshot: snapshotCmsPageRecord(insertedRow),
+          });
+        }
+        await tx.commit();
+      } catch (err) {
+        await tx.rollback().catch(() => {});
+        throw err;
+      }
+
+      const mapped = insertedRow ? mapDbCmsPageRowToApi(insertedRow) : null;
+      if (mapped) {
+        await recordAdminAudit("CMS_PAGE_CREATED", `cms_page:${mapped.id} key:${mapped.page_key}`, actor, ip, {
+          entityType: "cms_page",
+          entityId: mapped.id,
+          after: snapshotCmsPageRecord(insertedRow!),
+        });
+      }
+      return jsonResponse({ detail: "CMS page created.", page: mapped }, 201);
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (adminCmsIdMatch && method === "PATCH") {
+    const id = parseInt(adminCmsIdMatch[1], 10);
+    try {
+      await ensureContentSchema();
+      await ensureAuditDiffSchema();
+      const curRes = await client.execute({
+        sql: "SELECT * FROM cms_pages WHERE id = ? LIMIT 1",
+        args: [id],
+      });
+      const existingRow = curRes.rows[0] as Record<string, unknown> | undefined;
+      if (!existingRow) return jsonResponse({ error: "CMS page not found." }, 404);
+
+      const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+      if (!body || typeof body !== "object") {
+        return jsonResponse({ error: "JSON object body required." }, 400);
+      }
+
+      const val = normalizeAndValidateCmsPageInput(body, existingRow);
+      if (!val.ok) return jsonResponse({ error: val.error }, 400);
+      const d = val.data;
+
+      if (String(d.page_key) !== String(existingRow.page_key)) {
+        return jsonResponse({ error: "page_key cannot be changed on an existing CMS page." }, 400);
+      }
+
+      const actor = currentStaffAuth?.username || "admin";
+      const ip = clientIp(request);
+      const nowStamp = new Date().toISOString();
+      const reason = body.reason ? String(body.reason).trim().slice(0, 300) : "";
+
+      const beforeSnap = snapshotCmsPageRecord(existingRow);
+      let updatedRow: Record<string, unknown> | null = null;
+      const tx = await client.transaction("write");
+      try {
+        const upd = await tx.execute({
+          sql: `UPDATE cms_pages SET
+                  page_type = ?,
+                  route_path = ?,
+                  nav_label = ?,
+                  eyebrow = ?,
+                  headline = ?,
+                  subtitle = ?,
+                  seo_title = ?,
+                  seo_description = ?,
+                  content_json = ?,
+                  is_active = ?,
+                  checked_date = ?,
+                  updated_by = ?,
+                  updated_at = ?
+                WHERE id = ?
+                RETURNING *`,
+          args: [
+            String(d.page_type),
+            String(d.route_path),
+            String(d.nav_label),
+            String(d.eyebrow),
+            String(d.headline),
+            String(d.subtitle),
+            String(d.seo_title),
+            String(d.seo_description),
+            String(d.content_json),
+            d.is_active ? 1 : 0,
+            String(d.checked_date),
+            actor,
+            nowStamp,
+            id,
+          ],
+        });
+        updatedRow = (upd.rows[0] as Record<string, unknown>) || null;
+        if (updatedRow) {
+          await recordContentVersion(tx, {
+            entityType: "cms_page",
+            entityId: id,
+            action: "UPDATED",
+            actor,
+            reason,
+            beforeSnapshot: beforeSnap,
+            afterSnapshot: snapshotCmsPageRecord(updatedRow),
+          });
+        }
+        await tx.commit();
+      } catch (err) {
+        await tx.rollback().catch(() => {});
+        throw err;
+      }
+
+      const mapped = updatedRow ? mapDbCmsPageRowToApi(updatedRow) : null;
+      if (mapped && updatedRow) {
+        const afterSnap = snapshotCmsPageRecord(updatedRow);
+        await recordAdminAudit("CMS_PAGE_UPDATED", `cms_page:${id} key:${mapped.page_key}`, actor, ip, {
+          entityType: "cms_page",
+          entityId: id,
+          before: beforeSnap,
+          after: afterSnap,
+        });
+      }
+      return jsonResponse({ detail: "CMS page updated.", page: mapped });
     } catch (err: any) {
       return serverError(err);
     }

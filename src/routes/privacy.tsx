@@ -3,17 +3,51 @@ import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 import { Nav, Footer } from "../components/layout";
 import { SITE_SELF_DESCRIPTION } from "../lib/siteCopy";
+import { fetchCmsPageForSsr } from "../lib/ssr-data";
+import {
+  DEFAULT_PRIVACY_PAGE,
+  mergeCmsPageWithFallback,
+  type CmsPrivacyContent,
+} from "../lib/cmsDefaults";
 
 export const Route = createFileRoute("/privacy")({
-  component: PrivacyPolicyPage,
+  loader: async () => {
+    const rawCms = await fetchCmsPageForSsr({ data: { pageKey: "privacy" } }).catch(() => null);
+    return { rawCms };
+  },
+  component: PrivacyPolicyRoute,
 });
 
-export function PrivacyPolicyPage() {
+function PrivacyPolicyRoute() {
+  const { rawCms } = Route.useLoaderData();
+  return <PrivacyPolicyPage rawCms={rawCms} />;
+}
+
+export function PrivacyPolicyPage({
+  rawCms = null,
+}: {
+  rawCms?: Record<string, unknown> | null;
+} = {}) {
+  const cmsPage =
+    mergeCmsPageWithFallback<CmsPrivacyContent>("privacy", rawCms) ?? DEFAULT_PRIVACY_PAGE;
+  const rows =
+    Array.isArray(cmsPage.content.collectTableRows) && cmsPage.content.collectTableRows.length > 0
+      ? cmsPage.content.collectTableRows
+      : DEFAULT_PRIVACY_PAGE.content.collectTableRows;
+  const rightsItems =
+    Array.isArray(cmsPage.content.rightsItems) && cmsPage.content.rightsItems.length > 0
+      ? cmsPage.content.rightsItems
+      : DEFAULT_PRIVACY_PAGE.content.rightsItems;
+  const infraItems =
+    Array.isArray(cmsPage.content.infrastructureItems) && cmsPage.content.infrastructureItems.length > 0
+      ? cmsPage.content.infrastructureItems
+      : DEFAULT_PRIVACY_PAGE.content.infrastructureItems;
+
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25 font-sans">
       <SeoHead
-        title="Privacy Policy | RecruitmentAlert"
-        description={SITE_SELF_DESCRIPTION}
+        title={cmsPage.seoTitle || "Privacy Policy | RecruitmentAlert"}
+        description={cmsPage.seoDescription || SITE_SELF_DESCRIPTION}
         canonicalUrl="/privacy"
       />
       <Nav />
@@ -24,32 +58,35 @@ export function PrivacyPolicyPage() {
 
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-            NDPA 2023 &amp; NDPR Compliance
+            {cmsPage.eyebrow || "NDPA 2023 & NDPR Compliance"}
           </p>
           <h1 className="mt-3 text-[clamp(2rem,6vw,2.75rem)] font-bold tracking-tight text-foreground leading-[1.08]">
-            Privacy Policy
+            {cmsPage.headline || "Privacy Policy"}
           </h1>
           <p className="mt-4 text-base sm:text-lg leading-relaxed text-muted-foreground">
-            Last Updated: December 16, 2026 · Compliant with the Nigeria Data Protection Act (NDPA 2023) &amp; NDPR 2019.
+            {cmsPage.subtitle}
           </p>
         </div>
 
         <section className="mt-10 border-t border-border pt-8">
           <div className="rounded-[16px] bg-muted/70 dark:bg-card border border-border/70 p-6">
-            <h2 className="text-2xl font-bold tracking-tight text-foreground">1. Your privacy</h2>
-            <p className="mt-4 text-base leading-relaxed text-foreground">
-              {SITE_SELF_DESCRIPTION} RecruitmentAlert.com.ng is run by Shamsuddeen Yusuf in Kaduna, Nigeria.
-            </p>
-            <p className="mt-4 text-base leading-relaxed text-foreground">
-              This page explains what personal data we collect, why we collect it, how long we keep it, and your rights under the <strong>Nigeria Data Protection Act 2023 (NDPA 2023)</strong> and the <strong>Nigeria Data Protection Regulation (NDPR 2019)</strong>.
-            </p>
+            <h2 className="text-2xl font-bold tracking-tight text-foreground">
+              {cmsPage.content.introHeading || "1. Your privacy"}
+            </h2>
+            {(cmsPage.content.introParagraphs || DEFAULT_PRIVACY_PAGE.content.introParagraphs).map((p, i) => (
+              <p key={i} className="mt-4 text-base leading-relaxed text-foreground">
+                {p}
+              </p>
+            ))}
           </div>
         </section>
 
         <section className="mt-10 border-t border-border pt-8">
-          <h2 className="text-2xl font-bold tracking-tight text-foreground">2. What we collect &amp; why</h2>
+          <h2 className="text-2xl font-bold tracking-tight text-foreground">
+            {cmsPage.content.collectHeading || "2. What we collect & why"}
+          </h2>
           <p className="mt-4 text-base leading-relaxed text-foreground">
-            We collect only what we need to send you alerts and save your jobs. We never sell or rent your personal data.
+            {cmsPage.content.collectIntro}
           </p>
           <div className="mt-6 overflow-x-auto rounded-[12px] border border-border" tabIndex={0} aria-label="Personal data table, scroll sideways on small screens">
             <table className="w-full min-w-[640px] text-left text-sm">
@@ -65,99 +102,56 @@ export function PrivacyPolicyPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                <tr>
-                  <td className="py-3 px-4 align-top font-medium">Account Details (Full Name, Email Address, optional Phone Number, Google Sign-In ID)</td>
-                  <td className="py-3 px-4 align-top text-muted-foreground">Account authentication, profile display, password recovery, and alert delivery</td>
-                  <td className="py-3 px-4 align-top font-medium">Contract (s.25(1)(b)(i))</td>
-                  <td className="py-3 px-4 align-top text-muted-foreground">Until you delete your account in Dashboard Settings or request erasure by email (processed within 7 business days)</td>
-                </tr>
-                <tr>
-                  <td className="py-3 px-4 align-top font-medium">Saved Jobs, Keyword Watchers &amp; In-App Notifications</td>
-                  <td className="py-3 px-4 align-top text-muted-foreground">Bookmarking openings and alerting you when matching roles are published</td>
-                  <td className="py-3 px-4 align-top font-medium">Consent &amp; Contract (s.25(1)(a)-(b))</td>
-                  <td className="py-3 px-4 align-top text-muted-foreground">Until you remove them in your dashboard, click unsubscribe, or delete your account</td>
-                </tr>
-                <tr>
-                  <td className="py-3 px-4 align-top font-medium">Browser Web Push Subscriptions</td>
-                  <td className="py-3 px-4 align-top text-muted-foreground">Delivering optional browser push notifications when you explicitly opt in</td>
-                  <td className="py-3 px-4 align-top font-medium">Consent (s.25(1)(a))</td>
-                  <td className="py-3 px-4 align-top text-muted-foreground">Until you disable push notifications in browser or Dashboard Settings</td>
-                </tr>
-                <tr>
-                  <td className="py-3 px-4 align-top font-medium">Website Analytics (pages viewed, traffic source, device type, and actions such as Apply, Telegram, sign-up, alert and institution filter clicks)</td>
-                  <td className="py-3 px-4 align-top text-muted-foreground">Counting visitors and improving the site. Analytics events do not include your name, email, phone, password, or alert keyword.</td>
-                  <td className="py-3 px-4 align-top font-medium">Legitimate Interest (s.25(1)(b)(v))</td>
-                  <td className="py-3 px-4 align-top text-muted-foreground">Kept in aggregate analytics reports under the provider retention settings</td>
-                </tr>
-                <tr>
-                  <td className="py-3 px-4 align-top font-medium">IP Address &amp; Security Logs</td>
-                  <td className="py-3 px-4 align-top text-muted-foreground">Abuse prevention, rate-limiting, and keeping the site running safely</td>
-                  <td className="py-3 px-4 align-top font-medium">Legitimate Interest (s.25(1)(b)(v))</td>
-                  <td className="py-3 px-4 align-top text-muted-foreground">Short-lived in-memory rate-limit counters; hosting request logs follow provider retention</td>
-                </tr>
+                {rows.map((row) => (
+                  <tr key={row.dataCollected}>
+                    <td className="py-3 px-4 align-top font-medium">{row.dataCollected}</td>
+                    <td className="py-3 px-4 align-top text-muted-foreground">{row.purpose}</td>
+                    <td className="py-3 px-4 align-top font-medium">{row.lawfulBasis}</td>
+                    <td className="py-3 px-4 align-top text-muted-foreground">{row.retentionPeriod}</td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
         </section>
 
         <section className="mt-10 border-t border-border pt-8">
-          <h2 className="text-2xl font-bold tracking-tight text-foreground">3. Your Rights as a Data Subject</h2>
+          <h2 className="text-2xl font-bold tracking-tight text-foreground">
+            {cmsPage.content.rightsHeading || "3. Your Rights as a Data Subject"}
+          </h2>
           <p className="mt-4 text-base leading-relaxed text-foreground">
-            Under Part VI of the Nigeria Data Protection Act 2023, you have the following rights regarding your personal data:
+            {cmsPage.content.rightsIntro}
           </p>
           <ul className="mt-4 list-disc space-y-2.5 pl-5 text-base leading-relaxed text-muted-foreground">
-            <li>
-              <strong className="font-semibold text-foreground">Right to Access &amp; Data Portability:</strong> Download a JSON copy of your account profile, saved jobs, keyword watchers, and notifications anytime from Dashboard Settings, or request a copy by email.
-            </li>
-            <li>
-              <strong className="font-semibold text-foreground">Right to Rectification:</strong> Update your name and phone number directly in Dashboard Settings or ask us to correct inaccurate records.
-            </li>
-            <li>
-              <strong className="font-semibold text-foreground">Right to Erasure (Deletion):</strong> Permanently delete your account and associated records directly in Dashboard Settings, or email us for manual erasure within 7 business days.
-            </li>
-            <li>
-              <strong className="font-semibold text-foreground">Right to Withdraw Consent:</strong> Every keyword alert email includes a one-click unsubscribe link, and you can remove keyword alerts or browser push subscriptions anytime.
-            </li>
-            <li>
-              <strong className="font-semibold text-foreground">Right to Object:</strong> You can object to processing based on legitimate interests by contacting us.
-            </li>
+            {rightsItems.map((item) => (
+              <li key={item.label}>
+                <strong className="font-semibold text-foreground">{item.label}</strong>{" "}
+                {item.detail}
+              </li>
+            ))}
           </ul>
         </section>
 
         <section className="mt-10 border-t border-border pt-8">
-          <h2 className="text-2xl font-bold tracking-tight text-foreground">4. Third-Party Infrastructure &amp; Security</h2>
+          <h2 className="text-2xl font-bold tracking-tight text-foreground">
+            {cmsPage.content.infrastructureHeading || "4. Third-Party Infrastructure & Security"}
+          </h2>
           <p className="mt-4 text-base leading-relaxed text-foreground">
-            We do not share, rent, or sell your personal data to marketers. We use the services below only to run the site and send alerts:
+            {cmsPage.content.infrastructureIntro}
           </p>
           <ul className="mt-4 list-disc space-y-2.5 pl-5 text-base leading-relaxed text-muted-foreground">
-            <li>
-              <strong className="font-semibold text-foreground">HTTPS Encryption:</strong> All traffic between your browser and our servers is encrypted over HTTPS.
-            </li>
-            <li>
-              <strong className="font-semibold text-foreground">Vercel &amp; Turso (libSQL):</strong> Web hosting, serverless API execution, and encrypted database storage.
-            </li>
-            <li>
-              <strong className="font-semibold text-foreground">Vercel Web Analytics and Speed Insights:</strong> Privacy-focused visitor counts, traffic sources, page performance, and the action events listed above.
-            </li>
-            <li>
-              <strong className="font-semibold text-foreground">Google Analytics 4:</strong> Visitor and traffic-source measurement, including page views and action events such as Apply, Telegram and sign-up clicks. IP anonymisation is enabled in our setup and personal details are not sent in events. Our admin dashboard also keeps first-party event counts for 180 days using hashed anonymous visitor and session IDs, page path, source and action type. Raw IP addresses are not stored in that table.
-            </li>
-            <li>
-              <strong className="font-semibold text-foreground">Resend:</strong> Transactional email delivery for keyword alerts, password resets, and contact reports.
-            </li>
-            <li>
-              <strong className="font-semibold text-foreground">Google Identity Services:</strong> Optional &ldquo;Sign in with Google&rdquo; authentication when you choose that sign-in method.
-            </li>
-            <li>
-              <strong className="font-semibold text-foreground">Telegram:</strong> Public broadcast channel (<code className="font-mono text-xs">@RecruitmentAlertch</code>) for job alerts.
-            </li>
+            {infraItems.map((item) => (
+              <li key={item.label}>
+                <strong className="font-semibold text-foreground">{item.label}</strong>{" "}
+                {item.detail}
+              </li>
+            ))}
           </ul>
         </section>
 
         <div className="mt-12 border-t border-border pt-8 space-y-4">
           <p className="text-sm leading-relaxed text-muted-foreground">
-            Data Controller: Shamsuddeen Yusuf (RecruitmentAlert, Kaduna, Nigeria). For privacy enquiries, email{" "}
-            <span className="font-mono text-foreground">contact@recruitmentalert.com.ng</span> or use our Contact page.
+            {cmsPage.content.controllerFooterNote}
           </p>
           <div className="flex flex-wrap items-center gap-4">
             <a

@@ -120,3 +120,17 @@ export const fetchBlogListForSsr = createServerFn({ method: "GET" }).handler(
     return callApi(`/api/v1/blog/`);
   },
 );
+
+export const fetchCmsPageForSsr = createServerFn({ method: "GET" })
+  .validator((data: { pageKey: string }) => ({ pageKey: String(data?.pageKey ?? "").trim() }))
+  .handler(async ({ data }) => {
+    const key = data.pageKey;
+    if (!key) return null;
+    return callApi(`/api/v1/cms/${encodeURIComponent(key)}`);
+  });
+
+export const fetchSiteChromeForSsr = createServerFn({ method: "GET" }).handler(
+  async () => {
+    return callApi(`/api/v1/cms/site_chrome`);
+  },
+);

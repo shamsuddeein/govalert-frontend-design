@@ -77,6 +77,32 @@ export const agencyStatusHubs = sqliteTable(
   ]
 );
 
+export const cmsPages = sqliteTable(
+  "cms_pages",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    pageKey: text("page_key").notNull().unique(),
+    pageType: text("page_type").notNull().default("page"),
+    routePath: text("route_path").notNull().default("/"),
+    navLabel: text("nav_label").notNull().default(""),
+    eyebrow: text("eyebrow").notNull().default(""),
+    headline: text("headline").notNull().default(""),
+    subtitle: text("subtitle").notNull().default(""),
+    seoTitle: text("seo_title").notNull().default(""),
+    seoDescription: text("seo_description").notNull().default(""),
+    contentJson: text("content_json").notNull().default("{}"),
+    isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+    checkedDate: text("checked_date").notNull().default(""),
+    updatedBy: text("updated_by").notNull().default("System"),
+    createdAt: text("created_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+    updatedAt: text("updated_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (table) => [
+    uniqueIndex("idx_cms_pages_key").on(table.pageKey),
+    index("idx_cms_pages_type_active").on(table.pageType, table.isActive, table.pageKey),
+  ]
+);
+
 export const portals = sqliteTable(
   "portals",
   {

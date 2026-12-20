@@ -2251,6 +2251,105 @@ check(
   `hubs=${hubsListRes.json?.count} subeb=${subebInitialPublic.status} cm=${cmHubCreateBlocked.status} create=${customHubCreate.status} pub=${customHubPublicRes.json?.status_hub?.headline} vers=${customHubVersionsRes.json?.count} restore=${customHubRestoreRes.status} dis=${customHubPublicDisabled.json?.status_hub_disabled}`,
 );
 
+// 44. Phase 2 Gate 4: DB-backed CMS Pages, FAQ, Homepage, SEO Hubs & Navigation/Footer
+const cmsListRes = await api("/api/v1/admin/cms-pages", { headers: { cookie: phaseBCookies } });
+const cmsPublicAllRes = await api("/api/v1/cms");
+const cmsFaqPublicInitial = await api("/api/v1/cms/faq");
+const cmsSiteConfigInitial = await api("/api/v1/site-config");
+
+const seededCmsKeys = new Set(
+  (cmsListRes.json?.results || []).map((p: { page_key?: string }) => p.page_key),
+);
+const faqRecord = (cmsListRes.json?.results || []).find(
+  (p: { page_key?: string }) => p.page_key === "faq",
+) as { id?: number; seo_title?: string } | undefined;
+const chromeRecord = (cmsListRes.json?.results || []).find(
+  (p: { page_key?: string }) => p.page_key === "site_chrome",
+) as { id?: number } | undefined;
+
+const cmCmsPatchBlocked = await api(`/api/v1/admin/cms-pages/${faqRecord?.id || 1}`, {
+  method: "PATCH",
+  headers: { cookie: cmCookies, "content-type": "application/json" },
+  body: JSON.stringify({ headline: "Blocked Content Manager CMS Edit" }),
+});
+
+const badChromeNavPatch = await api(`/api/v1/admin/cms-pages/${chromeRecord?.id || 1}`, {
+  method: "PATCH",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    content: {
+      primaryLinks: [{ label: "Bad Link", to: "javascript:alert(1)" }],
+    },
+  }),
+});
+
+const faqPatch1 = await api(`/api/v1/admin/cms-pages/${faqRecord?.id}`, {
+  method: "PATCH",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    headline: "Frequently Asked Questions (Smoke v2)",
+    seo_title: "Smoke FAQ SEO Title v2",
+    checked_date: "2026-12-23",
+    reason: "Gate 4 smoke v2 update",
+  }),
+});
+
+const faqPatch2 = await api(`/api/v1/admin/cms-pages/${faqRecord?.id}`, {
+  method: "PATCH",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    headline: "Frequently Asked Questions (Smoke v3)",
+    checked_date: "2026-12-24",
+    reason: "Gate 4 smoke v3 update",
+  }),
+});
+
+const cmsFaqPublicAfterPatch = await api("/api/v1/cms/faq");
+const gate4SitemapXml = await (await handleSitemapRequest()).text();
+const cmsFaqVersionsRes = await api(`/api/v1/admin/content-versions/cms_page/${faqRecord?.id}`, {
+  headers: { cookie: phaseBCookies },
+});
+const cmsFaqRestoreRes = await api(`/api/v1/admin/content-versions/cms_page/${faqRecord?.id}/restore`, {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ target_version: 1, reason: "Smoke test CMS FAQ restore to v1" }),
+});
+const cmsFaqPublicAfterRestore = await api("/api/v1/cms/faq");
+
+check(
+  "Phase 2 Gate 4: 13 CMS/FAQ/Home/Hub/Nav entries backfilled, RBAC enforced, unsafe nav rejected, SEO/Sitemap/Versioning & Restore work end-to-end",
+  cmsListRes.status === 200 &&
+  (cmsListRes.json?.count || 0) >= 13 &&
+  seededCmsKeys.has("site_chrome") &&
+  seededCmsKeys.has("home") &&
+  seededCmsKeys.has("faq") &&
+  seededCmsKeys.has("university-jobs") &&
+  seededCmsKeys.has("healthcare-jobs") &&
+  seededCmsKeys.has("institutions") &&
+  seededCmsKeys.has("about") &&
+  seededCmsKeys.has("contact") &&
+  seededCmsKeys.has("verification") &&
+  seededCmsKeys.has("telegram") &&
+  seededCmsKeys.has("privacy") &&
+  seededCmsKeys.has("terms") &&
+  seededCmsKeys.has("shamsuddeen") &&
+  cmsPublicAllRes.status === 200 &&
+  cmsFaqPublicInitial.status === 200 &&
+  Array.isArray(cmsSiteConfigInitial.json?.site_chrome?.primaryLinks) &&
+  cmCmsPatchBlocked.status === 403 &&
+  badChromeNavPatch.status === 400 &&
+  faqPatch1.status === 200 &&
+  faqPatch2.status === 200 &&
+  cmsFaqPublicAfterPatch.status === 200 &&
+  cmsFaqPublicAfterPatch.json?.headline === "Frequently Asked Questions (Smoke v3)" &&
+  gate4SitemapXml.includes("<loc>https://www.recruitmentalert.com.ng/faq</loc>\n    <lastmod>2026-12-24</lastmod>") &&
+  cmsFaqVersionsRes.status === 200 &&
+  (cmsFaqVersionsRes.json?.count || 0) >= 2 &&
+  cmsFaqRestoreRes.status === 200 &&
+  cmsFaqPublicAfterRestore.json?.headline === "Frequently Asked Questions",
+  `list=${cmsListRes.status}:${cmsListRes.json?.count} cm=${cmCmsPatchBlocked.status} badNav=${badChromeNavPatch.status} pub=${cmsFaqPublicAfterPatch.json?.headline} vers=${cmsFaqVersionsRes.json?.count} restore=${cmsFaqRestoreRes.status} afterRestore=${cmsFaqPublicAfterRestore.json?.headline}`,
+);
+
 db.close();
 staticServer.close();
 try {

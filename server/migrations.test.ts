@@ -58,6 +58,7 @@ describe("database SQL migrations", () => {
       "agency_domain_verifications",
       "rate_limits",
       "media_usages",
+      "cms_pages",
     ];
 
     for (const table of requiredTables) {
@@ -713,6 +714,10 @@ describe("database SQL migrations", () => {
       sql: "INSERT INTO content_versions (entity_type, entity_id, version, action, actor, snapshot_json) VALUES ('agency_status_hub', 55, 1, 'CREATED', 'owner', '{\"slug\":\"kaduna-subeb\"}')",
       args: [],
     });
+    await partial.execute({
+      sql: "INSERT INTO content_versions (entity_type, entity_id, version, action, actor, snapshot_json) VALUES ('cms_page', 12, 1, 'CREATED', 'owner', '{\"page_key\":\"faq\"}')",
+      args: [],
+    });
     partial.close();
 
     // Part B: Concurrent cold-start upgrade across independent file-backed connections (and same-connection serialization)
@@ -758,6 +763,10 @@ describe("database SQL migrations", () => {
       expect(Number(countRes.rows[0]?.c)).toBe(1);
       await conn2.execute({
         sql: "INSERT INTO content_versions (entity_type, entity_id, version, action, actor, snapshot_json) VALUES ('agency_status_hub', 7, 1, 'CREATED', 'owner', '{\"slug\":\"inec\"}')",
+        args: [],
+      });
+      await conn3.execute({
+        sql: "INSERT INTO content_versions (entity_type, entity_id, version, action, actor, snapshot_json) VALUES ('cms_page', 9, 1, 'CREATED', 'owner', '{\"page_key\":\"home\"}')",
         args: [],
       });
     } finally {

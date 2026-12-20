@@ -6,8 +6,18 @@ import { toast } from "sonner";
 import { api } from "../lib/api";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
+import { fetchCmsPageForSsr } from "../lib/ssr-data";
+import {
+  DEFAULT_CONTACT_PAGE,
+  mergeCmsPageWithFallback,
+  type CmsContactContent,
+} from "../lib/cmsDefaults";
 
 export const Route = createFileRoute("/contact")({
+  loader: async () => {
+    const rawCms = await fetchCmsPageForSsr({ data: { pageKey: "contact" } }).catch(() => null);
+    return { rawCms };
+  },
   component: ContactPage,
 });
 
@@ -28,6 +38,18 @@ const SUBJECT_PLACEHOLDERS: Record<string, string> = {
 };
 
 function ContactPage() {
+  const { rawCms } = Route.useLoaderData();
+  const cmsPage = mergeCmsPageWithFallback<CmsContactContent>("contact", rawCms) ?? DEFAULT_CONTACT_PAGE;
+  const activeEmail = cmsPage.content.supportEmail || SUPPORT_EMAIL;
+  const deptLabels = {
+    ...DEPARTMENT_LABELS,
+    ...(cmsPage.content.departmentLabels || {}),
+  };
+  const subjPlaceholders = {
+    ...SUBJECT_PLACEHOLDERS,
+    ...(cmsPage.content.subjectPlaceholders || {}),
+  };
+
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [inquiryType, setInquiryType] = useState("scam");
@@ -41,9 +63,9 @@ function ContactPage() {
   const [fieldErrors, setFieldErrors] = useState<Record<string,string>>({});
 
   const buildPlainReport = () => {
-    const dept = DEPARTMENT_LABELS[inquiryType] || "Enquiry";
+    const dept = deptLabels[inquiryType] || "Enquiry";
     return [
-      `To: ${SUPPORT_EMAIL}`,
+      `To: ${activeEmail}`,
       `Department: ${dept}`,
       `Name: ${name || "(not provided)"}`,
       `Email: ${email || "(not provided)"}`,
@@ -55,12 +77,12 @@ function ContactPage() {
 
   const handleCopyEmail = async () => {
     try {
-      await navigator.clipboard.writeText(SUPPORT_EMAIL);
+      await navigator.clipboard.writeText(activeEmail);
       setCopiedEmail(true);
       toast.success("Support email copied");
       setTimeout(() => setCopiedEmail(false), 2000);
     } catch {
-      toast.error(`Please copy ${SUPPORT_EMAIL} manually.`);
+      toast.error(`Please copy ${activeEmail} manually.`);
     }
   };
 
@@ -76,10 +98,10 @@ function ContactPage() {
   };
 
   const handleOpenMailto = () => {
-    const dept = DEPARTMENT_LABELS[inquiryType] || "Enquiry";
+    const dept = deptLabels[inquiryType] || "Enquiry";
     const subjectLine = subject.trim() ? `${dept}: ${subject.trim()}` : `RecruitmentAlert | ${dept}`;
     const body = buildPlainReport();
-    window.location.href = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subjectLine)}&body=${encodeURIComponent(body)}`;
+    window.location.href = `mailto:${activeEmail}?subject=${encodeURIComponent(subjectLine)}&body=${encodeURIComponent(body)}`;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -129,8 +151,11 @@ function ContactPage() {
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans selection:bg-secondary/25">
       <SeoHead
-        title="Contact RecruitmentAlert | Report Fake Portals & Support"
-        description="Contact RecruitmentAlert to report a fake job portal, flag a broken official link, or ask about a recruitment notice."
+        title={cmsPage.seoTitle || "Contact RecruitmentAlert | Report Fake Portals & Support"}
+        description={
+          cmsPage.seoDescription ||
+          "Contact RecruitmentAlert to report a fake job portal, flag a broken official link, or ask about a recruitment notice."
+        }
         canonicalUrl="/contact"
       />
       <Nav />
@@ -141,14 +166,15 @@ function ContactPage() {
         <div className="space-y-3 text-left">
           <div>
             <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground font-sans">
-              Contact
+              {cmsPage.eyebrow || "Contact"}
             </span>
             <h1 className="text-[clamp(2rem,6vw,2.75rem)] font-bold tracking-tight text-foreground leading-[1.08] mt-1">
-              Contact RecruitmentAlert
+              {cmsPage.headline || "Contact RecruitmentAlert"}
             </h1>
           </div>
           <p className="text-sm sm:text-base text-muted-foreground max-w-2xl leading-relaxed">
-            Report a fake portal, flag a broken link, or send a question straight from this page. No email app needed.
+            {cmsPage.subtitle ||
+              "Report a fake portal, flag a broken link, or send a question straight from this page. No email app needed."}
           </p>
         </div>
 
@@ -157,7 +183,7 @@ function ContactPage() {
           <div className="bg-muted/70 dark:bg-card border border-border/70 rounded-[16px] p-5 sm:p-8">
             <h2 className="text-xl font-bold tracking-tight mb-2 flex items-center gap-2 text-foreground">
               <MessageSquare className="size-5 text-primary" aria-hidden="true" />
-              <span>Send a message</span>
+              <span>{cmsPage.content.formHeading || "Send a message"}</span>
             </h2>
             <p className="text-xs text-muted-foreground mb-6">
               Fields marked <span className="text-destructive font-semibold">*</span> are required.
@@ -229,7 +255,7 @@ function ContactPage() {
                     id="contact-subject"
                     name="subject"
                     type="text"
-                    placeholder={SUBJECT_PLACEHOLDERS[inquiryType] || "Short summary or URL"}
+                    placeholder={subjPlaceholders[inquiryType] || "Short summary or URL"}
                     value={subject}
                     onChange={(e) => { setSubject(e.target.value); setFieldErrors((p) => ({ ...p, subject: "" })); }}
                     required
@@ -306,20 +332,20 @@ function ContactPage() {
             <section className="bg-muted/70 dark:bg-card border border-border/70 rounded-[16px] p-6">
               <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-foreground font-sans mb-3 flex items-center gap-2">
                 <AlertTriangle className="size-4 text-warning shrink-0" aria-hidden="true" />
-                <span>Report a fake site</span>
+                <span>{cmsPage.content.scamBoxHeading || "Report a fake site"}</span>
               </h2>
               <p className="text-sm text-muted-foreground leading-relaxed">
-                If you see a WhatsApp broadcast, Facebook post, or SMS pointing to a recruitment site that does not match the agency&apos;s real domain, send the link here. Look-alike domains are the biggest trap, and reporting them helps warn other applicants.
+                {cmsPage.content.scamBoxBody}
               </p>
             </section>
 
             <section className="bg-muted/70 dark:bg-card border border-border/70 rounded-[16px] p-6">
               <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-foreground font-sans mb-4">
-                Direct Contact
+                {cmsPage.content.directContactHeading || "Direct Contact"}
               </h2>
               <div className="space-y-4 text-sm text-muted-foreground">
                 <div className="space-y-2.5">
-                  <p className="font-mono text-xs text-foreground break-all">{SUPPORT_EMAIL}</p>
+                  <p className="font-mono text-xs text-foreground break-all">{activeEmail}</p>
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
@@ -330,7 +356,7 @@ function ContactPage() {
                       <span>{copiedEmail ? "Copied email" : "Copy email"}</span>
                     </button>
                     <a
-                      href={`mailto:${SUPPORT_EMAIL}`}
+                      href={`mailto:${activeEmail}`}
                       className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-border bg-background px-4 text-xs font-semibold text-primary hover:bg-muted"
                     >
                       <Mail className="size-3.5" aria-hidden="true" />
@@ -340,7 +366,7 @@ function ContactPage() {
                 </div>
                 <p className="flex items-center gap-2 text-xs">
                   <MapPin className="size-4 text-muted-foreground shrink-0" aria-hidden="true" />
-                  <span>Kaduna, Nigeria</span>
+                  <span>{cmsPage.content.locationLabel || "Kaduna, Nigeria"}</span>
                 </p>
               </div>
             </section>

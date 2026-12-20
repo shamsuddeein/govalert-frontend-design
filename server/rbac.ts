@@ -79,6 +79,8 @@ export type AdminPermission =
   | "redirects:read"
   | "redirects:write"
   | "redirects:delete"
+  | "cms:read"
+  | "cms:write"
   | "jobs:read"
   | "jobs:manage"
   | "security:self";
@@ -124,6 +126,8 @@ const ALL_PERMISSIONS: readonly AdminPermission[] = [
   "redirects:read",
   "redirects:write",
   "redirects:delete",
+  "cms:read",
+  "cms:write",
   "jobs:read",
   "jobs:manage",
   "security:self",
@@ -167,6 +171,8 @@ const ROLE_PERMISSION_MATRIX: Record<AdminRole, ReadonlySet<AdminPermission>> = 
     "redirects:read",
     "redirects:write",
     "redirects:delete",
+    "cms:read",
+    "cms:write",
     "jobs:read",
     "jobs:manage",
     "security:self",
@@ -191,6 +197,8 @@ const ROLE_PERMISSION_MATRIX: Record<AdminRole, ReadonlySet<AdminPermission>> = 
     "institutions:review",
     "settings:read",
     "redirects:read",
+    "cms:read",
+    "cms:write",
     "security:self",
   ]),
   content_manager: new Set<AdminPermission>([
@@ -211,6 +219,7 @@ const ROLE_PERMISSION_MATRIX: Record<AdminRole, ReadonlySet<AdminPermission>> = 
     "institutions:review",
     "settings:read",
     "redirects:read",
+    "cms:read",
     "security:self",
   ]),
   read_only: new Set<AdminPermission>([
@@ -227,6 +236,7 @@ const ROLE_PERMISSION_MATRIX: Record<AdminRole, ReadonlySet<AdminPermission>> = 
     "users:read",
     "settings:read",
     "redirects:read",
+    "cms:read",
     "jobs:read",
     "security:self",
   ]),
@@ -302,7 +312,7 @@ export function resolveAdminRoutePermission(
 
   // Content version history & Correction D trust-gated restore (Gate 6)
   if (pathname === "/api/v1/admin/content-versions" && m === "GET") return "dashboard:read";
-  if (/^\/api\/v1\/admin\/content-versions\/(alert|blog_post|agency)\/\d+$/.test(pathname) && m === "GET") {
+  if (/^\/api\/v1\/admin\/content-versions\/(alert|blog_post|agency|agency_status_hub|cms_page)\/\d+$/.test(pathname) && m === "GET") {
     return "dashboard:read";
   }
   if (/^\/api\/v1\/admin\/content-versions\/alert\/\d+\/restore$/.test(pathname) && m === "POST") {
@@ -316,6 +326,9 @@ export function resolveAdminRoutePermission(
   }
   if (/^\/api\/v1\/admin\/content-versions\/agency_status_hub\/\d+\/restore$/.test(pathname) && m === "POST") {
     return "agencies:write";
+  }
+  if (/^\/api\/v1\/admin\/content-versions\/cms_page\/\d+\/restore$/.test(pathname) && m === "POST") {
+    return "cms:write";
   }
 
   // Analytics & System Health & Content Audit
@@ -424,6 +437,12 @@ export function resolveAdminRoutePermission(
   if (pathname === "/api/v1/admin/redirects" && m === "POST") return "redirects:write";
   if (/^\/api\/v1\/admin\/redirects\/\d+$/.test(pathname) && m === "PATCH") return "redirects:write";
   if (/^\/api\/v1\/admin\/redirects\/\d+$/.test(pathname) && m === "DELETE") return "redirects:delete";
+
+  // CMS Pages, FAQ, Homepage, SEO Hubs & Navigation/Footer (Phase 2 Gate 4)
+  if (pathname === "/api/v1/admin/cms-pages" && m === "GET") return "cms:read";
+  if (/^\/api\/v1\/admin\/cms-pages\/\d+$/.test(pathname) && m === "GET") return "cms:read";
+  if (pathname === "/api/v1/admin/cms-pages" && m === "POST") return "cms:write";
+  if (/^\/api\/v1\/admin\/cms-pages\/\d+$/.test(pathname) && m === "PATCH") return "cms:write";
 
   // Background Operations & Scheduled Tasks Monitor (Gate 7)
   if (pathname === "/api/v1/admin/ops/jobs" && m === "GET") return "jobs:read";

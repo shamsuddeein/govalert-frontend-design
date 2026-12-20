@@ -31,7 +31,7 @@ export async function withSqliteBusyRetry<T>(fn: () => Promise<T>, maxAttempts =
 const upgradeInFlightByClient = new WeakMap<object, Promise<{ upgraded: boolean }>>();
 
 /**
- * Atomically upgrades `content_versions` CHECK constraint to include `'agency_status_hub'`,
+ * Atomically upgrades `content_versions` CHECK constraint to include `'agency_status_hub'` and `'cms_page'`,
  * cleaning up any partial `content_versions__v2` table left behind by an interrupted run.
  * Serializes concurrent calls on the same `dbClient` handle and retries `SQLITE_BUSY`
  * across independent connections.
@@ -56,7 +56,7 @@ async function runContentVersionsUpgrade(
     "DROP TABLE IF EXISTS content_versions__v2",
     `CREATE TABLE content_versions__v2 (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      entity_type TEXT NOT NULL CHECK (entity_type IN ('alert', 'blog_post', 'agency', 'agency_status_hub')),
+      entity_type TEXT NOT NULL CHECK (entity_type IN ('alert', 'blog_post', 'agency', 'agency_status_hub', 'cms_page')),
       entity_id INTEGER NOT NULL,
       version INTEGER NOT NULL,
       action TEXT NOT NULL,
@@ -102,7 +102,7 @@ async function runContentVersionsUpgrade(
     const preTmpRes = await dbClient.execute(
       "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'content_versions__v2' LIMIT 1",
     );
-    if (preTableSql && preTableSql.includes("'agency_status_hub'") && preTmpRes.rows.length === 0) {
+    if (preTableSql && preTableSql.includes("'cms_page'") && preTmpRes.rows.length === 0) {
       return { upgraded: false };
     }
 
@@ -119,7 +119,7 @@ async function runContentVersionsUpgrade(
           await tx.commit();
           return { upgraded: false };
         }
-        if (tableSql.includes("'agency_status_hub'")) {
+        if (tableSql.includes("'cms_page'")) {
           await tx.execute("DROP TABLE IF EXISTS content_versions__v2");
           for (const stmt of indexAndTriggerStatements) {
             await tx.execute(stmt);
@@ -145,7 +145,7 @@ async function runContentVersionsUpgrade(
       "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'content_versions' LIMIT 1",
     );
     const tableSql = String((schemaRes.rows[0] as { sql?: unknown } | undefined)?.sql || "");
-    if (!tableSql || tableSql.includes("'agency_status_hub'")) {
+    if (!tableSql || tableSql.includes("'cms_page'")) {
       await dbClient.execute("DROP TABLE IF EXISTS content_versions__v2");
       return { upgraded: false };
     }
@@ -194,7 +194,7 @@ export async function reconcileAdditiveSchemaColumns(
   const ensuredIndexes: string[] = [];
 
   const tablesRes = await dbClient.execute(
-    "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('email_deliveries', 'staff_mfa', 'media_assets', 'media_usages', 'audit_logs', 'redirects', 'agencies', 'agency_status_hubs', 'content_versions')",
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('email_deliveries', 'staff_mfa', 'media_assets', 'media_usages', 'audit_logs', 'redirects', 'agencies', 'agency_status_hubs', 'cms_pages', 'content_versions')",
   );
   const existingTables = new Set((tablesRes.rows as Array<{ name?: unknown }>).map((r) => String(r.name || "")));
 
@@ -715,6 +715,23 @@ export async function reconcileAdditiveSchemaColumns(
       ],
     ];
     for (const [idxName, ddl] of hubIndexes) {
+      await dbClient.execute(ddl);
+      if (!ensuredIndexes.includes(idxName)) ensuredIndexes.push(idxName);
+    }
+  }
+
+  if (existingTables.has("cms_pages")) {
+    const cmsIndexes: Array<[string, string]> = [
+      [
+        "idx_cms_pages_key",
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_cms_pages_key ON cms_pages(page_key)",
+      ],
+      [
+        "idx_cms_pages_type_active",
+        "CREATE INDEX IF NOT EXISTS idx_cms_pages_type_active ON cms_pages(page_type, is_active, page_key)",
+      ],
+    ];
+    for (const [idxName, ddl] of cmsIndexes) {
       await dbClient.execute(ddl);
       if (!ensuredIndexes.includes(idxName)) ensuredIndexes.push(idxName);
     }

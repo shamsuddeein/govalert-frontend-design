@@ -204,4 +204,25 @@ describe("admin RBAC roles & permissions", () => {
     expect(resolveAdminRoutePermission("/api/v1/admin/ops/worker/run", "POST")).toBe("jobs:manage");
     expect(resolveAdminRoutePermission("/api/v1/admin/ops/schedules/portal-health-digest", "PATCH")).toBe("jobs:manage");
   });
+
+  it("enforces Gate 4 cms:read and cms:write permissions across roles and routes", () => {
+    expect(hasAdminPermission("super_admin", "cms:read")).toBe(true);
+    expect(hasAdminPermission("super_admin", "cms:write")).toBe(true);
+    expect(hasAdminPermission("administrator", "cms:read")).toBe(true);
+    expect(hasAdminPermission("administrator", "cms:write")).toBe(true);
+    expect(hasAdminPermission("editor", "cms:read")).toBe(true);
+    expect(hasAdminPermission("editor", "cms:write")).toBe(true);
+
+    expect(hasAdminPermission("content_manager", "cms:read")).toBe(true);
+    expect(hasAdminPermission("content_manager", "cms:write")).toBe(false);
+    expect(hasAdminPermission("read_only", "cms:read")).toBe(true);
+    expect(hasAdminPermission("read_only", "cms:write")).toBe(false);
+
+    expect(resolveAdminRoutePermission("/api/v1/admin/cms-pages", "GET")).toBe("cms:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/cms-pages/4", "GET")).toBe("cms:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/cms-pages", "POST")).toBe("cms:write");
+    expect(resolveAdminRoutePermission("/api/v1/admin/cms-pages/4", "PATCH")).toBe("cms:write");
+    expect(resolveAdminRoutePermission("/api/v1/admin/content-versions/cms_page/4", "GET")).toBe("dashboard:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/content-versions/cms_page/4/restore", "POST")).toBe("cms:write");
+  });
 });
