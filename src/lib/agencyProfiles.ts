@@ -145,6 +145,10 @@ export function isTemplatedAgencyDescription(
   return TEMPLATED_DESC_PATTERNS.some((re) => re.test(clean));
 }
 
+export const AGENCY_PROFILE_ENTRIES: Readonly<Record<string, string>> = AGENCY_PROFILES;
+
+export { normalizeKey as normalizeAgencyProfileKey };
+
 export function getAgencyProfileDescription(input: {
   slug?: string | null;
   acronym?: string | null;

@@ -10,6 +10,8 @@ export interface AgencyLogoProps {
   short: string;
   name?: string;
   url?: string | null;
+  logoNeedsDarkChip?: boolean | null;
+  logoIsWide?: boolean | null;
   size?: number;
   maxWidth?: number;
   compact?: boolean;
@@ -45,6 +47,8 @@ export function AgencyLogo({
   short,
   name,
   url,
+  logoNeedsDarkChip,
+  logoIsWide,
   size = 40,
   maxWidth,
   compact = false,
@@ -60,9 +64,13 @@ export function AgencyLogo({
   const src = adminUrl || localAgencyLogoUrl(short);
   const labelTarget = (name || short || "Organisation").trim();
   const altText = `${labelTarget} logo`;
-  const darkChip =
+  const fallbackDarkChip =
     agencyLogoNeedsDarkChip(short) &&
     (!adminUrl || isMigratedLibraryLogo(adminUrl, short));
+  const darkChip =
+    typeof logoNeedsDarkChip === "boolean"
+      ? logoNeedsDarkChip
+      : fallbackDarkChip;
 
   useEffect(() => {
     setFailed(false);
@@ -118,7 +126,8 @@ export function AgencyLogo({
   // tile — at the normal 1.45x cap they render only a few pixels tall
   // (FPE is ~8.3:1) and are illegible. The vw guard keeps the tile from
   // crushing the agency name beside it on narrow phones.
-  const wide = agencyLogoIsWide(short);
+  const wide =
+    typeof logoIsWide === "boolean" ? logoIsWide : agencyLogoIsWide(short);
   const resolvedMaxWidth =
     maxWidth ??
     (wide

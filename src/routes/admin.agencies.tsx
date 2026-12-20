@@ -24,7 +24,12 @@ import {
   STICKY_ACTIONS_TD_CLASS,
   STICKY_ACTIONS_TH_CLASS,
 } from "../components/admin/AdminTableWrapper";
-import { agencyLogoIsInitialsFallback } from "../lib/agencyLogos";
+import {
+  agencyLogoIsInitialsFallback,
+  agencyLogoIsWide,
+  agencyLogoNeedsDarkChip,
+} from "../lib/agencyLogos";
+import { AgencyLogo } from "../components/AgencyLogo";
 
 export const Route = createFileRoute("/admin/agencies")({
   component: AdminAgenciesComponent,
@@ -411,6 +416,20 @@ function AdminAgenciesComponent() {
                       >
                         {agency.acronym}
                       </button>
+                      {(agency.logo_needs_dark_chip || agency.logo_is_wide) && (
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {agency.logo_needs_dark_chip && (
+                            <span className="inline-block rounded bg-[#0a5c38]/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-[#0a5c38] dark:text-[#3fb68e]">
+                              Dark Chip
+                            </span>
+                          )}
+                          {agency.logo_is_wide && (
+                            <span className="inline-block rounded bg-muted px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-muted-foreground border border-border">
+                              Wide
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </td>
                     <td className="p-3.5 font-semibold text-foreground max-w-[160px] sm:max-w-xs truncate font-sans">
                       {agency.name}
@@ -680,6 +699,12 @@ function AgencyFormModal({
   const [portalUrl, setPortalUrl] = useState(agency?.portal_url || "");
   const [logoUrl, setLogoUrl] = useState(agency?.logo_url || "");
   const [logoDataUrl, setLogoDataUrl] = useState<string | null>(null);
+  const [logoNeedsDarkChip, setLogoNeedsDarkChip] = useState<boolean>(
+    agency ? Boolean(agency.logo_needs_dark_chip) : false,
+  );
+  const [logoIsWide, setLogoIsWide] = useState<boolean>(
+    agency ? Boolean(agency.logo_is_wide) : false,
+  );
   const [vettedScore, setVettedScore] = useState(agency?.vetted_score ?? 85);
   const [description, setDescription] = useState(agency?.description || "");
   const [isActive, setIsActive] = useState(agency?.is_active ?? true);
@@ -703,6 +728,8 @@ function AgencyFormModal({
       official_domains: parseOfficialDomains(domainsText),
       logo_url: logoUrl.trim(),
       logo_data_url: logoDataUrl || undefined,
+      logo_needs_dark_chip: logoNeedsDarkChip,
+      logo_is_wide: logoIsWide,
       vetted_score: Number(vettedScore),
       description: description.trim(),
       is_active: isActive,
@@ -821,6 +848,79 @@ function AgencyFormModal({
       onChange={setLogoDataUrl}
       hint="Genuine official logo from the organisation's official website only, never a random image. Automatically optimised to max 320px and stored in the database."
     />
+
+    <div className="rounded-[8px] border border-border bg-muted/30 p-3 space-y-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="font-sans text-xs font-semibold text-foreground">
+            Logo Appearance Hints
+          </p>
+          <p className="text-[11px] text-muted-foreground font-sans">
+            Stored in database for public cards and detail headers. Code registry remains fallback-only.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <AgencyLogo
+            short={acronym || slug || "ORG"}
+            name={name || acronym || "Organisation"}
+            url={logoDataUrl || logoUrl}
+            logoNeedsDarkChip={logoNeedsDarkChip}
+            logoIsWide={logoIsWide}
+            size={40}
+          />
+          {!agency && (acronym || slug) && (
+            <button
+              type="button"
+              onClick={() => {
+                setLogoNeedsDarkChip(
+                  agencyLogoNeedsDarkChip(acronym) || agencyLogoNeedsDarkChip(slug),
+                );
+                setLogoIsWide(agencyLogoIsWide(acronym) || agencyLogoIsWide(slug));
+              }}
+              className="text-[11px] font-medium text-primary hover:underline cursor-pointer"
+            >
+              Auto-detect defaults
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+        <label className="flex items-start gap-2 rounded-[6px] border border-border bg-background px-2.5 py-2 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={logoNeedsDarkChip}
+            onChange={(e) => setLogoNeedsDarkChip(e.target.checked)}
+            className="mt-0.5 rounded border-border accent-primary"
+          />
+          <span>
+            <span className="block font-sans font-semibold text-foreground">
+              Dark emerald background chip
+            </span>
+            <span className="block text-[10px] text-muted-foreground font-sans">
+              Use `#0a5c38` tile backing for white/light crests (e.g. NSCDC, FMOE, NUC).
+            </span>
+          </span>
+        </label>
+
+        <label className="flex items-start gap-2 rounded-[6px] border border-border bg-background px-2.5 py-2 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={logoIsWide}
+            onChange={(e) => setLogoIsWide(e.target.checked)}
+            className="mt-0.5 rounded border-border accent-primary"
+          />
+          <span>
+            <span className="block font-sans font-semibold text-foreground">
+              Wide horizontal wordmark
+            </span>
+            <span className="block text-[10px] text-muted-foreground font-sans">
+              Give wide banner logos up to 3.8× horizontal tile room (e.g. WFP, FPE, AUN).
+            </span>
+          </span>
+        </label>
+      </div>
+    </div>
 
     {!logoDataUrl && agencyLogoIsInitialsFallback(acronym, logoUrl) && (
       <p

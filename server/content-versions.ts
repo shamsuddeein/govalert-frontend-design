@@ -223,6 +223,14 @@ export function snapshotAgencyRecord(row: Record<string, unknown>): Record<strin
     description: String(row.description || ""),
     official_domains: parseOfficialDomains(row.official_domains ?? row.officialDomains),
     logo_url: String(row.logo_url ?? row.logoUrl ?? ""),
+    logo_needs_dark_chip:
+      row.logo_needs_dark_chip !== undefined
+        ? Boolean(row.logo_needs_dark_chip)
+        : Boolean(row.logoNeedsDarkChip ?? false),
+    logo_is_wide:
+      row.logo_is_wide !== undefined
+        ? Boolean(row.logo_is_wide)
+        : Boolean(row.logoIsWide ?? false),
     vetted_score: Number(row.vetted_score ?? row.vettedScore ?? 0),
     is_active: row.is_active !== undefined ? Boolean(row.is_active) : Boolean(row.isActive ?? true),
   };
@@ -933,6 +941,8 @@ export async function restoreContentVersion(
   const category = String(snap.category || "OTHER").trim();
   const description = String(snap.description || "").trim();
   const logoUrl = String(snap.logo_url || "").trim();
+  const logoNeedsDarkChip = Boolean(snap.logo_needs_dark_chip ?? false);
+  const logoIsWide = Boolean(snap.logo_is_wide ?? false);
   const vettedScore = Math.max(0, Math.min(100, Number(snap.vetted_score ?? 0)));
 
   if (!name || !acronym) gateFailures.push("Agency name and acronym are required.");
@@ -983,10 +993,24 @@ export async function restoreContentVersion(
               category = ?,
               description = ?,
               logo_url = ?,
+              logo_needs_dark_chip = ?,
+              logo_is_wide = ?,
               vetted_score = ?,
               updated_at = ?
             WHERE id = ?`,
-      args: [name, acronym, slug, category, description, logoUrl, vettedScore, nowIso, params.entityId],
+      args: [
+        name,
+        acronym,
+        slug,
+        category,
+        description,
+        logoUrl,
+        logoNeedsDarkChip ? 1 : 0,
+        logoIsWide ? 1 : 0,
+        vettedScore,
+        nowIso,
+        params.entityId,
+      ],
     });
 
     const usageStmts = buildEntityUsageSyncStatements({

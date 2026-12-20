@@ -535,4 +535,45 @@ describe("database SQL migrations", () => {
 
     client.close();
   });
+
+  it("applies 0011 agency appearance hints cleanly on fresh and legacy agencies tables", async () => {
+    const legacy = createClient({ url: ":memory:" });
+    await legacy.execute(`CREATE TABLE agencies (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      acronym TEXT NOT NULL,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      category TEXT NOT NULL DEFAULT 'Federal',
+      description TEXT,
+      official_domains TEXT NOT NULL DEFAULT '[]',
+      logo_url TEXT,
+      subscriber_count INTEGER NOT NULL DEFAULT 0,
+      total_alerts_sent INTEGER NOT NULL DEFAULT 0,
+      slug TEXT NOT NULL UNIQUE
+    )`);
+    await legacy.execute(
+      "INSERT INTO agencies (name, acronym, slug, description) VALUES ('Federal Polytechnic Ede', 'FPE', 'fpe', 'Test desc')",
+    );
+
+    const first = await applySqlMigrations(legacy);
+    expect(first.filesApplied).toContain("0011_agency_logo_appearance_hints.sql");
+    expect(first.reconciliation.addedColumns).toEqual(
+      expect.arrayContaining(["agencies.logo_needs_dark_chip", "agencies.logo_is_wide"]),
+    );
+    expect(first.reconciliation.ensuredIndexes).toContain("idx_agencies_active_slug");
+
+    const row = (
+      await legacy.execute(
+        "SELECT name, description, logo_needs_dark_chip, logo_is_wide FROM agencies WHERE slug = 'fpe'",
+      )
+    ).rows[0];
+    expect(row?.name).toBe("Federal Polytechnic Ede");
+    expect(row?.description).toBe("Test desc");
+    expect(Number(row?.logo_needs_dark_chip)).toBe(0);
+    expect(Number(row?.logo_is_wide)).toBe(0);
+
+    const second = await applySqlMigrations(legacy);
+    expect(second.reconciliation.addedColumns).toEqual([]);
+    legacy.close();
+  });
 });

@@ -42,7 +42,7 @@ export async function reconcileAdditiveSchemaColumns(
   const ensuredIndexes: string[] = [];
 
   const tablesRes = await dbClient.execute(
-    "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('email_deliveries', 'staff_mfa', 'media_assets', 'media_usages', 'audit_logs', 'redirects')",
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('email_deliveries', 'staff_mfa', 'media_assets', 'media_usages', 'audit_logs', 'redirects', 'agencies')",
   );
   const existingTables = new Set((tablesRes.rows as Array<{ name?: unknown }>).map((r) => String(r.name || "")));
 
@@ -505,6 +505,35 @@ export async function reconcileAdditiveSchemaColumns(
   for (const [idxName, ddl] of bgIndexes) {
     await dbClient.execute(ddl);
     if (!ensuredIndexes.includes(idxName)) ensuredIndexes.push(idxName);
+  }
+
+  // Clean up any legacy template/placeholder junk redirects from redirects table
+  if (existingTables.has("agencies")) {
+    const agencyColRes = await dbClient.execute("PRAGMA table_info(agencies)");
+    const agencyCols = new Set((agencyColRes.rows as Array<{ name?: unknown }>).map((r) => String(r.name || "")));
+    const agencyAdditiveColumns: Array<{ name: string; ddl: string }> = [
+      {
+        name: "logo_needs_dark_chip",
+        ddl: "ALTER TABLE agencies ADD COLUMN logo_needs_dark_chip INTEGER NOT NULL DEFAULT 0",
+      },
+      {
+        name: "logo_is_wide",
+        ddl: "ALTER TABLE agencies ADD COLUMN logo_is_wide INTEGER NOT NULL DEFAULT 0",
+      },
+    ];
+    for (const col of agencyAdditiveColumns) {
+      if (!agencyCols.has(col.name)) {
+        if (await addColumnIdempotent(dbClient, col.ddl)) {
+          addedColumns.push(`agencies.${col.name}`);
+        }
+      }
+    }
+    await dbClient.execute(
+      "CREATE INDEX IF NOT EXISTS idx_agencies_active_slug ON agencies(is_active, slug)",
+    );
+    if (!ensuredIndexes.includes("idx_agencies_active_slug")) {
+      ensuredIndexes.push("idx_agencies_active_slug");
+    }
   }
 
   // Clean up any legacy template/placeholder junk redirects from redirects table

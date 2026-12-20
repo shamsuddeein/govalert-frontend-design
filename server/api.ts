@@ -7,7 +7,11 @@ import { hasVerificationEvidence } from "../src/lib/verification";
 import { isValidEmail } from "../src/lib/validation";
 import { facetCounts, locationMatches, normalizeLocationLabel, searchMatches } from "../src/lib/jobFilters";
 import { keywordMatches, escapeHtml } from "../src/lib/notificationLogic";
-import { agencyLogoIsInitialsFallback } from "../src/lib/agencyLogos";
+import {
+  agencyLogoIsInitialsFallback,
+  agencyLogoIsWide,
+  agencyLogoNeedsDarkChip,
+} from "../src/lib/agencyLogos";
 import { blogPosts as staticBlogPosts } from "../src/lib/blogData";
 import { structuredJobDescriptions } from "../src/lib/jobStructuredContent";
 import { isRegistrationPaused } from "../src/lib/pausedRegistration";
@@ -2541,6 +2545,8 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           acronym: agency.acronym,
           slug: agency.slug,
           logo_url: publicAgencyLogoUrl(agency.logoUrl),
+          logo_needs_dark_chip: Boolean(agency.logoNeedsDarkChip),
+          logo_is_wide: Boolean(agency.logoIsWide),
           description: agency.description || "Official Nigerian government institution.",
           category: agency.category,
           portal_url: mainPortal ? mainPortal.url : "",
@@ -2601,6 +2607,8 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         acronym: agency.acronym,
         slug: agency.slug,
         logo_url: publicAgencyLogoUrl(agency.logoUrl),
+        logo_needs_dark_chip: Boolean(agency.logoNeedsDarkChip),
+        logo_is_wide: Boolean(agency.logoIsWide),
         description: agency.description || "Official Nigerian government institution.",
         category: agency.category,
         portal_url: mainPortal ? mainPortal.url : "",
@@ -2653,6 +2661,8 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           agencySlug: agencies.slug,
           agencyCategory: agencies.category,
           agencyLogoUrl: agencies.logoUrl,
+          agencyLogoNeedsDarkChip: agencies.logoNeedsDarkChip,
+          agencyLogoIsWide: agencies.logoIsWide,
           coverImageUrl: alerts.coverImageUrl,
           positionsSummary: alerts.positionsSummary,
           description: alerts.description,
@@ -2845,6 +2855,8 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         official_url: row.sourceUrl,
         cover_image: row.coverImageUrl || null,
         agency_logo_url: publicAgencyLogoUrl(row.agencyLogoUrl),
+        agency_logo_needs_dark_chip: Boolean(row.agencyLogoNeedsDarkChip),
+        agency_logo_is_wide: Boolean(row.agencyLogoIsWide),
         positions_summary: row.positionsSummary || null,
         registration_paused: isRegistrationPaused(row.description),
       }));
@@ -2893,6 +2905,8 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           agencySlug: agencies.slug,
           agencyCategory: agencies.category,
           agencyLogoUrl: agencies.logoUrl,
+          agencyLogoNeedsDarkChip: agencies.logoNeedsDarkChip,
+          agencyLogoIsWide: agencies.logoIsWide,
           coverImageUrl: alerts.coverImageUrl,
           applyUrl: alerts.applyUrl,
           originalPublishedDate: alerts.originalPublishedDate,
@@ -2944,6 +2958,8 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         agency_acronym: row.agencyAcronym || "MDA",
         agency_slug: row.agencySlug || "mda",
         agency_logo_url: publicAgencyLogoUrl(row.agencyLogoUrl),
+        agency_logo_needs_dark_chip: Boolean(row.agencyLogoNeedsDarkChip),
+        agency_logo_is_wide: Boolean(row.agencyLogoIsWide),
         deadline: row.deadline || null,
         status: publicJobStatus(row),
         is_verified: isPubliclyVerified(row),
@@ -7223,6 +7239,8 @@ if (
           slug: agency.slug,
           official_domains: officialDomains,
           logo_url: agency.logoUrl || "",
+          logo_needs_dark_chip: Boolean(agency.logoNeedsDarkChip),
+          logo_is_wide: Boolean(agency.logoIsWide),
           category: agency.category,
           is_active: agency.isActive ?? true,
           description: agency.description || "",
@@ -7300,6 +7318,14 @@ if (
         });
       }
       const vettedScoreVal = Number.isFinite(Number(body.vetted_score)) ? Math.max(0, Math.min(100, Number(body.vetted_score))) : 0;
+      const logoNeedsDarkChipVal =
+        body.logo_needs_dark_chip !== undefined
+          ? Boolean(body.logo_needs_dark_chip)
+          : agencyLogoNeedsDarkChip(acronym) || agencyLogoNeedsDarkChip(slug);
+      const logoIsWideVal =
+        body.logo_is_wide !== undefined
+          ? Boolean(body.logo_is_wide)
+          : agencyLogoIsWide(acronym) || agencyLogoIsWide(slug);
       const nowIsoAgency = new Date().toISOString();
       await mediaStorage.ensureSchema();
       let created: any;
@@ -7308,10 +7334,23 @@ if (
         const ins = await txAgency.execute({
           sql: `INSERT INTO agencies (
                   name, acronym, slug, category, description, official_domains, is_active,
-                  logo_url, subscriber_count, total_alerts_sent, avg_confidence_score,
+                  logo_url, logo_needs_dark_chip, logo_is_wide,
+                  subscriber_count, total_alerts_sent, avg_confidence_score,
                   false_positives, scam_domains_blocked, vetted_score, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, '[]', 1, ?, 0, 0, 0, 0, 0, ?, ?, ?) RETURNING *`,
-          args: [name, acronym, slug, category, description, logoUrl, vettedScoreVal, nowIsoAgency, nowIsoAgency],
+                ) VALUES (?, ?, ?, ?, ?, '[]', 1, ?, ?, ?, 0, 0, 0, 0, 0, ?, ?, ?) RETURNING *`,
+          args: [
+            name,
+            acronym,
+            slug,
+            category,
+            description,
+            logoUrl,
+            logoNeedsDarkChipVal ? 1 : 0,
+            logoIsWideVal ? 1 : 0,
+            vettedScoreVal,
+            nowIsoAgency,
+            nowIsoAgency,
+          ],
         });
         const row = (ins.rows[0] as any) || null;
         if (row) {
@@ -7325,6 +7364,10 @@ if (
             officialDomains: String(row.official_domains || "[]"),
             isActive: Boolean(row.is_active),
             logoUrl: String(row.logo_url || ""),
+            logoNeedsDarkChip: Boolean(row.logo_needs_dark_chip),
+            logoIsWide: Boolean(row.logo_is_wide),
+            logo_needs_dark_chip: Boolean(row.logo_needs_dark_chip),
+            logo_is_wide: Boolean(row.logo_is_wide),
             subscriberCount: Number(row.subscriber_count || 0),
             totalAlertsSent: Number(row.total_alerts_sent || 0),
             avgConfidenceScore: Number(row.avg_confidence_score || 0),
@@ -7452,6 +7495,8 @@ if (
       }
       if (body.is_active !== undefined) updateData.isActive = Boolean(body.is_active);
       if (body.vetted_score !== undefined) updateData.vettedScore = body.vetted_score;
+      if (body.logo_needs_dark_chip !== undefined) updateData.logoNeedsDarkChip = Boolean(body.logo_needs_dark_chip);
+      if (body.logo_is_wide !== undefined) updateData.logoIsWide = Boolean(body.logo_is_wide);
       if (body.logo_url !== undefined) {
         const lu = String(body.logo_url || "").trim();
         if (lu && !isSafeImageRef(lu)) return jsonResponse({ error: "Invalid logo_url." }, 400);
@@ -7504,6 +7549,8 @@ if (
           isActive: "is_active",
           vettedScore: "vetted_score",
           logoUrl: "logo_url",
+          logoNeedsDarkChip: "logo_needs_dark_chip",
+          logoIsWide: "logo_is_wide",
           updatedAt: "updated_at",
         };
         const setParts: string[] = [];
@@ -7511,7 +7558,11 @@ if (
         for (const [prop, col] of Object.entries(agencyColMap)) {
           if (updateData[prop] !== undefined) {
             setParts.push(`${col} = ?`);
-            setArgs.push(prop === "isActive" ? (updateData[prop] ? 1 : 0) : updateData[prop]);
+            setArgs.push(
+              prop === "isActive" || prop === "logoNeedsDarkChip" || prop === "logoIsWide"
+                ? (updateData[prop] ? 1 : 0)
+                : updateData[prop],
+            );
           }
         }
         setArgs.push(id);
@@ -7607,7 +7658,12 @@ if (
         before: beforeAgencySnap,
         after: afterAgencySnap,
       });
-      return jsonResponse({ ...updated, pending_domains_submitted: queuedPendingDomains });
+      return jsonResponse({
+        ...updated,
+        logo_needs_dark_chip: Boolean(updated.logoNeedsDarkChip),
+        logo_is_wide: Boolean(updated.logoIsWide),
+        pending_domains_submitted: queuedPendingDomains,
+      });
     } catch (err: any) {
       return serverError(err);
     }
