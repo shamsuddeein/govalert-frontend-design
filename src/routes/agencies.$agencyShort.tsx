@@ -522,14 +522,14 @@ function AgencyProfilePage() {
               <div className="space-y-1.5 max-w-md">
                 <h3 className="text-[17px] font-semibold text-foreground">
                   {candidateHub
-                    ? `${agency.acronym} UTME registration is open`
+                    ? statusUpdate?.candidateAlertHeading || `${agency.acronym} candidate updates`
                     : applicationsOpen
                       ? `${agency.acronym} applications are open`
                       : `Sign up for ${agency.acronym} alerts`}
                 </h3>
                 <p className="text-[14px] text-muted-foreground">
                   {candidateHub
-                    ? "Join Telegram for candidate updates on registration, CAPS, admission and result, and save JAMB below."
+                    ? statusUpdate?.candidateAlertText || `Join Telegram for ${agency.acronym} candidate updates, and save ${agency.acronym} below.`
                     : applicationsOpen
                       ? `${statusUpdate?.headline} Apply only on the official portal in the status above. You can also save this agency for future alerts.`
                       : "Join Telegram for alerts now. Create a free account to save this agency keyword."}
@@ -567,7 +567,7 @@ function AgencyProfilePage() {
                   Start from the official portal:{" "}
                   <span className="font-semibold text-foreground">{effectivePortalHostname}</span>.{" "}
                   {candidateHub
-                    ? "Use prereg.jamb.gov.ng to start pre-registration and efacility.jamb.gov.ng for CAPS. Ignore any other JAMB link shared on WhatsApp."
+                    ? statusUpdate?.portalSafetyText || `Ignore any other ${agency.acronym} link shared on WhatsApp.`
                     : `A real ${agency.acronym} advert is announced there or on the employer link shown on the job page above.`}
                 </>
               ) : registrationPaused ? (
@@ -594,7 +594,7 @@ function AgencyProfilePage() {
                 : isRecruiting
                 ? `The open ${agency.acronym} job above closes ${soonestClosing}.`
                 : candidateHub
-                  ? "Mock selection closes 20 Dec 2026, e-PIN sales close 15 Jan 2027 and registration closes 17 Jan 2027. Finish at an accredited CBT centre."
+                  ? statusUpdate?.closingSafetyText || statusUpdate?.nextStep || `Check the official ${agency.acronym} portal for the current closing date.`
                   : applicationsOpen
                     ? `${agency.acronym} applications are open now. ${statusUpdate?.headline} Apply only on ${effectivePortalHostname}.`
                   : `No ${agency.acronym} job is open on RecruitmentAlert right now, so any advert claiming applications are open today needs checking on the official source first.`}
