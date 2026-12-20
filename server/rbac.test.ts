@@ -225,4 +225,14 @@ describe("admin RBAC roles & permissions", () => {
     expect(resolveAdminRoutePermission("/api/v1/admin/content-versions/cms_page/4", "GET")).toBe("dashboard:read");
     expect(resolveAdminRoutePermission("/api/v1/admin/content-versions/cms_page/4/restore", "POST")).toBe("cms:write");
   });
+
+  it("enforces Gate 5 parity inspection (dashboard:read) and reconcile (settings:write)", () => {
+    expect(resolveAdminRoutePermission("/api/v1/admin/phase2-parity", "GET")).toBe("dashboard:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/phase2-parity/reconcile", "POST")).toBe("settings:write");
+    expect(hasAdminPermission("super_admin", "settings:write")).toBe(true);
+    expect(hasAdminPermission("administrator", "settings:write")).toBe(true);
+    expect(hasAdminPermission("editor", "settings:write")).toBe(false);
+    expect(hasAdminPermission("content_manager", "settings:write")).toBe(false);
+    expect(hasAdminPermission("read_only", "settings:write")).toBe(false);
+  });
 });

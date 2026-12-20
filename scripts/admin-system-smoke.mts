@@ -2382,6 +2382,71 @@ check(
   `list=${cmsListRes.status}:${cmsListRes.json?.count} cm=${cmCmsPatchBlocked.status} edRead=${editorCmsRead.status} edPatch=${editorCmsPatchBlocked.status} badNav=${badChromeNavPatch.status} bsNav=${backslashChromeNavPatch.status} bsRoute=${backslashRoutePathPatch.status} pub=${cmsFaqPublicAfterPatch.json?.headline} vers=${cmsFaqVersionsRes.json?.count} restore=${cmsFaqRestoreRes.status}`,
 );
 
+// =========================================================================
+// 45. Phase 2 Gate 5: Parity Verification, Reconciliation & Cutover Readiness
+// =========================================================================
+const parityInspectRes = await api("/api/v1/admin/phase2-parity", {
+  headers: { cookie: phaseBCookies },
+});
+const parityEditorReadRes = await api("/api/v1/admin/phase2-parity", {
+  headers: { cookie: editorCookies },
+});
+const parityEditorReconcileBlocked = await api("/api/v1/admin/phase2-parity/reconcile", {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({ dry_run: true }),
+});
+const parityCmReconcileBlocked = await api("/api/v1/admin/phase2-parity/reconcile", {
+  method: "POST",
+  headers: { cookie: cmCookies, "content-type": "application/json" },
+  body: JSON.stringify({ dry_run: false }),
+});
+const parityDryRunRes = await api("/api/v1/admin/phase2-parity/reconcile", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ dry_run: true }),
+});
+const parityReconcileRes = await api("/api/v1/admin/phase2-parity/reconcile", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ dry_run: false }),
+});
+const parityAfterInspectRes = await api("/api/v1/admin/phase2-parity", {
+  headers: { cookie: phaseBCookies },
+});
+const parityAuditLogsRes = await api("/api/v1/admin/audit-logs?page=1&page_size=25", {
+  headers: { cookie: phaseBCookies },
+});
+
+check(
+  "Phase 2 Gate 5: Read-only parity check, dry-run safe, reconcile to READY_FOR_CUTOVER, RBAC + audit enforced",
+  parityInspectRes.status === 200 &&
+  typeof parityInspectRes.json?.readiness === "string" &&
+  parityInspectRes.json?.legacyCodePreserved === true &&
+  parityEditorReadRes.status === 200 &&
+  parityEditorReconcileBlocked.status === 403 &&
+  parityCmReconcileBlocked.status === 403 &&
+  parityDryRunRes.status === 200 &&
+  parityDryRunRes.json?.dryRun === true &&
+  parityDryRunRes.json?.after?.readiness === parityInspectRes.json?.readiness &&
+  parityReconcileRes.status === 200 &&
+  parityReconcileRes.json?.dryRun === false &&
+  parityReconcileRes.json?.after?.readiness === "READY_FOR_CUTOVER" &&
+  parityAfterInspectRes.status === 200 &&
+  parityAfterInspectRes.json?.readiness === "READY_FOR_CUTOVER" &&
+  parityAfterInspectRes.json?.readyForCutover === true &&
+  parityAfterInspectRes.json?.domains?.blogs?.parityOk === true &&
+  parityAfterInspectRes.json?.domains?.media?.parityOk === true &&
+  parityAfterInspectRes.json?.domains?.agencies?.parityOk === true &&
+  parityAfterInspectRes.json?.domains?.status_hubs?.parityOk === true &&
+  parityAfterInspectRes.json?.domains?.cms_pages?.parityOk === true &&
+  parityAfterInspectRes.json?.domains?.redirects?.parityOk === true &&
+  parityAuditLogsRes.status === 200 &&
+  Array.isArray(parityAuditLogsRes.json?.results) &&
+  parityAuditLogsRes.json.results.some((l: any) => l.action === "PHASE2_PARITY_RECONCILED"),
+  `inspect=${parityInspectRes.status}:${parityInspectRes.json?.readiness} edRead=${parityEditorReadRes.status} edRec=${parityEditorReconcileBlocked.status} cmRec=${parityCmReconcileBlocked.status} dry=${parityDryRunRes.status} rec=${parityReconcileRes.status}:${parityReconcileRes.json?.after?.readiness}:afterBlockers=${JSON.stringify(parityReconcileRes.json?.after?.blockers)} afterGet=${parityAfterInspectRes.json?.readiness} audit=${parityAuditLogsRes.status}:${parityAuditLogsRes.json?.results?.length}`,
+);
+
 db.close();
 staticServer.close();
 try {

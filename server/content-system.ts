@@ -20,7 +20,7 @@ import { readFile } from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import { client } from "../db/index";
 import { redirectManager } from "./redirects-instance";
-import { agencyLogoIsWide, agencyLogoNeedsDarkChip, agencyLogoSlug } from "../src/lib/agencyLogos";
+import { AGENCY_LOGO_SLUGS, agencyLogoIsWide, agencyLogoNeedsDarkChip, agencyLogoSlug } from "../src/lib/agencyLogos";
 import {
   AGENCY_STATUS_UPDATE_ENTRIES,
   RELATED_AGENCY_STATUS_SLUGS,
@@ -304,7 +304,7 @@ export function parseUploadedImage(
 
 // ─── One-time content migration ────────────────────────────────────
 
-const MIGRATION_NAME = "admin-system-v1";
+export const MIGRATION_NAME = "admin-system-v1";
 export const BACKFILL_V2_MARKER = "admin-system-v7-ptdf-grant-2026-12-20";
 const TRUSTED_PUBLIC_ORIGIN = "https://www.recruitmentalert.com.ng";
 const PUBLIC_ROOT = resolve(process.cwd(), "public");
@@ -345,7 +345,7 @@ async function loadPublicAssetAsBase64(assetPath: string): Promise<string | null
 const LEGACY_LOGOS = [
   "army", "asceta", "bauchi-jsc", "cbn", "cdcfib", "credicorp", "dss", "efcc", "fcsc",
   "ffs", "fmard", "fmd", "fmenv", "fmf", "fmi", "fmj", "fmoe", "fmoh",
-  "fmw", "fortune-university", "fpe", "frsc", "fuek", "fuhso", "icpc", "inec", "jamb", "naf",
+  "fmw", "fortune-university", "fpe", "frsc", "fuek", "fuhso", "icpc", "inec", "jamb", "kaduna-subeb", "naf",
   "nafdac", "navy", "nb", "nbte", "ncaa", "ncc", "ncos", "ncs", "nda", "ndlea",
   "nhia", "nimasa", "nimc", "nis", "nitda", "njc", "nmdpra", "nnpc",
   "noh", "npa", "nysc", "npc", "npf", "nrc", "nrs", "nscdc", "nuc", "nuprc",
@@ -406,7 +406,7 @@ async function runMigration(): Promise<string> {
     const unwrapped = extractRasterFromSvgWrapper(Buffer.from(b64, "base64").toString("utf8"));
     return unwrapped || { mimeType: "image/svg+xml", dataBase64: b64 };
   };
-  for (const slug of LEGACY_LOGOS) {
+  for (const slug of Array.from(new Set([...LEGACY_LOGOS, ...AGENCY_LOGO_SLUGS]))) {
     const existing = await getMedia("logo", slug);
     const agency = agencyByKey.get(slug);
     const agencyLogoUrl = String(agency?.logo_url || "");
@@ -644,7 +644,7 @@ export async function runCoversAndBlogsBackfill(): Promise<{
     if (rowSlug) agencyByKey.set(rowSlug, row);
     if (mappedSlug) agencyByKey.set(mappedSlug, row);
   }
-  for (const slug of LEGACY_LOGOS) {
+  for (const slug of Array.from(new Set([...LEGACY_LOGOS, ...AGENCY_LOGO_SLUGS]))) {
     const existing = await getMedia("logo", slug);
     const agency = agencyByKey.get(slug);
     const agencyLogoUrl = String(agency?.logo_url || "");

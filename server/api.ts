@@ -171,6 +171,10 @@ import {
   quarantineDuplicateMedia,
 } from "./content-dedupe";
 import {
+  inspectPhase2Parity,
+  reconcilePhase2Parity,
+} from "./phase2-parity";
+import {
   BackgroundJobError,
   SUPPORTED_JOB_TYPES,
   cancelBackgroundJob,
@@ -10496,6 +10500,65 @@ if (
       }
       return jsonResponse({ detail: "CMS page updated.", page: mapped });
     } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  // Phase 2 Gate 5: Read-only Parity Inspection & Idempotent Reconciliation
+  if (pathname === "/api/v1/admin/phase2-parity" && method === "GET") {
+    try {
+      const report = await inspectPhase2Parity(client, mediaStorage);
+      return jsonResponse({
+        ...report,
+        can_reconcile: currentStaffAuth
+          ? hasAdminPermission(currentStaffAuth.role, "settings:write")
+          : false,
+      });
+    } catch (err: unknown) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/phase2-parity/reconcile" && method === "POST") {
+    try {
+      const body = await request.json().catch(() => ({}));
+      const dryRun = body?.dry_run === true;
+      const actor = currentStaffAuth?.username || "admin";
+      const ip = clientIp(request);
+      const result = await reconcilePhase2Parity(client, mediaStorage, redirectManager, {
+        dryRun,
+        actor,
+      });
+      if (!dryRun) {
+        await recordAdminAudit(
+          "PHASE2_PARITY_RECONCILED",
+          `readiness:${result.before.readiness}->${result.after.readiness} actions:${result.actionsPerformed.length}`,
+          actor,
+          ip,
+          {
+            entityType: "phase2_parity",
+            entityId: 1,
+            before: {
+              readiness: result.before.readiness,
+              blockers: result.before.blockers,
+              warnings: result.before.warnings,
+            },
+            after: {
+              readiness: result.after.readiness,
+              blockers: result.after.blockers,
+              warnings: result.after.warnings,
+              actionsPerformed: result.actionsPerformed,
+            },
+          },
+        );
+      }
+      return jsonResponse({
+        detail: dryRun
+          ? "Dry-run completed without modifying the database."
+          : "Phase 2 parity reconciliation completed cleanly.",
+        ...result,
+      });
+    } catch (err: unknown) {
       return serverError(err);
     }
   }
