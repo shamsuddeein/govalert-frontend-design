@@ -23,6 +23,113 @@ export interface BlogPost {
 
 export const blogPosts: BlogPost[] = [
   {
+    slug: "ptdf-research-grant-2026-how-to-apply",
+    title: "PTDF Research Grant 2026: Who Can Apply and How to Submit",
+    excerpt: "PTDF is inviting research proposals for its 2026 Annual Oil and Gas Research Grant Competition. Deadline is Wednesday, 10 February 2027. Principal Researcher should be a senior academic resident in Nigeria.",
+    date: "20 December 2026",
+    published_date: "2026-12-20T20:55:00Z",
+    author: "Shamsuddeen Yusuf",
+    category: "recruitment",
+    category_display: "Recruitment Guides",
+    meta_description: "PTDF Research Grant 2026: eligibility, eight themes, 5,000 word proposal format, budget caps and how to apply before 10 February 2027.",
+    content: `The Petroleum Technology Development Fund (PTDF) is inviting qualified researchers to submit proposals for the Annual Oil and Gas Research Grant Competition (2026 Cycle). This is a research grant, not a staff job advert. Proposals must be submitted electronically through the official PTDF research grant portal. The deadline on the official guidelines page is Wednesday, 10 February 2027.
+
+PTDF has not published a fixed grant amount in the official call. Successful proposals will receive research grants released in instalments based on milestones. Maximum project duration is 24 months.
+
+### Who can apply
+
+- Nigerian citizens resident in Nigeria
+- Working in academic institutions, companies, research organisations or NGOs
+- The Principal Researcher should be a senior academic
+- Collaboration with industry is strongly encouraged
+- Collaboration with Nigerians abroad is welcome, but the Principal Researcher must reside in Nigeria
+- Multidisciplinary teams are advantageous
+
+### The eight research themes
+
+1. Energy Security, Basin Development and Subsurface Excellence
+2. Sustainable Production, Enhanced Oil Recovery and Asset Integrity
+3. Gas Commercialisation, Utilisation and Flare Reduction
+4. Integrated Technologies, Renewables and Low-Carbon Solutions
+5. Environmental Sustainability, Circular Economy and ESG
+6. Digital Oilfield, Automation and Emerging Technologies
+7. Facilities Engineering, Infrastructure, Local Content and Industrial Systems
+8. Energy Economics and Finance; Fiscal Systems; Policy Analytics and Human Capital Development
+
+Choose one theme that fits your project. Your cover page must state the research mission (theme) and project title.
+
+### Proposal format
+
+Your proposal must not exceed 5,000 words. PTDF expects these sections:
+
+1. Cover page: research mission (theme) and project title
+2. Executive summary, one page
+3. Background and problem definition
+4. Literature review and gap analysis
+5. Objectives
+6. Methodology
+7. Research plan and timeline, with a Gantt chart
+8. Commercialisation and adoption plan
+9. Research budget and justification
+10. Capacity building components
+11. References
+12. Tables and figures, in line with the portal sectional format
+13. Appendices
+
+Formatting: 1.5 spacing, Times New Roman size 12, 2.54 cm margins on all sides, APA 7 citation and reference style. No personal or institutional identifiers, including names and logos, are allowed in submissions.
+
+### Budget caps to check
+
+PTDF gives nominal caps to aid self-assessment before submitting:
+
+- Equipment: 25%
+- Personnel: 20%
+- Travel and collaboration: 5%
+- Dissemination: 3%
+- Institutional charges: 10%
+
+### How selection works
+
+A team of academic and industry resource persons will shortlist proposals for oral presentation. Shortlisted Principal Researchers will defend their proposals before a panel. Assessment covers industry relevance, novelty, objectives, methodology, research plan, commercialisation plan, budget and value for money, and team and institutional capacity.
+
+### How to apply
+
+1. Read the full official guidelines linked at the end of this page.
+2. Confirm your Principal Researcher and team meet the eligibility rules.
+3. Choose your research theme.
+4. Create an account on the official PTDF research grant portal.
+5. Prepare your proposal in the required format, with no names or logos inside the submission.
+6. Submit electronically through the portal before Wednesday, 10 February 2027.
+7. Keep your submission confirmation safe.
+
+Do not pay anybody to submit for you. PTDF enquiries in the official call go to the PTDF email addresses listed there.
+
+### Frequently asked questions
+
+**Is this a job recruitment?**
+No. It is a research grant competition for research teams.
+
+**Must the Principal Researcher be a senior academic?**
+PTDF says the Principal Researcher should be a senior academic, and must reside in Nigeria.
+
+**Can Nigerians abroad join the team?**
+Yes, collaboration with Nigerians abroad is welcome, but the Principal Researcher must reside in Nigeria.
+
+**How much is the grant?**
+The official call does not publish a fixed amount. Grants are released in instalments based on milestones, for projects up to 24 months.
+
+**When is the deadline?**
+Wednesday, 10 February 2027, on the official guidelines page.
+
+### Official sources
+
+- PTDF research grant portal: https://oilandgasresearch.ptdf.gov.ng
+- Official guidelines: https://oilandgasresearch.ptdf.gov.ng/guidelines
+
+Last checked: 20 December 2026.`,
+  },
+
+  {
     slug: "cdcfib-final-list-appointment-letter-training-date",
     title: "CDCFIB Final List: Is It Out? Appointment Letter and Training Date",
     excerpt: "No. Checked 20 December 2026, CDCFIB has not released the final list on its official portal. No appointment letter collection date and no training date announced.",
