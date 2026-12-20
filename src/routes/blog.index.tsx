@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, useEffect, useMemo } from "react";
 import { Nav, Footer } from "../components/layout";
-import { blogPosts as fallbackPosts, BlogPost } from "../lib/blogData";
+import type { BlogPost } from "../lib/blogData";
 import { api } from "../lib/api";
 import { formatBlogDate } from "../lib/formatDate";
 import { formatReadTime } from "../lib/readTime";
@@ -22,7 +22,7 @@ export const Route = createFileRoute("/blog/")({
     try {
       const data = await fetchBlogListForSsr();
       if (data && Array.isArray(data.results) && data.results.length > 0) {
-        initialPosts = mergePosts(mapApiPosts(data.results));
+        initialPosts = mergePosts(mapApiPosts(data.results), (await import("../lib/blogData")).blogPosts);
       }
     } catch {
       // Client fetch fallback
@@ -57,7 +57,7 @@ function classifyBlogCategory(rawCategory: string | undefined, slug: string): "t
   return (rawCategory || "").toLowerCase().includes("tech") ? "tech" : "recruitment";
 }
 
-function mapApiPosts(results: any[]): Array<BlogPost & { _isCanonicalRow?: boolean }> {
+function mapApiPosts(results: any[], fallbackPosts: BlogPost[] = []): Array<BlogPost & { _isCanonicalRow?: boolean }> {
   return results.map((p: any) => {
     const rawSlug = String(p.slug || "");
     const slug = BLOG_SLUG_REDIRECTS[rawSlug] ?? rawSlug;
@@ -85,7 +85,7 @@ function mapApiPosts(results: any[]): Array<BlogPost & { _isCanonicalRow?: boole
 
 // Prefer canonical DB rows over fallback/alias rows so Admin edits always win
 // cleanly and /blog cards agree with /blog/$slug headers.
-function mergePosts(apiPosts: Array<BlogPost & { _isCanonicalRow?: boolean; _isStaticFallback?: boolean }>): BlogPost[] {
+function mergePosts(apiPosts: Array<BlogPost & { _isCanonicalRow?: boolean; _isStaticFallback?: boolean }>, fallbackPosts: BlogPost[] = []): BlogPost[] {
   const bySlug = new Map<string, BlogPost & { _isCanonicalRow?: boolean; _isStaticFallback?: boolean }>();
   const allCandidates: Array<BlogPost & { _isCanonicalRow?: boolean; _isStaticFallback?: boolean }> = [
     ...apiPosts,
@@ -142,12 +142,15 @@ function BlogIndexPage() {
     if (initialPosts !== null) return;
     async function loadPosts() {
       try {
+        const fallbackPosts = (await import("../lib/blogData")).blogPosts;
         const res = await api.getBlogPosts();
         if (res && res.results && res.results.length > 0) {
-          setPosts(mergePosts(mapApiPosts(res.results)));
+          setPosts(mergePosts(mapApiPosts(res.results, fallbackPosts), fallbackPosts));
+        } else {
+          setPosts(mergePosts([], fallbackPosts));
         }
       } catch {
-        // Fallback to static articles
+        try { setPosts(mergePosts([], (await import("../lib/blogData")).blogPosts)); } catch {}
       }
     }
     loadPosts();
