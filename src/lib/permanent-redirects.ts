@@ -27,6 +27,16 @@ export const PATH_REDIRECTS: Record<string, string> = {
   "/jobs/asceta-recruitment-2026": "/jobs/asceta-arochukwu-recruitment-2026-0036-ga",
   "/jobs/unizik-recruitment-2026": "/jobs/unizik-awka-recruitment-2026-0038-ga",
   "/jobs/uduth-recruitment-2026": "/jobs/uduth-recruitment-2026-0034-ga",
+  // Exact long URLs Search Console reported for 12 to 18 Dec 2026.
+  // They 404 after job titles were shortened, because they carry no
+  // ref. Send each winning indexed URL to its canonical ref slug.
+  "/jobs/nnamdi-azikiwe-university-awka-recruitment-2026-unizik": "/jobs/unizik-awka-recruitment-2026-0038-ga",
+  "/jobs/michael-okpara-university-of-agriculture-umudike-recruitment-2026-mouau": "/jobs/mouau-umudike-recruitment-2026-0045-ga",
+  "/jobs/ogun-state-teaching-service-commission-recruitment-2026-ogunteach-ogun-public-schools": "/jobs/ogunteach-recruitment-2026-teaching-interns-for-ogun-public-schools-0042-ga",
+  "/jobs/adamawa-state-primary-health-care-development-agency-recruitment-2026-adsphcda": "/jobs/adsphcda-recruitment-2026-0043-ga",
+  "/jobs/abia-state-college-of-education-technical-arochukwu-recruitment-2026-asceta": "/jobs/asceta-arochukwu-recruitment-2026-0036-ga",
+  "/jobs/federal-polytechnic-ede-recruitment-2026": "/jobs/federal-polytechnic-ede-recruitment-2026-0035-ga",
+  "/jobs/nigerian-breweries-plc-graduate-management-trainee-2026": "/jobs/nigerian-breweries-recruitment-2026-0039-ga",
 };
 export const BLOG_SLUG_REDIRECTS: Record<string, string> = {
   // Duplicate copies of articles whose canonical slug is the other one.

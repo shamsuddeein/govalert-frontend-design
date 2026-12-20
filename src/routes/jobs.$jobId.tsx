@@ -22,6 +22,7 @@ import { matchesSeoHub } from "../lib/seoHubs";
 import { trackEvent } from "../lib/analytics";
 import { extractFinalApplicationLinks } from "../lib/finalApplicationLinks";
 import { isRegistrationPaused } from "../lib/pausedRegistration";
+import { getJobSeoOverride, PREFERRED_RELATED_JOB_REFS } from "../lib/jobSeoOverrides";
 
 // Inline **bold** plus linkify (labelled form links stay labelled).
 function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
@@ -268,6 +269,9 @@ function deriveRelatedJobs(rows: any[], currentRef: string, currentJob?: ApiJobD
     if (j.category && j.category === currentJob.category) value += 2;
     if (matchesSeoHub("university", currentJob) && matchesSeoHub("university", j)) value += 3;
     if (matchesSeoHub("healthcare", currentJob) && matchesSeoHub("healthcare", j)) value += 3;
+    const preferred = PREFERRED_RELATED_JOB_REFS[currentJob.ref] ?? [];
+    const preferredIndex = preferred.indexOf(j.ref);
+    if (preferredIndex >= 0) value += 20 - preferredIndex;
     return value;
   };
   return open
@@ -560,11 +564,12 @@ function JobDetailPage() {
   const breadcrumbText = job.agency_acronym || job.agency_name || "Agency";
   const canonicalSlug = jobSlug(job.title, job.ref);
   const daysLeft = daysLeftLabel(job.closing_date);
-  const pageTitle = isClosed
+  const seoOverride = getJobSeoOverride(job.ref);
+  const pageTitle = seoOverride?.title ?? (isClosed
     ? `${job.title} (Closed) | RecruitmentAlert`
     : registrationPaused
       ? `${job.title} | Registration Not Yet Open | RecruitmentAlert`
-      : `${job.title} | Closing Date & How to Apply | RecruitmentAlert`;
+      : `${job.title} | Closing Date & How to Apply | RecruitmentAlert`);
   const applyBefore = unconfirmedApplyBefore(job.closing_date, job.deadline);
   const statesFree = advertStatesApplicationFree(structuredDescription);
   const freeMetaSuffix =
@@ -579,13 +584,13 @@ function JobDetailPage() {
         : institution.kind === "international"
           ? `${job.agency_name} is an international organisation, not a Nigerian government agency. Applying on its official careers page is free.`
           : "Government recruitment is free.";
-  const pageDescription = isClosed
+  const pageDescription = seoOverride?.description ?? (isClosed
     ? `${job.title} by ${job.agency_name} (${job.agency_acronym}) closed on ${closingLabel(job.closing_date, job.deadline)}. We leave it up so you can still see it.`
     : registrationPaused
       ? `${job.title} by ${job.agency_name} (${job.agency_acronym}): roles are listed, but registration is not yet open. Prepare your documents and get an alert. Listed deadline ${closingLabel(job.closing_date, job.deadline)}. ${freeMetaSuffix}`
     : applyBefore
       ? `${job.title} by ${job.agency_name} (${job.agency_acronym}): exact closing date unconfirmed, apply well before ${applyBefore}. Who can apply, positions and how to apply. ${freeMetaSuffix}`
-      : `${job.title} by ${job.agency_name} (${job.agency_acronym}): closing date ${closingLabel(job.closing_date, job.deadline)}${daysLeft && !isClosed ? ` (${daysLeft})` : ""}, who can apply, positions and how to apply. ${freeMetaSuffix}`;
+      : `${job.title} by ${job.agency_name} (${job.agency_acronym}): closing date ${closingLabel(job.closing_date, job.deadline)}${daysLeft && !isClosed ? ` (${daysLeft})` : ""}, who can apply, positions and how to apply. ${freeMetaSuffix}`);
 
   // Cover from the database (uploaded/migrated in admin) wins; the
   // legacy registry file is only a fallback.
@@ -749,6 +754,7 @@ function JobDetailPage() {
       q: isClosed ? `Are applications still open?` : registrationPaused ? `Can I apply now?` : `How do I apply?`,
       a: howToApplyQuickAnswer,
     },
+    ...(seoOverride?.faqs ?? []),
   ];
   const faqSchema = {
     "@context": "https://schema.org",
@@ -842,6 +848,20 @@ function JobDetailPage() {
             decoding="async"
           />
         )}
+
+        {seoOverride?.notice ? (
+          <section aria-label="Candidate update" className="mt-6 rounded-[16px] border border-border bg-muted/60 px-5 py-5">
+            <h2 className="text-[18px] font-bold tracking-tight text-foreground">{seoOverride.notice.heading}</h2>
+            <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">{seoOverride.notice.text}</p>
+            <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1">
+              {seoOverride.notice.links.map((link) => (
+                <a key={link.href} href={link.href} className="inline-flex min-h-[44px] items-center text-[14px] font-semibold text-primary hover:underline underline-offset-4">
+                  {link.label} <span aria-hidden="true" className="ml-1">›</span>
+                </a>
+              ))}
+            </div>
+          </section>
+        ) : null}
 
         <Divider />
 
@@ -1166,6 +1186,24 @@ function JobDetailPage() {
           </div>
 
         </section>
+
+        {seoOverride?.guideLinks?.length ? (
+          <>
+            <Divider />
+            <section aria-label="Candidate guides">
+              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Candidate guides</p>
+              <h2 className="mt-1 text-[22px] font-bold tracking-tight text-foreground">Portal, closing date and shortlist help</h2>
+              <div className="mt-4 flex flex-col divide-y divide-border border-t border-b border-border">
+                {seoOverride.guideLinks.map((link) => (
+                  <a key={link.href} href={link.href} className="group flex min-h-[52px] items-center justify-between gap-4 py-3 text-[15px] font-semibold text-foreground hover:text-primary">
+                    <span>{link.label}</span>
+                    <span aria-hidden="true" className="text-primary">›</span>
+                  </a>
+                ))}
+              </div>
+            </section>
+          </>
+        ) : null}
 
         {visibleRelatedJobs.length > 0 && (
           <>
