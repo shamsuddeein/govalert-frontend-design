@@ -15,11 +15,17 @@
 //   3. Media storage helpers: uploaded images are stored base64 in
 //      media_assets and served by /api/v1/media/<kind>/<key> with
 //      cache headers. No new paid service.
+import type { Client } from "@libsql/client";
 import { readFile } from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import { client } from "../db/index";
 import { redirectManager } from "./redirects-instance";
-import { agencyLogoSlug } from "../src/lib/agencyLogos";
+import { agencyLogoIsWide, agencyLogoNeedsDarkChip, agencyLogoSlug } from "../src/lib/agencyLogos";
+import {
+  AGENCY_PROFILE_ENTRIES,
+  isTemplatedAgencyDescription,
+  normalizeAgencyProfileKey,
+} from "../src/lib/agencyProfiles";
 import { BLOG_COVER_ENTRIES } from "../src/lib/blogCovers";
 import { blogPosts as staticBlogPosts } from "../src/lib/blogData";
 import { JOB_COVER_ENTRIES } from "../src/lib/jobCovers";
@@ -130,6 +136,11 @@ export function ensureContentSchema(): Promise<void> {
         { column: "last_checked_at", ddl: "last_checked_at text" },
         { column: "positions_summary", ddl: "positions_summary text" },
         { column: "intro", ddl: "intro text" },
+      ]);
+      // Agency appearance hints.
+      await addColumnsIfMissing("agencies", [
+        { column: "logo_needs_dark_chip", ddl: "logo_needs_dark_chip INTEGER NOT NULL DEFAULT 0" },
+        { column: "logo_is_wide", ddl: "logo_is_wide INTEGER NOT NULL DEFAULT 0" },
       ]);
       // Blog cover.
       await addColumnsIfMissing("blog_posts", [
@@ -735,6 +746,149 @@ export async function runCoversAndBlogsBackfill(): Promise<{
   return counts;
 }
 
+export const BACKFILL_V3_AGENCY_MARKER = "admin-system-v3-agency-profiles-and-hints";
+
+export function resolveBackfillAgencyProfileDescription(row: {
+  slug?: unknown;
+  acronym?: unknown;
+  name?: unknown;
+}): string | null {
+  const rawSlug = String(row.slug || "").trim();
+  const rawAcronym = String(row.acronym || "").trim();
+  const rawName = String(row.name || "").trim();
+  const mappedLogoSlug = agencyLogoSlug(rawAcronym);
+  const candidates = [
+    normalizeAgencyProfileKey(rawSlug),
+    normalizeAgencyProfileKey(rawAcronym),
+    normalizeAgencyProfileKey(rawName),
+    normalizeAgencyProfileKey(mappedLogoSlug),
+  ].filter(Boolean);
+
+  for (const key of candidates) {
+    const match = AGENCY_PROFILE_ENTRIES[key];
+    if (match && match.trim().length > 0) {
+      return match.trim();
+    }
+  }
+  return null;
+}
+
+export async function runAgencyProfilesAndHintsBackfill(
+  dbClient: Pick<Client, "execute"> = client,
+): Promise<{
+  descriptionsUpdated: number;
+  darkChipUpdated: number;
+  wideUpdated: number;
+  rowsInspected: number;
+}> {
+  const stats = {
+    descriptionsUpdated: 0,
+    darkChipUpdated: 0,
+    wideUpdated: 0,
+    rowsInspected: 0,
+  };
+
+  const colRes = await dbClient
+    .execute("PRAGMA table_info(agencies)")
+    .catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
+  const cols = new Set((colRes.rows as Array<{ name?: unknown }>).map((r) => String(r.name || "")));
+  if (cols.size === 0) return stats;
+
+  if (!cols.has("logo_needs_dark_chip")) {
+    await dbClient.execute(
+      "ALTER TABLE agencies ADD COLUMN logo_needs_dark_chip INTEGER NOT NULL DEFAULT 0",
+    );
+    cols.add("logo_needs_dark_chip");
+  }
+  if (!cols.has("logo_is_wide")) {
+    await dbClient.execute(
+      "ALTER TABLE agencies ADD COLUMN logo_is_wide INTEGER NOT NULL DEFAULT 0",
+    );
+    cols.add("logo_is_wide");
+  }
+
+  const agencyRows = await dbClient
+    .execute(
+      "SELECT id, name, acronym, slug, description, logo_url, logo_needs_dark_chip, logo_is_wide FROM agencies",
+    )
+    .catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
+
+  const hasUpdatedAt = cols.has("updated_at");
+  const stamp = nowIso();
+
+  for (const row of agencyRows.rows as Array<Record<string, unknown>>) {
+    stats.rowsInspected++;
+    const id = Number(row.id);
+    if (!Number.isFinite(id) || id <= 0) continue;
+
+    const name = row.name ? String(row.name) : "";
+    const acronym = row.acronym ? String(row.acronym) : "";
+    const rowSlug = row.slug ? String(row.slug) : "";
+    const currentDesc = String(row.description || "").trim();
+    const logoUrl = String(row.logo_url || "").trim();
+
+    const setParts: string[] = [];
+    const args: Array<string | number> = [];
+
+    // 1. Backfill curated description ONLY when empty/placeholder/templated (never overwrite custom copy)
+    const profileDesc = resolveBackfillAgencyProfileDescription({
+      slug: rowSlug,
+      acronym,
+      name,
+    });
+    if (
+      profileDesc &&
+      (!currentDesc || isTemplatedAgencyDescription(currentDesc, name, acronym)) &&
+      profileDesc !== currentDesc
+    ) {
+      setParts.push("description = ?");
+      args.push(profileDesc);
+      stats.descriptionsUpdated++;
+    }
+
+    // 2. Backfill logo appearance hints for known legacy library marks without overriding explicit custom uploads
+    const sAcronym = agencyLogoSlug(acronym);
+    const sSlug = agencyLogoSlug(rowSlug);
+    const isLibraryOrEmptyLogo =
+      !logoUrl ||
+      !logoUrl.includes("/api/v1/media/") ||
+      (Boolean(sAcronym) && logoUrl.includes(`/api/v1/media/logo/${sAcronym}`)) ||
+      (Boolean(sSlug) && logoUrl.includes(`/api/v1/media/logo/${sSlug}`));
+
+    const currentDarkChip = Number(row.logo_needs_dark_chip || 0) === 1;
+    const expectedDarkChip =
+      isLibraryOrEmptyLogo &&
+      (agencyLogoNeedsDarkChip(acronym) || agencyLogoNeedsDarkChip(rowSlug));
+    if (!currentDarkChip && expectedDarkChip) {
+      setParts.push("logo_needs_dark_chip = ?");
+      args.push(1);
+      stats.darkChipUpdated++;
+    }
+
+    const currentWide = Number(row.logo_is_wide || 0) === 1;
+    const expectedWide = agencyLogoIsWide(acronym) || agencyLogoIsWide(rowSlug);
+    if (!currentWide && expectedWide) {
+      setParts.push("logo_is_wide = ?");
+      args.push(1);
+      stats.wideUpdated++;
+    }
+
+    if (setParts.length > 0) {
+      if (hasUpdatedAt) {
+        setParts.push("updated_at = ?");
+        args.push(stamp);
+      }
+      args.push(id);
+      await dbClient.execute({
+        sql: `UPDATE agencies SET ${setParts.join(", ")} WHERE id = ?`,
+        args,
+      });
+    }
+  }
+
+  return stats;
+}
+
 export function ensureContentMigrated(_origin?: string): Promise<{ migrated: boolean; detail: string }> {
   if (!migrationPromise) {
     migrationPromise = (async () => {
@@ -771,13 +925,27 @@ export function ensureContentMigrated(_origin?: string): Promise<{ migrated: boo
         v2Ran = true;
       }
 
+      const v3Done = await client.execute({
+        sql: "SELECT name FROM content_migrations WHERE name = ? LIMIT 1",
+        args: [BACKFILL_V3_AGENCY_MARKER],
+      }).catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
+      let v3Ran = false;
+      if (v3Done.rows.length === 0) {
+        const v3Counts = await runAgencyProfilesAndHintsBackfill();
+        await client.execute({
+          sql: "INSERT INTO content_migrations (name, detail, applied_at) VALUES (?, ?, ?) ON CONFLICT(name) DO NOTHING",
+          args: [BACKFILL_V3_AGENCY_MARKER, JSON.stringify(v3Counts), nowIso()],
+        });
+        v3Ran = true;
+      }
+
       if (migrated || v2Ran || !(await mediaStorage.isReconciled())) {
         await mediaStorage.reconcileUsages();
       }
       if (migrated) {
         await redirectManager.ensureLegacySeeded("system:content-migration").catch(() => undefined);
       }
-      return { migrated: migrated || v2Ran, detail };
+      return { migrated: migrated || v2Ran || v3Ran, detail };
     })().catch((err) => {
       // Never let a migration failure take the site down; the legacy
       // code fallbacks keep serving, and the next request retries.

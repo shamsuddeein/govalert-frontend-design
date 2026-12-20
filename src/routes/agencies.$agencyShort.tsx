@@ -333,7 +333,14 @@ function AgencyProfilePage() {
 
         {/* Agency Header */}
         <div className="flex items-center gap-4">
-          <AgencyCrest name={agency.name} acronym={agency.acronym} logoUrl={agency.logo_url} size={64} />
+          <AgencyCrest
+            name={agency.name}
+            acronym={agency.acronym}
+            logoUrl={agency.logo_url}
+            logoNeedsDarkChip={agency.logo_needs_dark_chip}
+            logoIsWide={agency.logo_is_wide}
+            size={64}
+          />
         </div>
 
         <h1 className="mt-4 text-[clamp(1.75rem,5.5vw,2.5rem)] font-bold leading-[1.08] tracking-tight text-foreground break-words">

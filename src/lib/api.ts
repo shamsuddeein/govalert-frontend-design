@@ -23,6 +23,8 @@ export interface ApiAgency {
   recruitment_history?: Array<{ date: string; event_description: string }>;
   official_domains?: string[];
   logo_url?: string;
+  logo_needs_dark_chip?: boolean;
+  logo_is_wide?: boolean;
 }
 
 export interface ApiJob {
@@ -32,6 +34,8 @@ export interface ApiJob {
   agency_acronym: string;
   agency_slug: string;
   agency_logo_url?: string;
+  agency_logo_needs_dark_chip?: boolean;
+  agency_logo_is_wide?: boolean;
   deadline: string;
   status: "verified" | "likely" | "updating" | "closed" | "new_opening" | "unknown";
   positions: string;
@@ -356,6 +360,10 @@ export function validateAndSanitizeJob(data: any): ApiJob | null {
     agency_acronym: cleanVisibleCopy(String(data.agency_acronym || data.agency_short || data.agencyShort || "Unknown")),
     agency_slug: String(data.agency_slug || (data.agency_acronym || "").toLowerCase()),
     agency_logo_url: typeof data.agency_logo_url === "string" ? data.agency_logo_url.trim() : "",
+    agency_logo_needs_dark_chip:
+      typeof data.agency_logo_needs_dark_chip === "boolean" ? data.agency_logo_needs_dark_chip : undefined,
+    agency_logo_is_wide:
+      typeof data.agency_logo_is_wide === "boolean" ? data.agency_logo_is_wide : undefined,
     deadline: cleanVisibleCopy(String(data.deadline || "Not available")),
     status: (["verified", "likely", "updating", "closed", "new_opening"].includes(data.status)
       ? data.status
@@ -412,6 +420,10 @@ export function validateAndSanitizeAgency(data: any): ApiAgency | null {
           })()
         : [],
     logo_url: typeof data.logo_url === "string" ? data.logo_url.trim() : "",
+    logo_needs_dark_chip:
+      typeof data.logo_needs_dark_chip === "boolean" ? data.logo_needs_dark_chip : undefined,
+    logo_is_wide:
+      typeof data.logo_is_wide === "boolean" ? data.logo_is_wide : undefined,
   };
 }
 

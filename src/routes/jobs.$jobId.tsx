@@ -817,7 +817,14 @@ function JobDetailPage() {
           {job.title}
         </h1>
         <div className="mt-3 flex flex-wrap items-center gap-3 min-w-0">
-          <AgencyCrest name={job.agency_name} acronym={job.agency_acronym} logoUrl={job.agency_logo_url} size={56} />
+          <AgencyCrest
+            name={job.agency_name}
+            acronym={job.agency_acronym}
+            logoUrl={job.agency_logo_url}
+            logoNeedsDarkChip={job.agency_logo_needs_dark_chip}
+            logoIsWide={job.agency_logo_is_wide}
+            size={56}
+          />
           <Link
             to="/agencies/$agencyShort"
             params={{ agencyShort: job.agency_slug || job.agency_acronym.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "agencies" }}

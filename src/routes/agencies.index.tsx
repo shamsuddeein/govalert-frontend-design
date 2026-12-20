@@ -323,6 +323,8 @@ function AgenciesIndexPage() {
                             short={agency.acronym}
                             name={agency.name}
                             url={agency.logo_url}
+                            logoNeedsDarkChip={agency.logo_needs_dark_chip}
+                            logoIsWide={agency.logo_is_wide}
                             size={48}
                             compact
                           />

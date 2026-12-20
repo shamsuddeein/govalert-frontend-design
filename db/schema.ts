@@ -17,6 +17,8 @@ export const agencies = sqliteTable(
     createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
     updatedAt: text("updated_at").default(sql`(CURRENT_TIMESTAMP)`),
     slug: text("slug").notNull().unique(),
+    logoNeedsDarkChip: integer("logo_needs_dark_chip", { mode: "boolean" }).notNull().default(false),
+    logoIsWide: integer("logo_is_wide", { mode: "boolean" }).notNull().default(false),
     avgConfidenceScore: integer("avg_confidence_score").notNull().default(90),
     falsePositives: integer("false_positives").notNull().default(0),
     scamDomainsBlocked: integer("scam_domains_blocked").notNull().default(0),

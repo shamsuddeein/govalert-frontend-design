@@ -318,6 +318,8 @@ export interface AdminAgency {
   slug: string;
   official_domains: string[];
   logo_url: string;
+  logo_needs_dark_chip?: boolean;
+  logo_is_wide?: boolean;
   category: string;
   is_active: boolean;
   description: string;

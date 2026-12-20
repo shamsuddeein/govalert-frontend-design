@@ -1396,7 +1396,9 @@ check("audit logs record SETTING_UPDATED, SETTING_ROLLED_BACK, FEATURE_FLAG_UPDA
   gate3Actions.has("FEATURE_FLAG_ROLLED_BACK"),
   `actions=${Array.from(gate3Actions).filter((a: any) => String(a).startsWith("SETTING_") || String(a).startsWith("FEATURE_FLAG_")).join(",")}`);
 
-// 36. Phase 1 Gate 4: Redirect Manager (21 clean legacy seeds without placeholder junk, RBAC, internal-only + placeholder + loop/chain validation, runtime HTTP 301 & query parity).
+// 36. Phase 1 Gate 4: Redirect Manager (clean legacy seeds matching PERMANENT_REDIRECTS without placeholder junk, RBAC, internal-only + placeholder + loop/chain validation, runtime HTTP 301 & query parity).
+const { getLegacyRedirectSeeds } = await import("../server/redirects");
+const expectedLegacySeedCount = getLegacyRedirectSeeds().length;
 const redirectsListRes = await api("/api/v1/admin/redirects", { headers: { cookie: phaseBCookies } });
 const junkRedir1 = await api("/api/v1/admin/redirects", {
   method: "POST",
@@ -1408,13 +1410,14 @@ const junkRedir2 = await api("/api/v1/admin/redirects", {
   headers: { cookie: phaseBCookies, "content-type": "application/json" },
   body: JSON.stringify({ source_path: "/agencies/%24agencyShort", target_path: "/agencies" }),
 });
-check("admin redirects endpoint seeds 21 clean legacy redirects (no placeholder junk) and rejects undefined/$ placeholders",
+check(`admin redirects endpoint seeds ${expectedLegacySeedCount} clean legacy redirects (no placeholder junk) and rejects undefined/$ placeholders`,
   redirectsListRes.status === 200 &&
-  redirectsListRes.json?.total === 21 &&
-  redirectsListRes.json?.legacy_count === 21 &&
+  expectedLegacySeedCount >= 28 &&
+  redirectsListRes.json?.total === expectedLegacySeedCount &&
+  redirectsListRes.json?.legacy_count === expectedLegacySeedCount &&
   junkRedir1.status === 400 &&
   junkRedir2.status === 400,
-  `total=${redirectsListRes.json?.total} legacy=${redirectsListRes.json?.legacy_count} junk=${junkRedir1.status}/${junkRedir2.status}`);
+  `total=${redirectsListRes.json?.total} legacy=${redirectsListRes.json?.legacy_count} expected=${expectedLegacySeedCount} junk=${junkRedir1.status}/${junkRedir2.status}`);
 
 // Editor has redirects:read (200) but is blocked from creating redirects (403)
 await api(`/api/v1/admin/staff/${editorStaffRow?.id}/role/`, {
@@ -2015,6 +2018,105 @@ check(
   mediaDupInspectRes.status === 200 &&
   typeof mediaDupInspectRes.json?.canonicalExpectedCount === "number",
   `filterPicker=${filterEqualsPicker} p1Count=${mediaPage1.json?.count}/${mediaPage1.json?.total} picker=${mediaPicker.json?.results?.length} blogAdmin=${adminBlogAfter.json?.count} blogPub=${pubBlogAfter.json?.count} dupAfter=${adminBlogAfter.json?.duplicate_count}`,
+);
+
+// 42. Phase 2 Gate 2: Agency profiles backfill & logo appearance hints persistence across Admin, Public, Jobs, and Versions
+const ncsPublic = await api("/api/v1/agencies/ncs");
+const gate2AgencyCreate = await api("/api/v1/admin/agencies/", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    name: "Nigerian Civil Defence Smoke Agency",
+    acronym: "NSCDC-SMK",
+    slug: "nscdc-smoke",
+    category: "Security and Law Enforcement",
+    description: "Smoke-tested agency profile with custom appearance hints.",
+    logo_data_url: png1x1,
+    logo_needs_dark_chip: true,
+    logo_is_wide: true,
+    vetted_score: 92,
+  }),
+});
+const gate2AgencyId = Number(gate2AgencyCreate.json?.id);
+const gate2AgencyPatch = await api(`/api/v1/admin/agencies/${gate2AgencyId}/`, {
+  method: "PATCH",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    logo_needs_dark_chip: false,
+    logo_is_wide: true,
+  }),
+});
+const gate2AgencyPub = await api("/api/v1/agencies/nscdc-smoke");
+const gate2AdminList = await api("/api/v1/admin/agencies/", {
+  headers: { cookie: phaseBCookies },
+});
+const gate2AdminItem = (Array.isArray(gate2AdminList.json) ? gate2AdminList.json : []).find(
+  (a: { id?: number }) => a.id === gate2AgencyId,
+);
+
+await db.execute({
+  sql: "UPDATE agencies SET official_domains = ? WHERE id = ?",
+  args: [JSON.stringify(["nscdc-smoke.gov.ng"]), gate2AgencyId],
+});
+
+const gate2JobCreate = await api("/api/v1/admin/alerts/", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    ...baseJob,
+    agency_id: gate2AgencyId,
+    title: "Gate 2 Logo Appearance Hints Smoke Vacancy",
+    closing_date: "2099-12-28",
+    original_published_date: "2026-12-10",
+    source_url: "https://nscdc-smoke.gov.ng/gate2-smoke-notice",
+    positions: "Inspectors",
+    status: "PENDING",
+    cover_data_url: png1x1,
+    trust_score: 95,
+  }),
+});
+const gate2JobId = gate2JobCreate.json?.alert?.id;
+const gate2PublishRes = await api(`/api/v1/admin/alerts/${gate2JobId}/publish/`, {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ broadcast: false }),
+});
+const gate2JobsList = await api(`/api/v1/jobs/?agency=${encodeURIComponent("nscdc-smoke")}`);
+const gate2JobsListMatch = gate2JobsList.json?.results?.[0];
+const gate2JobRef = gate2JobsListMatch?.ref || `JOB-${String(gate2JobId).padStart(4, "0")}`;
+const gate2JobDetail = await api(`/api/v1/jobs/${gate2JobRef}/`);
+
+const gate2AgencyRestore = await api(`/api/v1/admin/content-versions/agency/${gate2AgencyId}/restore`, {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ target_version: 1, reason: "Restore Gate 2 dark chip flag" }),
+});
+const gate2AgencyAfterRestore = await api("/api/v1/agencies/nscdc-smoke");
+
+check(
+  "Phase 2 Gate 2: NCS profile backfilled, dark/wide hints persist in Admin, Public Agencies, Public Jobs, and Version Restore",
+  ncsPublic.status === 200 &&
+  String(ncsPublic.json?.description || "").includes("Customs") &&
+  gate2AgencyCreate.status === 201 &&
+  gate2AgencyCreate.json?.logo_needs_dark_chip === true &&
+  gate2AgencyCreate.json?.logo_is_wide === true &&
+  gate2AgencyPatch.status === 200 &&
+  gate2AgencyPub.status === 200 &&
+  gate2AgencyPub.json?.logo_needs_dark_chip === false &&
+  gate2AgencyPub.json?.logo_is_wide === true &&
+  gate2AdminItem?.logo_needs_dark_chip === false &&
+  gate2AdminItem?.logo_is_wide === true &&
+  gate2JobCreate.status === 201 &&
+  gate2PublishRes.status === 200 &&
+  gate2JobsListMatch?.agency_logo_needs_dark_chip === false &&
+  gate2JobsListMatch?.agency_logo_is_wide === true &&
+  gate2JobDetail.status === 200 &&
+  gate2JobDetail.json?.agency_logo_needs_dark_chip === false &&
+  gate2JobDetail.json?.agency_logo_is_wide === true &&
+  gate2AgencyRestore.status === 200 &&
+  gate2AgencyAfterRestore.json?.logo_needs_dark_chip === true &&
+  gate2AgencyAfterRestore.json?.logo_is_wide === true,
+  `ncsDescLen=${String(ncsPublic.json?.description || "").length} create=${gate2AgencyCreate.status} patch=${gate2AgencyPatch.status} jobCreate=${gate2JobCreate.status}(${gate2JobCreate.json?.error || ""}) pub=${gate2PublishRes.status}(${gate2PublishRes.json?.error || ""}) listCnt=${gate2JobsList.json?.count} detail=${gate2JobDetail.status} jobList=${gate2JobsListMatch?.agency_logo_is_wide} restoreDark=${gate2AgencyAfterRestore.json?.logo_needs_dark_chip}`,
 );
 
 db.close();

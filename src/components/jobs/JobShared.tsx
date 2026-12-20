@@ -14,6 +14,8 @@ export interface Job {
   agency: string;
   agencyShort: string;
   agencyLogoUrl?: string;
+  agencyLogoNeedsDarkChip?: boolean;
+  agencyLogoIsWide?: boolean;
   title: string;
   deadline: string;
   status: Status;
@@ -32,6 +34,8 @@ export function mapApiJobToJob(j: ApiJob): Job {
     agency: j.agency_name,
     agencyShort: j.agency_acronym,
     agencyLogoUrl: j.agency_logo_url || "",
+    agencyLogoNeedsDarkChip: j.agency_logo_needs_dark_chip,
+    agencyLogoIsWide: j.agency_logo_is_wide,
     title: j.title,
     deadline: j.deadline || "Not available",
     status: (j.status === "new_opening" ? "new" : j.status) as Status,
@@ -467,6 +471,8 @@ export function JobListRow({
               short={job.agencyShort || job.agency}
               name={job.agency}
               url={job.agencyLogoUrl}
+              logoNeedsDarkChip={job.agencyLogoNeedsDarkChip}
+              logoIsWide={job.agencyLogoIsWide}
               size={44}
               compact
             />
