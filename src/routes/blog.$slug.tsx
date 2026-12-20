@@ -17,9 +17,15 @@ import { toast } from "sonner";
 import { ShareButtons } from "../components/ShareButtons";
 
 export const Route = createFileRoute("/blog/$slug")({
-  loader: async ({ params }) => {
+  validateSearch: (search: Record<string, unknown>): { preview?: "1" } =>
+    search?.preview === "1" || search?.preview === 1 || search?.preview === true
+      ? { preview: "1" }
+      : {},
+  loaderDeps: ({ search }) => ({ preview: search.preview }),
+  loader: async ({ params, deps }) => {
+    const previewRequested = deps.preview === "1";
     const duplicateTarget = BLOG_SLUG_REDIRECTS[params.slug];
-    if (duplicateTarget) {
+    if (duplicateTarget && !previewRequested) {
       throw redirect({ to: "/blog/$slug", params: { slug: duplicateTarget }, statusCode: 301 });
     }
     let raw: any = null;
@@ -30,8 +36,8 @@ export const Route = createFileRoute("/blog/$slug")({
     }
     const fb = fallbackPosts.find((p) => p.slug === params.slug);
     if (!raw || !raw.title) {
-      if (!fb) throw notFound();
-      return { initialPost: null };
+      if (!fb && !previewRequested) throw notFound();
+      return { initialPost: null, previewRequested };
     }
     const contentText = raw.body || raw.content || fb?.content || "";
     const initialPost: BlogPost = {
@@ -50,7 +56,7 @@ export const Route = createFileRoute("/blog/$slug")({
       content: contentText,
       cover_image: raw.coverImageUrl || raw.cover_image_url || raw.coverImage || raw.cover_image || undefined,
     };
-    return { initialPost };
+    return { initialPost, previewRequested };
   },
   component: BlogPostDetailPage,
 });
@@ -420,31 +426,37 @@ function renderMarkdownContent(content: string) {
 
 function BlogPostDetailPage() {
   const { slug } = Route.useParams();
+  const { preview } = Route.useSearch();
   const fallback = fallbackPosts.find((p) => p.slug === slug);
-  const { initialPost } = Route.useLoaderData();
-  const [post, setPost] = useState<BlogPost | null>(initialPost ?? fallback ?? null);
-  const [loading, setLoading] = useState(!(initialPost ?? fallback));
+  const { initialPost, previewRequested } = Route.useLoaderData();
+  const isPreviewMode = preview === "1" || previewRequested;
+  const [post, setPost] = useState<BlogPost | null>(isPreviewMode ? null : initialPost ?? fallback ?? null);
+  const [loading, setLoading] = useState(isPreviewMode || !(initialPost ?? fallback));
+  const [isDraftPreview, setIsDraftPreview] = useState(false);
   const [allPosts, setAllPosts] = useState<BlogPost[]>(fallbackPosts);
 
   useEffect(() => {
     let cancelled = false;
     const nextFallback = fallbackPosts.find((p) => p.slug === slug);
-    setPost(initialPost ?? nextFallback ?? null);
-    setLoading(!(initialPost ?? nextFallback));
+    setIsDraftPreview(false);
+    setPost(isPreviewMode ? null : initialPost ?? nextFallback ?? null);
+    setLoading(isPreviewMode || !(initialPost ?? nextFallback));
 
     async function loadData() {
       try {
+        const shouldFetchDetail = isPreviewMode || !(initialPost || nextFallback);
         const [detailRes, listRes] = await Promise.all([
-          // Static posts have no DB row: fetching their detail only
-          // produced a 404 (RA-001). Fetch only when neither the SSR
-          // loader nor the static data has the post.
-          initialPost || nextFallback ? Promise.resolve(null) : api.getBlogPostDetail(slug),
+          // Static posts have no DB row unless backfilled or previewing a staff draft.
+          shouldFetchDetail ? api.getBlogPostDetail(slug, { preview: isPreviewMode }) : Promise.resolve(null),
           api.getBlogPosts(),
         ]);
         if (cancelled) return;
 
         if (detailRes && detailRes.title) {
           const contentText = detailRes.body || detailRes.content || nextFallback?.content || "";
+          setIsDraftPreview(
+            Boolean(detailRes._draft_preview || detailRes.is_published === false || detailRes.isPublished === false),
+          );
           setPost({
             id: detailRes.id,
             slug: detailRes.slug || slug,
@@ -465,6 +477,8 @@ function BlogPostDetailPage() {
             content: contentText,
             cover_image: detailRes.coverImageUrl || detailRes.cover_image_url || detailRes.coverImage || detailRes.cover_image || undefined,
           });
+        } else if (!isPreviewMode && nextFallback && !initialPost) {
+          setPost(nextFallback);
         }
 
         if (listRes && listRes.results && listRes.results.length > 0) {
@@ -502,7 +516,7 @@ function BlogPostDetailPage() {
     return () => {
       cancelled = true;
     };
-  }, [slug, initialPost]);
+  }, [slug, initialPost, isPreviewMode]);
 
   const relatedPosts = useMemo(() => {
     if (!post) return [];
@@ -599,6 +613,7 @@ function BlogPostDetailPage() {
         description={post.meta_description || post.excerpt}
         canonicalUrl={`/blog/${post.slug}`}
         ogType="article"
+        noindex={Boolean(isDraftPreview || isPreviewMode)}
         ogImage={
           post.cover_image
             ? toAbsoluteSiteUrl(post.cover_image)
@@ -610,6 +625,16 @@ function BlogPostDetailPage() {
       />
       <Nav />
       <main id="main-content" tabIndex={-1} className="flex-1 mx-auto max-w-[760px] w-full px-4 sm:px-6 py-8 sm:py-12 outline-none">
+        {isDraftPreview && (
+          <div className="max-w-[680px] mx-auto mb-4 rounded-[10px] border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-foreground flex flex-wrap items-center justify-between gap-2">
+            <span>
+              <strong>Staff Draft Preview:</strong> This article is currently unpublished and hidden from public <code className="font-mono">/blog</code> listings.
+            </span>
+            <Link to="/admin/blog" className="font-semibold text-primary hover:underline underline-offset-2">
+              Manage in Blog Admin
+            </Link>
+          </div>
+        )}
         <div className="max-w-[680px] mx-auto mb-3">
           <BackButton to="/blog" label="Back to Blog" />
         </div>

@@ -127,6 +127,9 @@ const BLOG_COVERS: Record<string, { file: string; width: number; height: number 
   },
 };
 
+export const BLOG_COVER_ENTRIES: Readonly<Record<string, { file: string; width: number; height: number }>> =
+  Object.freeze(BLOG_COVERS);
+
 export interface BlogCover {
   url: string;
   width: number;

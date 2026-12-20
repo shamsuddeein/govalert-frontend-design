@@ -2981,9 +2981,23 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
   }
 
   if (pathname.startsWith("/api/v1/blog/") && method === "GET") {
-    
     const slug = pathname.replace("/api/v1/blog/", "").split("/")[0];
+    const previewRequested = url.searchParams.get("preview") === "1";
     try {
+      if (previewRequested) {
+        const previewHeaders = { "Cache-Control": "no-store, private", Vary: "Cookie" };
+        const staffAuth = await getAuthUser(request, "admin");
+        if (!staffAuth || !staffAuth.isStaff) {
+          return jsonResponse({ detail: "Blog post not found" }, 404, previewHeaders);
+        }
+        const role = await getEffectiveRoleForStaff(staffAuth.id, staffAuth.isSuperuser);
+        if (!hasAdminPermission(role, "blog:read")) {
+          return jsonResponse({ detail: "Blog post not found" }, 404, previewHeaders);
+        }
+        const [post] = await db.select().from(blogPosts).where(eq(blogPosts.slug, slug)).limit(1);
+        if (!post) return jsonResponse({ detail: "Blog post not found" }, 404, previewHeaders);
+        return jsonResponse({ ...post, _draft_preview: !post.isPublished }, 200, previewHeaders);
+      }
       const [post] = await db.select().from(blogPosts).where(and(eq(blogPosts.slug, slug), eq(blogPosts.isPublished, true))).limit(1);
       if (!post) return jsonResponse({ detail: "Blog post not found" }, 404);
       return jsonResponse(post);
@@ -3001,11 +3015,12 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         title: p.title,
         slug: p.slug,
         excerpt: p.excerpt || "",
+        meta_description: p.metaDescription || "",
         content: p.content || p.body || "",
         category: p.category || "Scam Prevention",
         author: p.author || "Shamsuddeen Yusuf",
         read_time: p.readTime || "5 min read",
-      published_date: p.publishedDate || p.createdAt || new Date().toISOString(),
+        published_date: p.publishedDate || p.createdAt || new Date().toISOString(),
         cover_image: p.coverImageUrl || null,
         is_published: p.isPublished ?? true,
         created_at: p.createdAt || new Date().toISOString(),
@@ -3024,7 +3039,17 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       const slug = slugifyClean(String(body.slug || title).trim());
       if (!title) return jsonResponse({ error: "Blog title is required." }, 400);
       if (!slug || !VALID_SLUG_RE.test(slug)) return jsonResponse({ error: "Blog slug must use letters, numbers, and hyphens only." }, 400);
+      const dupSlugRes = await client.execute({
+        sql: "SELECT id FROM blog_posts WHERE slug = ? LIMIT 1",
+        args: [slug],
+      });
+      if (dupSlugRes.rows.length > 0) {
+        return jsonResponse({ error: `Another article already uses the slug "${slug}".` }, 409);
+      }
       const excerpt = String(body.excerpt || "").trim() || title;
+      const metaDescription = body.meta_description !== undefined
+        ? String(body.meta_description || "").trim() || excerpt
+        : excerpt;
       const content = String(body.content || "").trim();
       if (!content) return jsonResponse({ error: "Blog content is required." }, 400);
       const category = String(body.category || "Scam Prevention").trim();
@@ -3083,7 +3108,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
             now,
             now,
             content,
-            excerpt,
+            metaDescription,
             publishedDate,
             4,
             content,
@@ -3144,6 +3169,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         title: created.title || title,
         slug: created.slug || slug,
         excerpt: created.excerpt || excerpt,
+        meta_description: created.meta_description ?? metaDescription,
         content: created.content || content,
         category: created.category || category,
         author: created.author || author,
@@ -3177,6 +3203,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         updateData.slug = cleaned;
       }
       if (body.excerpt !== undefined) updateData.excerpt = String(body.excerpt);
+      if (body.meta_description !== undefined) updateData.metaDescription = String(body.meta_description || "").trim();
       if (body.content !== undefined) {
         updateData.content = String(body.content);
         updateData.body = String(body.content);
@@ -3208,6 +3235,57 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         if (!embCheck.ok) return jsonResponse({ error: embCheck.error }, embCheck.status);
       }
 
+      const isSlugChanged = Boolean(updateData.slug && updateData.slug !== existingPost.slug);
+      if (isSlugChanged) {
+        const dupSlugRes = await client.execute({
+          sql: "SELECT id FROM blog_posts WHERE slug = ? AND id != ? LIMIT 1",
+          args: [updateData.slug, id],
+        });
+        if (dupSlugRes.rows.length > 0) {
+          return jsonResponse({ error: `Another article already uses the slug "${updateData.slug}".` }, 409);
+        }
+      }
+
+      const shouldCreateRedirect =
+        isSlugChanged &&
+        body.create_redirect !== false &&
+        (Boolean(existingPost.isPublished) || body.create_redirect === true);
+      if (shouldCreateRedirect && (!currentStaffAuth || !hasAdminPermission(currentStaffAuth.role, "redirects:write"))) {
+        return jsonResponse(
+          { error: "Renaming a published article slug with a 301 redirect requires redirects:write permission." },
+          403,
+        );
+      }
+
+      let createdRedirect: { id: number; sourcePath: string; targetPath: string; statusCode: number } | null = null;
+      if (shouldCreateRedirect) {
+        try {
+          const r = await redirectManager.createRedirect({
+            sourcePath: `/blog/${existingPost.slug}`,
+            targetPath: `/blog/${updateData.slug}`,
+            statusCode: 301,
+            redirectType: "blog_slug",
+            isActive: true,
+            notes: `Auto-created when renaming blog post #${id}`,
+            actor,
+          });
+          createdRedirect = {
+            id: r.id,
+            sourcePath: r.sourcePath,
+            targetPath: r.targetPath,
+            statusCode: r.statusCode,
+          };
+        } catch (redirErr) {
+          if (redirErr instanceof RedirectValidationError) {
+            return jsonResponse({ error: redirErr.message, code: redirErr.code }, redirErr.status);
+          }
+          if (redirErr instanceof RedirectConflictError) {
+            return jsonResponse({ error: redirErr.message, code: redirErr.code }, redirErr.status);
+          }
+          throw redirErr;
+        }
+      }
+
       let uploadedCoverKey: string | null = null;
       if (body.cover_data_url) {
         const parsed = parseUploadedImage(body.cover_data_url, "blog-cover");
@@ -3229,6 +3307,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           title: "title",
           slug: "slug",
           excerpt: "excerpt",
+          metaDescription: "meta_description",
           content: "content",
           body: "body",
           category: "category",
@@ -3265,6 +3344,10 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         await tx.commit();
       } catch (updateErr) {
         await tx.rollback().catch(() => {});
+        if (createdRedirect) {
+          await client.execute({ sql: "DELETE FROM redirects WHERE id = ?", args: [createdRedirect.id] }).catch(() => {});
+          redirectManager.invalidateCache();
+        }
         if (uploadedCoverKey) {
           await mediaStorage.quarantineByExactKey("blog-cover", uploadedCoverKey, actor, "Rollback: blog update failed").catch(() => {});
         }
@@ -3272,6 +3355,15 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           return jsonResponse({ error: "Referenced media asset does not exist or is quarantined." }, 409);
         }
         throw updateErr;
+      }
+
+      if (createdRedirect) {
+        await recordAdminAudit(
+          "REDIRECT_CREATED",
+          `redirect:${createdRedirect.id} ${createdRedirect.sourcePath} -> ${createdRedirect.targetPath} reason:blog_${id}_slug_rename`,
+          actor,
+          ip,
+        );
       }
 
       if (updateData.coverImageUrl !== undefined) {
@@ -3323,6 +3415,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         title: updated.title,
         slug: updated.slug,
         excerpt: updated.excerpt || "",
+        meta_description: updated.metaDescription || "",
         content: updated.content || updated.body || "",
         category: updated.category || "Scam Prevention",
         author: updated.author || "Shamsuddeen Yusuf",
@@ -3332,6 +3425,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         is_published: Boolean(updated.isPublished),
         created_at: updated.createdAt || new Date().toISOString(),
         updated_at: updated.updatedAt || updated.createdAt || new Date().toISOString(),
+        redirect_created: createdRedirect,
       });
     } catch (err: any) {
       return serverError(err);

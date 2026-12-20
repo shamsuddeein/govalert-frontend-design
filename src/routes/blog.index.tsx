@@ -83,11 +83,11 @@ function mapApiPosts(results: any[]): Array<BlogPost & { _isCanonicalRow?: boole
   });
 }
 
-// Prefer canonical DB rows over shorter alias/redirect rows so /blog cards
-// and /blog/$slug headers always agree on readTime, excerpt, and cover.
-function mergePosts(apiPosts: Array<BlogPost & { _isCanonicalRow?: boolean }>): BlogPost[] {
-  const bySlug = new Map<string, BlogPost & { _isCanonicalRow?: boolean }>();
-  const allCandidates: Array<BlogPost & { _isCanonicalRow?: boolean }> = [
+// Prefer canonical DB rows over fallback/alias rows so Admin edits always win
+// cleanly and /blog cards agree with /blog/$slug headers.
+function mergePosts(apiPosts: Array<BlogPost & { _isCanonicalRow?: boolean; _isStaticFallback?: boolean }>): BlogPost[] {
+  const bySlug = new Map<string, BlogPost & { _isCanonicalRow?: boolean; _isStaticFallback?: boolean }>();
+  const allCandidates: Array<BlogPost & { _isCanonicalRow?: boolean; _isStaticFallback?: boolean }> = [
     ...apiPosts,
     ...fallbackPosts.map((p) => {
       const cat = classifyBlogCategory(p.category, p.slug);
@@ -97,6 +97,7 @@ function mergePosts(apiPosts: Array<BlogPost & { _isCanonicalRow?: boolean }>): 
         category_display: cat === "tech" ? "Tech Guides" : "Recruitment Guides",
         readTime: formatReadTime(p.content),
         _isCanonicalRow: true,
+        _isStaticFallback: true,
       };
     }),
   ];
@@ -107,15 +108,19 @@ function mergePosts(apiPosts: Array<BlogPost & { _isCanonicalRow?: boolean }>): 
       bySlug.set(post.slug, post);
       continue;
     }
+    if (existing._isCanonicalRow && !existing._isStaticFallback && post._isStaticFallback) {
+      continue;
+    }
     const preferIncoming =
       (!existing._isCanonicalRow && Boolean(post._isCanonicalRow)) ||
       (Boolean(existing._isCanonicalRow) === Boolean(post._isCanonicalRow) &&
+        !post._isStaticFallback &&
         (post.content || "").length > (existing.content || "").length);
     if (preferIncoming) {
       bySlug.set(post.slug, {
         ...existing,
         ...post,
-        cover_image: post.cover_image || existing.cover_image,
+        cover_image: post.cover_image !== undefined ? post.cover_image : existing.cover_image,
       });
     }
   }

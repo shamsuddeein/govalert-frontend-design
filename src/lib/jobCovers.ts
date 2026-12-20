@@ -59,6 +59,9 @@ const JOB_COVERS: Record<string, { file: string; width: number; height: number }
   "0061-GA": { file: "0061-GA.svg", width: 1200, height: 514 }, // WFP Nutritionist (NOB), Abuja
 };
 
+export const JOB_COVER_ENTRIES: Readonly<Record<string, { file: string; width: number; height: number }>> =
+  Object.freeze(JOB_COVERS);
+
 export interface JobCover {
   url: string;
   width: number;

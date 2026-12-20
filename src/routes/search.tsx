@@ -10,12 +10,46 @@ import {
 } from "../components/jobs/JobShared";
 import { api, ApiJob, ApiAgency, JobListCounts, JobListFacets, validateAndSanitizeJob } from "../lib/api";
 import { isJobClosed } from "../lib/formatDate";
-import { fetchJobsListForSsr, fetchAgenciesListForSsr } from "../lib/ssr-data";
+import { fetchJobsListForSsr, fetchAgenciesListForSsr, fetchBlogListForSsr } from "../lib/ssr-data";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 import { jobSlug } from "../lib/jobSlug";
+import { blogPosts, type BlogPost } from "../lib/blogData";
+import { BLOG_SLUG_REDIRECTS } from "../lib/permanent-redirects";
 import { SITE_SELF_DESCRIPTION } from "../lib/siteCopy";
 import { searchAgencyHubs, searchGuides } from "../lib/siteSearch";
+
+function mapSearchGuides(results: Array<Record<string, unknown>>): BlogPost[] {
+  const seen = new Set<string>();
+  const out: BlogPost[] = [];
+  for (const raw of results) {
+    const rawSlug = String(raw?.slug || "");
+    const slug = BLOG_SLUG_REDIRECTS[rawSlug] ?? rawSlug;
+    if (!slug || seen.has(slug)) continue;
+    seen.add(slug);
+    const fb = blogPosts.find((p) => p.slug === slug);
+    const isTech =
+      slug === "free-ai-course-dubai-s-one-million-prompters-is-open-certificate-included" ||
+      String(raw.category || fb?.category || "").toLowerCase().includes("tech");
+    out.push({
+      id: typeof raw.id === "number" ? raw.id : undefined,
+      slug,
+      title: String(raw.title || fb?.title || slug),
+      excerpt: String(raw.excerpt || fb?.excerpt || ""),
+      meta_description: String(raw.metaDescription || raw.meta_description || fb?.meta_description || "") || undefined,
+      author: String(raw.author || fb?.author || "Shamsuddeen Yusuf"),
+      category: String(raw.category || fb?.category || (isTech ? "tech" : "recruitment")),
+      category_display:
+        typeof raw.category_display === "string"
+          ? raw.category_display
+          : isTech
+            ? "Tech Guides"
+            : "Recruitment Guides",
+      content: String(raw.body || raw.content || fb?.content || ""),
+    });
+  }
+  return out;
+}
 
 type SortKey = "deadline" | "recent" | "oldest" | "alpha";
 const ALLOWED_SORTS = new Set<SortKey>(["deadline", "recent", "oldest", "alpha"]);
@@ -67,8 +101,9 @@ export const Route = createFileRoute("/search")({
     let initialCounts: JobListCounts | null = null;
     let initialFacets: JobListFacets | null = null;
     let initialAgencies: ApiAgency[] = [];
+    let initialGuides: BlogPost[] | null = null;
     try {
-      const [jobsData, agenciesData] = await Promise.all([
+      const [jobsData, agenciesData, blogData] = await Promise.all([
         fetchJobsListForSsr({
           data: {
             search: deps.q,
@@ -81,6 +116,7 @@ export const Route = createFileRoute("/search")({
           },
         }),
         fetchAgenciesListForSsr(),
+        fetchBlogListForSsr(),
       ]);
       if (jobsData && Array.isArray(jobsData.results)) {
         initialJobs = jobsData.results
@@ -94,6 +130,9 @@ export const Route = createFileRoute("/search")({
       if (agenciesData && Array.isArray(agenciesData.results)) {
         initialAgencies = agenciesData.results as ApiAgency[];
       }
+      if (blogData && Array.isArray(blogData.results) && blogData.results.length > 0) {
+        initialGuides = mapSearchGuides(blogData.results);
+      }
     } catch {
       // Client fetch fallback
     }
@@ -103,6 +142,7 @@ export const Route = createFileRoute("/search")({
       initialCounts,
       initialFacets,
       initialAgencies,
+      initialGuides,
       initialDeps: deps,
     };
   },
@@ -110,7 +150,7 @@ export const Route = createFileRoute("/search")({
 });
 
 function SearchPage() {
-  const { initialJobs, initialCount, initialCounts, initialFacets, initialAgencies, initialDeps } =
+  const { initialJobs, initialCount, initialCounts, initialFacets, initialAgencies, initialGuides, initialDeps } =
     Route.useLoaderData();
   const rawSearch = Route.useSearch();
   const searchParams = useMemo(
@@ -134,6 +174,7 @@ function SearchPage() {
   const [agency, setAgency] = useState(searchParams.agency);
   const [sortBy, setSortBy] = useState<SortKey>(searchParams.sort);
   const [agenciesList, setAgenciesList] = useState<ApiAgency[]>(initialAgencies);
+  const [guidesList, setGuidesList] = useState<BlogPost[]>(initialGuides ?? blogPosts);
   const [showAdvanced, setShowAdvanced] = useState(false);
 
   const [results, setResults] = useState<Job[]>(initialJobs ?? []);
@@ -183,14 +224,25 @@ function SearchPage() {
   }, [keyword]);
 
   useEffect(() => {
-    if (initialAgencies.length > 0) return;
-    api
-      .getAgencies()
-      .then((res) => {
-        if (res && res.results) setAgenciesList(res.results);
-      })
-      .catch(() => {});
-  }, [initialAgencies.length]);
+    if (initialAgencies.length === 0) {
+      api
+        .getAgencies()
+        .then((res) => {
+          if (res && res.results) setAgenciesList(res.results);
+        })
+        .catch(() => {});
+    }
+    if (initialGuides === null) {
+      api
+        .getBlogPosts()
+        .then((res) => {
+          if (res?.results && res.results.length > 0) {
+            setGuidesList(mapSearchGuides(res.results));
+          }
+        })
+        .catch(() => {});
+    }
+  }, [initialAgencies.length, initialGuides]);
 
   const fetchResults = useCallback(
     async (override?: {
@@ -340,7 +392,7 @@ function SearchPage() {
     () => searchAgencyHubs(debouncedKeyword, agenciesList),
     [debouncedKeyword, agenciesList],
   );
-  const guideResults = useMemo(() => searchGuides(debouncedKeyword), [debouncedKeyword]);
+  const guideResults = useMemo(() => searchGuides(debouncedKeyword, guidesList), [debouncedKeyword, guidesList]);
   const hasOtherResults = agencyResults.length > 0 || guideResults.length > 0;
 
   const { openResults, closedResults } = useMemo(() => {
