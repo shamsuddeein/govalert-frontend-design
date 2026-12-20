@@ -39,6 +39,71 @@ export interface AgencyStatusUpdate {
 }
 
 const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
+  nysc: {
+    checkedDate: "2026-12-20",
+    checkedLabel: "Checked 20 Dec 2026",
+    headline: "NYSC registration is closed right now. No batch is open.",
+    summary: "For prospective and serving corps members. This is not an NYSC staff job advert.",
+    lastExercise: "Official portal checked 20 Dec 2026: no batch is open at the moment. Next batch will show on the portal when registration opens.",
+    officialPortalLabel: "portal.nysc.org.ng",
+    officialPortalUrl: "https://portal.nysc.org.ng/nysc/",
+    howToCheck: "Use nysc.gov.ng for official news and timetable, and portal.nysc.org.ng for registration, dashboard, call-up letter, exclusion letter and relocation. Locally trained graduates must first be on the senate list submitted by their institution.",
+    warning: "RecruitmentAlert is not NYSC. Do not pay anybody for mobilisation, preferred posting, relocation or call-up letter. Never register by proxy and never send your portal password to an agent.",
+    nextStep: "Next step: verify your senate list details with your institution now, prepare email, phone and passport photo, then register only when the official portal shows an open batch.",
+    candidateHub: true,
+    seoTitle: "NYSC Portal: Registration, Mobilisation, Call-Up Letter & Exemption | RecruitmentAlert",
+    seoDescription: "NYSC portal guide for corps members: registration status, senate list, call-up letter, exemption and exclusion, relocation, orientation camp, PPA and certificate. Checked 20 Dec 2026.",
+    statusHeading: "NYSC portal status: mobilisation and registration",
+    feeAnswer: "Online call-up letter printing is optional, not a condition for service. You can collect from your school instead. Confirm any amount on the official portal before paying.",
+    coverImage: "/blog/nysc-portal-registration-mobilisation-guide.svg",
+    coverAlt: "Nigerian graduates preparing NYSC registration documents",
+    keyDates: [
+      { label: "Registration now", value: "Closed", note: "No batch open, checked 20 Dec 2026" },
+      { label: "Next batch", value: "Not announced", note: "Watch official portal only" },
+      { label: "Orientation camp", value: "3 weeks", note: "Compulsory first part of service" },
+      { label: "Service year", value: "12 months", note: "Camp, PPA, CDS, passing out" },
+      { label: "Exemption age", value: "Over 30", note: "Age at graduation" },
+      { label: "Relocation stop", value: "6 months", note: "Into service year, NYSC guidance" },
+    ],
+    fees: [
+      { label: "Senate list check", value: "Free" },
+      { label: "Call-up letter from school", value: "Free route" },
+      { label: "Online call-up printing", value: "Optional" },
+      { label: "Preferred posting", value: "Not for sale" },
+      { label: "Relocation agent", value: "Do not pay" },
+    ],
+    officialLinks: [
+      { label: "nysc.gov.ng", url: "https://nysc.gov.ng", note: "Official NYSC website and news" },
+      { label: "portal.nysc.org.ng", url: "https://portal.nysc.org.ng/nysc/", note: "Registration and dashboard" },
+      { label: "NYSC FAQ", url: "https://www.nysc.gov.ng/faq.html", note: "Registration, relocation and corrections" },
+    ],
+    steps: [
+      "Confirm your name and details on your institution senate list.",
+      "Prepare functional email, Nigerian phone number and white-background passport photo.",
+      "When a batch opens, register yourself on portal.nysc.org.ng. Never by proxy.",
+      "Keep your call-up number safe and print or collect your call-up letter.",
+      "Report to camp with original credentials. Foreign-trained graduates complete physical verification in camp.",
+    ],
+    guideLinks: [
+      { slug: "nysc-portal-registration-mobilisation-guide", label: "NYSC portal and registration step by step" },
+      { slug: "nysc-senate-list-call-up-letter-how-to-check", label: "Senate list and call-up letter: how to check" },
+      { slug: "nysc-exemption-exclusion-certificate-who-qualifies", label: "Exemption and exclusion: who qualifies" },
+      { slug: "nysc-relocation-redeployment-marital-health-grounds", label: "Relocation on marital and health grounds" },
+      { slug: "nysc-orientation-camp-ppa-certificate-guide", label: "Camp, PPA, CDS and certificate guide" },
+    ],
+    faqs: [
+      { question: "Is NYSC registration open now?", answer: "No. The official portal says no batch is open at the moment, checked 20 Dec 2026. The next batch will show on portal.nysc.org.ng when registration opens." },
+      { question: "What is the official NYSC portal?", answer: "portal.nysc.org.ng is the registration portal. nysc.gov.ng is the official website for news and timetable." },
+      { question: "Why can I not register?", answer: "For locally trained graduates, only names on the senate or academic board approved list submitted by the institution can register. Correct errors through your institution Student Affairs office." },
+      { question: "How do I get my call-up letter?", answer: "Print online if you subscribed for online processing, or collect your call-up number and letter from your school. Online printing is optional." },
+      { question: "Who gets NYSC exemption?", answer: "Graduates over 30 at graduation and other categories in the NYSC Act, including those who served in the Armed Forces or Police for more than nine months. Home-trained graduates collect from their institution." },
+      { question: "I am a part-time graduate. What do I do?", answer: "Register online when the portal opens and print your Exclusion Letter from your dashboard." },
+      { question: "Can I pay for relocation or preferred state?", answer: "No. Relocation is through official marital or health grounds with evidence. Do not pay an agent." },
+      { question: "How long is NYSC camp and service?", answer: "Orientation camp is 3 weeks. The full service year is 12 months: camp, primary assignment, CDS and passing out." },
+      { question: "Is this an NYSC staff job?", answer: "No. This page is for prospective and serving corps members. No NYSC staff job is listed on RecruitmentAlert right now." },
+    ],
+  },
+
   jamb: {
     checkedDate: "2026-12-19",
     checkedLabel: "Checked 19 Dec 2026",
@@ -695,6 +760,7 @@ const RELATED_STATUS_SLUGS: Record<string, string[]> = {
   ncs: ["nis", "efcc", "frsc"],
   frsc: ["npf", "cdcfib", "ncs"],
   jamb: ["inec", "fcsc", "nimc"],
+  nysc: ["jamb", "fcsc", "nimc"],
   fcsc: ["inec", "nimc", "nafdac"],
   inec: ["fcsc", "nimc", "npf"],
   nimc: ["fcsc", "inec", "nafdac"],
@@ -705,6 +771,7 @@ const RELATED_STATUS_SLUGS: Record<string, string[]> = {
 
 const STATUS_LINK_LABELS: Record<string, string> = {
   jamb: "Joint Admissions and Matriculation Board (JAMB)",
+  nysc: "National Youth Service Corps (NYSC)",
   efcc: "Economic and Financial Crimes Commission (EFCC)",
   ncs: "Customs (NCS)",
   navy: "Nigerian Navy",

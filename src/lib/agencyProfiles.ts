@@ -68,7 +68,8 @@ const AGENCY_PROFILES: Record<string, string> = {
   "bauchi-jsc": "Handles appointment, promotion and discipline of judicial staff in Bauchi State. Recruits magistrates, Sharia court judges, court registrars and support staff.",
 
   // Education Boards & Institutions
-  jamb: "JAMB conducts UTME and admissions into Nigerian tertiary institutions. This portal page covers UTME registration, CAPS admission status and official JAMB links. It is not a staff job advert.",
+
+  nysc: "NYSC mobilises Nigerian graduates for one year of national service. This portal page covers mobilisation, registration, call-up letter, exemption, relocation and camp. It is not a staff job advert.",  jamb: "JAMB conducts UTME and admissions into Nigerian tertiary institutions. This portal page covers UTME registration, CAPS admission status and official JAMB links. It is not a staff job advert.",
   nuc: "Regulates and accredits universities across Nigeria. Recruits academic planners, accreditation officers and admin staff.",
   nbte: "Regulates polytechnics, monotechnics and technical colleges across Nigeria. Recruits technical education officers and admin staff.",
   trcn: "Registers and licences professional teachers across Nigeria. Recruits education officers, monitoring staff and admin personnel.",

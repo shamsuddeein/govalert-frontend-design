@@ -78,6 +78,7 @@ const LOCAL_LOGO_SLUGS = new Set([
   "njc",
   "nmdpra",
   "nnpc",
+  "nysc",
   "noh",
   // OgunTEACh — Ogun State official logo from ogunstate.gov.ng/logo.png
   // (state programme; no separate OgunTEACh mark on its portal).

@@ -1835,7 +1835,31 @@ async function ensureInstitutionsSeededOnce(): Promise<void> {
   await client.execute("DELETE FROM analytics_events WHERE path = '/__analytics_test__'").catch(() => {});
 }
 
-const STARTUP_PATCH_MARKER = "startup-patches-v6";
+
+async function ensureNyscAgency() {
+  await client.execute({
+    sql: `INSERT INTO agencies (name, acronym, slug, official_domains, logo_url, category, is_active, description, vetted_score)
+      VALUES (?, ?, ?, ?, ?, ?, 1, ?, 100)
+      ON CONFLICT(slug) DO UPDATE SET official_domains = excluded.official_domains,
+        logo_url = CASE WHEN agencies.logo_url IS NULL OR agencies.logo_url = '' THEN excluded.logo_url ELSE agencies.logo_url END,
+        description = CASE WHEN agencies.description IS NULL OR agencies.description = '' THEN excluded.description ELSE agencies.description END,
+        is_active = 1, updated_at = CURRENT_TIMESTAMP`,
+    args: ["National Youth Service Corps", "NYSC", "nysc", JSON.stringify(["nysc.gov.ng", "portal.nysc.org.ng"]), "/agencies/nysc.svg", "Education", "NYSC mobilises Nigerian graduates for one year of national service: mobilisation, registration, call-up letter, exemption, relocation and orientation camp."],
+  });
+  const row = await client.execute({ sql: "SELECT id FROM agencies WHERE slug = 'nysc' LIMIT 1", args: [] });
+  const agencyId = (row.rows[0] as any)?.id;
+  if (agencyId) {
+    const existing = await client.execute({ sql: "SELECT id FROM portals WHERE agency_id = ? LIMIT 1", args: [agencyId] });
+    if (!existing.rows.length) {
+      await client.execute({
+        sql: "INSERT INTO portals (name, url, agency_id, is_active, status, health_status) VALUES (?, ?, ?, 1, 'online', 'online')",
+        args: ["National Youth Service Corps", "https://portal.nysc.org.ng/nysc/", agencyId],
+      });
+    }
+  }
+}
+
+const STARTUP_PATCH_MARKER = "startup-patches-v7";
 let startupPatchesPromise: Promise<void> | null = null;
 function ensureStartupDataPatches(): Promise<void> {
   if (!startupPatchesPromise) {
@@ -1848,6 +1872,7 @@ function ensureStartupDataPatches(): Promise<void> {
       if (done.rows.length > 0) return;
 
       await ensurePrivateSectorCategory();
+      await ensureNyscAgency();
       await ensureBugHuntCleanup();
       await ensureInstitutionsSeededOnce();
       await client.execute({
