@@ -11,6 +11,14 @@ import type { ApiAgency, ApiJob } from "../lib/api";
 import { isJobClosed } from "../lib/formatDate";
 import { jobSlug } from "../lib/jobSlug";
 import { matchesSeoHub, type SeoHubKind } from "../lib/seoHubs";
+import {
+  mergeCmsRecordWithBase,
+  type CmsSeoHubContent,
+} from "../lib/cmsTypes";
+import {
+  DEFAULT_HEALTHCARE_HUB_PAGE,
+  DEFAULT_UNIVERSITY_HUB_PAGE,
+} from "../lib/cms/hubsDefaults";
 
 const HUB_COPY = {
   university: {
@@ -55,12 +63,37 @@ export function SeoHubPage({
   kind,
   jobs,
   agencies,
+  rawCms,
 }: {
   kind: SeoHubKind;
   jobs: ApiJob[];
   agencies: ApiAgency[];
+  rawCms?: Record<string, unknown> | null;
 }) {
-  const copy = HUB_COPY[kind];
+  const defaultCopy = HUB_COPY[kind];
+  const pageKey = kind === "university" ? "university-jobs" : "healthcare-jobs";
+  const defaultRecord = kind === "university" ? DEFAULT_UNIVERSITY_HUB_PAGE : DEFAULT_HEALTHCARE_HUB_PAGE;
+  const cmsPage =
+    mergeCmsRecordWithBase<CmsSeoHubContent>(defaultRecord, pageKey, rawCms) ?? defaultRecord;
+  const copy = {
+    path: defaultCopy.path,
+    eyebrow: cmsPage.eyebrow || defaultCopy.eyebrow,
+    title: cmsPage.seoTitle || defaultCopy.title,
+    description: cmsPage.seoDescription || defaultCopy.description,
+    heading: cmsPage.headline || defaultCopy.heading,
+    intro: cmsPage.subtitle || defaultCopy.intro,
+    alertKeyword: cmsPage.content.alertKeyword || defaultCopy.alertKeyword,
+    checksHeading: cmsPage.content.checksHeading || "Before you apply",
+    checks:
+      Array.isArray(cmsPage.content.checks) && cmsPage.content.checks.length > 0
+        ? cmsPage.content.checks
+        : [...defaultCopy.checks],
+    guideLabel: cmsPage.content.guideLabel || defaultCopy.guideLabel,
+    guideSlug:
+      cmsPage.content.guideSlug !== undefined
+        ? cmsPage.content.guideSlug || null
+        : defaultCopy.guideSlug,
+  };
   const matchingJobs = jobs.filter((job) => matchesSeoHub(kind, job));
   const openJobs = matchingJobs.filter((job) => !isJobClosed(job.status, job.closing_date));
   const closedJobs = matchingJobs.filter((job) => isJobClosed(job.status, job.closing_date));
@@ -163,7 +196,7 @@ export function SeoHubPage({
 
         <section className="mx-auto grid w-full max-w-[1184px] gap-10 px-4 pb-12 sm:px-6 lg:grid-cols-2">
           <div>
-            <h2 className="text-2xl font-bold tracking-tight">Before you apply</h2>
+            <h2 className="text-2xl font-bold tracking-tight">{copy.checksHeading}</h2>
             <ul className="mt-4 space-y-3 text-[15px] leading-relaxed text-muted-foreground">
               {copy.checks.map((check) => (
                 <li key={check} className="border-t border-border pt-3">{check}</li>

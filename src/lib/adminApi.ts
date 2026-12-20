@@ -2133,7 +2133,7 @@ export const adminApi = {
   },
 
   listRecentContentVersions: async (params: {
-    entity_type?: "alert" | "blog_post" | "agency" | "agency_status_hub";
+    entity_type?: "alert" | "blog_post" | "agency" | "agency_status_hub" | "cms_page";
     entity_id?: number;
     actor?: string;
     limit?: number;
@@ -2152,17 +2152,17 @@ export const adminApi = {
   },
 
   getContentVersions: async (
-    entityType: "alert" | "blog_post" | "agency" | "agency_status_hub",
+    entityType: "alert" | "blog_post" | "agency" | "agency_status_hub" | "cms_page",
     entityId: number,
   ): Promise<{
-    entity_type: "alert" | "blog_post" | "agency" | "agency_status_hub";
+    entity_type: "alert" | "blog_post" | "agency" | "agency_status_hub" | "cms_page";
     entity_id: number;
     versions: AdminContentVersionRecord[];
     count: number;
     can_restore: boolean;
   }> => {
     const res = await adminRequest<{
-      entity_type: "alert" | "blog_post" | "agency" | "agency_status_hub";
+      entity_type: "alert" | "blog_post" | "agency" | "agency_status_hub" | "cms_page";
       entity_id: number;
       versions: AdminContentVersionRecord[];
       count: number;
@@ -2173,7 +2173,7 @@ export const adminApi = {
   },
 
   restoreContentVersion: async (
-    entityType: "alert" | "blog_post" | "agency" | "agency_status_hub",
+    entityType: "alert" | "blog_post" | "agency" | "agency_status_hub" | "cms_page",
     entityId: number,
     payload: { target_version: number; reason?: string },
   ): Promise<{
@@ -2193,6 +2193,49 @@ export const adminApi = {
       warnings: string[];
     }>(`/content-versions/${entityType}/${entityId}/restore`, {
       method: "POST",
+      body: JSON.stringify(payload),
+    });
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  // CMS Pages, FAQ, Homepage, SEO Hubs & Navigation/Footer (Phase 2 Gate 4)
+  getCmsPages: async (params?: {
+    page_type?: string;
+    search?: string;
+  }): Promise<{ results: AdminCmsPageRecord[]; count: number }> => {
+    const qs = new URLSearchParams();
+    if (params?.page_type && params.page_type !== "all") qs.set("page_type", params.page_type);
+    if (params?.search?.trim()) qs.set("search", params.search.trim());
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    const res = await adminRequest<{ results: AdminCmsPageRecord[]; count: number }>(
+      `/cms-pages${suffix}`,
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  getCmsPage: async (id: number): Promise<AdminCmsPageRecord> => {
+    const res = await adminRequest<AdminCmsPageRecord>(`/cms-pages/${id}`);
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  createCmsPage: async (payload: Partial<AdminCmsPageRecord>): Promise<{ detail: string; page: AdminCmsPageRecord }> => {
+    const res = await adminRequest<{ detail: string; page: AdminCmsPageRecord }>("/cms-pages", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  updateCmsPage: async (
+    id: number,
+    payload: Partial<AdminCmsPageRecord> & { reason?: string },
+  ): Promise<{ detail: string; page: AdminCmsPageRecord }> => {
+    const res = await adminRequest<{ detail: string; page: AdminCmsPageRecord }>(`/cms-pages/${id}`, {
+      method: "PATCH",
       body: JSON.stringify(payload),
     });
     if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
@@ -2508,6 +2551,25 @@ export interface AdminMediaAsset {
 
 export interface AdminMediaDetail extends AdminMediaAsset {
   usages: AdminMediaUsageRecord[];
+}
+
+export interface AdminCmsPageRecord {
+  id: number;
+  page_key: string;
+  page_type: "navigation" | "homepage" | "faq" | "seo_hub" | "page";
+  route_path: string;
+  nav_label: string;
+  eyebrow: string;
+  headline: string;
+  subtitle: string;
+  seo_title: string;
+  seo_description: string;
+  content: Record<string, unknown>;
+  is_active: boolean;
+  checked_date: string;
+  updated_by: string;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface AdminWorkerRunResult {

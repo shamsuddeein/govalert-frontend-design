@@ -7,13 +7,14 @@ import {
 } from "./media-storage";
 import { upgradeContentVersionsCheckIfNeeded, withSqliteBusyRetry } from "./schema-migrations";
 
-export type VersionedEntityType = "alert" | "blog_post" | "agency" | "agency_status_hub";
+export type VersionedEntityType = "alert" | "blog_post" | "agency" | "agency_status_hub" | "cms_page";
 
 export const VALID_VERSIONED_ENTITIES: readonly VersionedEntityType[] = [
   "alert",
   "blog_post",
   "agency",
   "agency_status_hub",
+  "cms_page",
 ] as const;
 
 export interface FieldDiffEntry {
@@ -318,6 +319,39 @@ export function snapshotAgencyStatusHubRecord(row: Record<string, unknown>): Rec
   };
 }
 
+function parseJsonObjectValue(raw: unknown): Record<string, unknown> {
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    return raw as Record<string, unknown>;
+  }
+  if (typeof raw !== "string" || !raw.trim()) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+export function snapshotCmsPageRecord(row: Record<string, unknown>): Record<string, unknown> {
+  return {
+    id: Number(row.id),
+    page_key: String(row.page_key ?? row.pageKey ?? ""),
+    page_type: String(row.page_type ?? row.pageType ?? "page"),
+    route_path: String(row.route_path ?? row.routePath ?? "/"),
+    nav_label: String(row.nav_label ?? row.navLabel ?? ""),
+    eyebrow: String(row.eyebrow ?? ""),
+    headline: String(row.headline ?? ""),
+    subtitle: String(row.subtitle ?? ""),
+    seo_title: String(row.seo_title ?? row.seoTitle ?? ""),
+    seo_description: String(row.seo_description ?? row.seoDescription ?? ""),
+    content: parseJsonObjectValue(row.content ?? row.content_json ?? row.contentJson),
+    is_active: row.is_active !== undefined ? Boolean(row.is_active) : Boolean(row.isActive ?? true),
+    checked_date: String(row.checked_date ?? row.checkedDate ?? ""),
+  };
+}
+
 export async function ensureContentVersioningSchema(dbClient: Pick<Client, "execute">): Promise<void> {
   // Fast read-only check: skip DDL write locks when table + upgraded CHECK + triggers already exist.
   const [tableRes, tmpRes, trigRes] = await Promise.all([
@@ -328,14 +362,14 @@ export async function ensureContentVersioningSchema(dbClient: Pick<Client, "exec
   const existingTableSql = String((tableRes.rows[0] as { sql?: unknown } | undefined)?.sql || "");
   const hasTmpLeftover = tmpRes.rows.length > 0;
   const triggerCount = Number((trigRes.rows[0] as { c?: unknown } | undefined)?.c || 0);
-  if (existingTableSql.includes("'agency_status_hub'") && !hasTmpLeftover && triggerCount === 2) {
+  if (existingTableSql.includes("'cms_page'") && !hasTmpLeftover && triggerCount === 2) {
     return;
   }
 
   await withSqliteBusyRetry(async () => {
     await dbClient.execute(`CREATE TABLE IF NOT EXISTS content_versions (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      entity_type TEXT NOT NULL CHECK (entity_type IN ('alert', 'blog_post', 'agency', 'agency_status_hub')),
+      entity_type TEXT NOT NULL CHECK (entity_type IN ('alert', 'blog_post', 'agency', 'agency_status_hub', 'cms_page')),
       entity_id INTEGER NOT NULL,
       version INTEGER NOT NULL,
       action TEXT NOT NULL,
@@ -1189,6 +1223,129 @@ export async function restoreContentVersion(
       const afterSnapshot = snapshotAgencyStatusHubRecord(afterRes.rows[0] as Record<string, unknown>);
       const recorded = await recordContentVersion(tx, {
         entityType: "agency_status_hub",
+        entityId: params.entityId,
+        action: "RESTORED",
+        actor: params.actor,
+        reason: cleanReason,
+        beforeSnapshot,
+        afterSnapshot,
+      });
+      await tx.commit();
+
+      return {
+        version: recorded,
+        previousVersion: params.targetVersion,
+        restoredStatus: isActive ? "ACTIVE" : "INACTIVE",
+        requiresReview: false,
+        warnings,
+        beforeSnapshot,
+        afterSnapshot,
+      };
+    } catch (err) {
+      await tx.rollback().catch(() => {});
+      if (err instanceof ContentVersionError) throw err;
+      throw err;
+    }
+  }
+
+  if (params.entityType === "cms_page") {
+    const curRes = await dbClient.execute({
+      sql: "SELECT * FROM cms_pages WHERE id = ? LIMIT 1",
+      args: [params.entityId],
+    });
+    const currentRow = curRes.rows[0] as Record<string, unknown> | undefined;
+    if (!currentRow) {
+      throw new ContentVersionError("CMS page no longer exists.", "ENTITY_NOT_FOUND", 404);
+    }
+    const beforeSnapshot = snapshotCmsPageRecord(currentRow);
+
+    const pageKey = String(snap.page_key || "").trim().toLowerCase();
+    const pageType = String(snap.page_type || "page").trim();
+    const routePath = String(snap.route_path || "/").trim();
+    const navLabel = String(snap.nav_label || "").trim();
+    const eyebrow = String(snap.eyebrow || "").trim();
+    const headline = String(snap.headline || "").trim();
+    const subtitle = String(snap.subtitle || "").trim();
+    const seoTitle = String(snap.seo_title || "").trim();
+    const seoDescription = String(snap.seo_description || "").trim();
+    const checkedDate = String(snap.checked_date || "").trim();
+    const contentObj = parseJsonObjectValue(snap.content);
+    const isActive = snap.is_active !== undefined ? Boolean(snap.is_active) : true;
+
+    if (!pageKey || !/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/.test(pageKey)) {
+      gateFailures.push("CMS page_key is invalid.");
+    }
+    if (
+      !routePath.startsWith("/") ||
+      routePath.startsWith("//") ||
+      routePath.includes("\\") ||
+      /[\\\s\r\n<>"]/.test(routePath)
+    ) {
+      gateFailures.push("CMS route_path must be a safe internal '/' path without backslashes.");
+    }
+    if (!headline) {
+      gateFailures.push("CMS headline is required.");
+    }
+    if (checkedDate && !isValidIsoDate(checkedDate)) {
+      gateFailures.push("checked_date must be empty or a valid YYYY-MM-DD date.");
+    }
+    const serializedContent = JSON.stringify(contentObj);
+    if (/(?:javascript|vbscript|data:text\/html):/i.test(serializedContent)) {
+      gateFailures.push("CMS content contains unsafe URI schemes.");
+    }
+
+    if (gateFailures.length > 0) {
+      throw new ContentVersionError(
+        `Cannot restore CMS page #${params.entityId} to v${params.targetVersion}: ${gateFailures.join(" ")}`,
+        "RESTORE_GATE_FAILED",
+        400,
+        gateFailures,
+      );
+    }
+
+    const tx = await dbClient.transaction("write");
+    try {
+      await tx.execute({
+        sql: `UPDATE cms_pages SET
+                page_type = ?,
+                route_path = ?,
+                nav_label = ?,
+                eyebrow = ?,
+                headline = ?,
+                subtitle = ?,
+                seo_title = ?,
+                seo_description = ?,
+                content_json = ?,
+                is_active = ?,
+                checked_date = ?,
+                updated_by = ?,
+                updated_at = ?
+              WHERE id = ?`,
+        args: [
+          pageType,
+          routePath,
+          navLabel,
+          eyebrow,
+          headline,
+          subtitle,
+          seoTitle,
+          seoDescription,
+          serializedContent,
+          isActive ? 1 : 0,
+          checkedDate,
+          params.actor,
+          nowIso,
+          params.entityId,
+        ],
+      });
+
+      const afterRes = await tx.execute({
+        sql: "SELECT * FROM cms_pages WHERE id = ? LIMIT 1",
+        args: [params.entityId],
+      });
+      const afterSnapshot = snapshotCmsPageRecord(afterRes.rows[0] as Record<string, unknown>);
+      const recorded = await recordContentVersion(tx, {
+        entityType: "cms_page",
         entityId: params.entityId,
         action: "RESTORED",
         actor: params.actor,

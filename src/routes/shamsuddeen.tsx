@@ -3,16 +3,54 @@ import { Nav, Footer } from "../components/layout";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 import { Mail, Github, Linkedin, Instagram } from "lucide-react";
+import { fetchCmsPageForSsr } from "../lib/ssr-data";
+import {
+  isSafeCmsLinkUrl,
+  mergeCmsRecordWithBase,
+  type CmsFounderContent,
+} from "../lib/cmsTypes";
+import { DEFAULT_FOUNDER_PAGE } from "../lib/cms/founderDefault";
 
 export const Route = createFileRoute("/shamsuddeen")({
+  loader: async () => {
+    const rawCms = await fetchCmsPageForSsr({ data: { pageKey: "shamsuddeen" } }).catch(() => null);
+    return { rawCms };
+  },
   component: ShamsuddeenProfilePage,
 });
 
 function ShamsuddeenProfilePage() {
+  const { rawCms } = Route.useLoaderData();
+  const cmsPage =
+    mergeCmsRecordWithBase<CmsFounderContent>(DEFAULT_FOUNDER_PAGE, "shamsuddeen", rawCms) ??
+    DEFAULT_FOUNDER_PAGE;
+  const paragraphs =
+    Array.isArray(cmsPage.content.paragraphs) && cmsPage.content.paragraphs.length > 0
+      ? cmsPage.content.paragraphs
+      : DEFAULT_FOUNDER_PAGE.content.paragraphs;
+  const footerLinks =
+    Array.isArray(cmsPage.content.footerLinks) && cmsPage.content.footerLinks.length > 0
+      ? cmsPage.content.footerLinks
+      : DEFAULT_FOUNDER_PAGE.content.footerLinks;
+
+  const githubUrl = isSafeCmsLinkUrl(cmsPage.content.githubUrl, true)
+    ? cmsPage.content.githubUrl
+    : DEFAULT_FOUNDER_PAGE.content.githubUrl;
+  const xUrl = isSafeCmsLinkUrl(cmsPage.content.xUrl, true)
+    ? cmsPage.content.xUrl
+    : DEFAULT_FOUNDER_PAGE.content.xUrl;
+  const linkedinUrl = isSafeCmsLinkUrl(cmsPage.content.linkedinUrl, true)
+    ? cmsPage.content.linkedinUrl
+    : DEFAULT_FOUNDER_PAGE.content.linkedinUrl;
+  const instagramUrl = isSafeCmsLinkUrl(cmsPage.content.instagramUrl, true)
+    ? cmsPage.content.instagramUrl
+    : DEFAULT_FOUNDER_PAGE.content.instagramUrl;
+  const supportEmail = cmsPage.content.supportEmail || DEFAULT_FOUNDER_PAGE.content.supportEmail;
+
   const profileSchema = {
     "@context": "https://schema.org",
     "@type": "Person",
-    name: "Shamsuddeen Yusuf",
+    name: cmsPage.headline || "Shamsuddeen Yusuf",
     jobTitle: "Full Stack Developer",
     address: {
       "@type": "PostalAddress",
@@ -21,19 +59,17 @@ function ShamsuddeenProfilePage() {
     },
     almaMater: "Kaduna Polytechnic",
     url: "https://www.recruitmentalert.com.ng/shamsuddeen",
-    sameAs: [
-      "https://github.com/shamsuddeein",
-      "https://x.com/shamsuddeein",
-      "https://linkedin.com/in/shamsuddeiin",
-      "https://instagram.com/devdeein",
-    ],
+    sameAs: [githubUrl, xUrl, linkedinUrl, instagramUrl],
   };
 
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25 font-sans">
       <SeoHead
-        title="Shamsuddeen Yusuf | Founder, RecruitmentAlert"
-        description="Full stack developer based in Kaduna, Nigeria, and founder of RecruitmentAlert."
+        title={cmsPage.seoTitle || "Shamsuddeen Yusuf | Founder, RecruitmentAlert"}
+        description={
+          cmsPage.seoDescription ||
+          "Full stack developer based in Kaduna, Nigeria, and founder of RecruitmentAlert."
+        }
         canonicalUrl="/shamsuddeen"
         jsonLd={[profileSchema]}
       />
@@ -44,42 +80,36 @@ function ShamsuddeenProfilePage() {
         </div>
         <div className="space-y-4 text-left">
           <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground font-sans">
-            Founder, RecruitmentAlert
+            {cmsPage.eyebrow || "Founder, RecruitmentAlert"}
           </span>
           <h1 className="text-[clamp(2rem,6vw,2.75rem)] font-bold tracking-tight text-foreground leading-[1.08]">
-            Shamsuddeen Yusuf
+            {cmsPage.headline || "Shamsuddeen Yusuf"}
           </h1>
           <p className="text-sm sm:text-base text-muted-foreground leading-relaxed max-w-2xl">
-            Full stack developer based in Kaduna, Nigeria.
+            {cmsPage.subtitle || "Full stack developer based in Kaduna, Nigeria."}
           </p>
         </div>
         <section className="border-t border-border pt-8">
           <article className="space-y-5 text-[15px] sm:text-[16px] leading-[1.75] text-foreground font-sans">
-            <p>
-              Shamsuddeen Yusuf is a full stack developer based in Kaduna, Nigeria. He is completing an HND in Software &amp; Web Development at Kaduna Polytechnic and builds web applications, and backend services.
-            </p>
-            <p>
-              He built RecruitmentAlert, an independent service that posts Nigerian federal and state recruitment alerts, each linked to its official source. He also built the Telegram channel (<code className="font-mono text-sm">@RecruitmentAlertch</code>).
-            </p>
-            <p>
-              He works with Python, Django, TypeScript, React, TanStack Router, SQLite/PostgreSQL.
-            </p>
+            {paragraphs.map((p, i) => (
+              <p key={i}>{p}</p>
+            ))}
           </article>
         </section>
         <section className="border-t border-border pt-8 space-y-3.5">
           <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground font-sans">
-            Connect
+            {cmsPage.content.connectHeading || "Connect"}
           </h2>
           <div className="flex flex-wrap items-center gap-2">
             <a
-              href="mailto:contact@recruitmentalert.com.ng"
+              href={`mailto:${supportEmail}`}
               aria-label="Email Shamsuddeen Yusuf"
               className="flex size-11 items-center justify-center rounded-full text-primary transition hover:bg-primary/10"
             >
               <Mail className="size-6" aria-hidden="true" />
             </a>
             <a
-              href="https://github.com/shamsuddeein"
+              href={githubUrl}
               target="_blank"
               rel="noopener noreferrer"
               aria-label="GitHub (opens in new tab)"
@@ -88,7 +118,7 @@ function ShamsuddeenProfilePage() {
               <Github className="size-6" aria-hidden="true" />
             </a>
             <a
-              href="https://x.com/shamsuddeein"
+              href={xUrl}
               target="_blank"
               rel="noopener noreferrer"
               aria-label="X (opens in new tab)"
@@ -99,7 +129,7 @@ function ShamsuddeenProfilePage() {
               </svg>
             </a>
             <a
-              href="https://linkedin.com/in/shamsuddeiin"
+              href={linkedinUrl}
               target="_blank"
               rel="noopener noreferrer"
               aria-label="LinkedIn (opens in new tab)"
@@ -108,7 +138,7 @@ function ShamsuddeenProfilePage() {
               <Linkedin className="size-6" aria-hidden="true" />
             </a>
             <a
-              href="https://instagram.com/devdeein"
+              href={instagramUrl}
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Instagram (opens in new tab)"
@@ -120,28 +150,25 @@ function ShamsuddeenProfilePage() {
         </section>
         <section className="border-t border-border pt-8 space-y-3.5">
           <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground font-sans">
-            RecruitmentAlert
+            {cmsPage.content.footerSectionHeading || "RecruitmentAlert"}
           </h2>
           <p className="text-sm sm:text-base text-muted-foreground leading-relaxed max-w-2xl">
-            RecruitmentAlert posts Nigerian federal and state recruitment alerts, each linked to its official source.
+            {cmsPage.content.footerSectionIntro}
           </p>
           <div className="flex flex-col divide-y divide-border border-t border-b border-border">
-            {([
-              { to: "/jobs", label: "See open jobs" },
-              { to: "/agencies", label: "Agency recruitment status" },
-              { to: "/telegram", label: "Telegram alerts" },
-              { to: "/blog", label: "Guides: how to apply, and how to avoid scams" },
-              { to: "/about", label: "About RecruitmentAlert" },
-            ] as const).map((item) => (
-              <Link
-                key={item.to}
-                to={item.to}
-                className="flex min-h-[52px] items-center justify-between gap-4 py-3 text-sm font-semibold text-foreground hover:text-primary hover:underline underline-offset-4"
-              >
-                <span>{item.label}</span>
-                <span aria-hidden="true" className="text-primary">›</span>
-              </Link>
-            ))}
+            {footerLinks.map((item) => {
+              const safeTo = isSafeCmsLinkUrl(item.to, false) ? item.to : "/jobs";
+              return (
+                <Link
+                  key={`${safeTo}:${item.label}`}
+                  to={safeTo as "/jobs"}
+                  className="flex min-h-[52px] items-center justify-between gap-4 py-3 text-sm font-semibold text-foreground hover:text-primary hover:underline underline-offset-4"
+                >
+                  <span>{item.label}</span>
+                  <span aria-hidden="true" className="text-primary">›</span>
+                </Link>
+              );
+            })}
           </div>
         </section>
       </main>

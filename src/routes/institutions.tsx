@@ -8,8 +8,19 @@ import {
   normalizeInstitutionStates,
 } from "../lib/institutions";
 import { trackEvent } from "../lib/analytics";
+import { fetchCmsPageForSsr } from "../lib/ssr-data";
+import {
+  isSafeCmsLinkUrl,
+  mergeCmsRecordWithBase,
+  type CmsSeoHubContent,
+} from "../lib/cmsTypes";
+import { DEFAULT_INSTITUTIONS_HUB_PAGE } from "../lib/cms/hubsDefaults";
 
 export const Route = createFileRoute("/institutions")({
+  loader: async () => {
+    const rawCms = await fetchCmsPageForSsr({ data: { pageKey: "institutions" } }).catch(() => null);
+    return { rawCms };
+  },
   component: InstitutionsDirectoryPage,
 });
 
@@ -39,6 +50,14 @@ interface PublicInstitutionsPayload {
 }
 
 function InstitutionsDirectoryPage() {
+  const { rawCms } = Route.useLoaderData();
+  const cmsPage =
+    mergeCmsRecordWithBase<CmsSeoHubContent>(DEFAULT_INSTITUTIONS_HUB_PAGE, "institutions", rawCms) ??
+    DEFAULT_INSTITUTIONS_HUB_PAGE;
+  const nextSteps =
+    Array.isArray(cmsPage.content.nextSteps) && cmsPage.content.nextSteps.length > 0
+      ? cmsPage.content.nextSteps
+      : DEFAULT_INSTITUTIONS_HUB_PAGE.content.nextSteps || [];
   const [data, setData] = useState<PublicInstitutionsPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -100,38 +119,50 @@ function InstitutionsDirectoryPage() {
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25">
       <SeoHead
-        title="Nigerian Institutions Directory | RecruitmentAlert"
-        description="Search Nigerian universities, polytechnics, colleges, hospitals, MDAs and other institutions in one directory."
+        title={cmsPage.seoTitle || "Nigerian Institutions Directory | RecruitmentAlert"}
+        description={
+          cmsPage.seoDescription ||
+          "Search Nigerian universities, polytechnics, colleges, hospitals, MDAs and other institutions in one directory."
+        }
         canonicalUrl="/institutions"
       />
       <Nav />
       <main id="main-content" tabIndex={-1} className="mx-auto max-w-6xl px-5 py-12 outline-none">
       <p className="text-sm font-semibold uppercase tracking-widest text-primary">
-        Institution database
+        {cmsPage.eyebrow || "Institution database"}
       </p>
-      <h1 className="mt-3 text-4xl font-bold tracking-tight">Nigerian institutions</h1>
+      <h1 className="mt-3 text-4xl font-bold tracking-tight">
+        {cmsPage.headline || "Nigerian institutions"}
+      </h1>
       <p className="mt-4 max-w-2xl text-muted-foreground">
-        Search Nigerian universities, polytechnics, colleges of education, nursing and health
-        schools, hospitals, federal and state MDAs and other institutions in one directory.
-        Institutions are listed in the order we are building the database. Recruitment status is
-        unknown unless a verified job is open on RecruitmentAlert, so use this page to find the
-        institution and its official website, then check open jobs before you apply anywhere.
+        {cmsPage.subtitle}
       </p>
       <nav aria-label="Next steps" className="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-sm font-semibold">
-        <Link to="/jobs" className="inline-flex min-h-[44px] items-center text-primary hover:underline underline-offset-4">
-          See open jobs <span aria-hidden="true">&nbsp;&rsaquo;</span>
-        </Link>
-        <Link to="/agencies" className="inline-flex min-h-[44px] items-center text-primary hover:underline underline-offset-4">
-          Browse agencies <span aria-hidden="true">&nbsp;&rsaquo;</span>
-        </Link>
-        <a
-          href="https://t.me/RecruitmentAlertch"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex min-h-[44px] items-center text-primary hover:underline underline-offset-4"
-        >
-          Get alerts on Telegram <span aria-hidden="true">&nbsp;&rsaquo;</span>
-        </a>
+        {nextSteps.map((step) => {
+          const safeTo = isSafeCmsLinkUrl(step.to, true) ? step.to : "/jobs";
+          if (step.external || /^https?:\/\//i.test(safeTo)) {
+            return (
+              <a
+                key={`${safeTo}:${step.label}`}
+                href={safeTo}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[44px] items-center text-primary hover:underline underline-offset-4"
+              >
+                {step.label} <span aria-hidden="true">&nbsp;&rsaquo;</span>
+              </a>
+            );
+          }
+          return (
+            <Link
+              key={`${safeTo}:${step.label}`}
+              to={safeTo as "/jobs"}
+              className="inline-flex min-h-[44px] items-center text-primary hover:underline underline-offset-4"
+            >
+              {step.label} <span aria-hidden="true">&nbsp;&rsaquo;</span>
+            </Link>
+          );
+        })}
       </nav>
 
       <div className="mt-8 grid gap-3 md:grid-cols-3">

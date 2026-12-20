@@ -19,6 +19,7 @@ import {
   ClipboardList,
   Cpu,
   Image as ImageIcon,
+  Layers,
 } from "lucide-react";
 import {
   adminApi,
@@ -200,6 +201,12 @@ function AdminLayout() {
       to: "/admin/media",
       icon: ImageIcon,
       permission: "media:read",
+    },
+    {
+      label: "Pages & Navigation",
+      to: "/admin/cms",
+      icon: Layers,
+      permission: "cms:read",
     },
     {
       label: "Users",

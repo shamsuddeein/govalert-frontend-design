@@ -1,5 +1,5 @@
 import { eq, desc } from "drizzle-orm";
-import { db, agencies, agencyStatusHubs, alerts, blogPosts } from "../db/index";
+import { db, agencies, agencyStatusHubs, alerts, blogPosts, cmsPages } from "../db/index";
 import { BLOG_SLUG_REDIRECTS } from "../src/lib/permanent-redirects";
 import { redirectManager } from "./redirects-instance";
 import { jobSlug } from "../src/lib/jobSlug";
@@ -90,7 +90,7 @@ export async function handleSitemapRequest(): Promise<Response> {
     { loc: "/terms", lastmod: STATIC_LASTMOD, changefreq: "yearly", priority: "0.3" },
   ];
 
-  const [jobRows, agencyRows, statusHubRows, postRows] = await Promise.all([
+  const [jobRows, agencyRows, statusHubRows, postRows, cmsRows] = await Promise.all([
     db
       .select({
         id: alerts.id,
@@ -126,7 +126,44 @@ export async function handleSitemapRequest(): Promise<Response> {
       .from(blogPosts)
       .where(eq(blogPosts.isPublished, true))
       .orderBy(desc(blogPosts.createdAt)),
+    db
+      .select({
+        routePath: cmsPages.routePath,
+        checkedDate: cmsPages.checkedDate,
+        updatedAt: cmsPages.updatedAt,
+        isActive: cmsPages.isActive,
+      })
+      .from(cmsPages)
+      .where(eq(cmsPages.isActive, true))
+      .catch(
+        () =>
+          [] as Array<{
+            routePath: string;
+            checkedDate: string;
+            updatedAt: string;
+            isActive: boolean;
+          }>,
+      ),
   ]);
+
+  const cmsLastmodByRoute = new Map<string, string>();
+  for (const c of cmsRows) {
+    const route = String(c.routePath || "").trim();
+    if (!route || !route.startsWith("/")) continue;
+    const candidate = c.checkedDate
+      ? toLastmod(c.checkedDate, STATIC_LASTMOD)
+      : toLastmod(c.updatedAt, STATIC_LASTMOD);
+    const prev = cmsLastmodByRoute.get(route) || STATIC_LASTMOD;
+    if (candidate > prev) {
+      cmsLastmodByRoute.set(route, candidate);
+    }
+  }
+  for (const u of urls) {
+    const cmsDate = cmsLastmodByRoute.get(u.loc);
+    if (cmsDate && cmsDate > u.lastmod) {
+      u.lastmod = cmsDate;
+    }
+  }
 
   const hubCheckedDateBySlug = new Map<string, string>();
   for (const h of statusHubRows) {

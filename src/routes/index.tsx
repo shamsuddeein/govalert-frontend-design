@@ -3,7 +3,13 @@ import { useState, useEffect } from "react";
 import { Nav, Footer } from "../components/layout";
 import { api, ApiJob, validateAndSanitizeJob } from "../lib/api";
 import { searchMatches } from "../lib/jobFilters";
-import { fetchJobsListForSsr, fetchBlogListForSsr } from "../lib/ssr-data";
+import { fetchJobsListForSsr, fetchBlogListForSsr, fetchCmsPageForSsr } from "../lib/ssr-data";
+import {
+  isSafeCmsLinkUrl,
+  mergeCmsRecordWithBase,
+  type CmsHomeContent,
+} from "../lib/cmsTypes";
+import { DEFAULT_HOME_PAGE } from "../lib/cms/homeDefault";
 import { closingLabel, isJobClosed, daysLeftLabel , urgencyClass } from "../lib/formatDate";
 import { selectClosingSoonJobs } from "../lib/closingSoon";
 import { safeScrollBehavior } from "../lib/motion";
@@ -73,11 +79,14 @@ export const Route = createFileRoute("/")({
   loader: async () => {
     let initialJobs: Job[] | null = null;
     let initialGuides: BlogPost[] | null = null;
+    let rawCms: Record<string, unknown> | null = null;
     try {
-      const [jobsRes, blogRes] = await Promise.all([
+      const [jobsRes, blogRes, cmsRes] = await Promise.all([
         fetchJobsListForSsr({ data: { ordering: "deadline", pageSize: 100 } }),
         fetchBlogListForSsr(),
+        fetchCmsPageForSsr({ data: { pageKey: "home" } }).catch(() => null),
       ]);
+      rawCms = cmsRes;
       if (jobsRes && Array.isArray(jobsRes.results)) {
         initialJobs = jobsRes.results
           .map((raw: any) => validateAndSanitizeJob(raw))
@@ -90,7 +99,7 @@ export const Route = createFileRoute("/")({
     } catch {
       // Client fetch fallback
     }
-    return { initialJobs, initialGuides };
+    return { initialJobs, initialGuides, rawCms };
   },
   component: Index,
 });
@@ -112,7 +121,13 @@ const FEATURED_GUIDE_SLUGS = [
   "how-to-spot-a-fake-nnpc-recruitment",
 ];
 
-function Hero({ searchQuery }: { searchQuery: string }) {
+function Hero({
+  searchQuery,
+  cms,
+}: {
+  searchQuery: string;
+  cms: CmsHomeContent;
+}) {
   const [inputValue, setInputValue] = useState(searchQuery);
   const navigate = useNavigate();
 
@@ -132,54 +147,53 @@ function Hero({ searchQuery }: { searchQuery: string }) {
     void navigate({ to: "/search", search: { q } });
   };
 
+  const primaryCtaTo = isSafeCmsLinkUrl(cms.primaryCtaTo, false) ? cms.primaryCtaTo : "/jobs";
+  const secondaryLinks =
+    Array.isArray(cms.secondaryLinks) && cms.secondaryLinks.length > 0
+      ? cms.secondaryLinks.filter((l) => l.label && isSafeCmsLinkUrl(l.to, false))
+      : DEFAULT_HOME_PAGE.content.secondaryLinks;
+  const popularPortals =
+    Array.isArray(cms.popularAgencyPortals) && cms.popularAgencyPortals.length > 0
+      ? cms.popularAgencyPortals.filter((p) => p.label && p.slug)
+      : DEFAULT_HOME_PAGE.content.popularAgencyPortals;
+  const agencyBoxItems =
+    Array.isArray(cms.agenciesBoxItems) && cms.agenciesBoxItems.length > 0
+      ? cms.agenciesBoxItems.filter((a) => a.short && a.label && a.slug)
+      : DEFAULT_HOME_PAGE.content.agenciesBoxItems;
+
   return (
     <section className="py-12 sm:py-16 bg-background w-full max-w-full overflow-hidden">
       <div className="mx-auto max-w-[1184px] px-4 sm:px-6 w-full min-w-0 grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-center">
         <div className="min-w-0 w-full max-w-3xl space-y-5 text-left">
           <p className="text-xs font-medium text-muted-foreground">
-            {SITE_SELF_DESCRIPTION}
+            {cms.heroEyebrow || SITE_SELF_DESCRIPTION}
           </p>
 
           <h1 className="text-4xl sm:text-5xl md:text-[56px] font-bold tracking-tight text-foreground leading-[1.06] break-words">
-            Your Gateway to Nigerian Government Job Opportunities
+            {cms.heroTitle}
           </h1>
 
           <p className="text-base sm:text-lg leading-relaxed text-muted-foreground max-w-2xl font-sans">
-            Federal, state and university jobs that are really open, plus a few private employers we have checked.
+            {cms.heroSubtitle}
           </p>
 
           {/* One pill primary button; chevron text links for the rest (Apple-style) */}
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3 pt-1">
             <Link
-              to="/jobs"
+              to={primaryCtaTo as "/jobs"}
               className="inline-flex min-h-[46px] items-center justify-center rounded-full bg-primary hover:bg-primary/90 text-primary-foreground px-7 text-[15px] font-semibold transition-colors"
             >
-              Browse open jobs
+              {cms.primaryCtaLabel || "Browse open jobs"}
             </Link>
-            <Link
-              to="/agencies"
-              className="inline-flex min-h-[44px] items-center gap-1 py-2 text-[15px] font-semibold text-primary hover:underline underline-offset-4"
-            >
-              Agency portals <span aria-hidden="true">›</span>
-            </Link>
-            <Link
-              to="/university-jobs"
-              className="inline-flex min-h-[44px] items-center gap-1 py-2 text-[15px] font-semibold text-primary hover:underline underline-offset-4"
-            >
-              University jobs <span aria-hidden="true">›</span>
-            </Link>
-            <Link
-              to="/healthcare-jobs"
-              className="inline-flex min-h-[44px] items-center gap-1 py-2 text-[15px] font-semibold text-primary hover:underline underline-offset-4"
-            >
-              Healthcare jobs <span aria-hidden="true">›</span>
-            </Link>
-            <Link
-              to="/telegram"
-              className="inline-flex min-h-[44px] items-center gap-1 py-2 text-[15px] font-semibold text-primary hover:underline underline-offset-4"
-            >
-              Telegram alerts <span aria-hidden="true">›</span>
-            </Link>
+            {secondaryLinks.map((item) => (
+              <Link
+                key={`${item.to}:${item.label}`}
+                to={item.to as "/"}
+                className="inline-flex min-h-[44px] items-center gap-1 py-2 text-[15px] font-semibold text-primary hover:underline underline-offset-4"
+              >
+                {item.label} <span aria-hidden="true">›</span>
+              </Link>
+            ))}
           </div>
 
           {/* Soft grey search field */}
@@ -208,7 +222,7 @@ function Hero({ searchQuery }: { searchQuery: string }) {
                   type="search"
                   value={inputValue}
                   onChange={(e) => setInputValue(e.target.value)}
-                  placeholder="Search jobs, agency"
+                  placeholder={cms.searchPlaceholder || "Search jobs, agency"}
                   className="block w-full min-w-0 flex-1 border-none bg-transparent py-2.5 pl-10 pr-2 text-base sm:text-sm text-foreground placeholder:text-muted-foreground focus:outline-none font-sans"
                 />
               </div>
@@ -224,10 +238,10 @@ function Hero({ searchQuery }: { searchQuery: string }) {
           {/* Direct agency links — bookmark and return */}
           <div className="space-y-1.5 pt-1">
             <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
-              Official agency portals
+              {cms.portalsLabel || "Official agency portals"}
             </p>
             <div className="flex flex-row snap-x snap-mandatory items-center gap-2 overflow-x-auto pb-1 pr-10 w-full max-w-full min-w-0 no-scrollbar [mask-image:linear-gradient(to_right,black_calc(100%-2.5rem),transparent)]" aria-label="Official agency portals, scroll for more">
-              {POPULAR_AGENCY_PORTALS.map((agency) => (
+              {popularPortals.map((agency) => (
                 <Link
                   key={agency.slug}
                   to="/agencies/$agencyShort"
@@ -244,33 +258,20 @@ function Hero({ searchQuery }: { searchQuery: string }) {
         {/* Real agency crests — directory at a glance */}
         <div className="rounded-[18px] bg-muted dark:bg-card border border-border/70 p-6">
           <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
-            Government agencies
+            {cms.agenciesBoxTitle || "Government agencies"}
           </h2>
           <div className="mt-5 grid grid-cols-3 sm:grid-cols-4 gap-x-3 gap-y-4">
-            {[
-              ["NNPC", "NNPC", "nnpc"],
-              ["NCS", "Customs", "ncs"],
-              ["EFCC", "EFCC", "efcc"],
-              ["NPF", "Police", "npf"],
-              ["CBN", "CBN", "cbn"],
-              ["NIS", "Immigration", "nis"],
-              ["INEC", "INEC", "inec"],
-              ["JAMB", "JAMB", "jamb"],
-              ["FRSC", "FRSC", "frsc"],
-              ["NSCDC", "NSCDC", "nscdc"],
-              ["Army", "Army", "army"],
-              ["Navy", "Navy", "navy"],
-            ].map(([short, label, slug]) => (
+            {agencyBoxItems.map((item) => (
               <Link
-                key={short}
+                key={item.slug}
                 to="/agencies/$agencyShort"
-                params={{ agencyShort: slug }}
+                params={{ agencyShort: item.slug }}
                 className="flex flex-col items-center gap-1.5 text-center group"
-                aria-label={`${label} agency status and official portal`}
+                aria-label={`${item.label} agency status and official portal`}
               >
-                <AgencyLogo short={short} name={label} size={52} uniform />
+                <AgencyLogo short={item.short} name={item.label} size={52} uniform />
                 <span className="text-[11px] font-medium text-muted-foreground group-hover:text-foreground transition-colors">
-                  {label}
+                  {item.label}
                 </span>
               </Link>
             ))}
@@ -279,7 +280,7 @@ function Hero({ searchQuery }: { searchQuery: string }) {
             to="/agencies"
             className="mt-5 inline-flex min-h-[44px] items-center py-1 text-sm font-semibold text-primary hover:underline underline-offset-4"
           >
-            Browse all agencies <span aria-hidden="true" className="ml-1">›</span>
+            {cms.agenciesBoxFooterLabel || "Browse all agencies"} <span aria-hidden="true" className="ml-1">›</span>
           </Link>
         </div>
       </div>
@@ -287,14 +288,28 @@ function Hero({ searchQuery }: { searchQuery: string }) {
   );
 }
 
-function ClosingSoon({ soon, loading }: { soon: Job[]; loading: boolean }) {
+function ClosingSoon({
+  soon,
+  loading,
+  cms,
+}: {
+  soon: Job[];
+  loading: boolean;
+  cms: CmsHomeContent;
+}) {
   if (loading || soon.length === 0) return null;
   return (
     <section className="py-8 sm:py-10 bg-background font-sans border-t border-border">
       <div className="mx-auto max-w-[1184px] px-4 sm:px-6">
-        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Deadlines</p>
-        <h2 className="mt-1 text-[28px] sm:text-[32px] font-bold tracking-tight text-foreground">Closing soon</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Sorted by closing date. The one closing first is on top.</p>
+        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+          {cms.closingSoonEyebrow || "Deadlines"}
+        </p>
+        <h2 className="mt-1 text-[28px] sm:text-[32px] font-bold tracking-tight text-foreground">
+          {cms.closingSoonTitle || "Closing soon"}
+        </h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {cms.closingSoonSubtitle || "Sorted by closing date. The one closing first is on top."}
+        </p>
         <div className="mt-6 flex flex-col divide-y divide-border border-t border-b border-border">
           {soon.map((job) => (
             <Link
@@ -344,6 +359,7 @@ function LatestJobs({
   selectedCategory,
   setSelectedCategory,
   allCategories,
+  cms,
 }: {
   jobs: Job[];
   closingSoonIds: Set<string>;
@@ -355,6 +371,7 @@ function LatestJobs({
   setSearchQuery: (q: string) => void;
   selectedCategory: string | null;
   setSelectedCategory: (c: string | null) => void;
+  cms: CmsHomeContent;
 }) {
   const hasFilters = searchQuery !== "" || selectedCategory !== null;
 
@@ -379,8 +396,15 @@ function LatestJobs({
       <div className="mx-auto max-w-[1184px] px-4 sm:px-6">
         <div className="mb-6 flex flex-col justify-between gap-3 md:flex-row md:items-end">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Open now</p>
-            <h2 className="mt-1 text-[28px] sm:text-[32px] font-bold tracking-tight text-foreground">More open jobs</h2><p className="mt-1 text-sm text-muted-foreground">Jobs closing soonest are shown above.</p>
+            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+              {cms.latestJobsEyebrow || "Open now"}
+            </p>
+            <h2 className="mt-1 text-[28px] sm:text-[32px] font-bold tracking-tight text-foreground">
+              {cms.latestJobsTitle || "More open jobs"}
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {cms.latestJobsSubtitle || "Jobs closing soonest are shown above."}
+            </p>
             <p className="mt-1 text-sm text-muted-foreground">
               {hasFilters ? (
                 <span>
@@ -390,7 +414,7 @@ function LatestJobs({
                   {searchQuery && <span className="font-semibold text-primary">&ldquo;{searchQuery}&rdquo;</span>}
                 </span>
               ) : (
-                "Sorted by closing date. The one closing first is on top."
+                cms.latestJobsSortHint || "Sorted by closing date. The one closing first is on top."
               )}
             </p>
           </div>
@@ -474,9 +498,19 @@ function LatestJobs({
 }
 
 /** Clean Apple-style hairline guide rows (no 3-card AI feature row). */
-function GuidesSection({ guides = [] }: { guides?: BlogPost[] }) {
+function GuidesSection({
+  guides = [],
+  cms,
+}: {
+  guides?: BlogPost[];
+  cms: CmsHomeContent;
+}) {
   const pool = guides;
-  const preferred = FEATURED_GUIDE_SLUGS.map((slug) => pool.find((p) => p.slug === slug)).filter(
+  const slugs =
+    Array.isArray(cms.featuredGuideSlugs) && cms.featuredGuideSlugs.length > 0
+      ? cms.featuredGuideSlugs
+      : FEATURED_GUIDE_SLUGS;
+  const preferred = slugs.map((slug) => pool.find((p) => p.slug === slug)).filter(
     (p): p is BlogPost => Boolean(p),
   );
   const featured = [
@@ -491,17 +525,17 @@ function GuidesSection({ guides = [] }: { guides?: BlogPost[] }) {
         <div className="mb-6 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
-              Guides
+              {cms.guidesEyebrow || "Guides"}
             </p>
             <h2 className="mt-1 text-[28px] sm:text-[32px] font-bold tracking-tight text-foreground">
-              Portals and scam checks
+              {cms.guidesTitle || "Portals and scam checks"}
             </h2>
           </div>
           <Link
             to="/blog"
             className="inline-flex min-h-[44px] items-center py-1 text-sm font-semibold text-primary hover:underline underline-offset-4 shrink-0"
           >
-            All guides <span aria-hidden="true" className="ml-1">›</span>
+            {cms.guidesAllLabel || "All guides"} <span aria-hidden="true" className="ml-1">›</span>
           </Link>
         </div>
 
@@ -532,19 +566,21 @@ function GuidesSection({ guides = [] }: { guides?: BlogPost[] }) {
   );
 }
 
-function EmailCapture() {
+function EmailCapture({ cms }: { cms: CmsHomeContent }) {
   return (
     <section className="py-8 sm:py-12 bg-background font-sans">
       <div className="mx-auto max-w-[1184px] px-4 sm:px-6">
         <div className="rounded-[18px] bg-muted dark:bg-card border border-border/70 px-5 py-7 sm:px-8 sm:py-8">
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
             <div className="max-w-2xl">
-              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Alerts</p>
+              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+                {cms.emailCaptureEyebrow || "Alerts"}
+              </p>
               <h2 className="mt-1 text-[24px] sm:text-[28px] font-bold tracking-tight text-foreground">
-                Sign up for job alerts
+                {cms.emailCaptureTitle || "Sign up for job alerts"}
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                Create a free account to save your alerts. Email sending has not started yet; Telegram alerts continue.
+                {cms.emailCaptureSubtitle}
               </p>
             </div>
             <div>
@@ -557,32 +593,30 @@ function EmailCapture() {
   );
 }
 
-function FreeNotice() {
+function FreeNotice({ cms }: { cms: CmsHomeContent }) {
+  const guideSlug =
+    cms.freeNoticeGuideSlug || "why-legitimate-nigerian-government-jobs-never-ask-for-payment";
   return (
     <section className="bg-background pb-8">
       <div className="mx-auto max-w-[1184px] px-4 sm:px-6">
         <div className="rounded-[16px] bg-muted/70 dark:bg-card border border-border/70 px-5 py-5 sm:px-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <p className="text-sm sm:text-[15px] leading-relaxed text-foreground font-sans">
-            <span className="font-bold">Government recruitment in Nigeria is free.</span>{" "}
-            <span className="text-muted-foreground">
-              Do not pay anybody for a form, a shortlist, or a slot.
-            </span>
+            <span className="font-bold">{cms.freeNoticeStrong}</span>{" "}
+            <span className="text-muted-foreground">{cms.freeNoticeDetail}</span>
           </p>
           <div className="flex flex-wrap items-center gap-4 shrink-0">
             <Link
               to="/blog/$slug"
-              params={{
-                slug: "why-legitimate-nigerian-government-jobs-never-ask-for-payment",
-              }}
+              params={{ slug: guideSlug }}
               className="inline-flex min-h-[44px] items-center py-1 text-sm font-semibold text-primary hover:underline underline-offset-4"
             >
-              Why government jobs are free <span aria-hidden="true" className="ml-1">›</span>
+              {cms.freeNoticeGuideLabel || "Why government jobs are free"} <span aria-hidden="true" className="ml-1">›</span>
             </Link>
             <Link
               to="/contact"
               className="inline-flex min-h-[44px] items-center py-1 text-sm font-semibold text-muted-foreground hover:text-foreground hover:underline underline-offset-4"
             >
-              Report a fake portal <span aria-hidden="true" className="ml-1">›</span>
+              {cms.freeNoticeReportLabel || "Report a fake portal"} <span aria-hidden="true" className="ml-1">›</span>
             </Link>
           </div>
         </div>
@@ -592,7 +626,9 @@ function FreeNotice() {
 }
 
 export function Index() {
-  const { initialJobs, initialGuides } = Route.useLoaderData();
+  const { initialJobs, initialGuides, rawCms } = Route.useLoaderData();
+  const cmsPage = mergeCmsRecordWithBase<CmsHomeContent>(DEFAULT_HOME_PAGE, "home", rawCms) ?? DEFAULT_HOME_PAGE;
+  const homeCms = cmsPage.content;
   const [jobs, setJobs] = useState<Job[]>(initialJobs ?? []);
   const [guides, setGuides] = useState<BlogPost[]>(initialGuides ?? []);
   const [loading, setLoading] = useState(initialJobs === null);
@@ -684,15 +720,18 @@ export function Index() {
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25">
       <SeoHead
-        title="Government Jobs in Nigeria 2026 | RecruitmentAlert"
-        description="Latest Nigerian government, university and healthcare recruitment with real closing dates. Read each advert, then apply only on the employer official page."
+        title={cmsPage.seoTitle || "Government Jobs in Nigeria 2026 | RecruitmentAlert"}
+        description={
+          cmsPage.seoDescription ||
+          "Latest Nigerian government, university and healthcare recruitment with real closing dates. Read each advert, then apply only on the employer official page."
+        }
         canonicalUrl="/"
         jsonLd={[organizationSchema, websiteSchema]}
       />
       <Nav />
       <main id="main-content" tabIndex={-1} className="outline-none">
-        <Hero searchQuery={searchQuery} />
-        <ClosingSoon soon={closingSoonJobs} loading={loading} />
+        <Hero searchQuery={searchQuery} cms={homeCms} />
+        <ClosingSoon soon={closingSoonJobs} loading={loading} cms={homeCms} />
         <LatestJobs
           jobs={filteredJobs}
           closingSoonIds={closingSoonIds}
@@ -704,10 +743,11 @@ export function Index() {
           setSearchQuery={setSearchQuery}
           selectedCategory={selectedCategory}
           setSelectedCategory={setSelectedCategory}
+          cms={homeCms}
         />
-        <GuidesSection guides={guides} />
-        <EmailCapture />
-        <FreeNotice />
+        <GuidesSection guides={guides} cms={homeCms} />
+        <EmailCapture cms={homeCms} />
+        <FreeNotice cms={homeCms} />
       </main>
       <Footer />
     </div>

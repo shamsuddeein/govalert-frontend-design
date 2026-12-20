@@ -30,6 +30,7 @@ import {
   isTemplatedAgencyDescription,
   normalizeAgencyProfileKey,
 } from "../src/lib/agencyProfiles";
+import { ALL_DEFAULT_CMS_PAGES } from "../src/lib/cmsDefaults";
 import { BLOG_COVER_ENTRIES } from "../src/lib/blogCovers";
 import { blogPosts as staticBlogPosts } from "../src/lib/blogData";
 import { JOB_COVER_ENTRIES } from "../src/lib/jobCovers";
@@ -202,6 +203,35 @@ export function ensureContentSchema(): Promise<void> {
         },
         {
           sql: "CREATE INDEX IF NOT EXISTS idx_agency_status_hubs_agency_id ON agency_status_hubs(agency_id)",
+          args: [],
+        },
+        {
+          sql: `CREATE TABLE IF NOT EXISTS cms_pages (
+            id integer PRIMARY KEY AUTOINCREMENT,
+            page_key text NOT NULL UNIQUE,
+            page_type text NOT NULL DEFAULT 'page',
+            route_path text NOT NULL DEFAULT '/',
+            nav_label text NOT NULL DEFAULT '',
+            eyebrow text NOT NULL DEFAULT '',
+            headline text NOT NULL DEFAULT '',
+            subtitle text NOT NULL DEFAULT '',
+            seo_title text NOT NULL DEFAULT '',
+            seo_description text NOT NULL DEFAULT '',
+            content_json text NOT NULL DEFAULT '{}',
+            is_active integer NOT NULL DEFAULT 1,
+            checked_date text NOT NULL DEFAULT '',
+            updated_by text NOT NULL DEFAULT 'System',
+            created_at text NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at text NOT NULL DEFAULT CURRENT_TIMESTAMP
+          )`,
+          args: [],
+        },
+        {
+          sql: "CREATE UNIQUE INDEX IF NOT EXISTS idx_cms_pages_key ON cms_pages(page_key)",
+          args: [],
+        },
+        {
+          sql: "CREATE INDEX IF NOT EXISTS idx_cms_pages_type_active ON cms_pages(page_type, is_active, page_key)",
           args: [],
         },
       ]);
@@ -1314,6 +1344,74 @@ export async function runStatusHubsBackfill(
   };
 }
 
+export const BACKFILL_V6_CMS_PAGES_MARKER = "admin-system-v6-cms-pages";
+
+export async function runCmsPagesBackfill(
+  dbClient: Pick<Client, "execute"> = client,
+): Promise<{
+  inserted: number;
+  total: number;
+}> {
+  await dbClient.execute(`CREATE TABLE IF NOT EXISTS cms_pages (
+    id integer PRIMARY KEY AUTOINCREMENT,
+    page_key text NOT NULL UNIQUE,
+    page_type text NOT NULL DEFAULT 'page',
+    route_path text NOT NULL DEFAULT '/',
+    nav_label text NOT NULL DEFAULT '',
+    eyebrow text NOT NULL DEFAULT '',
+    headline text NOT NULL DEFAULT '',
+    subtitle text NOT NULL DEFAULT '',
+    seo_title text NOT NULL DEFAULT '',
+    seo_description text NOT NULL DEFAULT '',
+    content_json text NOT NULL DEFAULT '{}',
+    is_active integer NOT NULL DEFAULT 1,
+    checked_date text NOT NULL DEFAULT '',
+    updated_by text NOT NULL DEFAULT 'System',
+    created_at text NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at text NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`);
+  await dbClient.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_cms_pages_key ON cms_pages(page_key)");
+  await dbClient.execute("CREATE INDEX IF NOT EXISTS idx_cms_pages_type_active ON cms_pages(page_type, is_active, page_key)");
+
+  const stamp = nowIso();
+  let inserted = 0;
+  for (const page of ALL_DEFAULT_CMS_PAGES) {
+    const res = await dbClient.execute({
+      sql: `INSERT INTO cms_pages (
+              page_key, page_type, route_path, nav_label, eyebrow,
+              headline, subtitle, seo_title, seo_description, content_json,
+              is_active, checked_date, updated_by, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(page_key) DO NOTHING`,
+      args: [
+        page.pageKey,
+        page.pageType,
+        page.routePath,
+        page.navLabel,
+        page.eyebrow,
+        page.headline,
+        page.subtitle,
+        page.seoTitle,
+        page.seoDescription,
+        JSON.stringify(page.content ?? {}),
+        page.isActive ? 1 : 0,
+        page.checkedDate || "",
+        "migration:v6-cms-pages",
+        stamp,
+        stamp,
+      ],
+    });
+    if (Number(res.rowsAffected || 0) > 0) {
+      inserted++;
+    }
+  }
+
+  return {
+    inserted,
+    total: ALL_DEFAULT_CMS_PAGES.length,
+  };
+}
+
 export function ensureContentMigrated(_origin?: string): Promise<{ migrated: boolean; detail: string }> {
   if (!migrationPromise) {
     migrationPromise = (async () => {
@@ -1394,13 +1492,27 @@ export function ensureContentMigrated(_origin?: string): Promise<{ migrated: boo
         v5Ran = true;
       }
 
+      const v6Done = await client.execute({
+        sql: "SELECT name FROM content_migrations WHERE name = ? LIMIT 1",
+        args: [BACKFILL_V6_CMS_PAGES_MARKER],
+      }).catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
+      let v6Ran = false;
+      if (v6Done.rows.length === 0) {
+        const v6Counts = await runCmsPagesBackfill();
+        await client.execute({
+          sql: "INSERT INTO content_migrations (name, detail, applied_at) VALUES (?, ?, ?) ON CONFLICT(name) DO NOTHING",
+          args: [BACKFILL_V6_CMS_PAGES_MARKER, JSON.stringify(v6Counts), nowIso()],
+        });
+        v6Ran = true;
+      }
+
       if (migrated || v2Ran || !(await mediaStorage.isReconciled())) {
         await mediaStorage.reconcileUsages();
       }
       if (migrated) {
         await redirectManager.ensureLegacySeeded("system:content-migration").catch(() => undefined);
       }
-      return { migrated: migrated || v2Ran || v3Ran || v4Ran || v5Ran, detail };
+      return { migrated: migrated || v2Ran || v3Ran || v4Ran || v5Ran || v6Ran, detail };
     })().catch((err) => {
       // Never let a migration failure take the site down; the legacy
       // code fallbacks keep serving, and the next request retries.
