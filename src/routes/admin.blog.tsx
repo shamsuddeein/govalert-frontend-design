@@ -60,12 +60,23 @@ function AdminBlogManagementComponent() {
   const [formCreateRedirect, setFormCreateRedirect] = useState(true);
   const [libraryCovers, setLibraryCovers] = useState<Array<{ id: number; ownerKey: string; url: string; altText: string | null }>>([]);
   const [loadingCovers, setLoadingCovers] = useState(false);
+  const [blogDuplicates, setBlogDuplicates] = useState<
+    Array<{
+      duplicateId: number;
+      duplicateSlug: string;
+      canonicalId: number;
+      canonicalSlug: string;
+      reason: string;
+      redirectPath: string | null;
+    }>
+  >([]);
+  const [dedupeConfirmOpen, setDedupeConfirmOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const loadLibraryCovers = async () => {
     setLoadingCovers(true);
     try {
-      const res = await adminApi.getMedia({ kind: "blog-cover", status: "active", limit: 100 });
+      const res = await adminApi.getMedia({ kind: "blog-cover", status: "active", limit: 200 });
       setLibraryCovers(
         (res?.results || []).map((item) => ({
           id: item.id,
@@ -88,6 +99,7 @@ function AdminBlogManagementComponent() {
       const res = await adminApi.getBlogPosts();
       if (res && res.results) {
         setPosts(res.results);
+        setBlogDuplicates(res.duplicates || []);
       }
     } catch (err: any) {
       setError("Failed to load blog posts from API.");
@@ -284,6 +296,28 @@ function AdminBlogManagementComponent() {
           </div>
           <button onClick={() => setError(null)} className="text-xs underline font-bold cursor-pointer">
             Dismiss
+          </button>
+        </div>
+      )}
+
+      {blogDuplicates.length > 0 && (
+        <div className="p-3.5 rounded-[6px] bg-amber-500/10 text-amber-900 dark:text-amber-200 border border-amber-500/30 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-1">
+            <p className="font-semibold">
+              {blogDuplicates.length} duplicate blog row(s) detected (IDs: #{blogDuplicates.map((d) => d.duplicateId).join(", #")}).
+            </p>
+            <p className="text-[11px] opacity-90">
+              {blogDuplicates
+                .map((d) => `#${d.duplicateId} (${d.duplicateSlug}) -> canonical #${d.canonicalId} (${d.canonicalSlug})`)
+                .join("; ")}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setDedupeConfirmOpen(true)}
+            className="shrink-0 px-3 py-1.5 rounded-[6px] bg-amber-600 text-white font-semibold hover:bg-amber-700 cursor-pointer"
+          >
+            Deduplicate (Keep Canonical &amp; 301)
           </button>
         </div>
       )}
@@ -625,6 +659,51 @@ function AdminBlogManagementComponent() {
           onClose={() => setPostToDelete(null)}
           details={
             <div className="font-semibold text-foreground">{postToDelete.title}</div>
+          }
+        />
+      )}
+
+      {dedupeConfirmOpen && blogDuplicates.length > 0 && (
+        <ConfirmDialog
+          title="Deduplicate legacy blog rows?"
+          description="Removes duplicate rows while preserving canonical articles and active 301 redirects so no URL returns 404."
+          confirmLabel="Remove Duplicates & Keep 301s"
+          onConfirm={async () => {
+            try {
+              const res = await adminApi.dedupeBlogPosts(false);
+              if (res.removedIds.length > 0) {
+                setSuccessMessage(
+                  `Removed duplicate blog IDs: #${res.removedIds.join(", #")}. Preserved 301 redirects: ${res.ensuredRedirects.join(", ") || "existing canonical rules"}.`,
+                );
+              }
+              if (res.skippedDuplicates && res.skippedDuplicates.length > 0) {
+                setError(
+                  `Skipped ${res.skippedDuplicates.length} duplicate(s) for safety: ${res.skippedDuplicates
+                    .map((s) => `#${s.duplicateId} (${s.reason})`)
+                    .join("; ")}`,
+                );
+              }
+              setDedupeConfirmOpen(false);
+              await fetchPosts();
+            } catch (err: unknown) {
+              const msg =
+                err && typeof err === "object" && "message" in err && typeof err.message === "string"
+                  ? err.message
+                  : "Failed to deduplicate blog posts.";
+              setError(msg);
+              setDedupeConfirmOpen(false);
+            }
+          }}
+          onClose={() => setDedupeConfirmOpen(false)}
+          details={
+            <div className="space-y-1 text-xs">
+              {blogDuplicates.map((d) => (
+                <div key={d.duplicateId}>
+                  Remove <strong>#{d.duplicateId}</strong> ({d.duplicateSlug}) — keep canonical{" "}
+                  <strong>#{d.canonicalId}</strong> ({d.canonicalSlug})
+                </div>
+              ))}
+            </div>
           }
         />
       )}

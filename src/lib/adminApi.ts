@@ -1328,9 +1328,89 @@ export const adminApi = {
 
 
   // Blog Post Management
-  getBlogPosts: async (): Promise<{ results: AdminBlogPostRecord[]; count: number }> => {
-    const res = await adminRequest<{ results: AdminBlogPostRecord[]; count: number }>("/blog/");
+  getBlogPosts: async (): Promise<{
+    results: AdminBlogPostRecord[];
+    count: number;
+    canonical_count?: number;
+    duplicate_count?: number;
+    duplicate_ids?: number[];
+    duplicates?: Array<{
+      duplicateId: number;
+      duplicateSlug: string;
+      duplicateTitle: string;
+      isPublished: boolean;
+      canonicalId: number;
+      canonicalSlug: string;
+      canonicalTitle: string;
+      reason: string;
+      redirectPath: string | null;
+    }>;
+  }> => {
+    const res = await adminRequest<{
+      results: AdminBlogPostRecord[];
+      count: number;
+      canonical_count?: number;
+      duplicate_count?: number;
+      duplicate_ids?: number[];
+      duplicates?: Array<{
+        duplicateId: number;
+        duplicateSlug: string;
+        duplicateTitle: string;
+        isPublished: boolean;
+        canonicalId: number;
+        canonicalSlug: string;
+        canonicalTitle: string;
+        reason: string;
+        redirectPath: string | null;
+      }>;
+    }>("/blog/");
     return res || { results: [], count: 0 };
+  },
+
+  getBlogDuplicates: async () => {
+    const res = await adminRequest<{
+      totalRows: number;
+      canonicalCount: number;
+      duplicateCount: number;
+      duplicateIds: number[];
+      duplicates: Array<{
+        duplicateId: number;
+        duplicateSlug: string;
+        duplicateTitle: string;
+        isPublished: boolean;
+        canonicalId: number;
+        canonicalSlug: string;
+        canonicalTitle: string;
+        reason: string;
+        redirectPath: string | null;
+      }>;
+    }>("/blog/duplicates");
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  dedupeBlogPosts: async (dryRun = true) => {
+    const res = await adminRequest<{
+      totalRows: number;
+      canonicalCount: number;
+      duplicateCount: number;
+      duplicateIds: number[];
+      dryRun: boolean;
+      removedIds: number[];
+      ensuredRedirects: string[];
+      skippedDuplicates?: Array<{
+        duplicateId: number;
+        duplicateSlug: string;
+        canonicalId: number;
+        canonicalSlug: string;
+        reason: string;
+      }>;
+    }>("/blog/dedupe", {
+      method: "POST",
+      body: JSON.stringify({ dry_run: dryRun }),
+    });
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
   },
 
   createBlogPost: async (data: {
@@ -1557,6 +1637,53 @@ export const adminApi = {
       unreconciled_count: number;
       reconciled: boolean;
     }>(`/media${qs}`);
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  getMediaDuplicates: async () => {
+    const res = await adminRequest<{
+      activeCount: number;
+      canonicalExpectedCount: number;
+      duplicateCount: number;
+      duplicateIds: number[];
+      extraOrphanIds: number[];
+      inUseProtectedIds: number[];
+      reconciled: boolean;
+      candidates: Array<{
+        id: number;
+        kind: "logo" | "job-cover" | "blog-cover";
+        ownerKey: string;
+        url: string;
+        sha256: string | null;
+        usageCount: number;
+        canonicalId: number | null;
+        canonicalOwnerKey: string | null;
+        reason: string;
+        canQuarantine: boolean;
+      }>;
+    }>("/media/duplicates");
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  dedupeMediaAssets: async (params?: { dryRun?: boolean; includeOrphans?: boolean }) => {
+    const res = await adminRequest<{
+      activeCount: number;
+      canonicalExpectedCount: number;
+      duplicateCount: number;
+      duplicateIds: number[];
+      extraOrphanIds: number[];
+      dryRun: boolean;
+      quarantinedIds: number[];
+      skippedIds: number[];
+    }>("/media/dedupe", {
+      method: "POST",
+      body: JSON.stringify({
+        dry_run: params?.dryRun ?? true,
+        include_orphans: Boolean(params?.includeOrphans),
+      }),
+    });
     if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
     return res;
   },

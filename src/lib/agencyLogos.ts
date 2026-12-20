@@ -98,6 +98,8 @@ const LOCAL_LOGO_SLUGS = new Set([
   "unizik",
 ]);
 
+export const AGENCY_LOGO_SLUGS: ReadonlySet<string> = LOCAL_LOGO_SLUGS;
+
 // White wordmarks on transparency: invisible on a white tile, so
 // these sit on a dark emerald chip instead.
 const DARK_CHIP_SLUGS = new Set(["nscdc", "fmoe", "nuc"]);

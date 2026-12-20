@@ -147,6 +147,12 @@ import {
   type VersionedEntityType,
 } from "./content-versions";
 import {
+  dedupeBlogPosts,
+  inspectBlogDuplicates,
+  inspectMediaDuplicates,
+  quarantineDuplicateMedia,
+} from "./content-dedupe";
+import {
   BackgroundJobError,
   SUPPORTED_JOB_TYPES,
   cancelBackgroundJob,
@@ -3009,7 +3015,10 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
   // ─── Admin Blog Posts Management ──────────────────────────────────────────
   if (pathname === "/api/v1/admin/blog" && method === "GET") {
     try {
-      const posts = await db.select().from(blogPosts).orderBy(desc(blogPosts.createdAt));
+      const [posts, dupReport] = await Promise.all([
+        db.select().from(blogPosts).orderBy(desc(blogPosts.createdAt)),
+        inspectBlogDuplicates(client),
+      ]);
       const formatted = posts.map((p) => ({
         id: p.id,
         title: p.title,
@@ -3026,7 +3035,54 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         created_at: p.createdAt || new Date().toISOString(),
         updated_at: p.updatedAt || p.createdAt || new Date().toISOString(),
       }));
-      return jsonResponse({ results: formatted, count: formatted.length });
+      return jsonResponse({
+        results: formatted,
+        count: formatted.length,
+        canonical_count: dupReport.canonicalCount,
+        duplicate_count: dupReport.duplicateCount,
+        duplicate_ids: dupReport.duplicateIds,
+        duplicates: dupReport.duplicates,
+      });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/blog/duplicates" && method === "GET") {
+    try {
+      const report = await inspectBlogDuplicates(client);
+      return jsonResponse(report);
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/blog/dedupe" && method === "POST") {
+    try {
+      const body = await request.json().catch(() => ({}));
+      const dryRun = body.dry_run !== false;
+      if (!dryRun && (!currentStaffAuth || !hasAdminPermission(currentStaffAuth.role, "redirects:write"))) {
+        return jsonResponse(
+          { error: "Applying blog deduplication with 301 URL preservation requires redirects:write permission." },
+          403,
+        );
+      }
+      const actor = currentStaffAuth?.username || "admin";
+      const result = await dedupeBlogPosts({
+        dryRun,
+        actor,
+        dbClient: client,
+        redirectManager,
+      });
+      if (!dryRun && result.removedIds.length > 0) {
+        await recordAdminAudit(
+          "BLOG_DUPLICATES_DEDUPED",
+          `removed_ids:${result.removedIds.join(",")} redirects:${result.ensuredRedirects.join(";")}`,
+          actor,
+          clientIp(request),
+        );
+      }
+      return jsonResponse(result);
     } catch (err: any) {
       return serverError(err);
     }
@@ -3542,6 +3598,42 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         clientIp(request),
       );
       return jsonResponse(report);
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/media/duplicates" && method === "GET") {
+    try {
+      const report = await inspectMediaDuplicates({ mediaStorage, dbClient: client });
+      return jsonResponse(report);
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/media/dedupe" && method === "POST") {
+    try {
+      const body = await request.json().catch(() => ({}));
+      const dryRun = body.dry_run !== false;
+      const includeOrphans = Boolean(body.include_orphans);
+      const actor = currentStaffAuth?.username || "admin";
+      const result = await quarantineDuplicateMedia({
+        dryRun,
+        includeOrphans,
+        actor,
+        mediaStorage,
+        dbClient: client,
+      });
+      if (!dryRun && result.quarantinedIds.length > 0) {
+        await recordAdminAudit(
+          "MEDIA_DUPLICATES_QUARANTINED",
+          `quarantined_ids:${result.quarantinedIds.join(",")} skipped:${result.skippedIds.join(",")}`,
+          actor,
+          clientIp(request),
+        );
+      }
+      return jsonResponse(result);
     } catch (err: any) {
       return serverError(err);
     }

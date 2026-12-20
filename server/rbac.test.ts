@@ -59,6 +59,10 @@ describe("admin RBAC roles & permissions", () => {
     expect(resolveAdminRoutePermission("/api/v1/admin/institutions/import", "POST")).toBe("institutions:import");
     expect(resolveAdminRoutePermission("/api/v1/admin/users/42", "DELETE")).toBe("users:delete");
     expect(resolveAdminRoutePermission("/api/v1/admin/media", "GET")).toBe("media:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/media/duplicates", "GET")).toBe("media:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/media/dedupe", "POST")).toBe("media:delete");
+    expect(resolveAdminRoutePermission("/api/v1/admin/blog/duplicates", "GET")).toBe("blog:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/blog/dedupe", "POST")).toBe("blog:delete");
     expect(resolveAdminRoutePermission("/api/v1/admin/media/7", "GET")).toBe("media:read");
     expect(resolveAdminRoutePermission("/api/v1/admin/media", "POST")).toBe("media:write");
     expect(resolveAdminRoutePermission("/api/v1/admin/media/7", "PATCH")).toBe("media:write");

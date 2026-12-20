@@ -34,6 +34,7 @@ import {
   MEDIA_KINDS,
   TursoMediaStorageAdapter,
   buildMediaUrl,
+  parseMediaUrl,
   validateMediaUpload,
   type ImageValidationResult,
   type MediaKind,
@@ -307,6 +308,18 @@ async function runMigration(): Promise<string> {
   };
   for (const slug of LEGACY_LOGOS) {
     const existing = await getMedia("logo", slug);
+    const agency = agencyByKey.get(slug);
+    const agencyLogoUrl = String(agency?.logo_url || "");
+    const agencyParsed = parseMediaUrl(agencyLogoUrl);
+    if (
+      !existing &&
+      agencyParsed &&
+      agencyParsed.kind === "logo" &&
+      agencyParsed.ownerKey !== slug &&
+      (await getMedia("logo", agencyParsed.ownerKey))
+    ) {
+      continue;
+    }
     let url = mediaUrl("logo", slug);
     if (!existing) {
       const b64 = await loadPublicAssetAsBase64(`/agencies/${slug}.svg`);
@@ -318,8 +331,7 @@ async function runMigration(): Promise<string> {
       });
       counts.logos++;
     }
-    const agency = agencyByKey.get(slug);
-    if (agency && !String(agency.logo_url || "").includes("/api/v1/media/")) {
+    if (agency && !agencyLogoUrl.includes("/api/v1/media/")) {
       await client.execute({
         sql: "UPDATE agencies SET logo_url = ? WHERE id = ?",
         args: [url, agency.id],
@@ -349,7 +361,14 @@ async function runMigration(): Promise<string> {
       args.push(jobPositionSummaries[ref]);
     }
     const coverFile = LEGACY_JOB_COVERS[ref];
-    if (coverFile && !String(row.cover_image_url || "").includes("/api/v1/media/")) {
+    const curAlertCover = String(row.cover_image_url || "");
+    const parsedAlertCover = parseMediaUrl(curAlertCover);
+    const hasCustomActiveCover =
+      parsedAlertCover &&
+      parsedAlertCover.kind === "job-cover" &&
+      parsedAlertCover.ownerKey !== ref &&
+      Boolean(await getMedia("job-cover", parsedAlertCover.ownerKey));
+    if (coverFile && !hasCustomActiveCover && !curAlertCover.includes("/api/v1/media/")) {
       const existing = await getMedia("job-cover", ref);
       let url = mediaUrl("job-cover", ref);
       let coverStored = Boolean(existing);
@@ -379,12 +398,13 @@ async function runMigration(): Promise<string> {
     }
   }
 
-  // 3. Static blog articles -> blog_posts rows (insert missing only),
-  //    then every known cover -> media_assets + cover_image_url.
+  // 3. Static blog articles -> blog_posts rows (insert missing only, deduped by slug & normalized title),
+  //    then every canonical cover -> media_assets + cover_image_url.
   for (const post of staticBlogPosts) {
+    const canonicalSlug = BLOG_SLUG_REDIRECTS[post.slug] ?? post.slug;
     const existing = await client.execute({
-      sql: "SELECT id FROM blog_posts WHERE slug = ? LIMIT 1",
-      args: [post.slug],
+      sql: "SELECT id FROM blog_posts WHERE slug = ? OR LOWER(TRIM(title)) = LOWER(TRIM(?)) LIMIT 1",
+      args: [canonicalSlug, post.title],
     }).catch(() => ({ rows: [] as any[] }));
     if (existing.rows.length > 0) continue;
     const now = nowIso();
@@ -394,10 +414,11 @@ async function runMigration(): Promise<string> {
               title, slug, excerpt, category, author, read_time, is_published,
               created_at, updated_at, body, meta_description, published_date,
               reading_time, content
-            ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)`,
+            ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(slug) DO NOTHING`,
       args: [
         post.title,
-        post.slug,
+        canonicalSlug,
         post.excerpt || "",
         post.category || "recruitment",
         post.author || "Shamsuddeen Yusuf",
@@ -412,8 +433,28 @@ async function runMigration(): Promise<string> {
       ],
     }).then(() => counts.blogInserted++).catch(() => undefined);
   }
+  const v1BlogCoversRes = await client
+    .execute("SELECT slug, cover_image_url FROM blog_posts")
+    .catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
+  const v1BlogCoverBySlug = new Map<string, string>();
+  for (const r of v1BlogCoversRes.rows as Array<Record<string, unknown>>) {
+    const s = String(r.slug || "").trim();
+    if (s) v1BlogCoverBySlug.set(s, String(r.cover_image_url || ""));
+  }
   for (const [slug, file] of Object.entries(LEGACY_BLOG_COVERS)) {
+    if (BLOG_SLUG_REDIRECTS[slug]) continue;
     const existing = await getMedia("blog-cover", slug);
+    const curCover = v1BlogCoverBySlug.get(slug) || "";
+    const parsedBlogCover = parseMediaUrl(curCover);
+    if (
+      !existing &&
+      parsedBlogCover &&
+      parsedBlogCover.kind === "blog-cover" &&
+      parsedBlogCover.ownerKey !== slug &&
+      (await getMedia("blog-cover", parsedBlogCover.ownerKey))
+    ) {
+      continue;
+    }
     let url = mediaUrl("blog-cover", slug);
     if (!existing) {
       const b64 = await loadPublicAssetAsBase64(`/blog/${file}`);
@@ -505,6 +546,15 @@ export async function runCoversAndBlogsBackfill(): Promise<{
   }
   for (const slug of LEGACY_LOGOS) {
     const existing = await getMedia("logo", slug);
+    const agency = agencyByKey.get(slug);
+    const agencyLogoUrl = String(agency?.logo_url || "");
+    const agencyParsed = parseMediaUrl(agencyLogoUrl);
+    let hasActiveCustomLogo = false;
+    if (!existing && agencyParsed && agencyParsed.kind === "logo" && agencyParsed.ownerKey !== slug) {
+      hasActiveCustomLogo = Boolean(await getMedia("logo", agencyParsed.ownerKey));
+    }
+    if (hasActiveCustomLogo) continue;
+
     let url = mediaUrl("logo", slug);
     if (!existing) {
       const b64 = await loadPublicAssetAsBase64(`/agencies/${slug}.svg`);
@@ -516,8 +566,7 @@ export async function runCoversAndBlogsBackfill(): Promise<{
       });
       counts.logos++;
     }
-    const agency = agencyByKey.get(slug);
-    if (agency && !String(agency.logo_url || "").includes("/api/v1/media/")) {
+    if (agency && !agencyLogoUrl.includes("/api/v1/media/")) {
       await client
         .execute({
           sql: "UPDATE agencies SET logo_url = ? WHERE id = ?",
@@ -527,7 +576,7 @@ export async function runCoversAndBlogsBackfill(): Promise<{
     }
   }
 
-  // 2. Backfill ALL 15 job covers -> media_assets + alerts.cover_image_url (empty or legacy /jobs/ only)
+  // 2. Backfill job covers -> media_assets + alerts.cover_image_url (empty or legacy /jobs/ only)
   const alertRows = await client
     .execute("SELECT id, cover_image_url FROM alerts")
     .catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
@@ -538,7 +587,18 @@ export async function runCoversAndBlogsBackfill(): Promise<{
     alertByRef.set(formatRef(id), { id, coverUrl: String(row.cover_image_url || "") });
   }
   for (const [ref, entry] of Object.entries(JOB_COVER_ENTRIES)) {
+    const targetAlert = alertByRef.get(ref);
     const existing = await getMedia("job-cover", ref);
+    const alertParsed = parseMediaUrl(targetAlert?.coverUrl);
+    if (
+      !existing &&
+      alertParsed &&
+      alertParsed.kind === "job-cover" &&
+      alertParsed.ownerKey !== ref &&
+      (await getMedia("job-cover", alertParsed.ownerKey))
+    ) {
+      continue; // Existing alert already has an active /api/v1/media/ cover; do not create unused duplicate
+    }
     let url = mediaUrl("job-cover", ref);
     let coverAvailable = Boolean(existing);
     if (!existing) {
@@ -553,7 +613,6 @@ export async function runCoversAndBlogsBackfill(): Promise<{
         coverAvailable = true;
       }
     }
-    const targetAlert = alertByRef.get(ref);
     if (
       coverAvailable &&
       targetAlert &&
@@ -568,12 +627,13 @@ export async function runCoversAndBlogsBackfill(): Promise<{
     }
   }
 
-  // 3. Backfill ALL 22 static blog posts (insert missing only; fill empty meta_description only)
+  // 3. Backfill canonical static blog posts (insert missing only, deduped by slug & normalized title)
   for (const post of staticBlogPosts) {
+    const canonicalSlug = BLOG_SLUG_REDIRECTS[post.slug] ?? post.slug;
     const existing = await client
       .execute({
-        sql: "SELECT id, meta_description FROM blog_posts WHERE slug = ? LIMIT 1",
-        args: [post.slug],
+        sql: "SELECT id, meta_description FROM blog_posts WHERE slug = ? OR LOWER(TRIM(title)) = LOWER(TRIM(?)) LIMIT 1",
+        args: [canonicalSlug, post.title],
       })
       .catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
     const fallbackMeta = (post.meta_description || post.excerpt || post.title || "").trim();
@@ -605,7 +665,7 @@ export async function runCoversAndBlogsBackfill(): Promise<{
               ON CONFLICT(slug) DO NOTHING`,
         args: [
           post.title,
-          post.slug,
+          canonicalSlug,
           post.excerpt || "",
           post.category || "recruitment",
           post.author || "Shamsuddeen Yusuf",
@@ -625,11 +685,29 @@ export async function runCoversAndBlogsBackfill(): Promise<{
       .catch(() => undefined);
   }
 
-  // 4. Backfill canonical blog covers (24 unique files) -> media_assets + blog_posts.cover_image_url
-  const canonicalUrlByFile = new Map<string, string>();
+  // 4. Backfill canonical blog covers -> media_assets + blog_posts.cover_image_url (skip aliases & custom /api/v1/media/)
+  const blogCoverRows = await client
+    .execute("SELECT slug, cover_image_url FROM blog_posts")
+    .catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
+  const blogCoverBySlug = new Map<string, string>();
+  for (const row of blogCoverRows.rows as Array<Record<string, unknown>>) {
+    const s = String(row.slug || "").trim();
+    if (s) blogCoverBySlug.set(s, String(row.cover_image_url || ""));
+  }
   for (const [slug, entry] of Object.entries(BLOG_COVER_ENTRIES)) {
     if (BLOG_SLUG_REDIRECTS[slug]) continue; // store canonical asset once cleanly
     const existing = await getMedia("blog-cover", slug);
+    const currentPostCover = blogCoverBySlug.get(slug) || "";
+    const postParsed = parseMediaUrl(currentPostCover);
+    if (
+      !existing &&
+      postParsed &&
+      postParsed.kind === "blog-cover" &&
+      postParsed.ownerKey !== slug &&
+      (await getMedia("blog-cover", postParsed.ownerKey))
+    ) {
+      continue; // Canonical blog post already has an active /api/v1/media/ cover; do not create unused duplicate
+    }
     let url = mediaUrl("blog-cover", slug);
     let coverAvailable = Boolean(existing);
     if (!existing) {
@@ -645,23 +723,10 @@ export async function runCoversAndBlogsBackfill(): Promise<{
       }
     }
     if (coverAvailable) {
-      canonicalUrlByFile.set(entry.file, url);
       await client
         .execute({
           sql: "UPDATE blog_posts SET cover_image_url = ? WHERE slug = ? AND (cover_image_url IS NULL OR cover_image_url = '' OR cover_image_url LIKE '/blog/%')",
           args: [url, slug],
-        })
-        .catch(() => undefined);
-    }
-  }
-  for (const [aliasSlug, targetSlug] of Object.entries(BLOG_SLUG_REDIRECTS)) {
-    const file = BLOG_COVER_ENTRIES[aliasSlug]?.file || BLOG_COVER_ENTRIES[targetSlug]?.file;
-    const url = file ? canonicalUrlByFile.get(file) : undefined;
-    if (url) {
-      await client
-        .execute({
-          sql: "UPDATE blog_posts SET cover_image_url = ? WHERE slug = ? AND (cover_image_url IS NULL OR cover_image_url = '' OR cover_image_url LIKE '/blog/%')",
-          args: [url, aliasSlug],
         })
         .catch(() => undefined);
     }
