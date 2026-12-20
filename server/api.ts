@@ -1838,8 +1838,8 @@ async function ensureInstitutionsSeededOnce(): Promise<void> {
 
 async function ensureNyscAgency() {
   await client.execute({
-    sql: `INSERT INTO agencies (name, acronym, slug, official_domains, logo_url, category, is_active, description, vetted_score, subscriber_count, total_alerts_sent, avg_confidence_score, false_positives, scam_domains_blocked)
-      VALUES (?, ?, ?, ?, ?, ?, 1, ?, 100, 0, 0, 90, 0, 0)
+    sql: `INSERT INTO agencies (name, acronym, slug, official_domains, logo_url, category, is_active, description, vetted_score, subscriber_count, total_alerts_sent, avg_confidence_score, false_positives, scam_domains_blocked, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, 1, ?, 100, 0, 0, 90, 0, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
       ON CONFLICT(slug) DO UPDATE SET official_domains = excluded.official_domains,
         logo_url = CASE WHEN agencies.logo_url IS NULL OR agencies.logo_url = '' THEN excluded.logo_url ELSE agencies.logo_url END,
         description = CASE WHEN agencies.description IS NULL OR agencies.description = '' THEN excluded.description ELSE agencies.description END,
