@@ -7,6 +7,7 @@ export interface SeoHeadProps {
   canonicalUrl?: string;
   ogType?: string;
   ogImage?: string;
+  preloadImage?: string;
   jsonLd?: Record<string, any> | Array<Record<string, any>>;
   noindex?: boolean;
   /** Keep following links while noindex (duplicate listing pages). */
@@ -73,6 +74,7 @@ export function SeoHead({
   canonicalUrl,
   ogType = "website",
   ogImage = DEFAULT_OG_IMAGE,
+  preloadImage,
   jsonLd,
   noindex = false,
   noindexFollow = false,
@@ -115,6 +117,7 @@ export function SeoHead({
       <meta name="twitter:description" content={cleanDescription} />
       <meta name="twitter:image" content={resolvedOgImage} />
       <link rel="canonical" href={fullCanonical} />
+      {preloadImage && <link rel="preload" as="image" href={preloadImage} fetchPriority="high" />}
       {schemas.map((schema, i) => (
         <script
           key={i}

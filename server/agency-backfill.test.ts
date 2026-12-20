@@ -119,8 +119,8 @@ describe("Phase 2 Gate 2: Agency Profiles & Logo Appearance Hints Backfill", () 
     expect(first.descriptionsUpdated).toBe(profileCount);
     // 3 canonical dark-chip slugs: nscdc, fmoe, nuc (nscdc-custom has non-library upload URL so stays 0)
     expect(first.darkChipUpdated).toBe(3);
-    // 3 canonical wide slugs: wfp, fpe, aun
-    expect(first.wideUpdated).toBe(3);
+    // 4 canonical wide slugs: wfp, fpe, aun, kaduna-subeb
+    expect(first.wideUpdated).toBe(4);
 
     // Every single entry in AGENCY_PROFILE_ENTRIES must now match DB description verbatim
     for (const [key, expectedDesc] of entries) {
@@ -154,7 +154,7 @@ describe("Phase 2 Gate 2: Agency Profiles & Logo Appearance Hints Backfill", () 
       expect(Number(r.rows[0]?.logo_needs_dark_chip)).toBe(1);
       expect(Number(r.rows[0]?.logo_is_wide)).toBe(0);
     }
-    for (const wideSlug of ["wfp", "fpe", "aun"]) {
+    for (const wideSlug of ["wfp", "fpe", "aun", "kaduna-subeb"]) {
       const r = await client.execute({
         sql: "SELECT logo_needs_dark_chip, logo_is_wide FROM agencies WHERE slug = ? LIMIT 1",
         args: [wideSlug],

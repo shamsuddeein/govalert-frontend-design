@@ -57,6 +57,9 @@ const LOCAL_LOGO_SLUGS = new Set([
   "icpc",
   "inec",
   "jamb",
+  // Kaduna SUBEB — official logo from portal.subeb.kdsg.gov.ng
+  // assets/images/kadsubeb-logo.png (wide wordmark).
+  "kaduna-subeb",
   "naf",
   "nafdac",
   "navy",
@@ -109,7 +112,7 @@ const DARK_CHIP_SLUGS = new Set(["nscdc", "fmoe", "nuc"]);
 // (1.45x height) they render only a few pixels tall and illegible
 // (FPE is 192x23, ~8.3:1; WFP and AUN are wide banners too).
 // AgencyLogo gives these a much wider tile so the mark stays readable.
-const WIDE_LOGO_SLUGS = new Set(["wfp", "fpe", "aun"]);
+const WIDE_LOGO_SLUGS = new Set(["wfp", "fpe", "aun", "kaduna-subeb"]);
 
 // Legacy/alternate acronym aliases that map to a genuine logo in the
 // central library so older acronyms (e.g. FIRS -> NRS) never fall back

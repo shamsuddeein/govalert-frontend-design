@@ -949,6 +949,7 @@ export async function runAgencyProfilesAndHintsBackfill(
 }
 
 export const BACKFILL_V4_STATUS_HUBS_MARKER = "admin-system-v4-agency-status-hubs";
+export const BACKFILL_V5_LOGO_COVER_MARKER = "admin-system-v5-logo-cover-fill";
 
 const SEEDED_HUB_AGENCIES = [
   {
@@ -964,6 +965,8 @@ const SEEDED_HUB_AGENCIES = [
     portalUrl: "https://portal.subeb.kdsg.gov.ng",
     portalLocationState: "Kaduna",
     vettedScore: 95,
+    logoUrl: "/agencies/kaduna-subeb.svg",
+    logoIsWide: true,
   },
 ] as const;
 
@@ -1061,6 +1064,14 @@ export async function runStatusHubsBackfill(
           seedAgency.description,
           1,
         ];
+        if (agencyCols.has("logo_url")) {
+          cols.push("logo_url");
+          args.push(seedAgency.logoUrl);
+        }
+        if (agencyCols.has("logo_is_wide")) {
+          cols.push("logo_is_wide");
+          args.push(seedAgency.logoIsWide ? 1 : 0);
+        }
         if (agencyCols.has("vetted_score")) {
           cols.push("vetted_score");
           args.push(seedAgency.vettedScore);
@@ -1111,6 +1122,20 @@ export async function runStatusHubsBackfill(
         seededAgencyId = lookupRes.rows[0]
           ? Number((lookupRes.rows[0] as { id?: unknown }).id)
           : null;
+      }
+
+      if (seededAgencyId != null && agencyCols.has("logo_url")) {
+        // Fill only an empty logo (never overwrite an Admin upload) and
+        // mark the wide wordmark so it renders readable.
+        const wideSet = agencyCols.has("logo_is_wide")
+          ? ", logo_is_wide = 1"
+          : "";
+        await dbClient
+          .execute({
+            sql: `UPDATE agencies SET logo_url = ?${wideSet} WHERE id = ? AND (logo_url IS NULL OR TRIM(logo_url) = '')`,
+            args: [seedAgency.logoUrl, seededAgencyId],
+          })
+          .catch(() => undefined);
       }
 
       if (hasPortalsTable && seededAgencyId != null) {
@@ -1195,6 +1220,14 @@ export async function runStatusHubsBackfill(
           args: [matchedAgencyId, existing.id],
         });
         agenciesLinked++;
+      }
+      if (hub.coverImage) {
+        await dbClient
+          .execute({
+            sql: "UPDATE agency_status_hubs SET cover_image = ?, cover_alt = COALESCE(NULLIF(TRIM(cover_alt), ''), ?) WHERE id = ? AND (cover_image IS NULL OR TRIM(cover_image) = '')",
+            args: [hub.coverImage, hub.coverAlt ?? null, existing.id],
+          })
+          .catch(() => undefined);
       }
       continue;
     }
@@ -1332,13 +1365,29 @@ export function ensureContentMigrated(_origin?: string): Promise<{ migrated: boo
         v4Ran = true;
       }
 
+      const v5Done = await client.execute({
+        sql: "SELECT name FROM content_migrations WHERE name = ? LIMIT 1",
+        args: [BACKFILL_V5_LOGO_COVER_MARKER],
+      }).catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
+      let v5Ran = false;
+      if (v5Done.rows.length === 0) {
+        // Idempotent empty-only fill: Kaduna SUBEB official logo and
+        // status-hub covers (e.g. INEC) added after the v4 backfill.
+        const v5Counts = await runStatusHubsBackfill();
+        await client.execute({
+          sql: "INSERT INTO content_migrations (name, detail, applied_at) VALUES (?, ?, ?) ON CONFLICT(name) DO NOTHING",
+          args: [BACKFILL_V5_LOGO_COVER_MARKER, JSON.stringify(v5Counts), nowIso()],
+        });
+        v5Ran = true;
+      }
+
       if (migrated || v2Ran || !(await mediaStorage.isReconciled())) {
         await mediaStorage.reconcileUsages();
       }
       if (migrated) {
         await redirectManager.ensureLegacySeeded("system:content-migration").catch(() => undefined);
       }
-      return { migrated: migrated || v2Ran || v3Ran || v4Ran, detail };
+      return { migrated: migrated || v2Ran || v3Ran || v4Ran || v5Ran, detail };
     })().catch((err) => {
       // Never let a migration failure take the site down; the legacy
       // code fallbacks keep serving, and the next request retries.
