@@ -10,8 +10,8 @@ import { safeScrollBehavior } from "../lib/motion";
 import { AgencyLogo } from "../components/AgencyLogo";
 import { SeoHead } from "../components/SeoHead";
 import { jobSlug } from "../lib/jobSlug";
-import { blogPosts, type BlogPost } from "../lib/blogData";
-import { BLOG_SLUG_REDIRECTS } from "../lib/permanent-redirects";
+import type { BlogPost } from "../lib/blogData";
+import { BLOG_SLUG_REDIRECTS } from "../lib/blogSlugRedirects";
 import { SITE_SELF_DESCRIPTION } from "../lib/siteCopy";
 import {
   JobCardSkeleton,
@@ -46,25 +46,24 @@ function mapGuideRecords(results: Array<Record<string, unknown>>): BlogPost[] {
     const slug = BLOG_SLUG_REDIRECTS[rawSlug] ?? rawSlug;
     if (!slug || seen.has(slug)) continue;
     seen.add(slug);
-    const fb = blogPosts.find((p) => p.slug === slug);
     const isTech =
       slug === "free-ai-course-dubai-s-one-million-prompters-is-open-certificate-included" ||
-      String(raw.category || fb?.category || "").toLowerCase().includes("tech");
+      String(raw.category  || "").toLowerCase().includes("tech");
     out.push({
       id: typeof raw.id === "number" ? raw.id : undefined,
       slug,
-      title: String(raw.title || fb?.title || slug),
-      excerpt: String(raw.excerpt || fb?.excerpt || ""),
-      meta_description: String(raw.metaDescription || raw.meta_description || fb?.meta_description || "") || undefined,
-      author: String(raw.author || fb?.author || "Shamsuddeen Yusuf"),
-      category: String(raw.category || fb?.category || (isTech ? "tech" : "recruitment")),
+      title: String(raw.title  || slug),
+      excerpt: String(raw.excerpt  || ""),
+      meta_description: String(raw.metaDescription || raw.meta_description  || "") || undefined,
+      author: String(raw.author  || "Shamsuddeen Yusuf"),
+      category: String(raw.category  || (isTech ? "tech" : "recruitment")),
       category_display:
         typeof raw.category_display === "string"
           ? raw.category_display
           : isTech
             ? "Tech Guides"
             : "Recruitment Guides",
-      content: String(raw.body || raw.content || fb?.content || ""),
+      content: String(raw.body || raw.content  || ""),
     });
   }
   return out;
@@ -475,8 +474,8 @@ function LatestJobs({
 }
 
 /** Clean Apple-style hairline guide rows (no 3-card AI feature row). */
-function GuidesSection({ guides = blogPosts }: { guides?: BlogPost[] }) {
-  const pool = guides.length > 0 ? guides : blogPosts;
+function GuidesSection({ guides = [] }: { guides?: BlogPost[] }) {
+  const pool = guides;
   const preferred = FEATURED_GUIDE_SLUGS.map((slug) => pool.find((p) => p.slug === slug)).filter(
     (p): p is BlogPost => Boolean(p),
   );
@@ -595,7 +594,7 @@ function FreeNotice() {
 export function Index() {
   const { initialJobs, initialGuides } = Route.useLoaderData();
   const [jobs, setJobs] = useState<Job[]>(initialJobs ?? []);
-  const [guides, setGuides] = useState<BlogPost[]>(initialGuides ?? blogPosts);
+  const [guides, setGuides] = useState<BlogPost[]>(initialGuides ?? []);
   const [loading, setLoading] = useState(initialJobs === null);
   const [error, setError] = useState<string | null>(null);
 

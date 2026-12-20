@@ -10,7 +10,7 @@ import { BackButton } from "../components/BackButton";
 import { BlogCover } from "../components/BlogCover";
 import { blogCoverUrl } from "../lib/blogCovers";
 import { fetchBlogListForSsr } from "../lib/ssr-data";
-import { BLOG_SLUG_REDIRECTS } from "../lib/permanent-redirects";
+import { BLOG_SLUG_REDIRECTS } from "../lib/blogSlugRedirects";
 
 const TECH_SLUG_OVERRIDES = new Set([
   "free-ai-course-dubai-s-one-million-prompters-is-open-certificate-included",
