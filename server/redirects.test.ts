@@ -23,7 +23,7 @@ describe("Redirect Manager (Gate 4)", () => {
     const seeds = getLegacyRedirectSeeds();
     const expectedCount =
       Object.keys(PATH_REDIRECTS).length + Object.keys(BLOG_SLUG_REDIRECTS).length;
-    expect(expectedCount).toBe(28);
+    expect(expectedCount).toBe(29);
     expect(seeds.length).toBe(expectedCount);
     expect(
       seeds.some((s) => isPlaceholderRedirectPath(s.sourcePath) || isPlaceholderRedirectPath(s.targetPath)),
@@ -54,7 +54,7 @@ describe("Redirect Manager (Gate 4)", () => {
     expect(second).toEqual({ seeded: false, inserted: 0, totalLegacy: expectedCount });
     expect(Number((await db.execute("SELECT COUNT(*) AS c FROM redirects")).rows[0].c)).toBe(expectedCount);
 
-    // Every single one of the 28 routes resolves identically from DB (including trailing slash + %24)
+    // Every single one of the 29 routes resolves identically from DB (including trailing slash + %24)
     for (const s of seeds) {
       const exact = await manager.resolveHttpRedirect(s.sourcePath);
       expect(exact?.targetPath).toBe(s.targetPath);
@@ -193,14 +193,14 @@ describe("Redirect Manager (Gate 4)", () => {
     expect(await manager.resolveHttpRedirect("/jobs/undefined")).toBeNull();
     expect(await manager.resolveHttpRedirect("/valid-custom-hub")).toMatchObject({ targetPath: "/agencies" });
 
-    // Backfill cleans all 6 placeholder rows, preserves custom valid rule, backfills 28 clean seeds, and writes clean marker
+    // Backfill cleans all 6 placeholder rows, preserves custom valid rule, backfills 29 clean seeds, and writes clean marker
     const seedRes = await manager.ensureLegacySeeded("cleanup-test");
     expect(seedRes.seeded).toBe(true);
-    expect(seedRes.totalLegacy).toBe(28);
+    expect(seedRes.totalLegacy).toBe(29);
 
     const listing = await manager.listRedirects();
-    expect(listing.total).toBe(29); // 28 clean seeds + 1 valid custom rule
-    expect(listing.legacyCount).toBe(28);
+    expect(listing.total).toBe(30); // 29 clean seeds + 1 valid custom rule
+    expect(listing.legacyCount).toBe(29);
     for (const junkSource of [
       "/agencies/$agencyShort",
       "/agencies/%24agencyShort",

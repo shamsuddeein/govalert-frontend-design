@@ -43,4 +43,7 @@ export const PATH_REDIRECTS: Record<string, string> = {
   "/jobs/abia-state-college-of-education-technical-arochukwu-recruitment-2026-asceta": "/jobs/asceta-arochukwu-recruitment-2026-0036-ga",
   "/jobs/federal-polytechnic-ede-recruitment-2026": "/jobs/federal-polytechnic-ede-recruitment-2026-0035-ga",
   "/jobs/nigerian-breweries-plc-graduate-management-trainee-2026": "/jobs/nigerian-breweries-recruitment-2026-0039-ga",
+  // Stale truncated slug Search Console reported under "Page with
+  // redirect" (20 Dec 2026) that now 404s. Same WFP Nutritionist role.
+  "/jobs/nutritionist-world-food-programme-wfp-nigeria-abuja-2026-00": "/jobs/wfp-recruitment-2026-nutritionist-nob-abuja-0061-ga",
 };
