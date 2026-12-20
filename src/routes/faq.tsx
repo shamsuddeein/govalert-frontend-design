@@ -8,11 +8,11 @@ import { linkifyText } from "../components/linkifyText";
 import { SITE_SELF_DESCRIPTION } from "../lib/siteCopy";
 import { fetchCmsPageForSsr } from "../lib/ssr-data";
 import {
-  DEFAULT_FAQ_PAGE,
   isSafeCmsLinkUrl,
-  mergeCmsPageWithFallback,
+  mergeCmsRecordWithBase,
   type CmsFaqContent,
-} from "../lib/cmsDefaults";
+} from "../lib/cmsTypes";
+import { DEFAULT_FAQ_PAGE } from "../lib/cms/faqDefault";
 
 export const Route = createFileRoute("/faq")({
   loader: async () => {
@@ -75,7 +75,7 @@ const faqList: FaqItem[] = [
 
 function FaqPage() {
   const { rawCms } = Route.useLoaderData();
-  const cmsPage = mergeCmsPageWithFallback<CmsFaqContent>("faq", rawCms) ?? DEFAULT_FAQ_PAGE;
+  const cmsPage = mergeCmsRecordWithBase<CmsFaqContent>(DEFAULT_FAQ_PAGE, "faq", rawCms) ?? DEFAULT_FAQ_PAGE;
   const activeFaqs = useMemo(
     () => (Array.isArray(cmsPage.content.faqs) && cmsPage.content.faqs.length > 0 ? cmsPage.content.faqs : faqList),
     [cmsPage.content.faqs],

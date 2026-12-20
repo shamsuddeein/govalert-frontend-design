@@ -5,11 +5,11 @@ import { BackButton } from "../components/BackButton";
 import { StatusBadge } from "../components/jobs/JobShared";
 import { fetchCmsPageForSsr } from "../lib/ssr-data";
 import {
-  DEFAULT_VERIFICATION_PAGE,
   isSafeCmsLinkUrl,
-  mergeCmsPageWithFallback,
+  mergeCmsRecordWithBase,
   type CmsVerificationContent,
-} from "../lib/cmsDefaults";
+} from "../lib/cmsTypes";
+import { DEFAULT_VERIFICATION_PAGE } from "../lib/cms/verificationDefault";
 
 export const Route = createFileRoute("/verification/")({
   loader: async () => {
@@ -22,7 +22,7 @@ export const Route = createFileRoute("/verification/")({
 function VerificationPage() {
   const { rawCms } = Route.useLoaderData();
   const cmsPage =
-    mergeCmsPageWithFallback<CmsVerificationContent>("verification", rawCms) ??
+    mergeCmsRecordWithBase<CmsVerificationContent>(DEFAULT_VERIFICATION_PAGE, "verification", rawCms) ??
     DEFAULT_VERIFICATION_PAGE;
   const checks =
     Array.isArray(cmsPage.content.applicantChecks) && cmsPage.content.applicantChecks.length > 0

@@ -4,11 +4,11 @@ import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 import { fetchCmsPageForSsr } from "../lib/ssr-data";
 import {
-  DEFAULT_TELEGRAM_PAGE,
   isSafeCmsLinkUrl,
-  mergeCmsPageWithFallback,
+  mergeCmsRecordWithBase,
   type CmsTelegramContent,
-} from "../lib/cmsDefaults";
+} from "../lib/cmsTypes";
+import { DEFAULT_TELEGRAM_PAGE } from "../lib/cms/telegramDefault";
 
 export const Route = createFileRoute("/telegram")({
   loader: async () => {
@@ -21,7 +21,8 @@ export const Route = createFileRoute("/telegram")({
 function TelegramVerificationPage() {
   const { rawCms } = Route.useLoaderData();
   const cmsPage =
-    mergeCmsPageWithFallback<CmsTelegramContent>("telegram", rawCms) ?? DEFAULT_TELEGRAM_PAGE;
+    mergeCmsRecordWithBase<CmsTelegramContent>(DEFAULT_TELEGRAM_PAGE, "telegram", rawCms) ??
+    DEFAULT_TELEGRAM_PAGE;
   const channelUrl = isSafeCmsLinkUrl(cmsPage.content.channelUrl, true)
     ? cmsPage.content.channelUrl
     : "https://t.me/RecruitmentAlertch";

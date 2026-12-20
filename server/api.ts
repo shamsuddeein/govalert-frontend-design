@@ -1261,8 +1261,13 @@ function normalizeAndValidateCmsPageInput(
     body.route_path !== undefined
       ? String(body.route_path || "").trim()
       : String(existing?.route_path || (pageType === "navigation" ? "/" : `/${pageKey}`));
-  if (!routePath.startsWith("/") || routePath.startsWith("//") || /[\s<>"]/.test(routePath)) {
-    return { ok: false, error: "route_path must be a safe internal '/' path." };
+  if (
+    !routePath.startsWith("/") ||
+    routePath.startsWith("//") ||
+    routePath.includes("\\") ||
+    /[\\\s\r\n<>"]/.test(routePath)
+  ) {
+    return { ok: false, error: "route_path must be a safe internal '/' path without backslashes." };
   }
 
   const headline =

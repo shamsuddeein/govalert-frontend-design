@@ -1275,8 +1275,13 @@ export async function restoreContentVersion(
     if (!pageKey || !/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/.test(pageKey)) {
       gateFailures.push("CMS page_key is invalid.");
     }
-    if (!routePath.startsWith("/") || routePath.startsWith("//") || /[\s<>"]/.test(routePath)) {
-      gateFailures.push("CMS route_path must be a safe internal '/' path.");
+    if (
+      !routePath.startsWith("/") ||
+      routePath.startsWith("//") ||
+      routePath.includes("\\") ||
+      /[\\\s\r\n<>"]/.test(routePath)
+    ) {
+      gateFailures.push("CMS route_path must be a safe internal '/' path without backslashes.");
     }
     if (!headline) {
       gateFailures.push("CMS headline is required.");

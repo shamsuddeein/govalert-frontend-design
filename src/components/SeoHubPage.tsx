@@ -12,11 +12,13 @@ import { isJobClosed } from "../lib/formatDate";
 import { jobSlug } from "../lib/jobSlug";
 import { matchesSeoHub, type SeoHubKind } from "../lib/seoHubs";
 import {
+  mergeCmsRecordWithBase,
+  type CmsSeoHubContent,
+} from "../lib/cmsTypes";
+import {
   DEFAULT_HEALTHCARE_HUB_PAGE,
   DEFAULT_UNIVERSITY_HUB_PAGE,
-  mergeCmsPageWithFallback,
-  type CmsSeoHubContent,
-} from "../lib/cmsDefaults";
+} from "../lib/cms/hubsDefaults";
 
 const HUB_COPY = {
   university: {
@@ -71,7 +73,8 @@ export function SeoHubPage({
   const defaultCopy = HUB_COPY[kind];
   const pageKey = kind === "university" ? "university-jobs" : "healthcare-jobs";
   const defaultRecord = kind === "university" ? DEFAULT_UNIVERSITY_HUB_PAGE : DEFAULT_HEALTHCARE_HUB_PAGE;
-  const cmsPage = mergeCmsPageWithFallback<CmsSeoHubContent>(pageKey, rawCms) ?? defaultRecord;
+  const cmsPage =
+    mergeCmsRecordWithBase<CmsSeoHubContent>(defaultRecord, pageKey, rawCms) ?? defaultRecord;
   const copy = {
     path: defaultCopy.path,
     eyebrow: cmsPage.eyebrow || defaultCopy.eyebrow,

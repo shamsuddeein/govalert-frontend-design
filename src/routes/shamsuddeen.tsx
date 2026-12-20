@@ -5,11 +5,11 @@ import { BackButton } from "../components/BackButton";
 import { Mail, Github, Linkedin, Instagram } from "lucide-react";
 import { fetchCmsPageForSsr } from "../lib/ssr-data";
 import {
-  DEFAULT_FOUNDER_PAGE,
   isSafeCmsLinkUrl,
-  mergeCmsPageWithFallback,
+  mergeCmsRecordWithBase,
   type CmsFounderContent,
-} from "../lib/cmsDefaults";
+} from "../lib/cmsTypes";
+import { DEFAULT_FOUNDER_PAGE } from "../lib/cms/founderDefault";
 
 export const Route = createFileRoute("/shamsuddeen")({
   loader: async () => {
@@ -22,7 +22,8 @@ export const Route = createFileRoute("/shamsuddeen")({
 function ShamsuddeenProfilePage() {
   const { rawCms } = Route.useLoaderData();
   const cmsPage =
-    mergeCmsPageWithFallback<CmsFounderContent>("shamsuddeen", rawCms) ?? DEFAULT_FOUNDER_PAGE;
+    mergeCmsRecordWithBase<CmsFounderContent>(DEFAULT_FOUNDER_PAGE, "shamsuddeen", rawCms) ??
+    DEFAULT_FOUNDER_PAGE;
   const paragraphs =
     Array.isArray(cmsPage.content.paragraphs) && cmsPage.content.paragraphs.length > 0
       ? cmsPage.content.paragraphs

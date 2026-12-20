@@ -26,7 +26,7 @@ import {
 } from "../components/admin/AdminTableWrapper";
 import { ContentHistoryModal } from "../components/admin/ContentHistoryModal";
 import { cn } from "../lib/utils";
-import type { CmsFaqItem, CmsFooterColumn, CmsLinkItem } from "../lib/cmsDefaults";
+import type { CmsFaqItem, CmsFooterColumn, CmsLinkItem } from "../lib/cmsTypes";
 
 export const Route = createFileRoute("/admin/cms")({
   component: AdminCmsComponent,

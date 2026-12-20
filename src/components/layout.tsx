@@ -2,13 +2,13 @@ import { useState, useEffect, useRef } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { isAuthenticated, api } from "../lib/api";
 import {
-  DEFAULT_SITE_CHROME,
   isSafeCmsLinkUrl,
   sanitizeCmsLinkList,
   type CmsFooterColumn,
   type CmsLinkItem,
   type CmsSiteChromeContent,
-} from "../lib/cmsDefaults";
+} from "../lib/cmsTypes";
+import { DEFAULT_SITE_CHROME } from "../lib/siteChromeDefaults";
 
 export const THEME_CHANGE_EVENT = "recruitmentalert-theme-change";
 

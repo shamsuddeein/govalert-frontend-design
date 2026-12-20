@@ -74,6 +74,9 @@ describe("Phase 2 Gate 4: CMS Pages, FAQ, Homepage, SEO Hubs & Navigation/Footer
     expect(isSafeCmsLinkUrl("javascript:alert(1)", true)).toBe(false);
     expect(isSafeCmsLinkUrl("data:text/html,<script>", true)).toBe(false);
     expect(isSafeCmsLinkUrl("//evil.example/phish", true)).toBe(false);
+    expect(isSafeCmsLinkUrl("/\\evil.example/phish", true)).toBe(false);
+    expect(isSafeCmsLinkUrl("\\\\evil.example/phish", true)).toBe(false);
+    expect(isSafeCmsLinkUrl("/jobs\\evil", false)).toBe(false);
     expect(getDefaultCmsPage("nonexistent-page")).toBeNull();
   });
 
@@ -222,6 +225,34 @@ describe("Phase 2 Gate 4: CMS Pages, FAQ, Homepage, SEO Hubs & Navigation/Footer
           targetVersion: 4,
           actor: "owner",
           reason: "Attempt unsafe restore",
+          mediaStorage: media,
+          requireCoverForPublish: false,
+          verifiedTrustThreshold: 70,
+        }),
+      ).rejects.toBeInstanceOf(ContentVersionError);
+
+      // Snapshot with backslash route_path must also fail closed on restore
+      await iso.dbClient.execute({
+        sql: `INSERT INTO content_versions (entity_type, entity_id, version, action, actor, snapshot_json)
+              VALUES ('cms_page', ?, 5, 'UPDATED', 'owner', ?)`,
+        args: [
+          aboutId,
+          JSON.stringify({
+            page_key: "about",
+            page_type: "page",
+            route_path: "/\\evil.example",
+            headline: "Broken",
+            content: {},
+          }),
+        ],
+      });
+      await expect(
+        restoreContentVersion(iso.dbClient, {
+          entityType: "cms_page",
+          entityId: aboutId,
+          targetVersion: 5,
+          actor: "owner",
+          reason: "Attempt backslash route_path restore",
           mediaStorage: media,
           requireCoverForPublish: false,
           verifiedTrustThreshold: 70,

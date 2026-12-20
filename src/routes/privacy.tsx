@@ -5,10 +5,10 @@ import { Nav, Footer } from "../components/layout";
 import { SITE_SELF_DESCRIPTION } from "../lib/siteCopy";
 import { fetchCmsPageForSsr } from "../lib/ssr-data";
 import {
-  DEFAULT_PRIVACY_PAGE,
-  mergeCmsPageWithFallback,
+  mergeCmsRecordWithBase,
   type CmsPrivacyContent,
-} from "../lib/cmsDefaults";
+} from "../lib/cmsTypes";
+import { DEFAULT_PRIVACY_PAGE } from "../lib/cms/legalDefaults";
 
 export const Route = createFileRoute("/privacy")({
   loader: async () => {
@@ -29,7 +29,8 @@ export function PrivacyPolicyPage({
   rawCms?: Record<string, unknown> | null;
 } = {}) {
   const cmsPage =
-    mergeCmsPageWithFallback<CmsPrivacyContent>("privacy", rawCms) ?? DEFAULT_PRIVACY_PAGE;
+    mergeCmsRecordWithBase<CmsPrivacyContent>(DEFAULT_PRIVACY_PAGE, "privacy", rawCms) ??
+    DEFAULT_PRIVACY_PAGE;
   const rows =
     Array.isArray(cmsPage.content.collectTableRows) && cmsPage.content.collectTableRows.length > 0
       ? cmsPage.content.collectTableRows

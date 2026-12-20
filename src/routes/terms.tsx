@@ -5,10 +5,10 @@ import { Nav, Footer } from "../components/layout";
 import { SITE_SELF_DESCRIPTION } from "../lib/siteCopy";
 import { fetchCmsPageForSsr } from "../lib/ssr-data";
 import {
-  DEFAULT_TERMS_PAGE,
-  mergeCmsPageWithFallback,
+  mergeCmsRecordWithBase,
   type CmsTermsContent,
-} from "../lib/cmsDefaults";
+} from "../lib/cmsTypes";
+import { DEFAULT_TERMS_PAGE } from "../lib/cms/legalDefaults";
 
 export const Route = createFileRoute("/terms")({
   loader: async () => {
@@ -28,7 +28,9 @@ export function TermsOfServicePage({
 }: {
   rawCms?: Record<string, unknown> | null;
 } = {}) {
-  const cmsPage = mergeCmsPageWithFallback<CmsTermsContent>("terms", rawCms) ?? DEFAULT_TERMS_PAGE;
+  const cmsPage =
+    mergeCmsRecordWithBase<CmsTermsContent>(DEFAULT_TERMS_PAGE, "terms", rawCms) ??
+    DEFAULT_TERMS_PAGE;
   const sections =
     Array.isArray(cmsPage.content.sections) && cmsPage.content.sections.length > 0
       ? cmsPage.content.sections

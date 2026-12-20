@@ -8,10 +8,10 @@ import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 import { fetchCmsPageForSsr } from "../lib/ssr-data";
 import {
-  DEFAULT_CONTACT_PAGE,
-  mergeCmsPageWithFallback,
+  mergeCmsRecordWithBase,
   type CmsContactContent,
-} from "../lib/cmsDefaults";
+} from "../lib/cmsTypes";
+import { DEFAULT_CONTACT_PAGE } from "../lib/cms/contactDefault";
 
 export const Route = createFileRoute("/contact")({
   loader: async () => {
@@ -39,7 +39,9 @@ const SUBJECT_PLACEHOLDERS: Record<string, string> = {
 
 function ContactPage() {
   const { rawCms } = Route.useLoaderData();
-  const cmsPage = mergeCmsPageWithFallback<CmsContactContent>("contact", rawCms) ?? DEFAULT_CONTACT_PAGE;
+  const cmsPage =
+    mergeCmsRecordWithBase<CmsContactContent>(DEFAULT_CONTACT_PAGE, "contact", rawCms) ??
+    DEFAULT_CONTACT_PAGE;
   const activeEmail = cmsPage.content.supportEmail || SUPPORT_EMAIL;
   const deptLabels = {
     ...DEPARTMENT_LABELS,

@@ -5,11 +5,11 @@ import { BackButton } from "../components/BackButton";
 import { SITE_SELF_DESCRIPTION } from "../lib/siteCopy";
 import { fetchCmsPageForSsr } from "../lib/ssr-data";
 import {
-  DEFAULT_ABOUT_PAGE,
   isSafeCmsLinkUrl,
-  mergeCmsPageWithFallback,
+  mergeCmsRecordWithBase,
   type CmsStandardPageContent,
-} from "../lib/cmsDefaults";
+} from "../lib/cmsTypes";
+import { DEFAULT_ABOUT_PAGE } from "../lib/cms/aboutDefault";
 
 export const Route = createFileRoute("/about")({
   loader: async () => {
@@ -21,7 +21,9 @@ export const Route = createFileRoute("/about")({
 
 function AboutPage() {
   const { rawCms } = Route.useLoaderData();
-  const cmsPage = mergeCmsPageWithFallback<CmsStandardPageContent>("about", rawCms) ?? DEFAULT_ABOUT_PAGE;
+  const cmsPage =
+    mergeCmsRecordWithBase<CmsStandardPageContent>(DEFAULT_ABOUT_PAGE, "about", rawCms) ??
+    DEFAULT_ABOUT_PAGE;
   const sections =
     Array.isArray(cmsPage.content.sections) && cmsPage.content.sections.length > 0
       ? cmsPage.content.sections

@@ -5,11 +5,11 @@ import { api, ApiJob, validateAndSanitizeJob } from "../lib/api";
 import { searchMatches } from "../lib/jobFilters";
 import { fetchJobsListForSsr, fetchBlogListForSsr, fetchCmsPageForSsr } from "../lib/ssr-data";
 import {
-  DEFAULT_HOME_PAGE,
   isSafeCmsLinkUrl,
-  mergeCmsPageWithFallback,
+  mergeCmsRecordWithBase,
   type CmsHomeContent,
-} from "../lib/cmsDefaults";
+} from "../lib/cmsTypes";
+import { DEFAULT_HOME_PAGE } from "../lib/cms/homeDefault";
 import { closingLabel, isJobClosed, daysLeftLabel , urgencyClass } from "../lib/formatDate";
 import { selectClosingSoonJobs } from "../lib/closingSoon";
 import { safeScrollBehavior } from "../lib/motion";
@@ -628,7 +628,7 @@ function FreeNotice({ cms }: { cms: CmsHomeContent }) {
 
 export function Index() {
   const { initialJobs, initialGuides, rawCms } = Route.useLoaderData();
-  const cmsPage = mergeCmsPageWithFallback<CmsHomeContent>("home", rawCms) ?? DEFAULT_HOME_PAGE;
+  const cmsPage = mergeCmsRecordWithBase<CmsHomeContent>(DEFAULT_HOME_PAGE, "home", rawCms) ?? DEFAULT_HOME_PAGE;
   const homeCms = cmsPage.content;
   const [jobs, setJobs] = useState<Job[]>(initialJobs ?? []);
   const [guides, setGuides] = useState<BlogPost[]>(initialGuides ?? blogPosts);

@@ -2283,6 +2283,24 @@ const badChromeNavPatch = await api(`/api/v1/admin/cms-pages/${chromeRecord?.id 
   }),
 });
 
+const backslashChromeNavPatch = await api(`/api/v1/admin/cms-pages/${chromeRecord?.id || 1}`, {
+  method: "PATCH",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    content: {
+      primaryLinks: [{ label: "Backslash Link", to: "/\\evil.example" }],
+    },
+  }),
+});
+
+const backslashRoutePathPatch = await api(`/api/v1/admin/cms-pages/${faqRecord?.id || 1}`, {
+  method: "PATCH",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    route_path: "/faq\\evil",
+  }),
+});
+
 const faqPatch1 = await api(`/api/v1/admin/cms-pages/${faqRecord?.id}`, {
   method: "PATCH",
   headers: { cookie: phaseBCookies, "content-type": "application/json" },
@@ -2338,6 +2356,8 @@ check(
   Array.isArray(cmsSiteConfigInitial.json?.site_chrome?.primaryLinks) &&
   cmCmsPatchBlocked.status === 403 &&
   badChromeNavPatch.status === 400 &&
+  backslashChromeNavPatch.status === 400 &&
+  backslashRoutePathPatch.status === 400 &&
   faqPatch1.status === 200 &&
   faqPatch2.status === 200 &&
   cmsFaqPublicAfterPatch.status === 200 &&
@@ -2347,7 +2367,7 @@ check(
   (cmsFaqVersionsRes.json?.count || 0) >= 2 &&
   cmsFaqRestoreRes.status === 200 &&
   cmsFaqPublicAfterRestore.json?.headline === "Frequently Asked Questions",
-  `list=${cmsListRes.status}:${cmsListRes.json?.count} cm=${cmCmsPatchBlocked.status} badNav=${badChromeNavPatch.status} pub=${cmsFaqPublicAfterPatch.json?.headline} vers=${cmsFaqVersionsRes.json?.count} restore=${cmsFaqRestoreRes.status} afterRestore=${cmsFaqPublicAfterRestore.json?.headline}`,
+  `list=${cmsListRes.status}:${cmsListRes.json?.count} cm=${cmCmsPatchBlocked.status} badNav=${badChromeNavPatch.status} bsNav=${backslashChromeNavPatch.status} bsRoute=${backslashRoutePathPatch.status} pub=${cmsFaqPublicAfterPatch.json?.headline} vers=${cmsFaqVersionsRes.json?.count} restore=${cmsFaqRestoreRes.status}`,
 );
 
 db.close();

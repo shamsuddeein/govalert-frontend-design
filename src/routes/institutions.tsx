@@ -10,11 +10,11 @@ import {
 import { trackEvent } from "../lib/analytics";
 import { fetchCmsPageForSsr } from "../lib/ssr-data";
 import {
-  DEFAULT_INSTITUTIONS_HUB_PAGE,
   isSafeCmsLinkUrl,
-  mergeCmsPageWithFallback,
+  mergeCmsRecordWithBase,
   type CmsSeoHubContent,
-} from "../lib/cmsDefaults";
+} from "../lib/cmsTypes";
+import { DEFAULT_INSTITUTIONS_HUB_PAGE } from "../lib/cms/hubsDefaults";
 
 export const Route = createFileRoute("/institutions")({
   loader: async () => {
@@ -52,7 +52,7 @@ interface PublicInstitutionsPayload {
 function InstitutionsDirectoryPage() {
   const { rawCms } = Route.useLoaderData();
   const cmsPage =
-    mergeCmsPageWithFallback<CmsSeoHubContent>("institutions", rawCms) ??
+    mergeCmsRecordWithBase<CmsSeoHubContent>(DEFAULT_INSTITUTIONS_HUB_PAGE, "institutions", rawCms) ??
     DEFAULT_INSTITUTIONS_HUB_PAGE;
   const nextSteps =
     Array.isArray(cmsPage.content.nextSteps) && cmsPage.content.nextSteps.length > 0
