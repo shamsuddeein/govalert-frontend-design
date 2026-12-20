@@ -658,17 +658,19 @@ export class RedirectManager {
         }))
         .filter((e) => !isPlaceholderRedirectPath(e.sourcePath) && !isPlaceholderRedirectPath(e.targetPath));
 
-      // If migration has NOT seeded yet AND table is still empty, serve static parity fallback safely
-      // without performing any write on GET. Once seeded (or once any DB rules exist), DB is authoritative.
-      const entries =
-        !seeded && dbEntries.length === 0
-          ? getLegacyRedirectSeeds().map((s) => ({
-              sourcePath: s.sourcePath,
-              targetPath: s.targetPath,
-              statusCode: s.statusCode,
-              redirectType: s.redirectType,
-            }))
-          : dbEntries;
+      // Merge static seeds under DB rules without writing on GET. DB wins
+      // on conflict, but a newly shipped static redirect must resolve
+      // immediately even when production was seeded with an older list.
+      const dbSources = new Set(dbEntries.map((e) => e.sourcePath));
+      const missingStatic = getLegacyRedirectSeeds()
+        .filter((s) => !dbSources.has(s.sourcePath))
+        .map((s) => ({
+          sourcePath: s.sourcePath,
+          targetPath: s.targetPath,
+          statusCode: s.statusCode,
+          redirectType: s.redirectType,
+        }));
+      const entries = [...dbEntries, ...missingStatic];
 
       this.activeCache = {
         loadedAt: Date.now(),

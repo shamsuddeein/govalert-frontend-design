@@ -70,6 +70,27 @@ describe("Redirect Manager (Gate 4)", () => {
     db.close();
   });
 
+  it("resolves newly shipped static redirects when production DB was seeded with an older list", async () => {
+    const db = await createMigratedDb();
+    const now = new Date().toISOString();
+    await db.execute({
+      sql: `INSERT INTO redirects (source_path, target_path, status_code, redirect_type, is_active, is_legacy_seed, notes, created_by, updated_by, created_at, updated_at)
+            VALUES (?, ?, 301, 'path', 1, 1, 'old seed', 'test', 'test', ?, ?)`,
+      args: ["/jobs/cdcfib-recruitment-2025", "/agencies/cdcfib", now, now],
+    });
+    await db.execute({
+      sql: "INSERT INTO content_migrations (name, detail, applied_at) VALUES (?, 'seeded:21/21', ?)",
+      args: [REDIRECTS_SEED_MARKER, now],
+    });
+    const manager = new RedirectManager(db);
+    const m = await manager.resolveHttpRedirect(
+      "/jobs/nnamdi-azikiwe-university-awka-recruitment-2026-unizik",
+    );
+    expect(m?.targetPath).toBe("/jobs/unizik-awka-recruitment-2026-0038-ga");
+    expect(m?.statusCode).toBe(301);
+    db.close();
+  });
+
   it("blocks external URLs, protocol-relative URLs, encoded open redirects, traversal, and protected routes", () => {
     const blockedTargets = [
       "https://evil.example/phish",
