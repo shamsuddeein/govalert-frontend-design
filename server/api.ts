@@ -1852,7 +1852,8 @@ async function ensureNyscAgency() {
     const existing = await client.execute({ sql: "SELECT id FROM portals WHERE agency_id = ? LIMIT 1", args: [agencyId] });
     if (!existing.rows.length) {
       await client.execute({
-        sql: "INSERT INTO portals (name, url, agency_id, is_active, status, health_status) VALUES (?, ?, ?, 1, 'online', 'online')",
+        sql: `INSERT INTO portals (name, url, agency_id, is_active, status, scrape_method, check_interval_minutes, last_checked_at, last_successful_check_at, last_change_detected_at, consecutive_failures, uptime_percentage, notes, created_at, updated_at, confidence, country, health_status, poll_interval, priority, response_time_ms, tags, location_state)
+          VALUES (?, ?, ?, 1, 'unknown', 'REQUESTS', 30, '', '', '', 0, 0, '', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0, 'NG', 'UNKNOWN', 30, 'MEDIUM', 0, '[]', 'Federal')`,
         args: ["National Youth Service Corps", "https://portal.nysc.org.ng/nysc/", agencyId],
       });
     }
