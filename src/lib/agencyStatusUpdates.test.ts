@@ -121,6 +121,21 @@ describe("getAgencyStatusUpdate", () => {
     expect(getAgencyStatusUpdate("nda")?.feeAnswer).not.toMatch(/^No\./);
   });
 
+  it("returns checked top-page agency status for OgunTEACh, MOUAU, ASCETA and FUEK", () => {
+    expect(getAgencyStatusUpdate("ogunteach")?.seoTitle).toContain("28 Dec");
+    expect(getAgencyStatusUpdate("ogunteach")?.applicationsOpen).toBe(true);
+    expect(getAgencyStatusUpdate("mouau")?.seoDescription).toContain("20 Jan 2027");
+    expect(getAgencyStatusUpdate("asceta")?.headline).toContain("closed 18 Dec 2026");
+    expect(getAgencyStatusUpdate("asceta")?.applicationsOpen).toBeFalsy();
+    expect(getAgencyStatusUpdate("fuek")?.summary).toContain("paper application only");
+    expect(getRelatedAgencyStatusLinks("unizik").map((l) => l.slug)).toEqual([
+      "mouau",
+      "fuek",
+      "ogunteach",
+      "asceta",
+    ]);
+  });
+
   it("links related checked status pages without self-links", () => {
     const links = getRelatedAgencyStatusLinks("cdcfib");
     expect(links.map((l) => l.slug)).toEqual(["nis", "nscdc", "ffs", "ncos"]);
