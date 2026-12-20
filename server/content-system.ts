@@ -1073,6 +1073,29 @@ export async function runStatusHubsBackfill(
           cols.push("updated_at");
           args.push(stamp);
         }
+        // Production agencies table has NOT NULL columns the code schema
+        // leaves nullable (e.g. logo_url). Fill any remaining NOT NULL
+        // column without a default so seeding cannot fail on schema drift.
+        for (const col of agencyColsRes.rows as Array<{
+          name?: unknown;
+          type?: unknown;
+          notnull?: unknown;
+          dflt_value?: unknown;
+          pk?: unknown;
+        }>) {
+          const colName = String(col.name || "");
+          if (
+            !colName ||
+            cols.includes(colName) ||
+            Number(col.pk || 0) > 0 ||
+            Number(col.notnull || 0) === 0 ||
+            col.dflt_value != null
+          ) {
+            continue;
+          }
+          cols.push(colName);
+          args.push(/INT|REAL|NUM/i.test(String(col.type || "")) ? 0 : "");
+        }
         const placeholders = cols.map(() => "?").join(", ");
         const insRes = await dbClient.execute({
           sql: `INSERT INTO agencies (${cols.join(", ")}) VALUES (${placeholders}) ON CONFLICT(slug) DO NOTHING`,
