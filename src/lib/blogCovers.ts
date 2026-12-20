@@ -30,6 +30,7 @@
 // are registered and map to the same cover file.
 
 const BLOG_COVERS: Record<string, { file: string; width: number; height: number }> = {
+  "ptdf-research-grant-2026-how-to-apply": { file: "ptdf-research-grant-2026-how-to-apply.svg", width: 1200, height: 600 },
   "cdcfib-final-list-appointment-letter-training-date": { file: "cdcfib-final-list-appointment-letter-training-date.svg", width: 1200, height: 600 },
 
   "nysc-portal-registration-mobilisation-guide": { file: "nysc-portal-registration-mobilisation-guide.svg", width: 1200, height: 600 },

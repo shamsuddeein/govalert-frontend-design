@@ -1,6 +1,6 @@
 import { searchMatches } from "./jobFilters";
 import { getAgencyProfileDescription } from "./agencyProfiles";
-import { blogPosts, type BlogPost } from "./blogData";
+import type { BlogPost } from "./blogData";
 
 // Unified site search (audit RA-002): one keyword covers open jobs
 // (searched through the jobs API), agency portal hubs, and guides.
@@ -91,7 +91,7 @@ export function searchAgencyHubs(
 
 export function searchGuides(
   query: string,
-  posts: BlogPost[] = blogPosts,
+  posts: BlogPost[] = [],
   limit = 8,
 ): GuideSearchResult[] {
   const q = query.trim();

@@ -1,10 +1,10 @@
 import { createFileRoute, Link, notFound, redirect } from "@tanstack/react-router";
 import { useState, useEffect, useMemo } from "react";
 import { Nav, Footer } from "../components/layout";
-import { blogPosts as fallbackPosts, BlogPost } from "../lib/blogData";
+import type { BlogPost } from "../lib/blogData";
 import { api } from "../lib/api";
 import { fetchBlogPostForSsr } from "../lib/ssr-data";
-import { BLOG_SLUG_REDIRECTS } from "../lib/permanent-redirects";
+import { BLOG_SLUG_REDIRECTS } from "../lib/blogSlugRedirects";
 import { formatBlogDate } from "../lib/formatDate";
 import { formatReadTime } from "../lib/readTime";
 import { SeoHead, toAbsoluteSiteUrl } from "../components/SeoHead";
@@ -34,7 +34,7 @@ export const Route = createFileRoute("/blog/$slug")({
     } catch {
       raw = null;
     }
-    const fb = fallbackPosts.find((p) => p.slug === params.slug);
+    const fb = raw?.title ? undefined : (await import("../lib/blogData")).blogPosts.find((p) => p.slug === params.slug);
     if (!raw || !raw.title) {
       if (!fb && !previewRequested) throw notFound();
       return { initialPost: null, previewRequested };
@@ -427,23 +427,27 @@ function renderMarkdownContent(content: string) {
 function BlogPostDetailPage() {
   const { slug } = Route.useParams();
   const { preview } = Route.useSearch();
-  const fallback = fallbackPosts.find((p) => p.slug === slug);
   const { initialPost, previewRequested } = Route.useLoaderData();
+  const [fallback, setFallback] = useState<BlogPost | undefined>(undefined);
   const isPreviewMode = preview === "1" || previewRequested;
   const [post, setPost] = useState<BlogPost | null>(isPreviewMode ? null : initialPost ?? fallback ?? null);
   const [loading, setLoading] = useState(isPreviewMode || !(initialPost ?? fallback));
   const [isDraftPreview, setIsDraftPreview] = useState(false);
-  const [allPosts, setAllPosts] = useState<BlogPost[]>(fallbackPosts);
+  const [allPosts, setAllPosts] = useState<BlogPost[]>([]);
 
   useEffect(() => {
     let cancelled = false;
-    const nextFallback = fallbackPosts.find((p) => p.slug === slug);
+    const nextFallback = fallback;
     setIsDraftPreview(false);
     setPost(isPreviewMode ? null : initialPost ?? nextFallback ?? null);
     setLoading(isPreviewMode || !(initialPost ?? nextFallback));
 
     async function loadData() {
       try {
+        if (!isPreviewMode && !initialPost && !nextFallback) {
+          const fb = (await import("../lib/blogData")).blogPosts.find((p) => p.slug === slug);
+          if (fb && !cancelled) { setFallback(fb); setPost(fb); }
+        }
         const shouldFetchDetail = isPreviewMode || !(initialPost || nextFallback);
         const [detailRes, listRes] = await Promise.all([
           // Static posts have no DB row unless backfilled or previewing a staff draft.
@@ -488,15 +492,14 @@ function BlogPostDetailPage() {
             const canonicalSlug = BLOG_SLUG_REDIRECTS[p.slug] ?? p.slug;
             if (!canonicalSlug || seenSlugs.has(canonicalSlug)) continue;
             seenSlugs.add(canonicalSlug);
-            const fbRow = fallbackPosts.find((s) => s.slug === canonicalSlug);
-            const contentText = p.body || p.content || fbRow?.content || "";
+            const contentText = p.body || p.content || "";
             mapped.push({
               id: p.id,
               slug: canonicalSlug,
               title: p.title,
               excerpt: p.excerpt || "",
               meta_description: p.meta_description || p.metaDescription,
-              date: formatBlogDate(p.publishedDate || p.published_date || p.createdAt || p.created_at, fbRow?.date ?? ""),
+              date: formatBlogDate(p.publishedDate || p.published_date || p.createdAt || p.created_at, ""),
               readTime: formatReadTime(contentText),
               author: p.author || "Shamsuddeen Yusuf",
               category: p.category || "recruitment",
@@ -528,7 +531,7 @@ function BlogPostDetailPage() {
       p.slug === "free-ai-course-dubai-s-one-million-prompters-is-open-certificate-included";
     const currentTokens = tokens(`${post.title} ${post.excerpt || ""} ${post.slug.replace(/-/g, " ")}`);
     const pool = new Map<string, BlogPost>();
-    for (const p of [...allPosts, ...fallbackPosts]) {
+    for (const p of allPosts) {
       if (p.slug && p.slug !== post.slug && !pool.has(p.slug)) pool.set(p.slug, p);
     }
     return Array.from(pool.values())

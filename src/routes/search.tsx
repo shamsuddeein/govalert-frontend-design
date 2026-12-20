@@ -14,8 +14,8 @@ import { fetchJobsListForSsr, fetchAgenciesListForSsr, fetchBlogListForSsr } fro
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 import { jobSlug } from "../lib/jobSlug";
-import { blogPosts, type BlogPost } from "../lib/blogData";
-import { BLOG_SLUG_REDIRECTS } from "../lib/permanent-redirects";
+import type { BlogPost } from "../lib/blogData";
+import { BLOG_SLUG_REDIRECTS } from "../lib/blogSlugRedirects";
 import { SITE_SELF_DESCRIPTION } from "../lib/siteCopy";
 import { searchAgencyHubs, searchGuides } from "../lib/siteSearch";
 
@@ -27,25 +27,24 @@ function mapSearchGuides(results: Array<Record<string, unknown>>): BlogPost[] {
     const slug = BLOG_SLUG_REDIRECTS[rawSlug] ?? rawSlug;
     if (!slug || seen.has(slug)) continue;
     seen.add(slug);
-    const fb = blogPosts.find((p) => p.slug === slug);
     const isTech =
       slug === "free-ai-course-dubai-s-one-million-prompters-is-open-certificate-included" ||
-      String(raw.category || fb?.category || "").toLowerCase().includes("tech");
+      String(raw.category  || "").toLowerCase().includes("tech");
     out.push({
       id: typeof raw.id === "number" ? raw.id : undefined,
       slug,
-      title: String(raw.title || fb?.title || slug),
-      excerpt: String(raw.excerpt || fb?.excerpt || ""),
-      meta_description: String(raw.metaDescription || raw.meta_description || fb?.meta_description || "") || undefined,
-      author: String(raw.author || fb?.author || "Shamsuddeen Yusuf"),
-      category: String(raw.category || fb?.category || (isTech ? "tech" : "recruitment")),
+      title: String(raw.title  || slug),
+      excerpt: String(raw.excerpt  || ""),
+      meta_description: String(raw.metaDescription || raw.meta_description  || "") || undefined,
+      author: String(raw.author  || "Shamsuddeen Yusuf"),
+      category: String(raw.category  || (isTech ? "tech" : "recruitment")),
       category_display:
         typeof raw.category_display === "string"
           ? raw.category_display
           : isTech
             ? "Tech Guides"
             : "Recruitment Guides",
-      content: String(raw.body || raw.content || fb?.content || ""),
+      content: String(raw.body || raw.content  || ""),
     });
   }
   return out;
@@ -174,7 +173,7 @@ function SearchPage() {
   const [agency, setAgency] = useState(searchParams.agency);
   const [sortBy, setSortBy] = useState<SortKey>(searchParams.sort);
   const [agenciesList, setAgenciesList] = useState<ApiAgency[]>(initialAgencies);
-  const [guidesList, setGuidesList] = useState<BlogPost[]>(initialGuides ?? blogPosts);
+  const [guidesList, setGuidesList] = useState<BlogPost[]>(initialGuides ?? []);
   const [showAdvanced, setShowAdvanced] = useState(false);
 
   const [results, setResults] = useState<Job[]>(initialJobs ?? []);
