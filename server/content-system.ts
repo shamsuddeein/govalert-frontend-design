@@ -708,6 +708,19 @@ export async function runCoversAndBlogsBackfill(): Promise<{
       .catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
     const fallbackMeta = (post.meta_description || post.excerpt || post.title || "").trim();
     if (existing.rows.length > 0) {
+      // One-time verified corrections (v6 marker): refresh EFCC/FRSC status
+      // pages in place, same slug, so live truth matches static data.
+      if (
+        canonicalSlug === "efcc-recruitment-shortlist-status-2026" ||
+        canonicalSlug === "frsc-recruitment-shortlist-training-status-2026"
+      ) {
+        await client
+          .execute({
+            sql: "UPDATE blog_posts SET title = ?, excerpt = ?, body = ?, content = ?, meta_description = ?, updated_at = ? WHERE slug = ?",
+            args: [post.title, post.excerpt || "", post.content || "", post.content || "", fallbackMeta, nowIso(), canonicalSlug],
+          })
+          .catch(() => undefined);
+      }
       const curMeta = String(existing.rows[0].meta_description || "").trim();
       if (!curMeta && fallbackMeta) {
         await client
