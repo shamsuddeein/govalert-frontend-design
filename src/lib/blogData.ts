@@ -23,6 +23,314 @@ export interface BlogPost {
 
 export const blogPosts: BlogPost[] = [
   {
+    slug: "nysc-portal-registration-mobilisation-guide",
+    title: "NYSC portal and registration: step by step guide",
+    excerpt: "No NYSC batch registration is open right now, checked 20 December 2026. Here is the official portal, who can register, and every step before camp.",
+    date: "20 December 2026",
+    published_date: "2026-12-20T01:45:00Z",
+    author: "Shamsuddeen Yusuf",
+    category: "recruitment",
+    category_display: "Recruitment Guides",
+    meta_description: "NYSC portal guide: official registration portal, mobilisation steps, senate list, requirements, call-up letter, part-time and foreign-trained graduates. Checked 20 Dec 2026.",
+    content: `No NYSC batch registration is open right now. We checked the official NYSC portal on 20 December 2026 and it says no batch is open at the moment. Do not pay anybody for a secret registration link.
+
+This guide is for prospective corps members. It is not an NYSC staff job advert.
+
+### The official portals
+
+- **nysc.gov.ng** for official news and mobilisation timetable
+- **portal.nysc.org.ng** for registration, dashboard and call-up letter
+
+Use only these addresses. Check the spelling before you enter your password.
+
+### Who can register
+
+- Nigerian graduates mobilised through their institution
+- Foreign-trained Nigerian graduates who meet NYSC requirements
+- Part-time graduates, who register to print their Exclusion Letter from the dashboard
+
+For locally trained graduates, only names on the Senate or Academic Board approved result list submitted by the institution can register.
+
+### Before registration opens
+
+1. Confirm your name is on your school senate list.
+2. Check your name, date of birth, course and matriculation number are correct.
+3. Prepare a functional email address you can open.
+4. Prepare a Nigerian phone number.
+5. Prepare a clear passport photograph on white or off-white background, face fully shown.
+6. Keep your JAMB number ready if you studied full-time in Nigeria.
+
+### How to register when a batch opens
+
+1. Open the official portal linked at the end of this page.
+2. Select the active batch.
+3. Create your account with your functional email.
+4. Activate the account from the email link.
+5. Fill your personal and institution details carefully.
+6. Upload a clean passport photograph.
+7. Declare your true health status.
+8. Married female graduates who want concessional posting should upload marriage documents during registration.
+9. Submit and keep your call-up number safe.
+10. Print your call-up letter online if you chose that option, or collect it from your school.
+
+Never register by proxy. NYSC warns that fake documents can lead to demobilisation, decamping and prosecution.
+
+### Foreign-trained graduates
+
+Bring originals and photocopies. Downloaded certificates, statements of result and attestation letters are not accepted. You need your degree or HND certificate, full transcript, O level certificate with at least five credits including English and Mathematics, and your Nigerian international passport showing your study travel. Physical verification is done in camp, so do not send your credentials home before verification.
+
+### After registration
+
+Your dashboard self-services include correction of name, date of birth, course and class of degree, relocation application after camp, and printing call-up, exclusion and relocation letters. Corrections are time limited, so check every detail before you submit.
+
+### Warning
+
+RecruitmentAlert is not NYSC. Nobody can sell you mobilisation, posting or relocation. If a page asks for payment outside the official portal process, stop and verify on nysc.gov.ng first.
+
+### Official links
+
+- [https://nysc.gov.ng](https://nysc.gov.ng)
+- [https://portal.nysc.org.ng/nysc/](https://portal.nysc.org.ng/nysc/)
+
+See our [NYSC portal hub](/agencies/nysc) for current status and all guides.`,
+  },
+  {
+    slug: "nysc-senate-list-call-up-letter-how-to-check",
+    title: "NYSC senate list and call-up letter: how to check",
+    excerpt: "Your name must be on the senate list before you can register. Here is how to verify your details and get your call-up number and letter.",
+    date: "20 December 2026",
+    published_date: "2026-12-20T01:46:00Z",
+    author: "Shamsuddeen Yusuf",
+    category: "recruitment",
+    category_display: "Recruitment Guides",
+    meta_description: "Check NYSC senate list, verify your details, understand call-up number and call-up letter, online printing or school collection, step by step.",
+    content: `Your school comes first. NYSC can only register locally trained graduates whose names appear on the Senate or Academic Board approved result list submitted by their institution.
+
+### Step 1: verify your senate list details
+
+1. Use the senate list verification route on the official NYSC portal.
+2. Enter your institution details as requested.
+3. Confirm your full name spelling.
+4. Confirm your date of birth.
+5. Confirm your course of study.
+6. Confirm your matriculation number.
+
+If anything is wrong, go to your institution Student Affairs office early. NYSC corrections after registration are limited, and exemption corrections must be done within three months of online registration.
+
+### Step 2: wait for your batch
+
+Registration opens by batch on the official portal. Checked 20 December 2026, no batch is open. A social media post is not a batch announcement. Confirm on nysc.gov.ng or portal.nysc.org.ng.
+
+### Step 3: register and get call-up number
+
+1. Create and activate your portal account with a functional email.
+2. Complete registration with correct details.
+3. Submit successfully to generate your call-up number.
+4. Keep the number private and safe.
+
+### Step 4: get your call-up letter
+
+You have two routes:
+
+- **Online:** if you subscribed for online call-up processing, print from your dashboard.
+- **School:** if you did not subscribe, collect your call-up number and letter from your school.
+
+Online printing is optional. It is not a condition for national service. Confirm the exact amount on the official portal before paying anything, because old NYSC pages show different historical figures.
+
+### If your name is not on the list
+
+1. Do not create multiple accounts.
+2. Do not pay an agent.
+3. Visit your institution Student Affairs office with your result documents.
+4. Ask whether your approved result was submitted to NYSC.
+5. Wait for the next mobilisation window after correction.
+
+### Warning
+
+Fake call-up letters and fake posting promises are common. Your real state of deployment is what NYSC shows through the official process. Never pay for a preferred state.
+
+### Official links
+
+- [https://portal.nysc.org.ng/nysc/](https://portal.nysc.org.ng/nysc/)
+- [https://www.nysc.gov.ng/faq.html](https://www.nysc.gov.ng/faq.html)
+
+See our [NYSC portal hub](/agencies/nysc).`,
+  },
+  {
+    slug: "nysc-exemption-exclusion-certificate-who-qualifies",
+    title: "NYSC exemption and exclusion: who qualifies",
+    excerpt: "Over 30 at graduation, part-time graduate, or another exempt category? Here is the difference between exemption certificate and exclusion letter.",
+    date: "20 December 2026",
+    published_date: "2026-12-20T01:47:00Z",
+    author: "Shamsuddeen Yusuf",
+    category: "recruitment",
+    category_display: "Recruitment Guides",
+    meta_description: "NYSC exemption certificate for over 30 at graduation and other categories, exclusion letter for part-time graduates, where to collect each document.",
+    content: `Exemption and exclusion are not the same document. Using the wrong name can delay your job application.
+
+### Certificate of Exemption: who qualifies
+
+NYSC states a person shall not be called to serve if, at the date of graduation or obtaining the diploma or professional qualification:
+
+- the person is over 30 years old
+- the person served in the Armed Forces or Nigeria Police Force for more than nine months
+- the person is staff of the Nigerian Security Organisation, State Security Service, National Intelligence Agency or Defence Intelligence Service
+- the person has been conferred with a National Honour
+
+Age is judged at graduation, not at the day you apply for a job.
+
+### How home-trained graduates collect exemption
+
+1. Your institution submits the master list and senate approved result to NYSC.
+2. NYSC classifies who serves and who is exempted.
+3. Exemption certificates are sent back to the institution.
+4. Collect yours from your institution of graduation, not from an NYSC office.
+5. Collect early. Corrections are only allowed within three months of online registration.
+
+### Foreign-trained graduates
+
+Your credentials and international passport are evaluated first. Exempted foreign graduates collect at NYSC Directorate Headquarters, Abuja, at the time communicated, with identification and physical presence.
+
+### Exclusion Letter: part-time graduates
+
+Part-time graduates register online when the portal opens so they can print their Exclusion Letter from the dashboard. Do not wait for camp. You are not going to camp for exclusion.
+
+### If you were wrongly exempted
+
+1. Collect the original exemption certificate from your institution.
+2. Apply through your Student Affairs Officer.
+3. The institution forwards the case to NYSC Headquarters.
+4. Wait for NYSC correction process. Do not forge a new date of birth.
+
+### For job applications
+
+Upload the exact document you hold: Certificate of National Service, Certificate of Exemption, or Exclusion Letter. Employers are expected to demand the applicable certificate before employment.
+
+### Official links
+
+- [https://www.nysc.gov.ng/certcollectexp.html](https://www.nysc.gov.ng/certcollectexp.html)
+- [https://portal.nysc.org.ng/nysc/](https://portal.nysc.org.ng/nysc/)
+
+See our [NYSC portal hub](/agencies/nysc).`,
+  },
+  {
+    slug: "nysc-relocation-redeployment-marital-health-grounds",
+    title: "NYSC relocation: marital and health grounds, step by step",
+    excerpt: "Relocation is not for sale. NYSC allows concessional posting and relocation on marital or serious health grounds with real documents.",
+    date: "20 December 2026",
+    published_date: "2026-12-20T01:48:00Z",
+    author: "Shamsuddeen Yusuf",
+    category: "recruitment",
+    category_display: "Recruitment Guides",
+    meta_description: "NYSC relocation and redeployment on marital or health grounds: documents needed, concessional posting during registration, camp and after-camp timing.",
+    content: `NYSC relocation is an official process, not a paid favour. The recognised grounds in NYSC guidance are marital and serious health grounds, with evidence.
+
+### Concessional posting during registration
+
+Apply during online registration if you qualify. Do not wait until camp if you already have your documents.
+
+**Marital ground** is for married female prospective corps members who want posting to their husband state of domicile. Upload:
+
+- marriage certificate
+- evidence of change of name
+- evidence of husband place of domicile
+- husband means of identification, such as national ID or driving licence
+
+**Health ground** is for serious health challenges. Declare your true health status and upload:
+
+- medical report from a federal or state general hospital
+- doctor details
+
+### Relocation in camp
+
+Corps members can apply for relocation on marital or health grounds while in orientation camp. The process is electronic. Keep originals of every uploaded document with you.
+
+For relocation to a husband state after deployment, NYSC guidance lists marriage certificate, newspaper publication for change of name, letter from husband employer, and husband identification.
+
+### Relocation after camp
+
+1. Log in to your dashboard.
+2. Use the relocation self-service.
+3. Upload clear evidence for your ground.
+4. Your State Coordinator recommends online where required.
+5. Print your relocation letter from the dashboard if approved.
+6. Report as directed in the new state. Do not travel on a screenshot promise.
+
+NYSC mobilisation guidance says after-camp relocations are carried out three months after orientation, and all relocations stop six months into the service year. Plan early and confirm current instructions on your dashboard.
+
+### What will not work
+
+- Paying an agent for a preferred state
+- Fake marriage certificate or fake medical report
+- Registering by proxy
+- Leaving camp without written permission
+
+Fake documents can lead to demobilisation, decamping and prosecution.
+
+### Official links
+
+- [https://www.nysc.gov.ng/faq.html](https://www.nysc.gov.ng/faq.html)
+- [https://portal.nysc.org.ng/nysc/](https://portal.nysc.org.ng/nysc/)
+
+See our [NYSC portal hub](/agencies/nysc).`,
+  },
+  {
+    slug: "nysc-orientation-camp-ppa-certificate-guide",
+    title: "NYSC camp, PPA, CDS and certificate: the service year",
+    excerpt: "Three weeks orientation, primary assignment, community development service, then passing out. Here is the full NYSC service year in order.",
+    date: "20 December 2026",
+    published_date: "2026-12-20T01:49:00Z",
+    author: "Shamsuddeen Yusuf",
+    category: "recruitment",
+    category_display: "Recruitment Guides",
+    meta_description: "NYSC service year explained: 3 weeks orientation camp, place of primary assignment, CDS, final clearance and Certificate of National Service collection.",
+    content: `The NYSC service year has four main parts. You must take part satisfactorily in each part before you qualify for the Certificate of National Service.
+
+### 1. Orientation course: 3 weeks
+
+Service starts with a compulsory three-week orientation course in camp. It includes physical training, drills, lectures on the host state, professional lectures and skill acquisition training.
+
+Before camp:
+
+1. Print your call-up letter or collect it from your school.
+2. Carry your original credentials.
+3. Medical and other licensed professionals should carry their licences.
+4. Foreign-trained graduates must bring all original documents uploaded online, plus translated versions where needed, and complete physical verification in camp.
+5. Do not leave camp without written consent of the State Coordinator.
+
+Pregnant and nursing mothers should note NYSC guidance that orientation camp is not ideal for them and they will not be accommodated.
+
+### 2. Place of Primary Assignment, PPA
+
+After orientation, NYSC posts you to your Place of Primary Assignment. Posting considers your specialisation, with emphasis on rural areas and agriculture, health, education and infrastructure.
+
+Report on time, accept your posting through official channels, and keep your employer clearance records clean. Refusing posting or reporting late can bring discipline and extension of service.
+
+### 3. Community Development Service, CDS
+
+CDS is where corps members identify host community needs and work with the community on projects. Keep your CDS attendance and clearance. Your final certificate process needs clearance from your employer and CDS inspector.
+
+### 4. Winding up and passing out
+
+At the end of the service year, usually the 12th month, corps members present final clearance letters from employers to Zonal or Local Government Inspectors for assessment and debriefing.
+
+### Certificate of National Service
+
+Certificates go to State Secretariats for delivery to deserving corps members. You present employer clearance, CDS clearance and your ID card. Certificate is not issued by proxy. NYSC does not reprint lost or burnt certificates; a letter of confirmation is issued instead. If your certificate has an error traceable to NYSC, return it immediately to the State Certification Officer.
+
+### Allowance truth
+
+Do not plan around social media figures. Confirm your allowance, bank details and clearance status through your dashboard, employer, Local Government Inspector and State Secretariat. State or employer top-ups are separate from federal allowance and can change.
+
+### Official links
+
+- [https://www.nysc.gov.ng/serviceyear.html](https://www.nysc.gov.ng/serviceyear.html)
+- [https://www.nysc.gov.ng/certcollectcns.html](https://www.nysc.gov.ng/certcollectcns.html)
+
+See our [NYSC portal hub](/agencies/nysc).`,
+  },
+
+  {
     slug: "adsphcda-shortlist-interview-dates-2026",
     title: "ADSPHCDA shortlist is out: interviews 21 to 23 December 2026",
     excerpt: "The Adamawa State Primary Health Care Development Agency has released its interview shortlist. Interviews run Monday 21 to Wednesday 23 December 2026 by LGA at the agency headquarters in Jimeta, Yola.",

@@ -30,6 +30,11 @@
 // are registered and map to the same cover file.
 
 const BLOG_COVERS: Record<string, { file: string; width: number; height: number }> = {
+  "nysc-portal-registration-mobilisation-guide": { file: "nysc-portal-registration-mobilisation-guide.svg", width: 1200, height: 600 },
+  "nysc-senate-list-call-up-letter-how-to-check": { file: "nysc-senate-list-call-up-letter-how-to-check.svg", width: 1200, height: 600 },
+  "nysc-exemption-exclusion-certificate-who-qualifies": { file: "nysc-exemption-exclusion-certificate-who-qualifies.svg", width: 1200, height: 600 },
+  "nysc-relocation-redeployment-marital-health-grounds": { file: "nysc-relocation-redeployment-marital-health-grounds.svg", width: 1200, height: 600 },
+  "nysc-orientation-camp-ppa-certificate-guide": { file: "nysc-orientation-camp-ppa-certificate-guide.svg", width: 1200, height: 600 },
   "adsphcda-shortlist-interview-dates-2026": { file: "adsphcda-shortlist-interview-dates-2026.svg", width: 1200, height: 400 },
   "jamb-profile-code-epin-cbt-centres-2027": { file: "jamb-profile-code-epin-cbt-centres-2027.svg", width: 1200, height: 600 },
   "jamb-subject-combination-guide-2027": { file: "jamb-subject-combination-guide-2027.svg", width: 1200, height: 600 },

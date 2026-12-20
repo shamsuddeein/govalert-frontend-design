@@ -248,7 +248,7 @@ const LEGACY_LOGOS = [
   "fmw", "fortune-university", "fpe", "frsc", "fuek", "fuhso", "icpc", "inec", "jamb", "naf",
   "nafdac", "navy", "nb", "nbte", "ncaa", "ncc", "ncos", "ncs", "nda", "ndlea",
   "nhia", "nimasa", "nimc", "nis", "nitda", "njc", "nmdpra", "nnpc",
-  "noh", "npa", "npc", "npf", "nrc", "nrs", "nscdc", "nuc", "nuprc",
+  "noh", "npa", "nysc", "npc", "npf", "nrc", "nrs", "nscdc", "nuc", "nuprc",
   "ogunteach", "psc", "scn", "trcn", "ubec", "uduth", "unizik",
 ];
 
