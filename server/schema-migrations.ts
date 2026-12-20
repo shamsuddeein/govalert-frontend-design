@@ -7,6 +7,158 @@ export interface SchemaReconciliationResult {
   ensuredIndexes: string[];
 }
 
+function isSqliteBusyError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err || "");
+  return /SQLITE_BUSY|database is locked|database table is locked/i.test(msg);
+}
+
+export async function withSqliteBusyRetry<T>(fn: () => Promise<T>, maxAttempts = 20): Promise<T> {
+  let attempt = 0;
+  while (true) {
+    try {
+      return await fn();
+    } catch (err: unknown) {
+      attempt += 1;
+      if (!isSqliteBusyError(err) || attempt >= maxAttempts) {
+        throw err;
+      }
+      const delayMs = Math.min(250, 30 * attempt) + Math.floor(Math.random() * 25);
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
+}
+
+const upgradeInFlightByClient = new WeakMap<object, Promise<{ upgraded: boolean }>>();
+
+/**
+ * Atomically upgrades `content_versions` CHECK constraint to include `'agency_status_hub'`,
+ * cleaning up any partial `content_versions__v2` table left behind by an interrupted run.
+ * Serializes concurrent calls on the same `dbClient` handle and retries `SQLITE_BUSY`
+ * across independent connections.
+ */
+export function upgradeContentVersionsCheckIfNeeded(
+  dbClient: Pick<Client, "execute">,
+): Promise<{ upgraded: boolean }> {
+  const existing = upgradeInFlightByClient.get(dbClient as object);
+  if (existing) return existing;
+
+  const task = runContentVersionsUpgrade(dbClient).finally(() => {
+    upgradeInFlightByClient.delete(dbClient as object);
+  });
+  upgradeInFlightByClient.set(dbClient as object, task);
+  return task;
+}
+
+async function runContentVersionsUpgrade(
+  dbClient: Pick<Client, "execute">,
+): Promise<{ upgraded: boolean }> {
+  const rebuildStatements = [
+    "DROP TABLE IF EXISTS content_versions__v2",
+    `CREATE TABLE content_versions__v2 (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      entity_type TEXT NOT NULL CHECK (entity_type IN ('alert', 'blog_post', 'agency', 'agency_status_hub')),
+      entity_id INTEGER NOT NULL,
+      version INTEGER NOT NULL,
+      action TEXT NOT NULL,
+      actor TEXT NOT NULL DEFAULT 'System',
+      reason TEXT NOT NULL DEFAULT '',
+      snapshot_json TEXT NOT NULL,
+      changed_fields_json TEXT NOT NULL DEFAULT '[]',
+      diff_json TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(entity_type, entity_id, version)
+    )`,
+    `INSERT INTO content_versions__v2 (
+      id, entity_type, entity_id, version, action, actor, reason,
+      snapshot_json, changed_fields_json, diff_json, created_at
+    )
+    SELECT id, entity_type, entity_id, version, action, actor, reason,
+           snapshot_json, changed_fields_json, diff_json, created_at
+    FROM content_versions`,
+    "DROP TABLE content_versions",
+    "ALTER TABLE content_versions__v2 RENAME TO content_versions",
+  ];
+  const indexAndTriggerStatements = [
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_content_versions_entity_ver ON content_versions(entity_type, entity_id, version)",
+    "CREATE INDEX IF NOT EXISTS idx_content_versions_entity_id ON content_versions(entity_type, entity_id, id DESC)",
+    `CREATE TRIGGER IF NOT EXISTS trg_content_versions_no_update
+      BEFORE UPDATE ON content_versions
+      BEGIN
+        SELECT RAISE(ABORT, 'CONTENT_VERSION_HISTORY_IMMUTABLE');
+      END`,
+    `CREATE TRIGGER IF NOT EXISTS trg_content_versions_no_delete
+      BEFORE DELETE ON content_versions
+      BEGIN
+        SELECT RAISE(ABORT, 'CONTENT_VERSION_HISTORY_IMMUTABLE');
+      END`,
+  ];
+
+  return withSqliteBusyRetry(async () => {
+    // Read-only pre-check inside retry loop so once a peer commits, callers return immediately.
+    const preSchemaRes = await dbClient.execute(
+      "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'content_versions' LIMIT 1",
+    );
+    const preTableSql = String((preSchemaRes.rows[0] as { sql?: unknown } | undefined)?.sql || "");
+    const preTmpRes = await dbClient.execute(
+      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'content_versions__v2' LIMIT 1",
+    );
+    if (preTableSql && preTableSql.includes("'agency_status_hub'") && preTmpRes.rows.length === 0) {
+      return { upgraded: false };
+    }
+
+    if (typeof (dbClient as Partial<Client>).transaction === "function") {
+      const tx = await (dbClient as Client).transaction("write");
+      try {
+        // Re-check inside write transaction so concurrent cold-starters never race or repeat work.
+        const schemaRes = await tx.execute(
+          "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'content_versions' LIMIT 1",
+        );
+        const tableSql = String((schemaRes.rows[0] as { sql?: unknown } | undefined)?.sql || "");
+        if (!tableSql) {
+          await tx.execute("DROP TABLE IF EXISTS content_versions__v2");
+          await tx.commit();
+          return { upgraded: false };
+        }
+        if (tableSql.includes("'agency_status_hub'")) {
+          await tx.execute("DROP TABLE IF EXISTS content_versions__v2");
+          for (const stmt of indexAndTriggerStatements) {
+            await tx.execute(stmt);
+          }
+          await tx.commit();
+          return { upgraded: false };
+        }
+        for (const stmt of rebuildStatements) {
+          await tx.execute(stmt);
+        }
+        for (const stmt of indexAndTriggerStatements) {
+          await tx.execute(stmt);
+        }
+        await tx.commit();
+        return { upgraded: true };
+      } catch (err) {
+        await tx.rollback().catch(() => {});
+        throw err;
+      }
+    }
+
+    const schemaRes = await dbClient.execute(
+      "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'content_versions' LIMIT 1",
+    );
+    const tableSql = String((schemaRes.rows[0] as { sql?: unknown } | undefined)?.sql || "");
+    if (!tableSql || tableSql.includes("'agency_status_hub'")) {
+      await dbClient.execute("DROP TABLE IF EXISTS content_versions__v2");
+      return { upgraded: false };
+    }
+    for (const stmt of rebuildStatements) {
+      await dbClient.execute(stmt);
+    }
+    for (const stmt of indexAndTriggerStatements) {
+      await dbClient.execute(stmt);
+    }
+    return { upgraded: true };
+  });
+}
+
 /**
  * Idempotently adds missing additive columns to `email_deliveries` and `staff_mfa`.
  *
@@ -42,7 +194,7 @@ export async function reconcileAdditiveSchemaColumns(
   const ensuredIndexes: string[] = [];
 
   const tablesRes = await dbClient.execute(
-    "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('email_deliveries', 'staff_mfa', 'media_assets', 'media_usages', 'audit_logs', 'redirects', 'agencies')",
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('email_deliveries', 'staff_mfa', 'media_assets', 'media_usages', 'audit_logs', 'redirects', 'agencies', 'agency_status_hubs', 'content_versions')",
   );
   const existingTables = new Set((tablesRes.rows as Array<{ name?: unknown }>).map((r) => String(r.name || "")));
 
@@ -536,6 +688,38 @@ export async function reconcileAdditiveSchemaColumns(
     }
   }
 
+  // Upgrade content_versions CHECK constraint to allow 'agency_status_hub' atomically without losing history rows
+  if (existingTables.has("content_versions")) {
+    await upgradeContentVersionsCheckIfNeeded(dbClient);
+    if (!ensuredIndexes.includes("idx_content_versions_entity_ver")) {
+      ensuredIndexes.push("idx_content_versions_entity_ver");
+    }
+    if (!ensuredIndexes.includes("idx_content_versions_entity_id")) {
+      ensuredIndexes.push("idx_content_versions_entity_id");
+    }
+  }
+
+  if (existingTables.has("agency_status_hubs")) {
+    const hubIndexes: Array<[string, string]> = [
+      [
+        "idx_agency_status_hubs_slug",
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_agency_status_hubs_slug ON agency_status_hubs(agency_slug)",
+      ],
+      [
+        "idx_agency_status_hubs_active",
+        "CREATE INDEX IF NOT EXISTS idx_agency_status_hubs_active ON agency_status_hubs(is_active, agency_slug)",
+      ],
+      [
+        "idx_agency_status_hubs_agency_id",
+        "CREATE INDEX IF NOT EXISTS idx_agency_status_hubs_agency_id ON agency_status_hubs(agency_id)",
+      ],
+    ];
+    for (const [idxName, ddl] of hubIndexes) {
+      await dbClient.execute(ddl);
+      if (!ensuredIndexes.includes(idxName)) ensuredIndexes.push(idxName);
+    }
+  }
+
   // Clean up any legacy template/placeholder junk redirects from redirects table
   if (existingTables.has("redirects")) {
     await dbClient.execute(`DELETE FROM redirects
@@ -578,9 +762,9 @@ export async function applySqlMigrations(
 
   for (const file of files) {
     const sqlText = await readFile(join(migrationsDir, file), "utf8");
-    await dbClient.executeMultiple(sqlText);
+    await withSqliteBusyRetry(() => dbClient.executeMultiple(sqlText));
   }
 
-  const reconciliation = await reconcileAdditiveSchemaColumns(dbClient);
+  const reconciliation = await withSqliteBusyRetry(() => reconcileAdditiveSchemaColumns(dbClient));
   return { filesApplied: files, reconciliation };
 }

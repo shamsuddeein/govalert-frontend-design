@@ -165,6 +165,12 @@ describe("admin RBAC roles & permissions", () => {
     expect(resolveAdminRoutePermission("/api/v1/admin/content-versions/alert/12/restore", "POST")).toBe("alerts:edit");
     expect(resolveAdminRoutePermission("/api/v1/admin/content-versions/blog_post/5/restore", "POST")).toBe("blog:write");
     expect(resolveAdminRoutePermission("/api/v1/admin/content-versions/agency/3/restore", "POST")).toBe("agencies:write");
+    expect(resolveAdminRoutePermission("/api/v1/admin/content-versions/agency_status_hub/3/restore", "POST")).toBe("agencies:write");
+    expect(resolveAdminRoutePermission("/api/v1/admin/status-hubs", "GET")).toBe("agencies:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/status-hubs/7", "GET")).toBe("agencies:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/status-hubs", "POST")).toBe("agencies:write");
+    expect(resolveAdminRoutePermission("/api/v1/admin/status-hubs/7", "PATCH")).toBe("agencies:write");
+    expect(resolveAdminRoutePermission("/api/v1/admin/status-hubs/7", "DELETE")).toBe("agencies:delete");
 
     expect(hasAdminPermission("content_manager", "audit:read")).toBe(false);
     expect(hasAdminPermission("content_manager", "alerts:edit")).toBe(true);

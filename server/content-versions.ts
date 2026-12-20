@@ -5,13 +5,15 @@ import {
   buildEntityUsageSyncStatements,
   type TursoMediaStorageAdapter,
 } from "./media-storage";
+import { upgradeContentVersionsCheckIfNeeded, withSqliteBusyRetry } from "./schema-migrations";
 
-export type VersionedEntityType = "alert" | "blog_post" | "agency";
+export type VersionedEntityType = "alert" | "blog_post" | "agency" | "agency_status_hub";
 
 export const VALID_VERSIONED_ENTITIES: readonly VersionedEntityType[] = [
   "alert",
   "blog_post",
   "agency",
+  "agency_status_hub",
 ] as const;
 
 export interface FieldDiffEntry {
@@ -236,37 +238,135 @@ export function snapshotAgencyRecord(row: Record<string, unknown>): Record<strin
   };
 }
 
+function parseJsonArrayValue(raw: unknown): unknown[] {
+  if (Array.isArray(raw)) return raw;
+  const str = String(raw || "").trim();
+  if (!str) return [];
+  try {
+    const parsed = JSON.parse(str);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function snapshotAgencyStatusHubRecord(row: Record<string, unknown>): Record<string, unknown> {
+  return {
+    id: Number(row.id),
+    agency_id:
+      row.agency_id != null
+        ? Number(row.agency_id)
+        : row.agencyId != null
+          ? Number(row.agencyId)
+          : null,
+    agency_slug: String(row.agency_slug ?? row.agencySlug ?? ""),
+    checked_date: String(row.checked_date ?? row.checkedDate ?? ""),
+    checked_label: String(row.checked_label ?? row.checkedLabel ?? ""),
+    headline: String(row.headline || ""),
+    summary: String(row.summary || ""),
+    last_exercise: String(row.last_exercise ?? row.lastExercise ?? ""),
+    official_portal_label: String(row.official_portal_label ?? row.officialPortalLabel ?? ""),
+    official_portal_url: String(row.official_portal_url ?? row.officialPortalUrl ?? ""),
+    how_to_check: String(row.how_to_check ?? row.howToCheck ?? ""),
+    warning: String(row.warning || ""),
+    next_step: String(row.next_step ?? row.nextStep ?? ""),
+    applications_open:
+      row.applications_open !== undefined
+        ? Boolean(row.applications_open)
+        : Boolean(row.applicationsOpen ?? false),
+    fee_answer: (row.fee_answer ?? row.feeAnswer) ? String(row.fee_answer ?? row.feeAnswer) : null,
+    status_heading: (row.status_heading ?? row.statusHeading) ? String(row.status_heading ?? row.statusHeading) : null,
+    candidate_hub:
+      row.candidate_hub !== undefined
+        ? Boolean(row.candidate_hub)
+        : Boolean(row.candidateHub ?? false),
+    candidate_alert_heading:
+      (row.candidate_alert_heading ?? row.candidateAlertHeading)
+        ? String(row.candidate_alert_heading ?? row.candidateAlertHeading)
+        : null,
+    candidate_alert_text:
+      (row.candidate_alert_text ?? row.candidateAlertText)
+        ? String(row.candidate_alert_text ?? row.candidateAlertText)
+        : null,
+    portal_safety_text:
+      (row.portal_safety_text ?? row.portalSafetyText)
+        ? String(row.portal_safety_text ?? row.portalSafetyText)
+        : null,
+    closing_safety_text:
+      (row.closing_safety_text ?? row.closingSafetyText)
+        ? String(row.closing_safety_text ?? row.closingSafetyText)
+        : null,
+    seo_title: (row.seo_title ?? row.seoTitle) ? String(row.seo_title ?? row.seoTitle) : null,
+    seo_description:
+      (row.seo_description ?? row.seoDescription)
+        ? String(row.seo_description ?? row.seoDescription)
+        : null,
+    guide_links: parseJsonArrayValue(row.guide_links ?? row.guide_links_json ?? row.guideLinksJson),
+    key_dates: parseJsonArrayValue(row.key_dates ?? row.key_dates_json ?? row.keyDatesJson),
+    fees: parseJsonArrayValue(row.fees ?? row.fees_json ?? row.feesJson),
+    official_links: parseJsonArrayValue(
+      row.official_links ?? row.official_links_json ?? row.officialLinksJson,
+    ),
+    steps: parseJsonArrayValue(row.steps ?? row.steps_json ?? row.stepsJson),
+    cover_image: (row.cover_image ?? row.coverImage) ? String(row.cover_image ?? row.coverImage) : null,
+    cover_alt: (row.cover_alt ?? row.coverAlt) ? String(row.cover_alt ?? row.coverAlt) : null,
+    faqs: parseJsonArrayValue(row.faqs ?? row.faqs_json ?? row.faqsJson),
+    related_slugs: parseJsonArrayValue(
+      row.related_slugs ?? row.related_slugs_json ?? row.relatedSlugsJson,
+    ),
+    is_active: row.is_active !== undefined ? Boolean(row.is_active) : Boolean(row.isActive ?? true),
+  };
+}
+
 export async function ensureContentVersioningSchema(dbClient: Pick<Client, "execute">): Promise<void> {
-  await dbClient.execute(`CREATE TABLE IF NOT EXISTS content_versions (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    entity_type TEXT NOT NULL CHECK (entity_type IN ('alert', 'blog_post', 'agency')),
-    entity_id INTEGER NOT NULL,
-    version INTEGER NOT NULL,
-    action TEXT NOT NULL,
-    actor TEXT NOT NULL DEFAULT 'System',
-    reason TEXT NOT NULL DEFAULT '',
-    snapshot_json TEXT NOT NULL,
-    changed_fields_json TEXT NOT NULL DEFAULT '[]',
-    diff_json TEXT NOT NULL DEFAULT '{}',
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE(entity_type, entity_id, version)
-  )`);
-  await dbClient.execute(
-    "CREATE UNIQUE INDEX IF NOT EXISTS idx_content_versions_entity_ver ON content_versions(entity_type, entity_id, version)",
-  );
-  await dbClient.execute(
-    "CREATE INDEX IF NOT EXISTS idx_content_versions_entity_id ON content_versions(entity_type, entity_id, id DESC)",
-  );
-  await dbClient.execute(`CREATE TRIGGER IF NOT EXISTS trg_content_versions_no_update
-    BEFORE UPDATE ON content_versions
-    BEGIN
-      SELECT RAISE(ABORT, 'CONTENT_VERSION_HISTORY_IMMUTABLE');
-    END`);
-  await dbClient.execute(`CREATE TRIGGER IF NOT EXISTS trg_content_versions_no_delete
-    BEFORE DELETE ON content_versions
-    BEGIN
-      SELECT RAISE(ABORT, 'CONTENT_VERSION_HISTORY_IMMUTABLE');
-    END`);
+  // Fast read-only check: skip DDL write locks when table + upgraded CHECK + triggers already exist.
+  const [tableRes, tmpRes, trigRes] = await Promise.all([
+    dbClient.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'content_versions' LIMIT 1"),
+    dbClient.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'content_versions__v2' LIMIT 1"),
+    dbClient.execute("SELECT COUNT(*) AS c FROM sqlite_master WHERE type = 'trigger' AND name IN ('trg_content_versions_no_update', 'trg_content_versions_no_delete')"),
+  ]);
+  const existingTableSql = String((tableRes.rows[0] as { sql?: unknown } | undefined)?.sql || "");
+  const hasTmpLeftover = tmpRes.rows.length > 0;
+  const triggerCount = Number((trigRes.rows[0] as { c?: unknown } | undefined)?.c || 0);
+  if (existingTableSql.includes("'agency_status_hub'") && !hasTmpLeftover && triggerCount === 2) {
+    return;
+  }
+
+  await withSqliteBusyRetry(async () => {
+    await dbClient.execute(`CREATE TABLE IF NOT EXISTS content_versions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      entity_type TEXT NOT NULL CHECK (entity_type IN ('alert', 'blog_post', 'agency', 'agency_status_hub')),
+      entity_id INTEGER NOT NULL,
+      version INTEGER NOT NULL,
+      action TEXT NOT NULL,
+      actor TEXT NOT NULL DEFAULT 'System',
+      reason TEXT NOT NULL DEFAULT '',
+      snapshot_json TEXT NOT NULL,
+      changed_fields_json TEXT NOT NULL DEFAULT '[]',
+      diff_json TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(entity_type, entity_id, version)
+    )`);
+  });
+  await upgradeContentVersionsCheckIfNeeded(dbClient);
+  await withSqliteBusyRetry(async () => {
+    await dbClient.execute(
+      "CREATE UNIQUE INDEX IF NOT EXISTS idx_content_versions_entity_ver ON content_versions(entity_type, entity_id, version)",
+    );
+    await dbClient.execute(
+      "CREATE INDEX IF NOT EXISTS idx_content_versions_entity_id ON content_versions(entity_type, entity_id, id DESC)",
+    );
+    await dbClient.execute(`CREATE TRIGGER IF NOT EXISTS trg_content_versions_no_update
+      BEFORE UPDATE ON content_versions
+      BEGIN
+        SELECT RAISE(ABORT, 'CONTENT_VERSION_HISTORY_IMMUTABLE');
+      END`);
+    await dbClient.execute(`CREATE TRIGGER IF NOT EXISTS trg_content_versions_no_delete
+      BEFORE DELETE ON content_versions
+      BEGIN
+        SELECT RAISE(ABORT, 'CONTENT_VERSION_HISTORY_IMMUTABLE');
+      END`);
+  });
 }
 
 function rowToVersionRecord(row: Record<string, unknown>): ContentVersionRecord {
@@ -913,6 +1013,196 @@ export async function restoreContentVersion(
         previousVersion: params.targetVersion,
         restoredStatus: "DRAFT",
         requiresReview: true,
+        warnings,
+        beforeSnapshot,
+        afterSnapshot,
+      };
+    } catch (err) {
+      await tx.rollback().catch(() => {});
+      if (err instanceof ContentVersionError) throw err;
+      throw err;
+    }
+  }
+
+  if (params.entityType === "agency_status_hub") {
+    const curRes = await dbClient.execute({
+      sql: "SELECT * FROM agency_status_hubs WHERE id = ? LIMIT 1",
+      args: [params.entityId],
+    });
+    const currentRow = curRes.rows[0] as Record<string, unknown> | undefined;
+    if (!currentRow) {
+      throw new ContentVersionError("Status hub no longer exists.", "ENTITY_NOT_FOUND", 404);
+    }
+    const beforeSnapshot = snapshotAgencyStatusHubRecord(currentRow);
+
+    const agencySlug = String(snap.agency_slug || "").trim().toLowerCase();
+    const checkedDate = String(snap.checked_date || "").trim();
+    const checkedLabel = String(snap.checked_label || "").trim();
+    const headline = String(snap.headline || "").trim();
+    const summary = String(snap.summary || "").trim();
+    const lastExercise = String(snap.last_exercise || "").trim();
+    const officialPortalLabel = String(snap.official_portal_label || "").trim();
+    const officialPortalUrl = String(snap.official_portal_url || "").trim();
+    const howToCheck = String(snap.how_to_check || "").trim();
+    const warning = String(snap.warning || "").trim();
+    const nextStep = String(snap.next_step || "").trim();
+    const applicationsOpen = Boolean(snap.applications_open);
+    const feeAnswer = snap.fee_answer ? String(snap.fee_answer).trim() : null;
+    const statusHeading = snap.status_heading ? String(snap.status_heading).trim() : null;
+    const candidateHub = Boolean(snap.candidate_hub);
+    const candidateAlertHeading = snap.candidate_alert_heading ? String(snap.candidate_alert_heading).trim() : null;
+    const candidateAlertText = snap.candidate_alert_text ? String(snap.candidate_alert_text).trim() : null;
+    const portalSafetyText = snap.portal_safety_text ? String(snap.portal_safety_text).trim() : null;
+    const closingSafetyText = snap.closing_safety_text ? String(snap.closing_safety_text).trim() : null;
+    const seoTitle = snap.seo_title ? String(snap.seo_title).trim() : null;
+    const seoDescription = snap.seo_description ? String(snap.seo_description).trim() : null;
+    const guideLinks = parseJsonArrayValue(snap.guide_links);
+    const keyDates = parseJsonArrayValue(snap.key_dates);
+    const fees = parseJsonArrayValue(snap.fees);
+    const officialLinks = parseJsonArrayValue(snap.official_links);
+    const steps = parseJsonArrayValue(snap.steps);
+    const coverImage = snap.cover_image ? String(snap.cover_image).trim() : null;
+    const coverAlt = snap.cover_alt ? String(snap.cover_alt).trim() : null;
+    const faqs = parseJsonArrayValue(snap.faqs);
+    const relatedSlugs = parseJsonArrayValue(snap.related_slugs);
+    const isActive = snap.is_active !== undefined ? Boolean(snap.is_active) : true;
+
+    if (!agencySlug || !VALID_SLUG_RE.test(agencySlug)) {
+      gateFailures.push("Status hub agency_slug is invalid.");
+    }
+    if (!isValidIsoDate(checkedDate)) {
+      gateFailures.push("checked_date must be a valid YYYY-MM-DD date.");
+    }
+    if (!checkedLabel) gateFailures.push("checked_label is required.");
+    if (!headline) gateFailures.push("headline is required.");
+    if (!summary) gateFailures.push("summary is required.");
+    if (officialPortalUrl && !/^https?:\/\//i.test(officialPortalUrl)) {
+      gateFailures.push("official_portal_url must use http(s).");
+    }
+    if (coverImage) {
+      const coverCheck = await params.mediaStorage.assertActiveMediaReference(coverImage);
+      if (!coverCheck.ok) {
+        gateFailures.push(`Status hub cover image check failed: ${coverCheck.error}`);
+      }
+    }
+
+    if (gateFailures.length > 0) {
+      throw new ContentVersionError(
+        `Cannot restore status hub #${params.entityId} to v${params.targetVersion}: ${gateFailures.join(" ")}`,
+        "RESTORE_GATE_FAILED",
+        400,
+        gateFailures,
+      );
+    }
+
+    const tx = await dbClient.transaction("write");
+    try {
+      await tx.execute({
+        sql: `UPDATE agency_status_hubs SET
+                checked_date = ?,
+                checked_label = ?,
+                headline = ?,
+                summary = ?,
+                last_exercise = ?,
+                official_portal_label = ?,
+                official_portal_url = ?,
+                how_to_check = ?,
+                warning = ?,
+                next_step = ?,
+                applications_open = ?,
+                fee_answer = ?,
+                status_heading = ?,
+                candidate_hub = ?,
+                candidate_alert_heading = ?,
+                candidate_alert_text = ?,
+                portal_safety_text = ?,
+                closing_safety_text = ?,
+                seo_title = ?,
+                seo_description = ?,
+                guide_links_json = ?,
+                key_dates_json = ?,
+                fees_json = ?,
+                official_links_json = ?,
+                steps_json = ?,
+                cover_image = ?,
+                cover_alt = ?,
+                faqs_json = ?,
+                related_slugs_json = ?,
+                is_active = ?,
+                updated_by = ?,
+                updated_at = ?
+              WHERE id = ?`,
+        args: [
+          checkedDate,
+          checkedLabel,
+          headline,
+          summary,
+          lastExercise,
+          officialPortalLabel,
+          officialPortalUrl,
+          howToCheck,
+          warning,
+          nextStep,
+          applicationsOpen ? 1 : 0,
+          feeAnswer,
+          statusHeading,
+          candidateHub ? 1 : 0,
+          candidateAlertHeading,
+          candidateAlertText,
+          portalSafetyText,
+          closingSafetyText,
+          seoTitle,
+          seoDescription,
+          JSON.stringify(guideLinks),
+          JSON.stringify(keyDates),
+          JSON.stringify(fees),
+          JSON.stringify(officialLinks),
+          JSON.stringify(steps),
+          coverImage,
+          coverAlt,
+          JSON.stringify(faqs),
+          JSON.stringify(relatedSlugs),
+          isActive ? 1 : 0,
+          params.actor,
+          nowIso,
+          params.entityId,
+        ],
+      });
+
+      const usageStmts = buildEntityUsageSyncStatements({
+        entityType: "agency_status_hub",
+        entityId: params.entityId,
+        dedicatedRole: "status_hub_cover",
+        dedicatedUrl: coverImage,
+        contentRole: "status_hub_content",
+        contentTexts: [summary, howToCheck, warning, nextStep],
+        now: nowIso,
+      });
+      for (const stmt of usageStmts) {
+        await tx.execute(stmt);
+      }
+
+      const afterRes = await tx.execute({
+        sql: "SELECT * FROM agency_status_hubs WHERE id = ? LIMIT 1",
+        args: [params.entityId],
+      });
+      const afterSnapshot = snapshotAgencyStatusHubRecord(afterRes.rows[0] as Record<string, unknown>);
+      const recorded = await recordContentVersion(tx, {
+        entityType: "agency_status_hub",
+        entityId: params.entityId,
+        action: "RESTORED",
+        actor: params.actor,
+        reason: cleanReason,
+        beforeSnapshot,
+        afterSnapshot,
+      });
+      await tx.commit();
+
+      return {
+        version: recorded,
+        previousVersion: params.targetVersion,
+        restoredStatus: isActive ? "ACTIVE" : "INACTIVE",
+        requiresReview: false,
         warnings,
         beforeSnapshot,
         afterSnapshot,

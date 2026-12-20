@@ -576,4 +576,200 @@ describe("database SQL migrations", () => {
     expect(second.reconciliation.addedColumns).toEqual([]);
     legacy.close();
   });
+
+  it("applies 0012 agency_status_hubs table and upgrades content_versions CHECK idempotently with zero row loss", async () => {
+    const legacy = createClient({ url: ":memory:" });
+    await legacy.executeMultiple(`
+      CREATE TABLE agencies (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        acronym TEXT NOT NULL,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        category TEXT NOT NULL DEFAULT 'Federal',
+        description TEXT,
+        official_domains TEXT NOT NULL DEFAULT '[]',
+        logo_url TEXT,
+        subscriber_count INTEGER NOT NULL DEFAULT 0,
+        total_alerts_sent INTEGER NOT NULL DEFAULT 0,
+        slug TEXT NOT NULL UNIQUE
+      );
+      CREATE TABLE content_versions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        entity_type TEXT NOT NULL CHECK (entity_type IN ('alert', 'blog_post', 'agency')),
+        entity_id INTEGER NOT NULL,
+        version INTEGER NOT NULL,
+        action TEXT NOT NULL,
+        actor TEXT NOT NULL DEFAULT 'System',
+        reason TEXT NOT NULL DEFAULT '',
+        snapshot_json TEXT NOT NULL,
+        changed_fields_json TEXT NOT NULL DEFAULT '[]',
+        diff_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(entity_type, entity_id, version)
+      );
+      CREATE TRIGGER trg_content_versions_no_update BEFORE UPDATE ON content_versions BEGIN
+        SELECT RAISE(ABORT, 'CONTENT_VERSION_HISTORY_IMMUTABLE');
+      END;
+      CREATE TRIGGER trg_content_versions_no_delete BEFORE DELETE ON content_versions BEGIN
+        SELECT RAISE(ABORT, 'CONTENT_VERSION_HISTORY_IMMUTABLE');
+      END;
+    `);
+    await legacy.execute({
+      sql: `INSERT INTO content_versions (entity_type, entity_id, version, action, actor, snapshot_json)
+            VALUES ('agency', 1, 1, 'CREATED', 'owner', '{"name":"NCS"}')`,
+      args: [],
+    });
+
+    const first = await applySqlMigrations(legacy);
+    expect(first.filesApplied).toContain("0012_agency_status_hubs.sql");
+    expect(first.reconciliation.ensuredIndexes).toEqual(
+      expect.arrayContaining([
+        "idx_agency_status_hubs_slug",
+        "idx_agency_status_hubs_active",
+        "idx_agency_status_hubs_agency_id",
+        "idx_content_versions_entity_ver",
+      ]),
+    );
+
+    const existingVer = (
+      await legacy.execute("SELECT entity_type, snapshot_json FROM content_versions WHERE id = 1")
+    ).rows[0];
+    expect(existingVer?.entity_type).toBe("agency");
+    expect(existingVer?.snapshot_json).toBe('{"name":"NCS"}');
+
+    await legacy.execute({
+      sql: `INSERT INTO content_versions (entity_type, entity_id, version, action, actor, snapshot_json)
+            VALUES ('agency_status_hub', 99, 1, 'CREATED', 'owner', '{"agency_slug":"efcc"}')`,
+      args: [],
+    });
+
+    await expect(
+      legacy.execute("UPDATE content_versions SET reason = 'tamper' WHERE id = 1"),
+    ).rejects.toThrow(/CONTENT_VERSION_HISTORY_IMMUTABLE/i);
+    await expect(
+      legacy.execute("DELETE FROM content_versions WHERE id = 1"),
+    ).rejects.toThrow(/CONTENT_VERSION_HISTORY_IMMUTABLE/i);
+
+    const second = await applySqlMigrations(legacy);
+    expect(second.reconciliation.addedColumns).toEqual([]);
+    legacy.close();
+  });
+
+  it("recovers cleanly from partial content_versions__v2 crash state and handles concurrent cold-start upgrades", async () => {
+    // Part A: Simulate interrupted rebuild where stale content_versions__v2 exists alongside legacy 0008 content_versions
+    const partial = createClient({ url: ":memory:" });
+    await partial.executeMultiple(`
+      CREATE TABLE content_versions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        entity_type TEXT NOT NULL CHECK (entity_type IN ('alert', 'blog_post', 'agency')),
+        entity_id INTEGER NOT NULL,
+        version INTEGER NOT NULL,
+        action TEXT NOT NULL,
+        actor TEXT NOT NULL DEFAULT 'System',
+        reason TEXT NOT NULL DEFAULT '',
+        snapshot_json TEXT NOT NULL,
+        changed_fields_json TEXT NOT NULL DEFAULT '[]',
+        diff_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(entity_type, entity_id, version)
+      );
+      CREATE TABLE content_versions__v2 (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        entity_type TEXT NOT NULL CHECK (entity_type IN ('alert', 'blog_post', 'agency', 'agency_status_hub')),
+        entity_id INTEGER NOT NULL,
+        version INTEGER NOT NULL,
+        action TEXT NOT NULL,
+        actor TEXT NOT NULL DEFAULT 'System',
+        reason TEXT NOT NULL DEFAULT '',
+        snapshot_json TEXT NOT NULL,
+        changed_fields_json TEXT NOT NULL DEFAULT '[]',
+        diff_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(entity_type, entity_id, version)
+      );
+    `);
+    await partial.execute({
+      sql: "INSERT INTO content_versions (entity_type, entity_id, version, action, actor, snapshot_json) VALUES ('agency', 10, 1, 'CREATED', 'owner', '{\"ok\":true}')",
+      args: [],
+    });
+    // Leftover stale duplicate row in content_versions__v2 from aborted run before DROP TABLE
+    await partial.execute({
+      sql: "INSERT INTO content_versions__v2 (id, entity_type, entity_id, version, action, actor, snapshot_json) VALUES (1, 'agency', 10, 1, 'CREATED', 'owner', '{\"stale\":true}')",
+      args: [],
+    });
+
+    const { ensureContentVersioningSchema } = await import("./content-versions");
+    await ensureContentVersioningSchema(partial);
+
+    const tmpExists = await partial.execute(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'content_versions__v2'",
+    );
+    expect(tmpExists.rows.length).toBe(0);
+
+    const restoredReal = (await partial.execute("SELECT snapshot_json FROM content_versions WHERE id = 1")).rows[0];
+    expect(restoredReal?.snapshot_json).toBe('{"ok":true}');
+
+    await partial.execute({
+      sql: "INSERT INTO content_versions (entity_type, entity_id, version, action, actor, snapshot_json) VALUES ('agency_status_hub', 55, 1, 'CREATED', 'owner', '{\"slug\":\"kaduna-subeb\"}')",
+      args: [],
+    });
+    partial.close();
+
+    // Part B: Concurrent cold-start upgrade across independent file-backed connections (and same-connection serialization)
+    const dbPath = join(tmpdir(), `migrations-cv-concurrent-${process.pid}-${Date.now()}.db`);
+    const conn1 = createClient({ url: `file:${dbPath}` });
+    const conn2 = createClient({ url: `file:${dbPath}` });
+    const conn3 = createClient({ url: `file:${dbPath}` });
+    const conn4 = createClient({ url: `file:${dbPath}` });
+    try {
+      await conn1.execute("PRAGMA journal_mode = WAL");
+      for (const c of [conn1, conn2, conn3, conn4]) {
+        await c.execute("PRAGMA busy_timeout = 5000");
+      }
+      await conn1.executeMultiple(`
+        CREATE TABLE content_versions (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          entity_type TEXT NOT NULL CHECK (entity_type IN ('alert', 'blog_post', 'agency')),
+          entity_id INTEGER NOT NULL,
+          version INTEGER NOT NULL,
+          action TEXT NOT NULL,
+          actor TEXT NOT NULL DEFAULT 'System',
+          reason TEXT NOT NULL DEFAULT '',
+          snapshot_json TEXT NOT NULL,
+          changed_fields_json TEXT NOT NULL DEFAULT '[]',
+          diff_json TEXT NOT NULL DEFAULT '{}',
+          created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          UNIQUE(entity_type, entity_id, version)
+        );
+      `);
+      await conn1.execute({
+        sql: "INSERT INTO content_versions (entity_type, entity_id, version, action, actor, snapshot_json) VALUES ('blog_post', 3, 1, 'CREATED', 'owner', '{\"title\":\"Keep\"}')",
+        args: [],
+      });
+
+      await Promise.all([
+        applySqlMigrations(conn1),
+        applySqlMigrations(conn2),
+        ensureContentVersioningSchema(conn3),
+        ensureContentVersioningSchema(conn4),
+      ]);
+
+      const countRes = await conn1.execute("SELECT COUNT(*) AS c FROM content_versions");
+      expect(Number(countRes.rows[0]?.c)).toBe(1);
+      await conn2.execute({
+        sql: "INSERT INTO content_versions (entity_type, entity_id, version, action, actor, snapshot_json) VALUES ('agency_status_hub', 7, 1, 'CREATED', 'owner', '{\"slug\":\"inec\"}')",
+        args: [],
+      });
+    } finally {
+      conn1.close();
+      conn2.close();
+      conn3.close();
+      conn4.close();
+      await Promise.all([
+        rm(dbPath, { force: true }).catch(() => {}),
+        rm(`${dbPath}-wal`, { force: true }).catch(() => {}),
+        rm(`${dbPath}-shm`, { force: true }).catch(() => {}),
+      ]);
+    }
+  }, 20000);
 });

@@ -2119,6 +2119,138 @@ check(
   `ncsDescLen=${String(ncsPublic.json?.description || "").length} create=${gate2AgencyCreate.status} patch=${gate2AgencyPatch.status} jobCreate=${gate2JobCreate.status}(${gate2JobCreate.json?.error || ""}) pub=${gate2PublishRes.status}(${gate2PublishRes.json?.error || ""}) listCnt=${gate2JobsList.json?.count} detail=${gate2JobDetail.status} jobList=${gate2JobsListMatch?.agency_logo_is_wide} restoreDark=${gate2AgencyAfterRestore.json?.logo_needs_dark_chip}`,
 );
 
+// 43. Phase 2 Gate 3: Agency & Candidate Status Hubs in DB/Admin, Kaduna SUBEB seeded backfill, RBAC, Public /agencies/<slug>, Sitemap, and Version Snapshot/Restore
+const hubsListRes = await api("/api/v1/admin/status-hubs", { headers: { cookie: phaseBCookies } });
+const cmHubCreateBlocked = await api("/api/v1/admin/status-hubs", {
+  method: "POST",
+  headers: { cookie: cmCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    agency_slug: "cm-blocked-hub",
+    checked_date: "2026-12-20",
+    checked_label: "Checked 20 Dec 2026",
+    headline: "Blocked",
+    summary: "Blocked summary",
+  }),
+});
+
+const subebInitialPublic = await api("/api/v1/agencies/kaduna-subeb");
+const subebHubSeeded = (hubsListRes.json?.results || []).find(
+  (h: { agency_slug?: string }) => h.agency_slug === "kaduna-subeb",
+);
+
+const customHubAgencyRes = await api("/api/v1/admin/agencies/", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    name: "Smoke Test Custom Hub Agency",
+    acronym: "SMKHUB",
+    slug: "smoke-custom-hub",
+    category: "Education",
+    description: "Custom agency created in Admin to verify status hub creation and versioning.",
+    logo_data_url: png1x1,
+    vetted_score: 92,
+  }),
+});
+
+const customHubCreate = await api("/api/v1/admin/status-hubs", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    agency_slug: "smoke-custom-hub",
+    checked_date: "2026-12-20",
+    checked_label: "Checked 20 Dec 2026",
+    headline: "Smoke Hub v1 opens 21 Dec 2026",
+    summary: "Verified Smoke Hub teacher recruitment schedule.",
+    official_portal_label: "portal.smoke.gov.ng",
+    official_portal_url: "https://portal.smoke.gov.ng",
+    seo_title: "Smoke Hub v1 SEO Title",
+    seo_description: "Smoke Hub v1 SEO Description",
+    guide_links: [
+      { slug: "kaduna-subeb-recruitment-2026-opens-21-december", label: "Smoke Hub dates & requirements" },
+    ],
+    official_links: [
+      { label: "portal.smoke.gov.ng", url: "https://portal.smoke.gov.ng", note: "Official portal" },
+    ],
+    faqs: [{ question: "When does Smoke Hub open?", answer: "21 Dec 2026." }],
+    related_slugs: ["nysc", "jamb"],
+  }),
+});
+const customHubId = Number(customHubCreate.json?.id);
+
+const customHubPatch = await api(`/api/v1/admin/status-hubs/${customHubId}`, {
+  method: "PATCH",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    checked_date: "2026-12-22",
+    checked_label: "Checked 22 Dec 2026",
+    headline: "Smoke Hub v2 Applications Live",
+    applications_open: true,
+    seo_title: "Smoke Hub v2 SEO Title",
+    faqs: [
+      { question: "When does Smoke Hub open?", answer: "Open now since 21 Dec 2026." },
+      { question: "When does it close?", answer: "3 Jan 2027." },
+    ],
+  }),
+});
+
+const customHubPublicRes = await api("/api/v1/agencies/smoke-custom-hub");
+const { handleSitemapRequest } = await import("../server/sitemap");
+const gate3SitemapXml = await (await handleSitemapRequest()).text();
+
+const customHubVersionsRes = await api(`/api/v1/admin/content-versions/agency_status_hub/${customHubId}`, {
+  headers: { cookie: phaseBCookies },
+});
+const customHubRestoreRes = await api(`/api/v1/admin/content-versions/agency_status_hub/${customHubId}/restore`, {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ target_version: 1, reason: "Smoke test status hub restore to v1" }),
+});
+const customHubPublicAfterRestore = await api("/api/v1/agencies/smoke-custom-hub");
+
+const customHubDeactivateRes = await api(`/api/v1/admin/status-hubs/${customHubId}`, {
+  method: "DELETE",
+  headers: { cookie: phaseBCookies },
+});
+const customHubPublicDisabled = await api("/api/v1/agencies/smoke-custom-hub");
+
+const seededSlugs = new Set(
+  (hubsListRes.json?.results || []).map((h: { agency_slug?: string }) => h.agency_slug),
+);
+
+check(
+  "Phase 2 Gate 3: status hubs backfilled (INEC/EFCC/NYSC/JAMB/kaduna-subeb/etc), RBAC enforced, Admin CRUD + SEO + FAQs + Sitemap + Restore work end-to-end",
+  hubsListRes.status === 200 &&
+  seededSlugs.has("inec") &&
+  seededSlugs.has("efcc") &&
+  seededSlugs.has("nysc") &&
+  seededSlugs.has("jamb") &&
+  seededSlugs.has("ogunteach") &&
+  seededSlugs.has("kaduna-subeb") &&
+  subebInitialPublic.status === 200 &&
+  String(subebInitialPublic.json?.status_hub?.summary || "").includes("40 years of age or below") &&
+  String(subebInitialPublic.json?.status_hub?.officialPortalUrl || "") === "https://portal.subeb.kdsg.gov.ng" &&
+  Boolean(subebHubSeeded?.id) &&
+  cmHubCreateBlocked.status === 403 &&
+  customHubAgencyRes.status === 201 &&
+  customHubCreate.status === 201 &&
+  customHubPatch.status === 200 &&
+  customHubPublicRes.status === 200 &&
+  customHubPublicRes.json?.status_hub?.headline === "Smoke Hub v2 Applications Live" &&
+  customHubPublicRes.json?.status_hub?.seoTitle === "Smoke Hub v2 SEO Title" &&
+  customHubPublicRes.json?.status_hub?.faqs?.length === 2 &&
+  customHubPublicRes.json?.related_status_links?.length === 2 &&
+  gate3SitemapXml.includes("<loc>https://www.recruitmentalert.com.ng/agencies/kaduna-subeb</loc>") &&
+  gate3SitemapXml.includes("<loc>https://www.recruitmentalert.com.ng/agencies/smoke-custom-hub</loc>\n    <lastmod>2026-12-22</lastmod>") &&
+  customHubVersionsRes.status === 200 &&
+  customHubVersionsRes.json?.count === 2 &&
+  customHubRestoreRes.status === 200 &&
+  customHubPublicAfterRestore.json?.status_hub?.headline === "Smoke Hub v1 opens 21 Dec 2026" &&
+  customHubDeactivateRes.status === 200 &&
+  customHubPublicDisabled.json?.status_hub === null &&
+  customHubPublicDisabled.json?.status_hub_disabled === true,
+  `hubs=${hubsListRes.json?.count} subeb=${subebInitialPublic.status} cm=${cmHubCreateBlocked.status} create=${customHubCreate.status} pub=${customHubPublicRes.json?.status_hub?.headline} vers=${customHubVersionsRes.json?.count} restore=${customHubRestoreRes.status} dis=${customHubPublicDisabled.json?.status_hub_disabled}`,
+);
+
 db.close();
 staticServer.close();
 try {

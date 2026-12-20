@@ -22,6 +22,10 @@ import { client } from "../db/index";
 import { redirectManager } from "./redirects-instance";
 import { agencyLogoIsWide, agencyLogoNeedsDarkChip, agencyLogoSlug } from "../src/lib/agencyLogos";
 import {
+  AGENCY_STATUS_UPDATE_ENTRIES,
+  RELATED_AGENCY_STATUS_SLUGS,
+} from "../src/lib/agencyStatusUpdates";
+import {
   AGENCY_PROFILE_ENTRIES,
   isTemplatedAgencyDescription,
   normalizeAgencyProfileKey,
@@ -145,6 +149,61 @@ export function ensureContentSchema(): Promise<void> {
       // Blog cover.
       await addColumnsIfMissing("blog_posts", [
         { column: "cover_image_url", ddl: "cover_image_url text" },
+      ]);
+      await client.batch([
+        {
+          sql: `CREATE TABLE IF NOT EXISTS agency_status_hubs (
+            id integer PRIMARY KEY AUTOINCREMENT,
+            agency_id integer REFERENCES agencies(id) ON DELETE SET NULL,
+            agency_slug text NOT NULL UNIQUE,
+            checked_date text NOT NULL,
+            checked_label text NOT NULL,
+            headline text NOT NULL,
+            summary text NOT NULL,
+            last_exercise text NOT NULL DEFAULT '',
+            official_portal_label text NOT NULL DEFAULT '',
+            official_portal_url text NOT NULL DEFAULT '',
+            how_to_check text NOT NULL DEFAULT '',
+            warning text NOT NULL DEFAULT '',
+            next_step text NOT NULL DEFAULT '',
+            applications_open integer NOT NULL DEFAULT 0,
+            fee_answer text,
+            status_heading text,
+            candidate_hub integer NOT NULL DEFAULT 0,
+            candidate_alert_heading text,
+            candidate_alert_text text,
+            portal_safety_text text,
+            closing_safety_text text,
+            seo_title text,
+            seo_description text,
+            guide_links_json text NOT NULL DEFAULT '[]',
+            key_dates_json text NOT NULL DEFAULT '[]',
+            fees_json text NOT NULL DEFAULT '[]',
+            official_links_json text NOT NULL DEFAULT '[]',
+            steps_json text NOT NULL DEFAULT '[]',
+            cover_image text,
+            cover_alt text,
+            faqs_json text NOT NULL DEFAULT '[]',
+            related_slugs_json text NOT NULL DEFAULT '[]',
+            is_active integer NOT NULL DEFAULT 1,
+            updated_by text NOT NULL DEFAULT 'System',
+            created_at text NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at text NOT NULL DEFAULT CURRENT_TIMESTAMP
+          )`,
+          args: [],
+        },
+        {
+          sql: "CREATE UNIQUE INDEX IF NOT EXISTS idx_agency_status_hubs_slug ON agency_status_hubs(agency_slug)",
+          args: [],
+        },
+        {
+          sql: "CREATE INDEX IF NOT EXISTS idx_agency_status_hubs_active ON agency_status_hubs(is_active, agency_slug)",
+          args: [],
+        },
+        {
+          sql: "CREATE INDEX IF NOT EXISTS idx_agency_status_hubs_agency_id ON agency_status_hubs(agency_id)",
+          args: [],
+        },
       ]);
       await reconcileAdditiveSchemaColumns(client);
     })().catch((err) => {
@@ -889,6 +948,303 @@ export async function runAgencyProfilesAndHintsBackfill(
   return stats;
 }
 
+export const BACKFILL_V4_STATUS_HUBS_MARKER = "admin-system-v4-agency-status-hubs";
+
+const SEEDED_HUB_AGENCIES = [
+  {
+    slug: "kaduna-subeb",
+    name: "Kaduna State Universal Basic Education Board",
+    acronym: "Kaduna SUBEB",
+    category: "Education",
+    description:
+      AGENCY_PROFILE_ENTRIES["kaduna-subeb"] ||
+      "Manages public primary and basic education schools across Kaduna State. Recruits Assistant Education Officers (GL07), Education Officers II (GL08) and Education Officers I (GL09).",
+    officialDomains: ["portal.subeb.kdsg.gov.ng", "subeb.kdsg.gov.ng"],
+    portalName: "Kaduna SUBEB Recruitment Portal",
+    portalUrl: "https://portal.subeb.kdsg.gov.ng",
+    portalLocationState: "Kaduna",
+    vettedScore: 95,
+  },
+] as const;
+
+export async function runStatusHubsBackfill(
+  dbClient: Pick<Client, "execute"> = client,
+): Promise<{
+  hubsInserted: number;
+  agenciesSeeded: number;
+  agenciesLinked: number;
+  hubsTotal: number;
+}> {
+  await dbClient.execute(`CREATE TABLE IF NOT EXISTS agency_status_hubs (
+    id integer PRIMARY KEY AUTOINCREMENT,
+    agency_id integer REFERENCES agencies(id) ON DELETE SET NULL,
+    agency_slug text NOT NULL UNIQUE,
+    checked_date text NOT NULL,
+    checked_label text NOT NULL,
+    headline text NOT NULL,
+    summary text NOT NULL,
+    last_exercise text NOT NULL DEFAULT '',
+    official_portal_label text NOT NULL DEFAULT '',
+    official_portal_url text NOT NULL DEFAULT '',
+    how_to_check text NOT NULL DEFAULT '',
+    warning text NOT NULL DEFAULT '',
+    next_step text NOT NULL DEFAULT '',
+    applications_open integer NOT NULL DEFAULT 0,
+    fee_answer text,
+    status_heading text,
+    candidate_hub integer NOT NULL DEFAULT 0,
+    candidate_alert_heading text,
+    candidate_alert_text text,
+    portal_safety_text text,
+    closing_safety_text text,
+    seo_title text,
+    seo_description text,
+    guide_links_json text NOT NULL DEFAULT '[]',
+    key_dates_json text NOT NULL DEFAULT '[]',
+    fees_json text NOT NULL DEFAULT '[]',
+    official_links_json text NOT NULL DEFAULT '[]',
+    steps_json text NOT NULL DEFAULT '[]',
+    cover_image text,
+    cover_alt text,
+    faqs_json text NOT NULL DEFAULT '[]',
+    related_slugs_json text NOT NULL DEFAULT '[]',
+    is_active integer NOT NULL DEFAULT 1,
+    updated_by text NOT NULL DEFAULT 'System',
+    created_at text NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at text NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`);
+
+  const stamp = nowIso();
+  let agenciesSeeded = 0;
+
+  // Seed curated status-hub agencies (e.g. kaduna-subeb) ONLY if absent; never overwrite Admin edits.
+  const agencyColsRes = await dbClient
+    .execute("PRAGMA table_info(agencies)")
+    .catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
+  const agencyCols = new Set(
+    (agencyColsRes.rows as Array<{ name?: unknown }>).map((r) => String(r.name || "")),
+  );
+  if (agencyCols.size > 0) {
+    const portalsTableRes = await dbClient
+      .execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'portals' LIMIT 1")
+      .catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
+    const hasPortalsTable = portalsTableRes.rows.length > 0;
+
+    for (const seedAgency of SEEDED_HUB_AGENCIES) {
+      const existingAgencyRes = await dbClient
+        .execute({
+          sql: "SELECT id FROM agencies WHERE LOWER(slug) = LOWER(?) LIMIT 1",
+          args: [seedAgency.slug],
+        })
+        .catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
+
+      let seededAgencyId: number | null = existingAgencyRes.rows[0]
+        ? Number((existingAgencyRes.rows[0] as { id?: unknown }).id)
+        : null;
+
+      if (seededAgencyId == null) {
+        const cols: string[] = [
+          "name",
+          "acronym",
+          "slug",
+          "official_domains",
+          "category",
+          "description",
+          "is_active",
+        ];
+        const args: Array<string | number> = [
+          seedAgency.name,
+          seedAgency.acronym,
+          seedAgency.slug,
+          JSON.stringify(seedAgency.officialDomains),
+          seedAgency.category,
+          seedAgency.description,
+          1,
+        ];
+        if (agencyCols.has("vetted_score")) {
+          cols.push("vetted_score");
+          args.push(seedAgency.vettedScore);
+        }
+        if (agencyCols.has("created_at")) {
+          cols.push("created_at");
+          args.push(stamp);
+        }
+        if (agencyCols.has("updated_at")) {
+          cols.push("updated_at");
+          args.push(stamp);
+        }
+        const placeholders = cols.map(() => "?").join(", ");
+        const insRes = await dbClient.execute({
+          sql: `INSERT INTO agencies (${cols.join(", ")}) VALUES (${placeholders}) ON CONFLICT(slug) DO NOTHING`,
+          args,
+        });
+        if (Number(insRes.rowsAffected || 0) > 0) {
+          agenciesSeeded++;
+        }
+        const lookupRes = await dbClient.execute({
+          sql: "SELECT id FROM agencies WHERE LOWER(slug) = LOWER(?) LIMIT 1",
+          args: [seedAgency.slug],
+        });
+        seededAgencyId = lookupRes.rows[0]
+          ? Number((lookupRes.rows[0] as { id?: unknown }).id)
+          : null;
+      }
+
+      if (hasPortalsTable && seededAgencyId != null) {
+        const existingPortals = await dbClient
+          .execute({
+            sql: "SELECT id FROM portals WHERE agency_id = ? LIMIT 1",
+            args: [seededAgencyId],
+          })
+          .catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
+        if (existingPortals.rows.length === 0) {
+          await dbClient
+            .execute({
+              sql: `INSERT INTO portals (
+                      name, url, scrape_method, check_interval_minutes, is_active,
+                      status, last_checked_at, last_successful_check_at, last_change_detected_at,
+                      consecutive_failures, uptime_percentage, notes, created_at, updated_at,
+                      agency_id, confidence, country, health_status, poll_interval,
+                      priority, response_time_ms, tags, location_state
+                    ) VALUES (
+                      ?, ?, 'REQUESTS', 30, 1,
+                      'unknown', '', '', '',
+                      0, 0, '', ?, ?,
+                      ?, 0, 'NG', 'UNKNOWN', 30,
+                      'MEDIUM', 0, '[]', ?
+                    )`,
+              args: [
+                seedAgency.portalName,
+                seedAgency.portalUrl,
+                stamp,
+                stamp,
+                seededAgencyId,
+                seedAgency.portalLocationState,
+              ],
+            })
+            .catch(() => undefined);
+        }
+      }
+    }
+  }
+
+  const agenciesRes = await dbClient
+    .execute("SELECT id, slug FROM agencies")
+    .catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
+  const agencyIdBySlug = new Map<string, number>();
+  for (const row of agenciesRes.rows as Array<Record<string, unknown>>) {
+    const s = String(row.slug || "").trim().toLowerCase();
+    const id = Number(row.id);
+    if (s && Number.isFinite(id) && id > 0) {
+      agencyIdBySlug.set(s, id);
+    }
+  }
+
+  const existingHubsRes = await dbClient
+    .execute("SELECT id, agency_id, agency_slug FROM agency_status_hubs")
+    .catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
+  const existingHubBySlug = new Map<string, { id: number; agencyId: number | null }>();
+  for (const row of existingHubsRes.rows as Array<Record<string, unknown>>) {
+    const s = String(row.agency_slug || "").trim().toLowerCase();
+    const id = Number(row.id);
+    if (s && Number.isFinite(id) && id > 0) {
+      existingHubBySlug.set(s, {
+        id,
+        agencyId: row.agency_id != null ? Number(row.agency_id) : null,
+      });
+    }
+  }
+
+  const entries = Object.entries(AGENCY_STATUS_UPDATE_ENTRIES);
+  let hubsInserted = 0;
+  let agenciesLinked = 0;
+
+  for (const [rawSlug, hub] of entries) {
+    const slug = rawSlug.trim().toLowerCase();
+    if (!slug) continue;
+    const matchedAgencyId = agencyIdBySlug.get(slug) ?? null;
+    const existing = existingHubBySlug.get(slug);
+    if (existing) {
+      // Never overwrite Admin edits on existing status hubs; only link newly matched agency_id when null.
+      if (existing.agencyId == null && matchedAgencyId != null) {
+        await dbClient.execute({
+          sql: "UPDATE agency_status_hubs SET agency_id = ? WHERE id = ? AND agency_id IS NULL",
+          args: [matchedAgencyId, existing.id],
+        });
+        agenciesLinked++;
+      }
+      continue;
+    }
+
+    const res = await dbClient.execute({
+      sql: `INSERT INTO agency_status_hubs (
+              agency_id, agency_slug, checked_date, checked_label, headline, summary,
+              last_exercise, official_portal_label, official_portal_url, how_to_check,
+              warning, next_step, applications_open, fee_answer, status_heading,
+              candidate_hub, candidate_alert_heading, candidate_alert_text,
+              portal_safety_text, closing_safety_text, seo_title, seo_description,
+              guide_links_json, key_dates_json, fees_json, official_links_json,
+              steps_json, cover_image, cover_alt, faqs_json, related_slugs_json,
+              is_active, updated_by, created_at, updated_at
+            ) VALUES (
+              ?, ?, ?, ?, ?, ?,
+              ?, ?, ?, ?,
+              ?, ?, ?, ?, ?,
+              ?, ?, ?,
+              ?, ?, ?, ?,
+              ?, ?, ?, ?,
+              ?, ?, ?, ?, ?,
+              1, 'migration:v4-status-hubs', ?, ?
+            ) ON CONFLICT(agency_slug) DO NOTHING`,
+      args: [
+        matchedAgencyId,
+        slug,
+        hub.checkedDate,
+        hub.checkedLabel,
+        hub.headline,
+        hub.summary,
+        hub.lastExercise,
+        hub.officialPortalLabel,
+        hub.officialPortalUrl,
+        hub.howToCheck,
+        hub.warning,
+        hub.nextStep,
+        hub.applicationsOpen ? 1 : 0,
+        hub.feeAnswer ?? null,
+        hub.statusHeading ?? null,
+        hub.candidateHub ? 1 : 0,
+        hub.candidateAlertHeading ?? null,
+        hub.candidateAlertText ?? null,
+        hub.portalSafetyText ?? null,
+        hub.closingSafetyText ?? null,
+        hub.seoTitle ?? null,
+        hub.seoDescription ?? null,
+        JSON.stringify(hub.guideLinks ?? []),
+        JSON.stringify(hub.keyDates ?? []),
+        JSON.stringify(hub.fees ?? []),
+        JSON.stringify(hub.officialLinks ?? []),
+        JSON.stringify(hub.steps ?? []),
+        hub.coverImage ?? null,
+        hub.coverAlt ?? null,
+        JSON.stringify(hub.faqs ?? []),
+        JSON.stringify(RELATED_AGENCY_STATUS_SLUGS[slug] ?? []),
+        stamp,
+        stamp,
+      ],
+    });
+    if (Number(res.rowsAffected || 0) > 0) {
+      hubsInserted++;
+    }
+  }
+
+  return {
+    hubsInserted,
+    agenciesSeeded,
+    agenciesLinked,
+    hubsTotal: entries.length,
+  };
+}
+
 export function ensureContentMigrated(_origin?: string): Promise<{ migrated: boolean; detail: string }> {
   if (!migrationPromise) {
     migrationPromise = (async () => {
@@ -939,13 +1295,27 @@ export function ensureContentMigrated(_origin?: string): Promise<{ migrated: boo
         v3Ran = true;
       }
 
+      const v4Done = await client.execute({
+        sql: "SELECT name FROM content_migrations WHERE name = ? LIMIT 1",
+        args: [BACKFILL_V4_STATUS_HUBS_MARKER],
+      }).catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
+      let v4Ran = false;
+      if (v4Done.rows.length === 0) {
+        const v4Counts = await runStatusHubsBackfill();
+        await client.execute({
+          sql: "INSERT INTO content_migrations (name, detail, applied_at) VALUES (?, ?, ?) ON CONFLICT(name) DO NOTHING",
+          args: [BACKFILL_V4_STATUS_HUBS_MARKER, JSON.stringify(v4Counts), nowIso()],
+        });
+        v4Ran = true;
+      }
+
       if (migrated || v2Ran || !(await mediaStorage.isReconciled())) {
         await mediaStorage.reconcileUsages();
       }
       if (migrated) {
         await redirectManager.ensureLegacySeeded("system:content-migration").catch(() => undefined);
       }
-      return { migrated: migrated || v2Ran || v3Ran, detail };
+      return { migrated: migrated || v2Ran || v3Ran || v4Ran, detail };
     })().catch((err) => {
       // Never let a migration failure take the site down; the legacy
       // code fallbacks keep serving, and the next request retries.

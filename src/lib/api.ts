@@ -2,6 +2,7 @@
 
 import { sanitizeJobTitle } from "./utils";
 import { cleanVisibleCopy, cleanVisibleValue } from "./cleanCopy";
+import type { AgencyStatusUpdate } from "./agencyStatusUpdates";
 
 const DEFAULT_BACKEND_URL = "";
 const BASE_HOST = (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_BASE_URL) || DEFAULT_BACKEND_URL;
@@ -25,6 +26,9 @@ export interface ApiAgency {
   logo_url?: string;
   logo_needs_dark_chip?: boolean;
   logo_is_wide?: boolean;
+  status_hub?: AgencyStatusUpdate | null;
+  status_hub_disabled?: boolean;
+  related_status_links?: Array<{ slug: string; label: string }>;
 }
 
 export interface ApiJob {
@@ -424,6 +428,20 @@ export function validateAndSanitizeAgency(data: any): ApiAgency | null {
       typeof data.logo_needs_dark_chip === "boolean" ? data.logo_needs_dark_chip : undefined,
     logo_is_wide:
       typeof data.logo_is_wide === "boolean" ? data.logo_is_wide : undefined,
+    status_hub:
+      data.status_hub && typeof data.status_hub === "object"
+        ? (data.status_hub as AgencyStatusUpdate)
+        : null,
+    status_hub_disabled: Boolean(data.status_hub_disabled),
+    related_status_links: Array.isArray(data.related_status_links)
+      ? data.related_status_links
+          .filter((r: unknown) => r && typeof r === "object")
+          .map((r: { slug?: unknown; label?: unknown }) => ({
+            slug: String(r.slug || "").trim(),
+            label: String(r.label || "").trim(),
+          }))
+          .filter((r: { slug: string; label: string }) => Boolean(r.slug && r.label))
+      : undefined,
   };
 }
 

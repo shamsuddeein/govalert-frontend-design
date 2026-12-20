@@ -6,15 +6,17 @@ import { reconcileAdditiveSchemaColumns } from "./schema-migrations";
 export const MEDIA_KINDS = ["logo", "job-cover", "blog-cover"] as const;
 export type MediaKind = (typeof MEDIA_KINDS)[number];
 
-export type MediaEntityType = "alert" | "blog_post" | "agency" | "institution";
+export type MediaEntityType = "alert" | "blog_post" | "agency" | "institution" | "agency_status_hub";
 export type MediaUsageRole =
   | "job_cover"
   | "blog_cover"
   | "agency_logo"
   | "institution_logo"
+  | "status_hub_cover"
   | "alert_content"
   | "blog_content"
-  | "agency_content";
+  | "agency_content"
+  | "status_hub_content";
 export type MediaVerificationStatus = "unverified" | "verified" | "rejected";
 
 export const MAX_LOGO_BYTES = 250 * 1024; // 250 KB
@@ -1346,6 +1348,36 @@ export class TursoMediaStorageAdapter implements MediaStorageAdapter {
         const parsedLogo = parseMediaUrl(row.logo_url ? String(row.logo_url) : null);
         if (parsedLogo) {
           recordRef(parsedLogo.kind, parsedLogo.ownerKey, "institution", Number(row.id), "institution_logo");
+        }
+      }
+
+      // 5. agency_status_hubs (dedicated cover_image + embedded text fields, when table exists)
+      const hubsTableRes = await tx.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'agency_status_hubs' LIMIT 1",
+      );
+      if (hubsTableRes.rows.length > 0) {
+        const hubsRes = await tx.execute(
+          "SELECT id, cover_image, summary, how_to_check, warning, next_step FROM agency_status_hubs",
+        );
+        for (const row of hubsRes.rows as Array<Record<string, unknown>>) {
+          const id = Number(row.id);
+          const cover = row.cover_image ? String(row.cover_image) : "";
+          const texts = [
+            row.summary ? String(row.summary) : "",
+            row.how_to_check ? String(row.how_to_check) : "",
+            row.warning ? String(row.warning) : "",
+            row.next_step ? String(row.next_step) : "",
+          ];
+          if (cover || texts.some(Boolean)) scannedEntities += 1;
+          const parsedCover = parseMediaUrl(cover);
+          if (parsedCover) {
+            recordRef(parsedCover.kind, parsedCover.ownerKey, "agency_status_hub", id, "status_hub_cover");
+          }
+          for (const t of texts) {
+            for (const ref of extractAllMediaRefsFromText(t)) {
+              recordRef(ref.kind, ref.ownerKey, "agency_status_hub", id, "status_hub_content");
+            }
+          }
         }
       }
 

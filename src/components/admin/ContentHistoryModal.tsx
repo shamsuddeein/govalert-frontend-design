@@ -20,7 +20,7 @@ export function ContentHistoryModal({
   onRestored,
 }: {
   isOpen: boolean;
-  entityType: "alert" | "blog_post" | "agency";
+  entityType: "alert" | "blog_post" | "agency" | "agency_status_hub";
   entityId: number | null;
   entityLabel: string;
   onClose: () => void;

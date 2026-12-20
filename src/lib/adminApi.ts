@@ -337,6 +337,47 @@ export interface AdminAgency {
   updated_at: string;
 }
 
+export interface AdminStatusHub {
+  id: number;
+  agency_id: number | null;
+  agency_name: string;
+  agency_acronym: string;
+  agency_slug: string;
+  checked_date: string;
+  checked_label: string;
+  headline: string;
+  summary: string;
+  last_exercise: string;
+  official_portal_label: string;
+  official_portal_url: string;
+  how_to_check: string;
+  warning: string;
+  next_step: string;
+  applications_open: boolean;
+  fee_answer: string;
+  status_heading: string;
+  candidate_hub: boolean;
+  candidate_alert_heading: string;
+  candidate_alert_text: string;
+  portal_safety_text: string;
+  closing_safety_text: string;
+  seo_title: string;
+  seo_description: string;
+  guide_links: Array<{ slug: string; label: string }>;
+  key_dates: Array<{ label: string; value: string; note?: string }>;
+  fees: Array<{ label: string; value: string }>;
+  official_links: Array<{ label: string; url: string; note: string }>;
+  steps: string[];
+  cover_image: string;
+  cover_alt: string;
+  faqs: Array<{ question: string; answer: string }>;
+  related_slugs: string[];
+  is_active: boolean;
+  updated_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface AdminSnapshot {
   id: number;
   portal: number;
@@ -981,6 +1022,48 @@ export const adminApi = {
     return adminRequest<{ detail: string; is_active: boolean }>(`/agencies/${id}/`, {
       method: "DELETE",
     }) as Promise<{ detail: string; is_active: boolean }>;
+  },
+
+  // Agency & Candidate Status Hubs
+  getStatusHubs: async (params?: {
+    search?: string;
+    status?: "all" | "active" | "inactive";
+  }): Promise<{ results: AdminStatusHub[]; count: number }> => {
+    const q = new URLSearchParams();
+    if (params?.search) q.set("search", params.search);
+    if (params?.status && params.status !== "all") q.set("status", params.status);
+    const suffix = q.toString() ? `?${q.toString()}` : "";
+    const res = await adminRequest<{ results: AdminStatusHub[]; count: number }>(`/status-hubs${suffix}`);
+    return res || { results: [], count: 0 };
+  },
+
+  getStatusHub: async (id: number): Promise<AdminStatusHub> => {
+    return adminRequest<AdminStatusHub>(`/status-hubs/${id}`) as Promise<AdminStatusHub>;
+  },
+
+  createStatusHub: async (
+    data: Partial<AdminStatusHub> & { cover_data_url?: string },
+  ): Promise<AdminStatusHub> => {
+    return adminRequest<AdminStatusHub>("/status-hubs", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }) as Promise<AdminStatusHub>;
+  },
+
+  updateStatusHub: async (
+    id: number,
+    data: Partial<AdminStatusHub> & { cover_data_url?: string },
+  ): Promise<AdminStatusHub> => {
+    return adminRequest<AdminStatusHub>(`/status-hubs/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }) as Promise<AdminStatusHub>;
+  },
+
+  deactivateStatusHub: async (id: number): Promise<{ detail: string; id: number; is_active: boolean }> => {
+    return adminRequest<{ detail: string; id: number; is_active: boolean }>(`/status-hubs/${id}`, {
+      method: "DELETE",
+    }) as Promise<{ detail: string; id: number; is_active: boolean }>;
   },
 
   // Independent Domain Verification
@@ -2050,7 +2133,7 @@ export const adminApi = {
   },
 
   listRecentContentVersions: async (params: {
-    entity_type?: "alert" | "blog_post" | "agency";
+    entity_type?: "alert" | "blog_post" | "agency" | "agency_status_hub";
     entity_id?: number;
     actor?: string;
     limit?: number;
@@ -2069,17 +2152,17 @@ export const adminApi = {
   },
 
   getContentVersions: async (
-    entityType: "alert" | "blog_post" | "agency",
+    entityType: "alert" | "blog_post" | "agency" | "agency_status_hub",
     entityId: number,
   ): Promise<{
-    entity_type: "alert" | "blog_post" | "agency";
+    entity_type: "alert" | "blog_post" | "agency" | "agency_status_hub";
     entity_id: number;
     versions: AdminContentVersionRecord[];
     count: number;
     can_restore: boolean;
   }> => {
     const res = await adminRequest<{
-      entity_type: "alert" | "blog_post" | "agency";
+      entity_type: "alert" | "blog_post" | "agency" | "agency_status_hub";
       entity_id: number;
       versions: AdminContentVersionRecord[];
       count: number;
@@ -2090,7 +2173,7 @@ export const adminApi = {
   },
 
   restoreContentVersion: async (
-    entityType: "alert" | "blog_post" | "agency",
+    entityType: "alert" | "blog_post" | "agency" | "agency_status_hub",
     entityId: number,
     payload: { target_version: number; reason?: string },
   ): Promise<{
@@ -2247,7 +2330,7 @@ export interface AdminAuditLogRecord {
 
 export interface AdminContentVersionRecord {
   id: number;
-  entityType: "alert" | "blog_post" | "agency";
+  entityType: "alert" | "blog_post" | "agency" | "agency_status_hub";
   entityId: number;
   version: number;
   action: string;

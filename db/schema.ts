@@ -30,6 +30,53 @@ export const agencies = sqliteTable(
   ]
 );
 
+export const agencyStatusHubs = sqliteTable(
+  "agency_status_hubs",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    agencyId: integer("agency_id").references(() => agencies.id, { onDelete: "set null" }),
+    agencySlug: text("agency_slug").notNull().unique(),
+    checkedDate: text("checked_date").notNull(),
+    checkedLabel: text("checked_label").notNull(),
+    headline: text("headline").notNull(),
+    summary: text("summary").notNull(),
+    lastExercise: text("last_exercise").notNull().default(""),
+    officialPortalLabel: text("official_portal_label").notNull().default(""),
+    officialPortalUrl: text("official_portal_url").notNull().default(""),
+    howToCheck: text("how_to_check").notNull().default(""),
+    warning: text("warning").notNull().default(""),
+    nextStep: text("next_step").notNull().default(""),
+    applicationsOpen: integer("applications_open", { mode: "boolean" }).notNull().default(false),
+    feeAnswer: text("fee_answer"),
+    statusHeading: text("status_heading"),
+    candidateHub: integer("candidate_hub", { mode: "boolean" }).notNull().default(false),
+    candidateAlertHeading: text("candidate_alert_heading"),
+    candidateAlertText: text("candidate_alert_text"),
+    portalSafetyText: text("portal_safety_text"),
+    closingSafetyText: text("closing_safety_text"),
+    seoTitle: text("seo_title"),
+    seoDescription: text("seo_description"),
+    guideLinksJson: text("guide_links_json").notNull().default("[]"),
+    keyDatesJson: text("key_dates_json").notNull().default("[]"),
+    feesJson: text("fees_json").notNull().default("[]"),
+    officialLinksJson: text("official_links_json").notNull().default("[]"),
+    stepsJson: text("steps_json").notNull().default("[]"),
+    coverImage: text("cover_image"),
+    coverAlt: text("cover_alt"),
+    faqsJson: text("faqs_json").notNull().default("[]"),
+    relatedSlugsJson: text("related_slugs_json").notNull().default("[]"),
+    isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+    updatedBy: text("updated_by").notNull().default("System"),
+    createdAt: text("created_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+    updatedAt: text("updated_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (table) => [
+    uniqueIndex("idx_agency_status_hubs_slug").on(table.agencySlug),
+    index("idx_agency_status_hubs_active").on(table.isActive, table.agencySlug),
+    index("idx_agency_status_hubs_agency_id").on(table.agencyId),
+  ]
+);
+
 export const portals = sqliteTable(
   "portals",
   {
