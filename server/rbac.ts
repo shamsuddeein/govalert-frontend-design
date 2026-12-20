@@ -198,7 +198,6 @@ const ROLE_PERMISSION_MATRIX: Record<AdminRole, ReadonlySet<AdminPermission>> = 
     "settings:read",
     "redirects:read",
     "cms:read",
-    "cms:write",
     "security:self",
   ]),
   content_manager: new Set<AdminPermission>([

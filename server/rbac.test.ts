@@ -211,7 +211,7 @@ describe("admin RBAC roles & permissions", () => {
     expect(hasAdminPermission("administrator", "cms:read")).toBe(true);
     expect(hasAdminPermission("administrator", "cms:write")).toBe(true);
     expect(hasAdminPermission("editor", "cms:read")).toBe(true);
-    expect(hasAdminPermission("editor", "cms:write")).toBe(true);
+    expect(hasAdminPermission("editor", "cms:write")).toBe(false);
 
     expect(hasAdminPermission("content_manager", "cms:read")).toBe(true);
     expect(hasAdminPermission("content_manager", "cms:write")).toBe(false);
