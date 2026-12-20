@@ -23,6 +23,175 @@ export interface BlogPost {
 
 export const blogPosts: BlogPost[] = [
   {
+    slug: "cdcfib-appointment-letter-collection-training-date-2026",
+    title: "CDCFIB appointment letter collection and training date: is it out?",
+    excerpt: "No CDCFIB appointment letter collection date or training date has been announced, checked 20 December 2026. Here is the official status and how the final outcome will come.",
+    date: "20 December 2026",
+    published_date: "2026-12-20T11:30:00Z",
+    author: "Shamsuddeen Yusuf",
+    category: "recruitment",
+    category_display: "Recruitment Guides",
+    meta_description: "CDCFIB appointment letter collection and training date checked 20 Dec 2026: no date announced yet. Official portal status, final list truth and what to do next.",
+    content: `No CDCFIB appointment letter collection date or training date has been announced. We checked the official CDCFIB recruitment portal on 20 December 2026. It gives no final list, no collection date and no training date. Do not pay anybody for appointment or training placement.
+
+### What the official portal says
+
+The official portal, recruitment.cdcfib.gov.ng, says the 2024/2025 Recruitment Exercise has reached its final stage. It says the final outcome for candidates who successfully complete and pass the NDLEA substance abuse screening will be communicated through the official recruitment portal after the screening exercise.
+
+That means the next official step is the final outcome on the portal. Appointment letter collection and training instructions can only be trusted when CDCFIB publishes them there.
+
+### How to check your status
+
+1. Open only recruitment.cdcfib.gov.ng.
+2. Sign in with the details you used to apply, if the portal asks.
+3. Read the final outcome notice on the portal.
+4. Follow only the collection or training instruction published on that portal.
+
+### What to prepare while you wait
+
+- Keep your application details and screening documents safe.
+- Keep the email and phone number you applied with active.
+- Prepare originals of your certificates and identification.
+- Ignore any person asking for money for a letter, slot or training place.
+
+### Frequently asked questions
+
+**Is the CDCFIB final list out?**
+No official final list was found on the official portal on 20 December 2026.
+
+**When is appointment letter collection?**
+No collection date has been announced on the official portal.
+
+**When does training start?**
+No training date has been announced on the official portal.
+
+**Should I travel to Abuja now?**
+No. Wait for the official portal announcement with date, venue and instruction.
+
+### Related pages
+
+- [CDCFIB recruitment status and official portal](/agencies/cdcfib)
+- [EFCC aptitude test date: real or fake?](/blog/efcc-aptitude-test-date-real-or-fake-2026)
+- [FRSC camp invitation email: what to do if you got none](/blog/frsc-camp-invitation-email-what-to-do-2026)
+
+### Official source
+
+- CDCFIB recruitment portal: https://recruitment.cdcfib.gov.ng
+
+Last checked: 20 December 2026.`,
+  },
+  {
+    slug: "efcc-aptitude-test-date-real-or-fake-2026",
+    title: "EFCC aptitude test date 2026: real or fake?",
+    excerpt: "The viral EFCC aptitude test date is fake. EFCC has announced no shortlist or test date, checked 20 December 2026. Here is the official statement.",
+    date: "20 December 2026",
+    published_date: "2026-12-20T11:31:00Z",
+    author: "Shamsuddeen Yusuf",
+    category: "recruitment",
+    category_display: "Recruitment Guides",
+    meta_description: "EFCC aptitude test date checked 20 Dec 2026: the 3 December viral notice is fake. No shortlist or test date announced. Official EFCC statement and portal truth.",
+    content: `The viral EFCC aptitude test date is fake. EFCC has announced no shortlist and no aptitude test date. We checked the official EFCC portal and website on 20 December 2026.
+
+### What EFCC officially said
+
+EFCC published a press statement titled "No Update on EFCC's Recruitment Exercise" on 29 November 2026. It said the Commission had not made any statement, update or directive to applicants, and told the public to disregard online information about a purported aptitude test schedule.
+
+A viral notice had claimed the aptitude test would start on 3 December 2026. EFCC disowned that notice. That date was not official.
+
+### What the official portal says now
+
+The official portal, recruitment.efcc.gov.ng, says registration for the 2026 recruitment exercise has closed. It says shortlisted candidates will be notified through the email address used to register and on the portal.
+
+It gives no shortlist date, test date, venue or timetable.
+
+### What to do now
+
+1. Wait for email from EFCC and check only recruitment.efcc.gov.ng.
+2. Keep the email address you registered with active.
+3. Ignore WhatsApp and Facebook test dates that are not on efcc.gov.ng.
+4. Never pay any agent. EFCC does not charge applicants.
+
+### Frequently asked questions
+
+**Is the EFCC shortlist out?**
+No official shortlist announcement was found on 20 December 2026.
+
+**Is there an EFCC aptitude test date?**
+No official test date has been announced.
+
+**How will shortlisted candidates know?**
+EFCC says through the email used to register and on the official portal.
+
+### Related pages
+
+- [EFCC recruitment status and official portal](/agencies/efcc)
+- [CDCFIB appointment letter and training date](/blog/cdcfib-appointment-letter-collection-training-date-2026)
+- [FRSC camp invitation email: what to do](/blog/frsc-camp-invitation-email-what-to-do-2026)
+
+### Official sources
+
+- EFCC press statement: https://efcc.gov.ng/news/press-statement-no-update-on-efccs-recruitment-exercise
+- EFCC recruitment portal: https://recruitment.efcc.gov.ng
+
+Last checked: 20 December 2026.`,
+  },
+  {
+    slug: "frsc-camp-invitation-email-what-to-do-2026",
+    title: "FRSC camp invitation email: what to do if you got none",
+    excerpt: "No official FRSC final list, camp invitation or training date was found, checked 20 December 2026. If you got no email, here is the safe step.",
+    date: "20 December 2026",
+    published_date: "2026-12-20T11:32:00Z",
+    author: "Shamsuddeen Yusuf",
+    category: "recruitment",
+    category_display: "Recruitment Guides",
+    meta_description: "FRSC camp invitation email checked 20 Dec 2026: no official final list or training date found. What to do if you received no email, official portal truth.",
+    content: `No official FRSC final list, camp invitation notice or training date was found on 20 December 2026. We checked frsc.gov.ng and recruitment.frsc.gov.ng. If you received no camp invitation email, do not travel to any camp and do not pay anybody.
+
+### What the official portal says
+
+The official portal, recruitment.frsc.gov.ng, says applications are closed and existing applicants will be contacted for further steps.
+
+It publishes no final list, no camp date, no venue and no reporting instruction.
+
+### What to do if you got no email
+
+1. Check the email inbox and spam folder you applied with.
+2. Check only recruitment.frsc.gov.ng for an official notice.
+3. Wait for FRSC to contact existing applicants, as the portal says.
+4. If you need official help, use FRSC general contacts: toll free 122 and info@frsc.gov.ng.
+5. Ignore any person selling camp slots or invitation letters.
+
+No email alone does not prove you are out, because no official final list or camp notice was found on the official pages checked. It also does not prove you are in. Only an official FRSC notice can confirm your status.
+
+### Frequently asked questions
+
+**Is the FRSC final list out?**
+No official final list was found on 20 December 2026.
+
+**Has FRSC sent camp invitation emails?**
+No official camp invitation notice was found on frsc.gov.ng or recruitment.frsc.gov.ng.
+
+**Should I report to camp without invitation?**
+No. Wait for official instruction with date and venue.
+
+**When does FRSC training start?**
+No training date has been announced on the official portal.
+
+### Related pages
+
+- [FRSC recruitment status and official portal](/agencies/frsc)
+- [CDCFIB appointment letter and training date](/blog/cdcfib-appointment-letter-collection-training-date-2026)
+- [EFCC aptitude test date: real or fake?](/blog/efcc-aptitude-test-date-real-or-fake-2026)
+
+### Official sources
+
+- FRSC recruitment portal: https://recruitment.frsc.gov.ng
+- FRSC official website: https://www.frsc.gov.ng
+
+Last checked: 20 December 2026.`,
+  },
+
+  {
     slug: "nysc-portal-registration-mobilisation-guide",
     title: "NYSC portal and registration: step by step guide",
     excerpt: "No NYSC batch registration is open right now, checked 20 December 2026. Here is the official portal, who can register, and every step before camp.",

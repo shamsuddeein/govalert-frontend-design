@@ -30,6 +30,10 @@
 // are registered and map to the same cover file.
 
 const BLOG_COVERS: Record<string, { file: string; width: number; height: number }> = {
+  "cdcfib-appointment-letter-collection-training-date-2026": { file: "cdcfib-appointment-letter-collection-training-date-2026.svg", width: 1200, height: 600 },
+  "efcc-aptitude-test-date-real-or-fake-2026": { file: "efcc-aptitude-test-date-real-or-fake-2026.svg", width: 1200, height: 600 },
+  "frsc-camp-invitation-email-what-to-do-2026": { file: "frsc-camp-invitation-email-what-to-do-2026.svg", width: 1200, height: 600 },
+
   "nysc-portal-registration-mobilisation-guide": { file: "nysc-portal-registration-mobilisation-guide.svg", width: 1200, height: 600 },
   "nysc-senate-list-call-up-letter-how-to-check": { file: "nysc-senate-list-call-up-letter-how-to-check.svg", width: 1200, height: 600 },
   "nysc-exemption-exclusion-certificate-who-qualifies": { file: "nysc-exemption-exclusion-certificate-who-qualifies.svg", width: 1200, height: 600 },
