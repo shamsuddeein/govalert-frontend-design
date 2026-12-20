@@ -275,7 +275,7 @@ export function parseUploadedImage(
 // ─── One-time content migration ────────────────────────────────────
 
 const MIGRATION_NAME = "admin-system-v1";
-const BACKFILL_V2_MARKER = "admin-system-v3-covers-and-blogs-nysc";
+const BACKFILL_V2_MARKER = "admin-system-v6-keyword-pages-2026-12-20";
 const TRUSTED_PUBLIC_ORIGIN = "https://www.recruitmentalert.com.ng";
 const PUBLIC_ROOT = resolve(process.cwd(), "public");
 let migrationPromise: Promise<{ migrated: boolean; detail: string }> | null = null;
@@ -708,6 +708,19 @@ export async function runCoversAndBlogsBackfill(): Promise<{
       .catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
     const fallbackMeta = (post.meta_description || post.excerpt || post.title || "").trim();
     if (existing.rows.length > 0) {
+      // One-time verified corrections (v6 marker): refresh EFCC/FRSC status
+      // pages in place, same slug, so live truth matches static data.
+      if (
+        canonicalSlug === "efcc-recruitment-shortlist-status-2026" ||
+        canonicalSlug === "frsc-recruitment-shortlist-training-status-2026"
+      ) {
+        await client
+          .execute({
+            sql: "UPDATE blog_posts SET title = ?, excerpt = ?, body = ?, content = ?, meta_description = ?, updated_at = ? WHERE slug = ?",
+            args: [post.title, post.excerpt || "", post.content || "", post.content || "", fallbackMeta, nowIso(), canonicalSlug],
+          })
+          .catch(() => undefined);
+      }
       const curMeta = String(existing.rows[0].meta_description || "").trim();
       if (!curMeta && fallbackMeta) {
         await client
