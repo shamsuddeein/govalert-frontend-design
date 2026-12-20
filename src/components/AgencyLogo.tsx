@@ -74,7 +74,8 @@ export function AgencyLogo({
 
   useEffect(() => {
     setFailed(false);
-    setLoaded(false);
+    // Do not reset loaded here: cached images fire onLoad/ref before
+    // effects run, and resetting left logos stuck at opacity-0.
   }, [src]);
 
   // Cached images can finish before React attaches onLoad; the ref check
@@ -167,7 +168,7 @@ export function AgencyLogo({
           maxWidth: wide
             ? `min(${resolvedMaxWidth - 20}px, calc(58vw - 20px))`
             : resolvedMaxWidth - 16,
-          maxHeight: wide ? size - 12 : size - 8,
+          maxHeight: wide ? size - 8 : size - 4,
         }}
       />
     </span>

@@ -541,6 +541,8 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
     howToCheck: "Applicants should watch pres.inecnigeria.org, inecnigeria.org and their registered email/phone for shortlist or training instructions.",
     warning: "INEC registration is free. Ignore unofficial websites and anybody asking for money for slots or shortlisting.",
     nextStep: "Next step: await official INEC shortlist/training instructions through INECPRES and registered contacts.",
+    coverImage: "/blog/inec-ad-hoc-staff-training-shortlist-status-2026.svg",
+    coverAlt: "INEC ad hoc staff shortlist and training status guide",
     faqs: [
       { question: "Is INEC recruiting now?", answer: "INEC ad hoc registration closed on 3 Dec 2026 after extension. Checked 15 Dec 2026." },
       { question: "Is INEC ad hoc staff permanent employment?", answer: "No. Ad hoc staff are temporary election personnel, not permanent INEC staff." },

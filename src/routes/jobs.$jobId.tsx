@@ -784,7 +784,7 @@ function JobDetailPage() {
         description={pageDescription}
         canonicalUrl={`/jobs/${canonicalSlug}`}
         {...(cover
-          ? { ogImage: toAbsoluteSiteUrl(cover.url) }
+          ? { ogImage: toAbsoluteSiteUrl(cover.url), preloadImage: cover.url }
           : {})}
         jsonLd={[...(jobPostingSchema ? [jobPostingSchema] : []), breadcrumbSchema, faqSchema]}
       />
