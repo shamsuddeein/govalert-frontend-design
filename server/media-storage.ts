@@ -1735,50 +1735,87 @@ export class TursoMediaStorageAdapter implements MediaStorageAdapter {
   public async list(filter: MediaListFilter = {}): Promise<MediaListResult> {
     await this.ensureSchema();
     const reconciled = await this.isReconciled();
-    const rowsRes = await this.dbClient.execute(
-      `SELECT m.id, m.kind, m.owner_key, m.mime_type, m.byte_size, m.sha256,
-              m.width, m.height, m.alt_text, m.source_url, m.verification_status,
-              m.uploaded_by, m.storage_provider, m.reconciled_at,
-              m.deleted_at, m.deleted_by, m.delete_reason, m.created_at, m.updated_at,
-              (SELECT COUNT(*) FROM media_usages u WHERE u.media_kind = m.kind AND u.media_key = m.owner_key) AS usage_count
-       FROM media_assets m
-       ORDER BY m.updated_at DESC, m.id DESC`,
-    );
+    const kindFilter = filter.kind && filter.kind !== "all" ? filter.kind : null;
+    const statusFilter = filter.status || "active";
+    const search = String(filter.search || "").trim().toLowerCase();
+    const offset = Math.max(0, filter.offset ?? 0);
+    const limit = Math.max(1, Math.min(200, filter.limit ?? 50));
 
-    const allSummaries: MediaAssetSummary[] = (rowsRes.rows as Array<Record<string, unknown>>).map((row) => {
+    // Shared scope clauses (kind + search) ensure rows, filtered count, pagination,
+    // and scoped status counts all execute over the exact same dataset.
+    const scopeClauses: string[] = [];
+    const scopeArgs: Array<string | number> = [];
+    if (kindFilter) {
+      scopeClauses.push("m.kind = ?");
+      scopeArgs.push(kindFilter);
+    }
+    if (search) {
+      const escaped = search.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_");
+      const likePattern = `%${escaped}%`;
+      scopeClauses.push(
+        "(LOWER(m.owner_key) LIKE ? ESCAPE '\\' OR LOWER(m.kind) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(m.alt_text, '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(m.sha256, '')) LIKE ? ESCAPE '\\')",
+      );
+      scopeArgs.push(likePattern, likePattern, likePattern, likePattern);
+    }
+    const scopeWhereSql = scopeClauses.length > 0 ? `WHERE ${scopeClauses.join(" AND ")}` : "";
+
+    const filterClauses = [...scopeClauses];
+    if (statusFilter === "active") {
+      filterClauses.push("m.deleted_at IS NULL");
+    } else if (statusFilter === "quarantined") {
+      filterClauses.push("m.deleted_at IS NOT NULL");
+    } else if (statusFilter === "orphans") {
+      filterClauses.push(
+        "m.deleted_at IS NULL AND m.reconciled_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM media_usages u WHERE u.media_kind = m.kind AND u.media_key = m.owner_key)",
+      );
+    } else if (statusFilter === "unreconciled") {
+      filterClauses.push("m.deleted_at IS NULL AND m.reconciled_at IS NULL");
+    }
+    const filterWhereSql = filterClauses.length > 0 ? `WHERE ${filterClauses.join(" AND ")}` : "";
+
+    const [rowsRes, countRes, statsRes] = await Promise.all([
+      this.dbClient.execute({
+        sql: `SELECT m.id, m.kind, m.owner_key, m.mime_type, m.byte_size, m.sha256,
+                     m.width, m.height, m.alt_text, m.source_url, m.verification_status,
+                     m.uploaded_by, m.storage_provider, m.reconciled_at,
+                     m.deleted_at, m.deleted_by, m.delete_reason, m.created_at, m.updated_at,
+                     (SELECT COUNT(*) FROM media_usages u WHERE u.media_kind = m.kind AND u.media_key = m.owner_key) AS usage_count
+              FROM media_assets m
+              ${filterWhereSql}
+              ORDER BY m.updated_at DESC, m.id DESC
+              LIMIT ? OFFSET ?`,
+        args: [...scopeArgs, limit, offset],
+      }),
+      this.dbClient.execute({
+        sql: `SELECT COUNT(*) AS filtered_count FROM media_assets m ${filterWhereSql}`,
+        args: scopeArgs,
+      }),
+      this.dbClient.execute({
+        sql: `SELECT
+                SUM(CASE WHEN m.deleted_at IS NULL AND m.reconciled_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM media_usages u WHERE u.media_kind = m.kind AND u.media_key = m.owner_key) THEN 1 ELSE 0 END) AS orphan_count,
+                SUM(CASE WHEN m.deleted_at IS NOT NULL THEN 1 ELSE 0 END) AS quarantined_count,
+                SUM(CASE WHEN m.deleted_at IS NULL AND m.reconciled_at IS NULL THEN 1 ELSE 0 END) AS unreconciled_count
+              FROM media_assets m
+              ${scopeWhereSql}`,
+        args: scopeArgs,
+      }),
+    ]);
+
+    const pageRows: MediaAssetSummary[] = (rowsRes.rows as Array<Record<string, unknown>>).map((row) => {
       const asset = mapAssetRow({ ...row, data_base64: "" });
       return toSummary(asset, Number(row.usage_count || 0));
     });
 
-    const orphanCount = allSummaries.filter((a) => a.isOrphan).length;
-    const quarantinedCount = allSummaries.filter((a) => a.isQuarantined).length;
-    const unreconciledCount = allSummaries.filter((a) => !a.isReconciled && !a.isQuarantined).length;
-
-    const kindFilter = filter.kind && filter.kind !== "all" ? filter.kind : null;
-    const statusFilter = filter.status || "active";
-    const search = String(filter.search || "").trim().toLowerCase();
-
-    const filtered = allSummaries.filter((a) => {
-      if (kindFilter && a.kind !== kindFilter) return false;
-      if (statusFilter === "active" && a.isQuarantined) return false;
-      if (statusFilter === "quarantined" && !a.isQuarantined) return false;
-      if (statusFilter === "orphans" && !a.isOrphan) return false;
-      if (statusFilter === "unreconciled" && (a.isReconciled || a.isQuarantined)) return false;
-      if (search) {
-        const hay = `${a.ownerKey} ${a.kind} ${a.altText || ""} ${a.sha256 || ""}`.toLowerCase();
-        if (!hay.includes(search)) return false;
-      }
-      return true;
-    });
-
-    const offset = Math.max(0, filter.offset ?? 0);
-    const limit = Math.max(1, Math.min(200, filter.limit ?? 50));
-    const pageRows = filtered.slice(offset, offset + limit);
+    const filteredCount = Number((countRes.rows[0] as Record<string, unknown> | undefined)?.filtered_count || 0);
+    const statRow = (statsRes.rows[0] as Record<string, unknown> | undefined) || {};
+    const orphanCount = Number(statRow.orphan_count || 0);
+    const quarantinedCount = Number(statRow.quarantined_count || 0);
+    const unreconciledCount = Number(statRow.unreconciled_count || 0);
 
     return {
       results: pageRows,
-      count: filtered.length,
-      total: allSummaries.length,
+      count: filteredCount,
+      total: filteredCount,
       orphan_count: orphanCount,
       quarantined_count: quarantinedCount,
       unreconciled_count: unreconciledCount,

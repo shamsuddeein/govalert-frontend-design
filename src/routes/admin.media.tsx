@@ -91,6 +91,13 @@ function AdminMediaPage() {
   const [loading, setLoading] = useState(true);
   const [reconciling, setReconciling] = useState(false);
   const [error, setError] = useState("");
+  const [dupReport, setDupReport] = useState<{
+    activeCount: number;
+    canonicalExpectedCount: number;
+    duplicateIds: number[];
+    extraOrphanIds: number[];
+  } | null>(null);
+  const [dedupingMedia, setDedupingMedia] = useState(false);
 
   // Inspect / preview modal state
   const [detailLoading, setDetailLoading] = useState(false);
@@ -160,12 +167,28 @@ function AdminMediaPage() {
         limit,
         offset,
       });
+      const matchingCount = typeof res.count === "number" ? res.count : res.total;
+      if (offset > 0 && res.results.length === 0 && matchingCount > 0) {
+        setOffset(0);
+        return;
+      }
       setAssets(res.results);
-      setTotal(res.total);
+      setTotal(matchingCount);
       setOrphanCount(res.orphan_count);
       setQuarantinedCount(res.quarantined_count);
       setUnreconciledCount(res.unreconciled_count);
       setReconciled(res.reconciled);
+      adminApi
+        .getMediaDuplicates()
+        .then((d) =>
+          setDupReport({
+            activeCount: d.activeCount,
+            canonicalExpectedCount: d.canonicalExpectedCount,
+            duplicateIds: d.duplicateIds,
+            extraOrphanIds: d.extraOrphanIds,
+          }),
+        )
+        .catch(() => {});
     } catch (err) {
       const msg = (err as { message?: string })?.message || "Failed to load media library.";
       setError(msg);
@@ -406,6 +429,42 @@ function AdminMediaPage() {
               className="shrink-0 px-2.5 py-1 rounded-md bg-amber-600 text-white font-semibold hover:bg-amber-700"
             >
               Reconcile Now
+            </button>
+          )}
+        </div>
+      )}
+
+      {dupReport && (dupReport.duplicateIds.length > 0 || dupReport.extraOrphanIds.length > 0) && (
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-900 dark:text-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-1">
+            <p className="font-semibold">
+              {dupReport.activeCount} active assets in DB (expected {dupReport.canonicalExpectedCount} canonical).
+              {dupReport.duplicateIds.length > 0 ? ` Duplicate IDs: #${dupReport.duplicateIds.join(", #")}.` : ""}
+              {dupReport.extraOrphanIds.length > 0 ? ` Unreferenced non-canonical orphan IDs: #${dupReport.extraOrphanIds.join(", #")}.` : ""}
+            </p>
+            <p className="text-[11px] opacity-90">
+              In-use URLs are protected and never modified. Cleanup only soft-quarantines unused duplicate assets.
+            </p>
+          </div>
+          {canDelete && dupReport.duplicateIds.length > 0 && (
+            <button
+              type="button"
+              disabled={dedupingMedia}
+              onClick={async () => {
+                setDedupingMedia(true);
+                try {
+                  const res = await adminApi.dedupeMediaAssets({ dryRun: false });
+                  toast.success(`Quarantined ${res.quarantinedIds.length} unused duplicate media asset(s).`);
+                  await loadMedia();
+                } catch (err) {
+                  toast.error((err as { message?: string })?.message || "Media duplicate cleanup failed.");
+                } finally {
+                  setDedupingMedia(false);
+                }
+              }}
+              className="shrink-0 px-3 py-1.5 rounded-md bg-amber-600 text-white font-semibold hover:bg-amber-700 disabled:opacity-50"
+            >
+              {dedupingMedia ? "Quarantining..." : `Quarantine ${dupReport.duplicateIds.length} Unused Duplicate(s)`}
             </button>
           )}
         </div>

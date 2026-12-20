@@ -1943,6 +1943,80 @@ check(
   `create=${p2DraftCreate.status} pub=${pubDraftHidden.status} unauthPrev=${unauthPreviewHidden.status} staffPrev=${staffPreviewOk.status} clear=${clearCoverRes.status} cmBlk=${cmPublishedRenameBlocked.status} adminRename=${adminPublishedRenameOk.status} redir=${hasAuto301}`,
 );
 
+// 41. Phase 2 Gate 1 Bug Fix Parity: idempotent double backfill, admin=public blog count & alias dedupe, and media filter=picker count/pagination parity.
+const mediaPage1 = await api("/api/v1/admin/media?kind=blog-cover&status=active&limit=24&offset=0", {
+  headers: { cookie: phaseBCookies },
+});
+const mediaPage2 = await api("/api/v1/admin/media?kind=blog-cover&status=active&limit=24&offset=24", {
+  headers: { cookie: phaseBCookies },
+});
+const mediaPicker = await api("/api/v1/admin/media?kind=blog-cover&status=active&limit=200", {
+  headers: { cookie: phaseBCookies },
+});
+const filterEqualsPicker =
+  mediaPage1.status === 200 &&
+  mediaPage2.status === 200 &&
+  mediaPicker.status === 200 &&
+  mediaPage1.json?.count === mediaPicker.json?.results?.length &&
+  mediaPage1.json?.total === mediaPicker.json?.results?.length &&
+  mediaPage1.json?.results?.length === 24 &&
+  mediaPage1.json?.results?.length + mediaPage2.json?.results?.length === mediaPicker.json?.results?.length &&
+  (mediaPicker.json?.results || []).every((r: { kind?: string; isQuarantined?: boolean }) => r.kind === "blog-cover" && !r.isQuarantined);
+
+await db.execute({
+  sql: `INSERT INTO blog_posts (
+    title, slug, excerpt, category, author, read_time, is_published,
+    created_at, updated_at, body, meta_description, published_date, reading_time, content
+  ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, 4, ?)`,
+  args: [
+    "Spot Fake NNPC Recruitment Warning Signs",
+    "spot-fake-nnpc-recruitment-warning-signs",
+    "Duplicate smoke alias row",
+    "recruitment",
+    "Shamsuddeen Yusuf",
+    "4 min read",
+    new Date().toISOString(),
+    new Date().toISOString(),
+    "Duplicate smoke body",
+    "Duplicate smoke meta",
+    "2026-12-01",
+    "Duplicate smoke body",
+  ],
+});
+const blogDryRes = await api("/api/v1/admin/blog/dedupe", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ dry_run: true }),
+});
+const cmDedupeBlocked = await api("/api/v1/admin/blog/dedupe", {
+  method: "POST",
+  headers: { cookie: cmCookies, "content-type": "application/json" },
+  body: JSON.stringify({ dry_run: false }),
+});
+const blogApplyRes = await api("/api/v1/admin/blog/dedupe", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ dry_run: false }),
+});
+const adminBlogAfter = await api("/api/v1/admin/blog", { headers: { cookie: phaseBCookies } });
+const pubBlogAfter = await api("/api/v1/blog");
+const mediaDupInspectRes = await api("/api/v1/admin/media/duplicates", { headers: { cookie: phaseBCookies } });
+
+check(
+  "Phase 2 Gate 1 bug fixes: media filter=picker count/pagination parity, dry-run reports duplicate IDs, blog dedupe aligns admin=public & preserves 301",
+  filterEqualsPicker &&
+  blogDryRes.status === 200 &&
+  (blogDryRes.json?.duplicateIds || []).length >= 1 &&
+  cmDedupeBlocked.status === 403 &&
+  blogApplyRes.status === 200 &&
+  (blogApplyRes.json?.removedIds || []).length >= 1 &&
+  adminBlogAfter.json?.duplicate_count === 0 &&
+  adminBlogAfter.json?.count === pubBlogAfter.json?.count &&
+  mediaDupInspectRes.status === 200 &&
+  typeof mediaDupInspectRes.json?.canonicalExpectedCount === "number",
+  `filterPicker=${filterEqualsPicker} p1Count=${mediaPage1.json?.count}/${mediaPage1.json?.total} picker=${mediaPicker.json?.results?.length} blogAdmin=${adminBlogAfter.json?.count} blogPub=${pubBlogAfter.json?.count} dupAfter=${adminBlogAfter.json?.duplicate_count}`,
+);
+
 db.close();
 staticServer.close();
 try {

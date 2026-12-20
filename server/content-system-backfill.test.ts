@@ -160,4 +160,332 @@ describe("Phase 2 Gate 1: Covers, Logos & Blogs Backfill v2", () => {
     verifyClient.close();
     dbClient.close();
   }, 20000);
+
+  it("backfills twice with identical counts, skips extra keys when active custom /api/v1/media/ covers exist, and keeps media filter/pagination/picker counts identical", async () => {
+    const { dbClient, contentMod } = await setupIsolatedBackfillModule("twice-and-filter");
+    await contentMod.ensureContentSchema();
+
+    // Seed an active uploaded blog-cover + attach it before v2 runs -> v2 must not create an unused duplicate
+    const tinyPngB64 =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    const customUrl = await contentMod.storeMedia(
+      "blog-cover",
+      "how-to-spot-a-fake-nnpc-recruitment-0123456789abcdef",
+      "image/png",
+      tinyPngB64,
+      { uploadedBy: "admin", markReconciled: true },
+    );
+    await dbClient.execute({
+      sql: `INSERT INTO blog_posts (
+        title, slug, excerpt, category, author, read_time, is_published,
+        created_at, updated_at, body, meta_description, published_date,
+        reading_time, content, cover_image_url
+      ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, 4, ?, ?)`,
+      args: [
+        "How to Spot a Fake NNPC Recruitment",
+        "how-to-spot-a-fake-nnpc-recruitment",
+        "Verify NNPC portals carefully.",
+        "recruitment",
+        "Shamsuddeen Yusuf",
+        "4 min read",
+        new Date().toISOString(),
+        new Date().toISOString(),
+        "## Spot fake NNPC portals",
+        "Verify NNPC portals carefully.",
+        "2026-12-10",
+        "## Spot fake NNPC portals",
+        customUrl,
+      ],
+    });
+
+    await contentMod.ensureContentMigrated();
+    const snap1 = {
+      blogs: Number((await dbClient.execute("SELECT COUNT(*) AS c FROM blog_posts")).rows[0].c),
+      logos: Number((await dbClient.execute("SELECT COUNT(*) AS c FROM media_assets WHERE kind='logo' AND deleted_at IS NULL")).rows[0].c),
+      jobs: Number((await dbClient.execute("SELECT COUNT(*) AS c FROM media_assets WHERE kind='job-cover' AND deleted_at IS NULL")).rows[0].c),
+      blogCovers: Number((await dbClient.execute("SELECT COUNT(*) AS c FROM media_assets WHERE kind='blog-cover' AND deleted_at IS NULL")).rows[0].c),
+      usages: Number((await dbClient.execute("SELECT COUNT(*) AS c FROM media_usages")).rows[0].c),
+    };
+
+    // Unused legacy duplicate slug must NOT have been inserted alongside the custom active cover
+    const extraCover = await contentMod.getMedia("blog-cover", "how-to-spot-a-fake-nnpc-recruitment");
+    expect(extraCover).toBeNull();
+
+    // Run backfill a second time directly -> exact same counts, 0 writes
+    const secondRun = await contentMod.runCoversAndBlogsBackfill();
+    expect(secondRun).toEqual({ logos: 0, jobCovers: 0, blogCovers: 0, blogInserted: 0, metaBackfilled: 0 });
+    const snap2 = {
+      blogs: Number((await dbClient.execute("SELECT COUNT(*) AS c FROM blog_posts")).rows[0].c),
+      logos: Number((await dbClient.execute("SELECT COUNT(*) AS c FROM media_assets WHERE kind='logo' AND deleted_at IS NULL")).rows[0].c),
+      jobs: Number((await dbClient.execute("SELECT COUNT(*) AS c FROM media_assets WHERE kind='job-cover' AND deleted_at IS NULL")).rows[0].c),
+      blogCovers: Number((await dbClient.execute("SELECT COUNT(*) AS c FROM media_assets WHERE kind='blog-cover' AND deleted_at IS NULL")).rows[0].c),
+      usages: Number((await dbClient.execute("SELECT COUNT(*) AS c FROM media_usages")).rows[0].c),
+    };
+    expect(snap2).toEqual(snap1);
+
+    // Media filter=picker parity: kind=blog-cover paginated (limit=24) must match picker (limit=200) and count === total
+    const page1 = await contentMod.mediaStorage.list({ kind: "blog-cover", status: "active", limit: 24, offset: 0 });
+    const page2 = await contentMod.mediaStorage.list({ kind: "blog-cover", status: "active", limit: 24, offset: 24 });
+    const picker = await contentMod.mediaStorage.list({ kind: "blog-cover", status: "active", limit: 200, offset: 0 });
+    expect(page1.count).toBe(picker.results.length);
+    expect(page1.total).toBe(picker.results.length);
+    expect(page2.total).toBe(picker.results.length);
+    expect(page1.results.length).toBe(24);
+    expect(page1.results.length + page2.results.length).toBe(picker.results.length);
+    expect([...page1.results, ...page2.results].map((r) => r.id)).toEqual(picker.results.map((r) => r.id));
+
+    dbClient.close();
+  }, 20000);
+
+  it("reports duplicate blog & media IDs on dry-run and dedupes keeping canonical + 301s without changing active URLs", async () => {
+    const { dbClient, contentMod } = await setupIsolatedBackfillModule("dedupe-canonical");
+    await contentMod.ensureContentMigrated();
+    const dedupeMod = await import("./content-dedupe");
+    const { RedirectManager } = await import("./redirects");
+    const redirMgr = new RedirectManager(dbClient);
+
+    // Seed legacy alias duplicate + title duplicate rows in blog_posts
+    const aliasInsert = await dbClient.execute({
+      sql: `INSERT INTO blog_posts (
+        title, slug, excerpt, category, author, read_time, is_published,
+        created_at, updated_at, body, meta_description, published_date, reading_time, content
+      ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, 4, ?) RETURNING id`,
+      args: [
+        "Spot Fake NNPC Recruitment Warning Signs",
+        "spot-fake-nnpc-recruitment-warning-signs",
+        "Duplicate alias copy",
+        "recruitment",
+        "Shamsuddeen Yusuf",
+        "4 min read",
+        new Date().toISOString(),
+        new Date().toISOString(),
+        "Old duplicate alias body",
+        "Old duplicate meta",
+        "2026-12-01",
+        "Old duplicate alias body",
+      ],
+    });
+    const dupAliasId = Number(aliasInsert.rows[0].id);
+
+    // Dry-run reports exact duplicate ID without deleting it
+    const blogDry = await dedupeMod.dedupeBlogPosts({
+      dryRun: true,
+      actor: "audit-check",
+      dbClient,
+      redirectManager: redirMgr,
+    });
+    expect(blogDry.duplicateIds).toContain(dupAliasId);
+    expect(blogDry.removedIds).toEqual([]);
+    expect(blogDry.totalRows).toBe(blogDry.canonicalCount + blogDry.duplicateCount);
+
+    // Apply cleanup -> removes duplicate ID, keeps canonical row, preserves 301 redirect, admin === public
+    const blogClean = await dedupeMod.dedupeBlogPosts({
+      dryRun: false,
+      actor: "super_admin",
+      dbClient,
+      redirectManager: redirMgr,
+    });
+    expect(blogClean.removedIds).toContain(dupAliasId);
+    const afterReport = await dedupeMod.inspectBlogDuplicates(dbClient);
+    expect(afterReport.duplicateCount).toBe(0);
+    expect(afterReport.totalRows).toBe(afterReport.canonicalCount);
+    const preservedRedir = await redirMgr.resolveHttpRedirect("/blog/spot-fake-nnpc-recruitment-warning-signs");
+    expect(preservedRedir?.targetPath).toBe("/blog/how-to-spot-a-fake-nnpc-recruitment");
+    expect(preservedRedir?.statusCode).toBe(301);
+
+    // Seed unused duplicate hashed media asset (same SHA + unused) -> dry-run reports ID, cleanup soft-quarantines without changing live URLs
+    const canonRow = await dbClient.execute({
+      sql: "SELECT data_base64, mime_type FROM media_assets WHERE kind='blog-cover' AND owner_key='how-to-spot-a-fake-nnpc-recruitment' LIMIT 1",
+    });
+    const b64 = String(canonRow.rows[0].data_base64);
+    const mime = String(canonRow.rows[0].mime_type);
+    await contentMod.storeMedia("blog-cover", "how-to-spot-a-fake-nnpc-recruitment-aaaaaaaaaaaaaaaa", mime, b64, {
+      allowLegacyMigrationSvg: true,
+      uploadedBy: "legacy-importer",
+      markReconciled: true,
+    });
+    const dupMediaRow = await dbClient.execute({
+      sql: "SELECT id FROM media_assets WHERE kind='blog-cover' AND owner_key='how-to-spot-a-fake-nnpc-recruitment-aaaaaaaaaaaaaaaa' LIMIT 1",
+    });
+    const dupMediaId = Number(dupMediaRow.rows[0].id);
+
+    const mediaDry = await dedupeMod.quarantineDuplicateMedia({
+      dryRun: true,
+      actor: "audit-check",
+      mediaStorage: contentMod.mediaStorage,
+      dbClient,
+    });
+    expect(mediaDry.duplicateIds).toContain(dupMediaId);
+    expect(mediaDry.quarantinedIds).toEqual([]);
+
+    const mediaClean = await dedupeMod.quarantineDuplicateMedia({
+      dryRun: false,
+      actor: "super_admin",
+      mediaStorage: contentMod.mediaStorage,
+      dbClient,
+    });
+    expect(mediaClean.quarantinedIds).toContain(dupMediaId);
+    const stillActive = await contentMod.getMedia("blog-cover", "how-to-spot-a-fake-nnpc-recruitment");
+    expect(stillActive).not.toBeNull();
+
+    dbClient.close();
+  }, 25000);
+
+  it("aborts/skips deleting duplicate blog row when redirect creation fails (failing RedirectManager)", async () => {
+    const { dbClient, contentMod } = await setupIsolatedBackfillModule("redir-fail");
+    await contentMod.ensureContentMigrated();
+    const dedupeMod = await import("./content-dedupe");
+    const { RedirectManager } = await import("./redirects");
+
+    class FailingRedirectManager extends RedirectManager {
+      override async createRedirect(): Promise<never> {
+        throw new Error("Simulated redirect write failure");
+      }
+    }
+    const failingMgr = new FailingRedirectManager(dbClient);
+
+    // Seed a duplicate-title blog post whose slug has NO pre-existing 301 redirect
+    const canon = await dbClient.execute({
+      sql: "SELECT title FROM blog_posts WHERE slug = 'how-to-spot-a-fake-nnpc-recruitment' LIMIT 1",
+    });
+    const exactTitle = String(canon.rows[0].title);
+    const dupInsert = await dbClient.execute({
+      sql: `INSERT INTO blog_posts (
+        title, slug, excerpt, category, author, read_time, is_published,
+        created_at, updated_at, body, meta_description, published_date, reading_time, content
+      ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, 4, ?) RETURNING id`,
+      args: [
+        exactTitle,
+        "dup-title-slug-no-redirect",
+        "Duplicate excerpt",
+        "recruitment",
+        "Shamsuddeen Yusuf",
+        "3 min read",
+        new Date().toISOString(),
+        new Date().toISOString(),
+        "Short dup",
+        "Short dup",
+        "2026-12-01",
+        "Short dup",
+      ],
+    });
+    const dupId = Number(dupInsert.rows[0].id);
+
+    const res = await dedupeMod.dedupeBlogPosts({
+      dryRun: false,
+      actor: "super_admin",
+      dbClient,
+      redirectManager: failingMgr,
+    });
+    expect(res.removedIds).not.toContain(dupId);
+    expect(res.skippedDuplicates.some((s) => s.duplicateId === dupId && s.reason.includes("redirect_creation_failed"))).toBe(true);
+
+    // Confirm duplicate row was NOT deleted from DB when redirect failed
+    const rowStillPresent = await dbClient.execute({
+      sql: "SELECT id FROM blog_posts WHERE id = ? LIMIT 1",
+      args: [dupId],
+    });
+    expect(rowStillPresent.rows.length).toBe(1);
+
+    dbClient.close();
+  }, 20000);
+
+  it("refuses deleting a published duplicate when canonical alias sibling is unpublished (keeper must be published)", async () => {
+    const { dbClient, contentMod } = await setupIsolatedBackfillModule("published-keeper");
+    await contentMod.ensureContentMigrated();
+    const dedupeMod = await import("./content-dedupe");
+    const { RedirectManager } = await import("./redirects");
+    const redirMgr = new RedirectManager(dbClient);
+
+    // Turn canonical portals article into a draft (is_published = 0), then insert a published alias sibling (is_published = 1)
+    await dbClient.execute({
+      sql: "UPDATE blog_posts SET is_published = 0 WHERE slug = 'official-gov-ng-recruitment-portals-the-verified-list-for-2026'",
+    });
+    const pubAliasInsert = await dbClient.execute({
+      sql: `INSERT INTO blog_posts (
+        title, slug, excerpt, category, author, read_time, is_published,
+        created_at, updated_at, body, meta_description, published_date, reading_time, content
+      ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, 4, ?) RETURNING id`,
+      args: [
+        "Official gov.ng Recruitment Portals (Published Alias)",
+        "official-gov-ng-recruitment-portals-2026-list",
+        "Published alias summary",
+        "recruitment",
+        "Shamsuddeen Yusuf",
+        "5 min read",
+        new Date().toISOString(),
+        new Date().toISOString(),
+        "Published alias body",
+        "Published alias meta",
+        "2026-12-01",
+        "Published alias body",
+      ],
+    });
+    const pubAliasId = Number(pubAliasInsert.rows[0].id);
+
+    const guardRes = await dedupeMod.dedupeBlogPosts({
+      dryRun: false,
+      actor: "super_admin",
+      dbClient,
+      redirectManager: redirMgr,
+    });
+    expect(guardRes.removedIds).toEqual([]);
+    expect(
+      guardRes.skippedDuplicates.some((s) => s.reason === "keeper_must_be_published_non_alias"),
+    ).toBe(true);
+
+    const pubStillAlive = await dbClient.execute({
+      sql: "SELECT is_published FROM blog_posts WHERE id = ? LIMIT 1",
+      args: [pubAliasId],
+    });
+    expect(Number(pubStillAlive.rows[0].is_published)).toBe(1);
+
+    // Also verify for non-alias title duplicate: published row always beats draft row cleanly
+    await dbClient.execute({
+      sql: "UPDATE blog_posts SET is_published = 1 WHERE slug = 'official-gov-ng-recruitment-portals-the-verified-list-for-2026'",
+    });
+    await dbClient.execute({
+      sql: "DELETE FROM blog_posts WHERE id = ?",
+      args: [pubAliasId],
+    });
+    const pubOriginal = await dbClient.execute({
+      sql: "SELECT id, title, slug FROM blog_posts WHERE slug = 'how-to-spot-a-fake-nnpc-recruitment' LIMIT 1",
+    });
+    const draftTitleDupInsert = await dbClient.execute({
+      sql: `INSERT INTO blog_posts (
+        title, slug, excerpt, category, author, read_time, is_published,
+        created_at, updated_at, body, meta_description, published_date, reading_time, content
+      ) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, 4, ?) RETURNING id`,
+      args: [
+        String(pubOriginal.rows[0].title),
+        "draft-dup-same-title-older-copy",
+        "Draft copy",
+        "recruitment",
+        "Shamsuddeen Yusuf",
+        "4 min read",
+        new Date().toISOString(),
+        new Date().toISOString(),
+        "## Longer draft content should NOT beat published keeper ".repeat(20),
+        "Draft meta",
+        "2026-12-01",
+        "## Longer draft content should NOT beat published keeper ".repeat(20),
+      ],
+    });
+    const draftDupId = Number(draftTitleDupInsert.rows[0].id);
+
+    const cleanPublishedWin = await dedupeMod.dedupeBlogPosts({
+      dryRun: false,
+      actor: "super_admin",
+      dbClient,
+      redirectManager: redirMgr,
+    });
+    expect(cleanPublishedWin.removedIds).toContain(draftDupId);
+    const pubOriginalStillThere = await dbClient.execute({
+      sql: "SELECT id, is_published FROM blog_posts WHERE id = ? LIMIT 1",
+      args: [Number(pubOriginal.rows[0].id)],
+    });
+    expect(Number(pubOriginalStillThere.rows[0].is_published)).toBe(1);
+
+    dbClient.close();
+  }, 25000);
 });
