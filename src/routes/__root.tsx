@@ -184,6 +184,7 @@ function RootShell({ children }: { children: ReactNode }) {
     <html lang="en">
       <head>
         <script src="/theme-init.js" />
+        <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7757656673728578" crossOrigin="anonymous" />
         <HeadContent />
       </head>
       <body className="overflow-x-clip">
