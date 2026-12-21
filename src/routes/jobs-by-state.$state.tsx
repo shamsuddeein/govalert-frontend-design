@@ -27,7 +27,7 @@ export const Route = createFileRoute("/jobs-by-state/$state")({
     }
 
     const data = await fetchJobsListForSsr({
-      data: { location: canonical.name, ordering: "deadline", pageSize: 100 },
+      data: { ordering: "deadline", pageSize: 100 },
     }).catch(() => null);
     const jobs = Array.isArray(data?.results)
       ? data.results

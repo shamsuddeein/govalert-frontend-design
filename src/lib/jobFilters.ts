@@ -12,7 +12,14 @@ export function normalizePlace(value: unknown): string {
     .trim();
 }
 
-const NATIONWIDE = new Set(["federal", "nationwide", "nigeria", "fct", "abuja fct"]);
+const NATIONWIDE = new Set(["federal", "nationwide", "nigeria"]);
+const FCT_ALIASES = new Set([
+  "fct",
+  "abuja",
+  "abuja fct",
+  "fct abuja",
+  "federal capital territory",
+]);
 
 // A location filter matches the listing's displayed state (or its
 // portal state / city), never a substring of free-text location —
@@ -29,6 +36,7 @@ export function locationMatches(
   const city = String(location || "").split(",")[0];
   const candidates = [locationState, portalLocationState, city].map(normalizePlace).filter(Boolean);
   if (NATIONWIDE.has(wanted)) return candidates.some((c) => NATIONWIDE.has(c));
+  if (FCT_ALIASES.has(wanted)) return candidates.some((c) => FCT_ALIASES.has(c));
   return candidates.some((c) => c === wanted);
 }
 

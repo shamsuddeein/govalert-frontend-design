@@ -14,6 +14,12 @@ describe("locationMatches", () => {
     expect(locationMatches("Federal", "Nationwide")).toBe(true);
     expect(locationMatches("Nationwide", "Federal")).toBe(true);
   });
+  it("matches FCT, Abuja, and Federal Capital Territory without matching Nationwide", () => {
+    expect(locationMatches("FCT", "Federal Capital Territory", null, "Abuja, FCT")).toBe(true);
+    expect(locationMatches("Federal Capital Territory", "FCT", null, "Abuja")).toBe(true);
+    expect(locationMatches("Abuja", "Federal Capital Territory", null, "Abuja, Nigeria")).toBe(true);
+    expect(locationMatches("FCT", "Nationwide", null, "Nigeria")).toBe(false);
+  });
 });
 
 describe("searchMatches", () => {
