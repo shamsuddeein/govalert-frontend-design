@@ -284,7 +284,9 @@ describe("admin RBAC roles & permissions", () => {
     expect(hasAdminPermission("administrator", "notifications:read")).toBe(true);
     expect(hasAdminPermission("read_only", "notifications:read")).toBe(false);
     expect(hasAdminPermission("read_only", "notifications:manage")).toBe(false);
+    expect(hasAdminPermission("read_only", "telegram_queue:read")).toBe(false);
     expect(hasAdminPermission("read_only", "telegram_queue:draft")).toBe(false);
+    expect(hasAdminPermission("read_only", "social_drafts:read")).toBe(false);
     expect(hasAdminPermission("read_only", "social_drafts:draft")).toBe(false);
   });
 });

@@ -274,8 +274,6 @@ const ROLE_PERMISSION_MATRIX: Record<AdminRole, ReadonlySet<AdminPermission>> = 
     "redirects:read",
     "cms:read",
     "jobs:read",
-    "telegram_queue:read",
-    "social_drafts:read",
     "security:self",
   ]),
 };

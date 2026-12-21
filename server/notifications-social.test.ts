@@ -364,10 +364,24 @@ describe("Phase 3 Gate 3: Notifications Queue, Telegram Queue & Social Drafts", 
       await expect(createTelegramQueueDraft(db, { alertId: 4, actor: "ed", actorId: 2 })).rejects.toMatchObject({
         code: "COVER_NOT_LIVE",
       });
-      const deadRemoteCheck = await verifyAlertCoverLive(db, 6, {
-        coverFetchFn: async () => ({ ok: false, status: 404, headers: { get: () => "text/html" } }),
-      });
-      expect(deadRemoteCheck.ok).toBe(false);
+      // External cover URLs (public or private/SSRF) must be rejected outright without outbound fetch
+      const extCoverCheck = await verifyAlertCoverLive(db, 6);
+      expect(extCoverCheck.ok).toBe(false);
+      if (!extCoverCheck.ok) expect(extCoverCheck.code).toBe("COVER_NOT_LIVE");
+
+      await db.execute(
+        "INSERT INTO alerts (id, title, agency_id, source_url, cover_image_url, status, is_verified, trust_score, verified_at) VALUES (7, 'NCS SSRF Cover', 1, 'https://customs.gov.ng/7', 'http://169.254.169.254/latest/meta-data', 'APPROVED', 1, 95, '2026-12-20T00:00:00Z')",
+      );
+      const ssrfCoverCheck = await verifyAlertCoverLive(db, 7);
+      expect(ssrfCoverCheck.ok).toBe(false);
+      if (!ssrfCoverCheck.ok) expect(ssrfCoverCheck.code).toBe("COVER_NOT_LIVE");
+
+      // Protocol-relative URL must also be rejected
+      await db.execute(
+        "INSERT INTO alerts (id, title, agency_id, source_url, cover_image_url, status, is_verified, trust_score, verified_at) VALUES (8, 'NCS Proto Rel Cover', 1, 'https://customs.gov.ng/8', '//evil.example/cover.png', 'APPROVED', 1, 95, '2026-12-20T00:00:00Z')",
+      );
+      const protoRelCheck = await verifyAlertCoverLive(db, 8);
+      expect(protoRelCheck.ok).toBe(false);
 
       // Existing live file in public/jobs/0032-GA-v3.svg passes cover-live gate
       const liveStaticCheck = await verifyAlertCoverLive(db, 5);
