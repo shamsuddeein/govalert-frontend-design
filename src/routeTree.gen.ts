@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AgenciesRouteImport } from './routes/agencies'
+import { Route as ClosingSoonRouteImport } from './routes/closing-soon'
 import { Route as ContactRouteImport } from './routes/contact'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as FaqRouteImport } from './routes/faq'
@@ -50,6 +51,8 @@ import { Route as AgenciesIndexRouteImport } from './routes/agencies.index'
 import { Route as AgenciesAgencyShortRouteImport } from './routes/agencies.$agencyShort'
 import { Route as BlogIndexRouteImport } from './routes/blog.index'
 import { Route as BlogSlugRouteImport } from './routes/blog.$slug'
+import { Route as JobsByStateIndexRouteImport } from './routes/jobs-by-state.index'
+import { Route as JobsByStateStateRouteImport } from './routes/jobs-by-state.$state'
 import { Route as JobsIndexRouteImport } from './routes/jobs.index'
 import { Route as JobsJobIdRouteImport } from './routes/jobs.$jobId'
 import { Route as VerificationIndexRouteImport } from './routes/verification.index'
@@ -73,6 +76,11 @@ const AdminRoute = AdminRouteImport.update({
 const AgenciesRoute = AgenciesRouteImport.update({
   id: '/agencies',
   path: '/agencies',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ClosingSoonRoute = ClosingSoonRouteImport.update({
+  id: '/closing-soon',
+  path: '/closing-soon',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ContactRoute = ContactRouteImport.update({
@@ -260,6 +268,16 @@ const BlogSlugRoute = BlogSlugRouteImport.update({
   path: '/blog/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const JobsByStateIndexRoute = JobsByStateIndexRouteImport.update({
+  id: '/jobs-by-state/',
+  path: '/jobs-by-state/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const JobsByStateStateRoute = JobsByStateStateRouteImport.update({
+  id: '/jobs-by-state/$state',
+  path: '/jobs-by-state/$state',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const JobsIndexRoute = JobsIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -286,6 +304,7 @@ export interface FileRoutesByFullPath {
   '/about': typeof AboutRoute
   '/admin': typeof AdminRouteWithChildren
   '/agencies': typeof AgenciesRouteWithChildren
+  '/closing-soon': typeof ClosingSoonRoute
   '/contact': typeof ContactRoute
   '/dashboard': typeof DashboardRoute
   '/faq': typeof FaqRoute
@@ -320,17 +339,20 @@ export interface FileRoutesByFullPath {
   '/admin/users': typeof AdminUsersRoute
   '/agencies/$agencyShort': typeof AgenciesAgencyShortRoute
   '/blog/$slug': typeof BlogSlugRoute
+  '/jobs-by-state/$state': typeof JobsByStateStateRoute
   '/jobs/$jobId': typeof JobsJobIdRoute
   '/verification/$jobId': typeof VerificationJobIdRoute
   '/admin/': typeof AdminIndexRoute
   '/agencies/': typeof AgenciesIndexRoute
   '/blog/': typeof BlogIndexRoute
+  '/jobs-by-state/': typeof JobsByStateIndexRoute
   '/jobs/': typeof JobsIndexRoute
   '/verification/': typeof VerificationIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/closing-soon': typeof ClosingSoonRoute
   '/contact': typeof ContactRoute
   '/dashboard': typeof DashboardRoute
   '/faq': typeof FaqRoute
@@ -364,11 +386,13 @@ export interface FileRoutesByTo {
   '/admin/users': typeof AdminUsersRoute
   '/agencies/$agencyShort': typeof AgenciesAgencyShortRoute
   '/blog/$slug': typeof BlogSlugRoute
+  '/jobs-by-state/$state': typeof JobsByStateStateRoute
   '/jobs/$jobId': typeof JobsJobIdRoute
   '/verification/$jobId': typeof VerificationJobIdRoute
   '/admin': typeof AdminIndexRoute
   '/agencies': typeof AgenciesIndexRoute
   '/blog': typeof BlogIndexRoute
+  '/jobs-by-state': typeof JobsByStateIndexRoute
   '/jobs': typeof JobsIndexRoute
   '/verification': typeof VerificationIndexRoute
 }
@@ -378,6 +402,7 @@ export interface FileRoutesById {
   '/about': typeof AboutRoute
   '/admin': typeof AdminRouteWithChildren
   '/agencies': typeof AgenciesRouteWithChildren
+  '/closing-soon': typeof ClosingSoonRoute
   '/contact': typeof ContactRoute
   '/dashboard': typeof DashboardRoute
   '/faq': typeof FaqRoute
@@ -412,11 +437,13 @@ export interface FileRoutesById {
   '/admin/users': typeof AdminUsersRoute
   '/agencies/$agencyShort': typeof AgenciesAgencyShortRoute
   '/blog/$slug': typeof BlogSlugRoute
+  '/jobs-by-state/$state': typeof JobsByStateStateRoute
   '/jobs/$jobId': typeof JobsJobIdRoute
   '/verification/$jobId': typeof VerificationJobIdRoute
   '/admin/': typeof AdminIndexRoute
   '/agencies/': typeof AgenciesIndexRoute
   '/blog/': typeof BlogIndexRoute
+  '/jobs-by-state/': typeof JobsByStateIndexRoute
   '/jobs/': typeof JobsIndexRoute
   '/verification/': typeof VerificationIndexRoute
 }
@@ -427,6 +454,7 @@ export interface FileRouteTypes {
     | '/about'
     | '/admin'
     | '/agencies'
+    | '/closing-soon'
     | '/contact'
     | '/dashboard'
     | '/faq'
@@ -461,17 +489,20 @@ export interface FileRouteTypes {
     | '/admin/users'
     | '/agencies/$agencyShort'
     | '/blog/$slug'
+    | '/jobs-by-state/$state'
     | '/jobs/$jobId'
     | '/verification/$jobId'
     | '/admin/'
     | '/agencies/'
     | '/blog/'
+    | '/jobs-by-state/'
     | '/jobs/'
     | '/verification/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/about'
+    | '/closing-soon'
     | '/contact'
     | '/dashboard'
     | '/faq'
@@ -505,11 +536,13 @@ export interface FileRouteTypes {
     | '/admin/users'
     | '/agencies/$agencyShort'
     | '/blog/$slug'
+    | '/jobs-by-state/$state'
     | '/jobs/$jobId'
     | '/verification/$jobId'
     | '/admin'
     | '/agencies'
     | '/blog'
+    | '/jobs-by-state'
     | '/jobs'
     | '/verification'
   id:
@@ -518,6 +551,7 @@ export interface FileRouteTypes {
     | '/about'
     | '/admin'
     | '/agencies'
+    | '/closing-soon'
     | '/contact'
     | '/dashboard'
     | '/faq'
@@ -552,11 +586,13 @@ export interface FileRouteTypes {
     | '/admin/users'
     | '/agencies/$agencyShort'
     | '/blog/$slug'
+    | '/jobs-by-state/$state'
     | '/jobs/$jobId'
     | '/verification/$jobId'
     | '/admin/'
     | '/agencies/'
     | '/blog/'
+    | '/jobs-by-state/'
     | '/jobs/'
     | '/verification/'
   fileRoutesById: FileRoutesById
@@ -566,6 +602,7 @@ export interface RootRouteChildren {
   AboutRoute: typeof AboutRoute
   AdminRoute: typeof AdminRouteWithChildren
   AgenciesRoute: typeof AgenciesRouteWithChildren
+  ClosingSoonRoute: typeof ClosingSoonRoute
   ContactRoute: typeof ContactRoute
   DashboardRoute: typeof DashboardRoute
   FaqRoute: typeof FaqRoute
@@ -583,8 +620,10 @@ export interface RootRouteChildren {
   TermsRoute: typeof TermsRoute
   UniversityJobsRoute: typeof UniversityJobsRoute
   BlogSlugRoute: typeof BlogSlugRoute
+  JobsByStateStateRoute: typeof JobsByStateStateRoute
   VerificationJobIdRoute: typeof VerificationJobIdRoute
   BlogIndexRoute: typeof BlogIndexRoute
+  JobsByStateIndexRoute: typeof JobsByStateIndexRoute
   VerificationIndexRoute: typeof VerificationIndexRoute
 }
 
@@ -616,6 +655,13 @@ declare module '@tanstack/react-router' {
       path: '/agencies'
       fullPath: '/agencies'
       preLoaderRoute: typeof AgenciesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/closing-soon': {
+      id: '/closing-soon'
+      path: '/closing-soon'
+      fullPath: '/closing-soon'
+      preLoaderRoute: typeof ClosingSoonRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/contact': {
@@ -877,6 +923,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BlogSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/jobs-by-state/': {
+      id: '/jobs-by-state/'
+      path: '/jobs-by-state'
+      fullPath: '/jobs-by-state/'
+      preLoaderRoute: typeof JobsByStateIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/jobs-by-state/$state': {
+      id: '/jobs-by-state/$state'
+      path: '/jobs-by-state/$state'
+      fullPath: '/jobs-by-state/$state'
+      preLoaderRoute: typeof JobsByStateStateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/jobs/': {
       id: '/jobs/'
       path: '/'
@@ -981,6 +1041,7 @@ const rootRouteChildren: RootRouteChildren = {
   AboutRoute: AboutRoute,
   AdminRoute: AdminRouteWithChildren,
   AgenciesRoute: AgenciesRouteWithChildren,
+  ClosingSoonRoute: ClosingSoonRoute,
   ContactRoute: ContactRoute,
   DashboardRoute: DashboardRoute,
   FaqRoute: FaqRoute,
@@ -998,8 +1059,10 @@ const rootRouteChildren: RootRouteChildren = {
   TermsRoute: TermsRoute,
   UniversityJobsRoute: UniversityJobsRoute,
   BlogSlugRoute: BlogSlugRoute,
+  JobsByStateStateRoute: JobsByStateStateRoute,
   VerificationJobIdRoute: VerificationJobIdRoute,
   BlogIndexRoute: BlogIndexRoute,
+  JobsByStateIndexRoute: JobsByStateIndexRoute,
   VerificationIndexRoute: VerificationIndexRoute,
 }
 export const routeTree = rootRouteImport

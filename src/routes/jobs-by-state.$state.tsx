@@ -1,0 +1,183 @@
+import { createFileRoute, Link, notFound, redirect } from "@tanstack/react-router";
+import { Nav, Footer } from "../components/layout";
+import { SeoHead } from "../components/SeoHead";
+import { Breadcrumb } from "../components/Breadcrumb";
+import {
+  JobListRow,
+  KeywordSubscriptionForm,
+  mapApiJobToJob,
+  type Job,
+} from "../components/jobs/JobShared";
+import { validateAndSanitizeJob, type ApiJob } from "../lib/api";
+import { isJobClosed } from "../lib/formatDate";
+import { jobSlug } from "../lib/jobSlug";
+import { fetchJobsListForSsr } from "../lib/ssr-data";
+import { jobMatchesState, stateFromSlug } from "../lib/stateHubs";
+
+export const Route = createFileRoute("/jobs-by-state/$state")({
+  loader: async ({ params }) => {
+    const canonical = stateFromSlug(params.state);
+    if (!canonical) throw notFound();
+    if (params.state !== canonical.slug) {
+      throw redirect({
+        to: "/jobs-by-state/$state",
+        params: { state: canonical.slug },
+        statusCode: 301,
+      });
+    }
+
+    const data = await fetchJobsListForSsr({
+      data: { location: canonical.name, ordering: "deadline", pageSize: 100 },
+    }).catch(() => null);
+    const jobs = Array.isArray(data?.results)
+      ? data.results
+          .map((raw: unknown) => validateAndSanitizeJob(raw))
+          .filter((job: ApiJob | null): job is ApiJob => job !== null)
+          .filter((job: ApiJob) => jobMatchesState(job, canonical.name))
+      : [];
+
+    // Do not serve empty/thin 0-job state pages.
+    if (jobs.length === 0) throw notFound();
+
+    return {
+      stateName: canonical.name,
+      stateSlugValue: canonical.slug,
+      jobs,
+    };
+  },
+  component: JobsByStateDetailPage,
+});
+
+function JobsByStateDetailPage() {
+  const { stateName, stateSlugValue, jobs } = Route.useLoaderData();
+  const displayState = stateName === "FCT" ? "FCT (Abuja)" : `${stateName} State`;
+  const openJobs = jobs
+    .filter((job) => !isJobClosed(job.status, job.closing_date))
+    .map((job) => mapApiJobToJob(job) as Job);
+  const closedJobs = jobs
+    .filter((job) => isJobClosed(job.status, job.closing_date))
+    .map((job) => mapApiJobToJob(job) as Job);
+
+  const canonicalPath = `/jobs-by-state/${stateSlugValue}`;
+  const itemListSchema = {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    name: `Jobs in ${displayState}`,
+    url: `https://www.recruitmentalert.com.ng${canonicalPath}`,
+    numberOfItems: openJobs.length,
+    itemListElement: openJobs.map((job, index) => ({
+      "@type": "ListItem",
+      position: index + 1,
+      name: job.title,
+      url: `https://www.recruitmentalert.com.ng/jobs/${jobSlug(job.title, job.id)}`,
+    })),
+  };
+
+  const breadcrumbSchema = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: "https://www.recruitmentalert.com.ng" },
+      { "@type": "ListItem", position: 2, name: "Jobs by State", item: "https://www.recruitmentalert.com.ng/jobs-by-state" },
+      {
+        "@type": "ListItem",
+        position: 3,
+        name: displayState,
+        item: `https://www.recruitmentalert.com.ng${canonicalPath}`,
+      },
+    ],
+  };
+
+  return (
+    <div className="min-h-screen bg-background text-foreground font-sans">
+      <SeoHead
+        title={`Jobs in ${displayState} 2026 | RecruitmentAlert`}
+        description={`Open verified government, university and healthcare jobs in ${displayState} with official closing dates and application instructions.`}
+        canonicalUrl={canonicalPath}
+        noindex={openJobs.length === 0}
+        jsonLd={openJobs.length > 0 ? [itemListSchema, breadcrumbSchema] : [breadcrumbSchema]}
+      />
+      <Nav />
+      <main id="main-content" tabIndex={-1} className="outline-none">
+        <section className="mx-auto w-full max-w-[1184px] px-4 py-10 sm:px-6 sm:py-12">
+          <Breadcrumb
+            items={[
+              { label: "Home", to: "/" },
+              { label: "Jobs by state", to: "/jobs-by-state" },
+              { label: displayState },
+            ]}
+          />
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+            State recruitment hub
+          </p>
+          <h1 className="mt-2 max-w-3xl text-[clamp(2rem,6vw,3.5rem)] font-bold leading-[1.06] tracking-tight">
+            Jobs in {displayState}
+          </h1>
+          <p className="mt-3 max-w-2xl text-base leading-relaxed text-muted-foreground">
+            Verified recruitment notices located in {displayState}, with confirmed closing dates and direct official links at the end of each listing.
+          </p>
+          <p className="mt-3 text-sm font-semibold text-foreground">
+            {openJobs.length} open {openJobs.length === 1 ? "advert" : "adverts"} right now
+            {closedJobs.length > 0 ? ` (${closedJobs.length} recently closed archived below)` : ""}.
+          </p>
+          <div className="mt-5 flex flex-wrap gap-x-6 gap-y-1">
+            <Link
+              to="/jobs-by-state"
+              className="inline-flex min-h-[44px] items-center text-sm font-semibold text-primary hover:underline underline-offset-4"
+            >
+              Other active states <span aria-hidden="true" className="ml-1">›</span>
+            </Link>
+            <Link
+              to="/jobs"
+              className="inline-flex min-h-[44px] items-center text-sm font-semibold text-primary hover:underline underline-offset-4"
+            >
+              All jobs (including Federal) <span aria-hidden="true" className="ml-1">›</span>
+            </Link>
+            <Link
+              to="/closing-soon"
+              className="inline-flex min-h-[44px] items-center text-sm font-semibold text-muted-foreground hover:text-foreground hover:underline underline-offset-4"
+            >
+              Closing soon <span aria-hidden="true" className="ml-1">›</span>
+            </Link>
+          </div>
+        </section>
+
+        <section className="mx-auto w-full max-w-[1184px] px-4 pb-10 sm:px-6" aria-labelledby="state-open-jobs">
+          <h2 id="state-open-jobs" className="text-2xl font-bold tracking-tight">Open adverts in {displayState}</h2>
+          {openJobs.length > 0 ? (
+            <div className="mt-4 divide-y divide-border border-y border-border">
+              {openJobs.map((job) => (
+                <JobListRow key={job.id} job={job} headingLevel="h3" showLocation />
+              ))}
+            </div>
+          ) : (
+            <div className="mt-4 rounded-[16px] border border-border/70 bg-muted px-5 py-6 dark:bg-card">
+              <p className="font-semibold text-foreground">No open adverts in {displayState} right now.</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Save an alert for {stateName} below or browse federal and nationwide jobs open now.
+              </p>
+              <div className="mt-4">
+                <KeywordSubscriptionForm queryText={stateName} headline="" description="" />
+              </div>
+            </div>
+          )}
+        </section>
+
+        {closedJobs.length > 0 ? (
+          <section className="mx-auto w-full max-w-[1184px] px-4 pb-14 sm:px-6" aria-labelledby="state-closed-jobs">
+            <h2 id="state-closed-jobs" className="text-2xl font-bold tracking-tight">Recently closed in {displayState}</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Closed listings stay visible for applicant reference and shortlist checks.
+            </p>
+            <div className="mt-4 divide-y divide-border border-y border-border">
+              {closedJobs.slice(0, 6).map((job) => (
+                <JobListRow key={job.id} job={job} headingLevel="h3" showLocation />
+              ))}
+            </div>
+          </section>
+        ) : null}
+      </main>
+      <Footer />
+    </div>
+  );
+}

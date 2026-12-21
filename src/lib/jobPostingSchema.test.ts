@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  inferEmploymentType,
   isNationwideScope,
   jobPostalAddress,
   normalizeDatePosted,
@@ -59,5 +60,38 @@ describe("jobPostalAddress", () => {
 
   it("never invents region or locality when advert states none", () => {
     expect(jobPostalAddress(null, null)).toEqual({ "@type": "PostalAddress", addressCountry: "NG" });
+  });
+});
+
+describe("inferEmploymentType", () => {
+  it("omits employmentType when advert text never specifies one", () => {
+    expect(
+      inferEmploymentType({
+        title: "Nigeria Customs Service Recruitment 2026",
+        positions: "Superintendents, Inspectors",
+        description: "Applicants must have a B.Sc or HND and be medically fit.",
+      }),
+    ).toBeUndefined();
+  });
+
+  it("emits employmentType only when explicitly stated in the advert", () => {
+    expect(
+      inferEmploymentType({
+        title: "OgunTEACh Teaching Internship Recruitment 2026",
+        positions: "Teaching interns",
+      }),
+    ).toBe("INTERN");
+    expect(
+      inferEmploymentType({
+        title: "FMC Consultants Recruitment 2026",
+        description: "Applications are invited for full-time and part-time clinical roles.",
+      }),
+    ).toEqual(["FULL_TIME", "PART_TIME"]);
+    expect(
+      inferEmploymentType({
+        title: "UNICEF Field Officer 2026",
+        description: "12-month temporary contract appointment.",
+      }),
+    ).toEqual(["CONTRACTOR", "TEMPORARY"]);
   });
 });

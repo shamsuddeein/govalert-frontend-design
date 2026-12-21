@@ -17,7 +17,9 @@ import { structuredJobDescriptions, jobPositionSummaries } from "../lib/jobStruc
 import { sanitizeEarlyOfficialLinks } from "../lib/jobBodySanitize";
 import { jobSlug, extractJobRef } from "../lib/jobSlug";
 import { advertStatesApplicationFree, classifyInstitution, detectApplicationMethod } from "../lib/jobTruth";
-import { isNationwideScope, jobPostalAddress, normalizeDatePosted, normalizeValidThrough } from "../lib/jobPostingSchema";
+import { isNationwideScope, inferEmploymentType, jobPostalAddress, normalizeDatePosted, normalizeValidThrough } from "../lib/jobPostingSchema";
+import { buildJobFreeText, buildJobMetaDescription, formatRequirementsQuickAnswer } from "../lib/jobSeoMeta";
+import { resolveCanonicalStateName, stateSlug } from "../lib/stateHubs";
 import { matchesSeoHub } from "../lib/seoHubs";
 import { trackEvent } from "../lib/analytics";
 import { extractFinalApplicationLinks } from "../lib/finalApplicationLinks";
@@ -599,25 +601,24 @@ function JobDetailPage() {
       : `${job.title} | Closing Date & How to Apply | RecruitmentAlert`);
   const applyBefore = unconfirmedApplyBefore(job.closing_date, job.deadline);
   const statesFree = advertStatesApplicationFree(structuredDescription);
-  const freeMetaSuffix =
-    institution.kind === "private-university"
-      ? statesFree
-        ? `${job.agency_name} is a private university. The university says applying is free.`
-        : `${job.agency_name} is a private university, not a government job.`
-      : institution.kind === "private-company"
-        ? statesFree
-          ? `${job.agency_name} is a private company, not a government job. Application is free on the official careers page.`
-          : `${job.agency_name} is a private company, not a government job.`
-        : institution.kind === "international"
-          ? `${job.agency_name} is an international organisation, not a Nigerian government agency. Applying on its official careers page is free.`
-          : "Government recruitment is free.";
-  const pageDescription = seoOverride?.description ?? (isClosed
-    ? `${job.title} by ${job.agency_name} (${job.agency_acronym}) closed on ${closingLabel(job.closing_date, job.deadline)}. We leave it up so you can still see it.`
-    : registrationPaused
-      ? `${job.title} by ${job.agency_name} (${job.agency_acronym}): roles are listed, but registration is not yet open. Prepare your documents and get an alert. Listed deadline ${closingLabel(job.closing_date, job.deadline)}. ${freeMetaSuffix}`
-    : applyBefore
-      ? `${job.title} by ${job.agency_name} (${job.agency_acronym}): exact closing date unconfirmed, apply well before ${applyBefore}. Who can apply, positions and how to apply. ${freeMetaSuffix}`
-      : `${job.title} by ${job.agency_name} (${job.agency_acronym}): closing date ${closingLabel(job.closing_date, job.deadline)}${daysLeft && !isClosed ? ` (${daysLeft})` : ""}, who can apply, positions and how to apply. ${freeMetaSuffix}`);
+  const freeText = buildJobFreeText({
+    institutionKind: institution.kind,
+    agencyName: job.agency_name,
+    statesFree,
+  });
+  const pageDescription =
+    seoOverride?.description ??
+    buildJobMetaDescription({
+      title: job.title,
+      agencyName: job.agency_name,
+      agencyAcronym: job.agency_acronym,
+      closingDate: job.closing_date,
+      deadline: job.deadline,
+      isClosed,
+      registrationPaused,
+      applyBefore,
+      freeMetaSuffix: freeText.metaSuffix,
+    });
 
   // Cover from the database (uploaded/migrated in admin) wins; the
   // legacy registry file is only a fallback.
@@ -644,6 +645,12 @@ function JobDetailPage() {
   const validThrough = isClosed ? undefined : normalizeValidThrough(job.closing_date);
   const advertPublishedDate = job.original_published_date || job.published_at;
   const datePosted = normalizeDatePosted(advertPublishedDate);
+  const modifiedTime = normalizeDatePosted(job.updated_at || job.published_at || advertPublishedDate);
+  const employmentType = inferEmploymentType({
+    title: job.title,
+    positions: job.positions,
+    description: structuredDescription,
+  });
   const jobPostingSchema = validThrough ? {
     "@context": "https://schema.org",
     "@type": "JobPosting",
@@ -651,8 +658,8 @@ function JobDetailPage() {
     "description": plainJobSchemaDescription,
     ...(datePosted ? { datePosted } : {}),
     validThrough,
-    "employmentType": /\bintern(ship)?\b/i.test(`${job.title} ${job.positions || ""}`) ? "INTERN" : "FULL_TIME",
-    "directApply": registrationPaused ? false : Boolean(primaryActionHref),
+    ...(employmentType ? { employmentType } : {}),
+    "directApply": false,
     ...(cover ? { image: toAbsoluteSiteUrl(cover.url) } : {}),
     "url": `https://www.recruitmentalert.com.ng/jobs/${canonicalSlug}`,
     "identifier": {
@@ -721,47 +728,36 @@ function JobDetailPage() {
         : "See positions below"),
   );
 
-  const freeQuickAnswer =
-    institution.kind === "private-university"
-      ? statesFree
-        ? `${job.agency_name} is a private university, not a government agency. The university says applying is free. Never pay anyone for a form, shortlist or application slot.`
-        : `${job.agency_name} is a private university, not a government agency. Check the employer's advert before you apply, and never pay any agent or third party for a form, shortlist or application slot.`
-      : institution.kind === "private-company"
-        ? statesFree
-          ? `${job.agency_name} is a private company, not a government job. Application is free on the official careers page. Never pay anyone for a form, shortlist or application slot.`
-          : `${job.agency_name} is a private company, not a government job. Apply only on the official careers page and never pay anyone for a form, shortlist or application slot.`
-        : institution.kind === "international"
-          ? `Yes. ${job.agency_name} is an international organisation, not a Nigerian government agency. Applying on its official careers page is free. Never pay anyone for a form, shortlist or application slot.`
-          : "Yes. Government recruitment is free. Never pay anyone for a form, shortlist or application slot.";
+  const freeQuickAnswer = freeText.quickAnswer;
 
   const howToApplyQuickAnswer = isClosed
-    ? "No. Applications have closed. We leave this page up so you can still see it."
+    ? "Applications have closed for this notice, so you can no longer submit an application. We keep this page published so applicants can still check the official requirements and dates."
     : registrationPaused
-      ? "Not yet. Registration is not yet open on the official portal. Prepare your documents now, join Telegram or sign up for an alert below, and apply only on the official portal when registration opens. Do not pay anybody to register for you."
+      ? "No, registration is not open yet on the official portal. Prepare your documents now, join Telegram or sign up for an alert below, and apply only on the official portal when registration opens."
     : appMethod.method === "online-and-paper"
-      ? `Two steps, both required: complete the online application form linked at the end of this page, then submit your hard copies as described above. Check the employer's advert, also linked at the end of this page.`
+      ? "This recruitment has two required steps: complete the online application form linked at the end of this page, then submit your hard copies as described above. Always confirm every detail on the employer's advert linked at the end of this page."
       : appMethod.method === "paper"
-      ? `This is a paper application. There is no online portal. Follow the physical submission steps above and check the employer's advert, linked at the end of this page.`
+      ? "This is a paper application with no online portal. Follow the physical submission steps above and check the employer's advert linked at the end of this page."
       : appMethod.method === "email"
-        ? `${appMethod.singlePdfRequired ? "Send one PDF by email" : "Apply by email"} to the email address at the end of this page. Follow the steps above and check the employer's advert, linked at the end of this page.`
+        ? `${appMethod.singlePdfRequired ? "Send your application as one PDF by email" : "Submit your application by email"} to the email address listed at the end of this page. Follow all steps above and verify the employer's advert before sending.`
         : appMethod.method === "google-form"
           ? appMethod.hasDistinctOfficialSource
-            ? `${job.agency_name} uses an external form, linked from its own advert at the end of this page. Check that link before you enter your details.`
-            : `This job points to an external form without a separate link on the employer's own site. Check ${job.agency_name}'s website directly before you enter your details.`
+            ? `${job.agency_name} uses an external form linked from its own advert at the end of this page. Check that official link before entering your personal details.`
+            : `This job points to an external form without a separate link on the employer's own site. Verify the listing directly on ${job.agency_name}'s official website before submitting details.`
           : isFccSource
-            ? `This advert was published through the Federal Character Commission board, which carries federal vacancy notices. Apply only through the official link at the end of this page and never pay anybody.`
-            : `Apply on the employer's own page linked at the end of this page. Do not apply through look-alike sites or anybody asking for money.`;
+            ? "This advert was published through the Federal Character Commission board, which carries federal vacancy notices. Apply only through the official link at the end of this page and never pay anyone."
+            : "Apply directly on the employer's official page linked at the end of this page. Never apply through look-alike sites or pay anyone for a form or slot.";
 
   const quickAnswers = [
     {
       q: `When ${isClosed ? "did" : "does"} ${job.title} close?`,
       a: isClosed
-        ? `Applications are closed. The closing date was ${closingLabel(job.closing_date, job.deadline)}.`
+        ? `Applications closed on ${closingLabel(job.closing_date, job.deadline)}. We leave this listing published for reference.`
         : registrationPaused
-          ? `The roles are listed with a deadline of ${closingLabel(job.closing_date, job.deadline)}, but registration is not yet open. Prepare now so you can apply as soon as it opens.`
+          ? `The roles list a deadline of ${closingLabel(job.closing_date, job.deadline)}, though registration is not yet open. Prepare your documents now so you are ready when applications open.`
           : applyBefore
-          ? `The exact closing date is unconfirmed. Apply well before ${applyBefore} and check the employer's advert. The advert says: ${displayDeadline}`
-          : `It closes ${closingLabel(job.closing_date, job.deadline)}${daysLeft ? ` (${daysLeft.toLowerCase()})` : ""}. ${job.deadline && job.closing_date ? `The advert says: ${displayDeadline}` : "Check the date on the employer's advert before you apply."}`,
+          ? `The exact closing date is unconfirmed, so you should apply well before ${applyBefore} and check the employer's advert. The advert states: ${displayDeadline}.`
+          : `Applications close on ${closingLabel(job.closing_date, job.deadline)}. ${job.deadline && job.closing_date ? `The advert states: ${displayDeadline}.` : "Confirm the exact closing time on the employer's advert before applying."}`,
     },
     {
       q: `Is ${job.agency_acronym} recruitment free?`,
@@ -769,13 +765,11 @@ function JobDetailPage() {
     },
     {
       q: isClosed ? `Who could apply for ${job.title}?` : registrationPaused ? `Who should prepare for ${job.title}?` : `Who can apply for ${job.title}?`,
-      a: isClosed
-        ? `Applications have closed. The requirements are still listed above so you can see them.`
-        : registrationPaused
-          ? `Qualified candidates for the exact role they choose. Registration is not yet open, so prepare your documents and Primary CV now.`
-        : requirementLines.length > 0
-          ? requirementLines.slice(0, 2).join(" ")
-          : `See the positions and requirements above, then check them on the employer's own advert.`,
+      a: formatRequirementsQuickAnswer({
+        requirementLines,
+        isClosed,
+        registrationPaused,
+      }),
     },
     {
       q: isClosed ? `Are applications still open?` : registrationPaused ? `Can I apply now?` : `How do I apply?`,
@@ -804,12 +798,18 @@ function JobDetailPage() {
 
   const visibleRelatedJobs = relatedJobs.slice(0, 4);
 
+  const canonicalAgencyState = resolveCanonicalStateName(job.location_state || job.location);
+  const agencyShortLabel = job.agency_acronym || "agency";
+
   return (
     <div className="min-h-screen bg-background text-foreground">
       <SeoHead
         title={pageTitle}
         description={pageDescription}
         canonicalUrl={`/jobs/${canonicalSlug}`}
+        ogType="article"
+        publishedTime={datePosted}
+        modifiedTime={modifiedTime}
         noindex={isPreviewMode}
         {...(cover
           ? { ogImage: toAbsoluteSiteUrl(cover.url), preloadImage: cover.url }
@@ -849,26 +849,46 @@ function JobDetailPage() {
         <h1 className="text-[clamp(1.625rem,5.5vw,2.5rem)] font-bold leading-[1.12] tracking-tight text-foreground break-words">
           {job.title}
         </h1>
-        <div className="mt-3 flex flex-wrap items-center gap-3 min-w-0">
-          <AgencyCrest
-            name={job.agency_name}
-            acronym={job.agency_acronym}
-            logoUrl={job.agency_logo_url}
-            logoNeedsDarkChip={job.agency_logo_needs_dark_chip}
-            logoIsWide={job.agency_logo_is_wide}
-            size={56}
-          />
-          <Link
-            to="/agencies/$agencyShort"
-            params={{ agencyShort: job.agency_slug || job.agency_acronym.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "agencies" }}
-            className="min-w-0 max-w-full break-words text-xs font-bold uppercase tracking-[0.08em] text-primary hover:underline underline-offset-4 py-1"
-          >
-            {job.agency_name}
-          </Link>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 min-w-0">
+          <div className="flex flex-wrap items-center gap-3 min-w-0">
+            <AgencyCrest
+              name={job.agency_name}
+              acronym={job.agency_acronym}
+              logoUrl={job.agency_logo_url}
+              logoNeedsDarkChip={job.agency_logo_needs_dark_chip}
+              logoIsWide={job.agency_logo_is_wide}
+              size={56}
+            />
+            <Link
+              to="/agencies/$agencyShort"
+              params={{ agencyShort: job.agency_slug || job.agency_acronym.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "agencies" }}
+              className="min-w-0 max-w-full break-words text-xs font-bold uppercase tracking-[0.08em] text-primary hover:underline underline-offset-4 py-1"
+            >
+              {job.agency_name}
+            </Link>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <Link
+              to="/jobs"
+              search={{ agency: job.agency_acronym || job.agency_slug }}
+              className="inline-flex min-h-[44px] items-center text-[13px] font-semibold text-primary hover:underline underline-offset-4"
+            >
+              More {agencyShortLabel} jobs <span aria-hidden="true" className="ml-1">›</span>
+            </Link>
+            {canonicalAgencyState ? (
+              <Link
+                to="/jobs-by-state/$state"
+                params={{ state: stateSlug(canonicalAgencyState) }}
+                className="inline-flex min-h-[44px] items-center text-[13px] font-semibold text-muted-foreground hover:text-primary hover:underline underline-offset-4"
+              >
+                {canonicalAgencyState} jobs <span aria-hidden="true" className="ml-1">›</span>
+              </Link>
+            ) : null}
+          </div>
         </div>
 
         {!isClosed && (
-          <p className="mt-3 text-[14px] text-muted-foreground">
+          <p className="mt-2 text-[14px] text-muted-foreground">
             <span className="font-bold text-foreground">{registrationPaused ? "Listed deadline:" : "Closing date:"}</span>{" "}
             {applyBefore ? `unconfirmed, apply well before ${applyBefore}` : closingLabel(job.closing_date, job.deadline)}
             {daysLeft && !registrationPaused ? <span className={`ml-2 font-bold ${urgencyClass(job.closing_date)}`}>· {daysLeft}</span> : null}
@@ -878,8 +898,7 @@ function JobDetailPage() {
         {cover && (
           <img
             src={cover.url}
-            alt=""
-            aria-hidden="true"
+            alt={`${job.title}${job.agency_acronym ? ` (${job.agency_acronym})` : ""} recruitment cover`}
             width={712}
             height={239}
             className="mt-6 aspect-[712/239] max-h-[239px] w-full rounded-[16px] border border-border bg-muted/60 dark:bg-card object-cover object-center"

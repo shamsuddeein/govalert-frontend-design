@@ -5,6 +5,7 @@ import { redirectManager } from "./redirects-instance";
 import { jobSlug } from "../src/lib/jobSlug";
 import { getAgencyStatusUpdate } from "../src/lib/agencyStatusUpdates";
 import { blogPosts as staticBlogPosts } from "../src/lib/blogData";
+import { getActiveStateHubs } from "../src/lib/stateHubs";
 
 const SITE_ORIGIN = "https://www.recruitmentalert.com.ng";
 
@@ -75,6 +76,7 @@ export async function handleSitemapRequest(): Promise<Response> {
     { loc: "/blog", lastmod: today, changefreq: "daily", priority: "0.9" },
     { loc: "/university-jobs", lastmod: today, changefreq: "daily", priority: "0.9" },
     { loc: "/healthcare-jobs", lastmod: today, changefreq: "daily", priority: "0.9" },
+    { loc: "/closing-soon", lastmod: today, changefreq: "daily", priority: "0.9" },
     { loc: "/institutions", lastmod: today, changefreq: "daily", priority: "0.9" },
     // Static pages carry the date their copy last changed, not today:
     // a lastmod that moves every day teaches crawlers to ignore it.
@@ -98,6 +100,8 @@ export async function handleSitemapRequest(): Promise<Response> {
         closingDate: alerts.closingDate,
         deadline: alerts.deadline,
         eventType: alerts.eventType,
+        locationState: alerts.locationState,
+        location: alerts.location,
         updatedAt: alerts.updatedAt,
         createdAt: alerts.createdAt,
       })
@@ -204,6 +208,29 @@ export async function handleSitemapRequest(): Promise<Response> {
   }
 
   const seenLocs = new Set(urls.map((u) => u.loc));
+
+  // Emit /jobs-by-state and individual state hubs ONLY where real open
+  // approved jobs currently exist (no empty 37-state doorway pages).
+  const activeStateHubs = getActiveStateHubs(
+    jobRows.map((job) => ({
+      status: job.eventType === "RECRUITMENT_CLOSED" ? "closed" : "verified",
+      closingDate: job.closingDate,
+      locationState: job.locationState,
+      location: job.location,
+    })),
+  );
+  if (activeStateHubs.length > 0) {
+    urls.push({ loc: "/jobs-by-state", lastmod: today, changefreq: "daily", priority: "0.85" });
+    seenLocs.add("/jobs-by-state");
+    for (const hub of activeStateHubs) {
+      const stateLoc = `/jobs-by-state/${hub.slug}`;
+      if (!seenLocs.has(stateLoc)) {
+        seenLocs.add(stateLoc);
+        urls.push({ loc: stateLoc, lastmod: today, changefreq: "daily", priority: "0.8" });
+      }
+    }
+  }
+
   for (const agency of agencyRows) {
     // Only real slugs: a template variable or placeholder must never
     // reach the sitemap (GSC crawled /agencies/$agencyShort once).

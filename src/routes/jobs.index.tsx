@@ -435,6 +435,12 @@ function JobsPage() {
             {SITE_SELF_DESCRIPTION}
           </p>
           <p className="flex flex-wrap gap-x-5 gap-y-1 pt-1 text-sm font-semibold">
+            <Link to="/closing-soon" className="inline-flex min-h-[44px] items-center text-primary hover:underline underline-offset-4">
+              Closing soon <span aria-hidden="true" className="ml-1">›</span>
+            </Link>
+            <Link to="/jobs-by-state" className="inline-flex min-h-[44px] items-center text-primary hover:underline underline-offset-4">
+              Jobs by state <span aria-hidden="true" className="ml-1">›</span>
+            </Link>
             <Link to="/university-jobs" className="inline-flex min-h-[44px] items-center text-primary hover:underline underline-offset-4">
               University jobs <span aria-hidden="true" className="ml-1">›</span>
             </Link>

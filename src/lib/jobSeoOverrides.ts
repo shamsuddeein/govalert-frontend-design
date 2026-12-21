@@ -43,7 +43,7 @@ export const JOB_SEO_OVERRIDES: Record<string, JobSeoOverride> = {
       },
       {
         q: "How many UNIZIK roles are open?",
-        a: "381 roles: 353 academic, 11 administrative, 7 clerical, 4 medical and 6 technical.",
+        a: "There are 381 open roles: 353 academic, 11 administrative, 7 clerical, 4 medical and 6 technical positions.",
       },
       {
         q: "Has the UNIZIK shortlist come out?",
@@ -64,7 +64,7 @@ export const JOB_SEO_OVERRIDES: Record<string, JobSeoOverride> = {
   "0042-GA": {
     title: "OgunTEACh Recruitment 2026 Portal | Closing Date 28 Dec | RecruitmentAlert",
     description:
-      "OgunTEACh recruitment 2026 portal is open for teaching interns in Ogun public schools and technical colleges. Closing date 28 Dec 2026. Who can apply and how to apply.",
+      "OgunTEACh recruitment 2026 portal is open for teaching interns in Ogun public schools and technical colleges. Closes 28 Dec 2026. How to apply.",
     faqs: [
       {
         q: "Is the OgunTEACh portal open?",
@@ -90,7 +90,7 @@ export const JOB_SEO_OVERRIDES: Record<string, JobSeoOverride> = {
   "0043-GA": {
     title: "ADSPHCDA Shortlist 2026 | Interview Dates 21 to 23 Dec | RecruitmentAlert",
     description:
-      "ADSPHCDA shortlist 2026 is out. Applications closed 18 Dec 2026. Interviews run 21 to 23 Dec 2026 by LGA at Jimeta, Yola. Check your Application ID and print your slip.",
+      "ADSPHCDA shortlist 2026 is out (closed 18 Dec 2026). Interviews hold 21 to 23 Dec 2026 by LGA at Jimeta, Yola. Check your Application ID and print slip.",
     notice: {
       heading: "Shortlist update: interviews 21 to 23 December 2026",
       text: "Applications have closed and the interview shortlist is out by LGA. Interviews hold at ADSPHCDA Headquarters, Kofare Layout, Jimeta, Yola. Check your Application ID, print your invitation slip, and come only on your own LGA day with the slip, NIN slip and originals of uploaded documents.",
@@ -109,11 +109,11 @@ export const JOB_SEO_OVERRIDES: Record<string, JobSeoOverride> = {
       },
       {
         q: "When and where are ADSPHCDA interviews?",
-        a: "21, 22 and 23 Dec 2026 by LGA at ADSPHCDA Headquarters, Kofare Layout, Jimeta, Yola. Your invitation slip shows your day and time.",
+        a: "Interviews hold on 21, 22 and 23 Dec 2026 by LGA at ADSPHCDA Headquarters, Kofare Layout, Jimeta, Yola. Your invitation slip shows your day and time.",
       },
       {
         q: "What should shortlisted ADSPHCDA candidates bring?",
-        a: "Printed interview invitation slip, NIN slip and the originals of all documents uploaded during application.",
+        a: "Bring your printed interview invitation slip, your NIN slip and the originals of all documents uploaded during application.",
       },
     ],
     guideLinks: [
@@ -157,7 +157,7 @@ export const JOB_SEO_OVERRIDES: Record<string, JobSeoOverride> = {
   "0036-GA": {
     title: "ASCETA Recruitment 2026 Closed | Shortlist Status | RecruitmentAlert",
     description:
-      "ASCETA supplementary recruitment 2026 closed 18 Dec 2026. No shortlist date is stated in the checked advert. See the positions, requirements and where to watch for updates.",
+      "ASCETA supplementary recruitment 2026 closed 18 Dec 2026. No shortlist date is stated yet. See positions, requirements and where to watch for updates.",
     faqs: [
       {
         q: "Is ASCETA recruitment still open?",
@@ -178,7 +178,7 @@ export const JOB_SEO_OVERRIDES: Record<string, JobSeoOverride> = {
   "0033-GA": {
     title: "FUEK Kontagora Recruitment 2026 | Closing Date 18 Jan 2027 | RecruitmentAlert",
     description:
-      "Federal University of Education Kontagora recruitment 2026 is paper application only. Closing date 18 Jan 2027. See positions, copies required and where to send your application.",
+      "FUEK Kontagora recruitment 2026 is paper application only. Closing date 18 Jan 2027. See positions, copies required and where to send your application.",
     faqs: [
       {
         q: "Is there an online portal for FUEK Kontagora recruitment?",

@@ -95,3 +95,38 @@ export function jobPostalAddress(
 export function isNationwideScope(locationState: string | null | undefined): boolean {
   return /^(federal|nationwide)$/i.test(String(locationState || "").trim());
 }
+
+const EMPLOYMENT_TYPE_PATTERNS: Array<{ re: RegExp; value: string }> = [
+  { re: /\bintern(?:ship)?s?\b/i, value: "INTERN" },
+  { re: /\bfull[- ]?time\b/i, value: "FULL_TIME" },
+  { re: /\bpart[- ]?time\b/i, value: "PART_TIME" },
+  { re: /\bcontract(?:or|ual)?\b/i, value: "CONTRACTOR" },
+  { re: /\btemporary\b/i, value: "TEMPORARY" },
+  { re: /\bvolunteer(?:ing)?\b/i, value: "VOLUNTEER" },
+  { re: /\bper[- ]?diem\b/i, value: "PER_DIEM" },
+];
+
+/**
+ * Emits Schema.org `employmentType` ONLY when the advert text itself
+ * explicitly states an employment type (e.g. full-time, part-time,
+ * internship, contract). Returns `undefined` rather than guessing
+ * `"FULL_TIME"` when the advert is silent.
+ */
+export function inferEmploymentType(input: {
+  title?: string | null;
+  positions?: string | null;
+  description?: string | null;
+}): string | string[] | undefined {
+  const combined = [input.title, input.positions, input.description]
+    .filter(Boolean)
+    .join(" ");
+  if (!combined.trim()) return undefined;
+  const matches: string[] = [];
+  for (const { re, value } of EMPLOYMENT_TYPE_PATTERNS) {
+    if (re.test(combined) && !matches.includes(value)) {
+      matches.push(value);
+    }
+  }
+  if (matches.length === 0) return undefined;
+  return matches.length === 1 ? matches[0] : matches;
+}

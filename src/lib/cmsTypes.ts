@@ -60,6 +60,9 @@ export interface CmsHomeContent {
   freeNoticeGuideLabel: string;
   freeNoticeGuideSlug: string;
   freeNoticeReportLabel: string;
+  introTitle?: string;
+  introBody?: string;
+  homeFaqs?: CmsFaqItem[];
 }
 
 export interface CmsFaqItem {

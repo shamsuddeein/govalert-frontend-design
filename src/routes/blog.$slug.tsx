@@ -6,6 +6,7 @@ import { api } from "../lib/api";
 import { fetchBlogPostForSsr } from "../lib/ssr-data";
 import { BLOG_SLUG_REDIRECTS } from "../lib/blogSlugRedirects";
 import { formatBlogDate } from "../lib/formatDate";
+import { normalizeDatePosted } from "../lib/jobPostingSchema";
 import { formatReadTime } from "../lib/readTime";
 import { SeoHead, toAbsoluteSiteUrl } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
@@ -628,6 +629,8 @@ function BlogPostDetailPage() {
         description={post.meta_description || post.excerpt}
         canonicalUrl={`/blog/${post.slug}`}
         ogType="article"
+        publishedTime={normalizeDatePosted(post.published_date)}
+        modifiedTime={normalizeDatePosted(post.updated_at || post.published_date)}
         noindex={Boolean(isDraftPreview || isPreviewMode)}
         ogImage={
           post.cover_image
