@@ -639,6 +639,12 @@ function HomeIntroAndFaq({
           </p>
           <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1">
             <Link
+              to="/latest-recruitment-in-nigeria"
+              className="inline-flex min-h-[44px] items-center text-sm font-semibold text-primary hover:underline underline-offset-4"
+            >
+              Latest recruitment in Nigeria <span aria-hidden="true" className="ml-1">›</span>
+            </Link>
+            <Link
               to="/closing-soon"
               className="inline-flex min-h-[44px] items-center text-sm font-semibold text-primary hover:underline underline-offset-4"
             >

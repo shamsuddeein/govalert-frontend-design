@@ -106,6 +106,7 @@ export async function handleSitemapRequest(options?: {
     { loc: "/university-jobs", lastmod: today, changefreq: "daily", priority: "0.9" },
     { loc: "/healthcare-jobs", lastmod: today, changefreq: "daily", priority: "0.9" },
     { loc: "/closing-soon", lastmod: today, changefreq: "daily", priority: "0.9" },
+    { loc: "/latest-recruitment-in-nigeria", lastmod: today, changefreq: "daily", priority: "0.95" },
     { loc: "/institutions", lastmod: today, changefreq: "daily", priority: "0.9" },
     // Static pages carry the date their copy last changed, not today:
     // a lastmod that moves every day teaches crawlers to ignore it.
