@@ -399,6 +399,8 @@ export const institutions = sqliteTable("institutions", {
   logoUrl: text("logo_url"),
   reviewStatus: text("review_status").notNull().default("pending"),
   qualityScore: integer("quality_score").notNull().default(0),
+  accreditationNotes: text("accreditation_notes"),
+  isPublished: integer("is_published", { mode: "boolean" }).notNull().default(false),
   createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
   updatedAt: text("updated_at").default(sql`(CURRENT_TIMESTAMP)`),
 }, (t) => [index("idx_institutions_category").on(t.categoryOrder), index("idx_institutions_state").on(t.state), index("idx_institutions_review").on(t.reviewStatus)]);
@@ -991,5 +993,31 @@ export const coverPromptTemplates = sqliteTable(
     updatedAt: text("updated_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
   },
   (t) => [index("idx_cover_prompt_templates_kind").on(t.targetKind, t.isActive, t.templateKey)],
+);
+
+export const taxonomies = sqliteTable(
+  "taxonomies",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    taxonomyType: text("taxonomy_type").notNull(),
+    slug: text("slug").notNull(),
+    name: text("name").notNull(),
+    parentSlug: text("parent_slug"),
+    description: text("description").notNull().default(""),
+    seoTitle: text("seo_title").notNull().default(""),
+    seoDescription: text("seo_description").notNull().default(""),
+    hubIntro: text("hub_intro").notNull().default(""),
+    iconName: text("icon_name").notNull().default(""),
+    sortOrder: integer("sort_order").notNull().default(100),
+    isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+    metadataJson: text("metadata_json").notNull().default("{}"),
+    updatedBy: text("updated_by").notNull().default("System"),
+    createdAt: text("created_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+    updatedAt: text("updated_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (t) => [
+    uniqueIndex("idx_taxonomies_type_slug").on(t.taxonomyType, t.slug),
+    index("idx_taxonomies_type_active_order").on(t.taxonomyType, t.isActive, t.sortOrder, t.name),
+  ],
 );
 

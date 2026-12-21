@@ -69,7 +69,12 @@ export type AdminPermission =
   | "media:delete"
   | "institutions:read"
   | "institutions:review"
+  | "institutions:write"
+  | "institutions:delete"
   | "institutions:import"
+  | "taxonomies:read"
+  | "taxonomies:write"
+  | "taxonomies:delete"
   | "users:read"
   | "users:manage"
   | "users:delete"
@@ -130,7 +135,12 @@ const ALL_PERMISSIONS: readonly AdminPermission[] = [
   "media:delete",
   "institutions:read",
   "institutions:review",
+  "institutions:write",
+  "institutions:delete",
   "institutions:import",
+  "taxonomies:read",
+  "taxonomies:write",
+  "taxonomies:delete",
   "users:read",
   "users:manage",
   "users:delete",
@@ -194,7 +204,12 @@ const ROLE_PERMISSION_MATRIX: Record<AdminRole, ReadonlySet<AdminPermission>> = 
     "media:delete",
     "institutions:read",
     "institutions:review",
+    "institutions:write",
+    "institutions:delete",
     "institutions:import",
+    "taxonomies:read",
+    "taxonomies:write",
+    "taxonomies:delete",
     "users:read",
     "users:manage",
     "settings:read",
@@ -236,7 +251,7 @@ const ROLE_PERMISSION_MATRIX: Record<AdminRole, ReadonlySet<AdminPermission>> = 
     "media:read",
     "media:write",
     "institutions:read",
-    "institutions:review",
+    "taxonomies:read",
     "settings:read",
     "redirects:read",
     "seo:read",
@@ -263,7 +278,7 @@ const ROLE_PERMISSION_MATRIX: Record<AdminRole, ReadonlySet<AdminPermission>> = 
     "media:read",
     "media:write",
     "institutions:read",
-    "institutions:review",
+    "taxonomies:read",
     "settings:read",
     "redirects:read",
     "seo:read",
@@ -286,6 +301,7 @@ const ROLE_PERMISSION_MATRIX: Record<AdminRole, ReadonlySet<AdminPermission>> = 
     "blog:read",
     "media:read",
     "institutions:read",
+    "taxonomies:read",
     "users:read",
     "settings:read",
     "redirects:read",
@@ -540,10 +556,34 @@ export function resolveAdminRoutePermission(
   if (/^\/api\/v1\/admin\/media\/\d+$/.test(pathname) && m === "DELETE") return "media:delete";
   if (/^\/api\/v1\/admin\/media\/\d+\/restore$/.test(pathname) && m === "POST") return "media:delete";
 
-  // Institutions
-  if (pathname === "/api/v1/admin/institutions" && m === "GET") return "institutions:read";
-  if (/^\/api\/v1\/admin\/institutions\/\d+$/.test(pathname) && m === "PATCH") return "institutions:review";
+  // Institutions (Admin-only writes: super_admin & administrator)
+  if (
+    (pathname === "/api/v1/admin/institutions" ||
+      pathname === "/api/v1/admin/institutions/duplicates" ||
+      pathname === "/api/v1/admin/institutions/quality-report" ||
+      pathname === "/api/v1/admin/institutions/export") &&
+    m === "GET"
+  ) {
+    return "institutions:read";
+  }
+  if (pathname === "/api/v1/admin/institutions" && m === "POST") return "institutions:write";
+  if (pathname === "/api/v1/admin/institutions/merge" && m === "POST") return "institutions:write";
+  if (pathname === "/api/v1/admin/institutions/batch-publish-tier-a" && m === "POST") {
+    return "institutions:write";
+  }
+  if (/^\/api\/v1\/admin\/institutions\/\d+$/.test(pathname) && m === "PATCH") {
+    return "institutions:write";
+  }
+  if (/^\/api\/v1\/admin\/institutions\/\d+$/.test(pathname) && m === "DELETE") {
+    return "institutions:delete";
+  }
   if (pathname === "/api/v1/admin/institutions/import" && m === "POST") return "institutions:import";
+
+  // Taxonomies (Categories, States, LGAs, Qualifications, Job Types, Blog Categories/Tags — Admin-only writes)
+  if (pathname === "/api/v1/admin/taxonomies" && m === "GET") return "taxonomies:read";
+  if (pathname === "/api/v1/admin/taxonomies" && m === "POST") return "taxonomies:write";
+  if (/^\/api\/v1\/admin\/taxonomies\/\d+$/.test(pathname) && m === "PATCH") return "taxonomies:write";
+  if (/^\/api\/v1\/admin\/taxonomies\/\d+$/.test(pathname) && m === "DELETE") return "taxonomies:delete";
 
   // Users
   if ((pathname === "/api/v1/admin/users" || pathname === "/api/v1/admin/users/stats") && m === "GET") {

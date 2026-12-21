@@ -62,6 +62,25 @@ import {
   updateSeoConfig,
 } from "./seo-cover-service";
 import {
+  InstitutionTaxonomyError,
+  TAXONOMY_TYPES,
+  TAXONOMY_TYPE_LABELS,
+  batchPublishEligibleTierA,
+  createInstitution,
+  createTaxonomy,
+  deleteInstitution,
+  deleteTaxonomy,
+  detectInstitutionDuplicates,
+  exportInstitutions,
+  getInstitutionDataQualityReport,
+  getPublicTaxonomiesReadOnly,
+  listAdminTaxonomies,
+  mapInstitutionRow,
+  mergeInstitutions,
+  updateInstitution,
+  updateTaxonomy,
+} from "./institutions-taxonomies-service";
+import {
   ADMIN_ACCESS_COOKIE,
   ADMIN_ACCESS_TTL_SECONDS,
   ADMIN_REFRESH_COOKIE,
@@ -3353,6 +3372,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
 
   if (pathname === "/api/v1/admin/institutions/import" && method === "POST") {
     try {
+      await ensurePhase4Schema();
       const body = await request.json().catch(() => ({}));
       if (body.source !== "bundled" && !Array.isArray(body.items)) return jsonResponse({ error: "items[] or {source:'bundled'} required." }, 400);
       const items = Array.isArray(body.items) ? body.items : institutionSeed;
@@ -3496,11 +3516,13 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
 
   if (pathname === "/api/v1/admin/institutions" && method === "GET") {
     try {
+      await ensurePhase4Schema();
       const search = (url.searchParams.get("search") || "").trim().slice(0, 100);
       const category = (url.searchParams.get("category") || "").trim();
       const state = (url.searchParams.get("state") || "").trim();
       const reviewStatus = (url.searchParams.get("review_status") || "").toLowerCase().trim();
       const tierFilter = (url.searchParams.get("tier") || url.searchParams.get("publishing_tier") || "").toUpperCase().trim();
+      const publishedFilter = (url.searchParams.get("published") || "").toLowerCase().trim();
       const page = Math.max(1, parseInt(url.searchParams.get("page") || "1", 10) || 1);
       const pageSize = Math.min(200, Math.max(1, parseInt(url.searchParams.get("page_size") || "50", 10) || 50));
       const offset = (page - 1) * pageSize;
@@ -3513,18 +3535,20 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       });
 
       const facetRes = await client.execute(
-        "SELECT name, category, ownership, state, official_website, agency_slug, source_url, review_status FROM institutions",
+        "SELECT name, category, ownership, state, official_website, agency_slug, source_url, review_status, COALESCE(is_published, 0) AS is_published FROM institutions",
       );
       const allFacets = facetRes.rows as any[];
       const counts: Record<string, number> = {};
       const tier_counts: Record<string, number> = { A: 0, B: 0, C: 0 };
       const status_counts: Record<string, number> = { approved: 0, pending: 0, rejected: 0 };
+      let published_count = 0;
       const stateSet = new Set<string>();
       for (const r of allFacets) {
         counts[r.category] = (counts[r.category] || 0) + 1;
         tier_counts[publishingTier(r)]++;
         const st = String(r.review_status || "pending");
         status_counts[st] = (status_counts[st] || 0) + 1;
+        if (Number(r.is_published ?? 0) === 1) published_count++;
         const canonicalState = normalizeInstitutionState(r.state);
         if (canonicalState) stateSet.add(canonicalState);
       }
@@ -3532,16 +3556,22 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       let pagedResults: any[] = [];
       let matchedCount = 0;
 
-      if (tierFilter && ["A", "B", "C"].includes(tierFilter)) {
+      if ((tierFilter && ["A", "B", "C"].includes(tierFilter)) || publishedFilter === "published" || publishedFilter === "unpublished") {
         const matchedRes = await client.execute({
           sql: `SELECT * FROM institutions ${whereSql} ORDER BY category_order, name`,
           args,
         });
-        const tierFiltered = (matchedRes.rows as any[])
-          .map((r) => ({ ...r, publishing_tier: publishingTier(r) }))
-          .filter((r) => r.publishing_tier === tierFilter);
-        matchedCount = tierFiltered.length;
-        pagedResults = tierFiltered.slice(offset, offset + pageSize);
+        let filtered = (matchedRes.rows as Array<Record<string, unknown>>).map(mapInstitutionRow);
+        if (tierFilter && ["A", "B", "C"].includes(tierFilter)) {
+          filtered = filtered.filter((r) => r.publishing_tier === tierFilter);
+        }
+        if (publishedFilter === "published") {
+          filtered = filtered.filter((r) => r.is_published);
+        } else if (publishedFilter === "unpublished") {
+          filtered = filtered.filter((r) => !r.is_published);
+        }
+        matchedCount = filtered.length;
+        pagedResults = filtered.slice(offset, offset + pageSize);
       } else {
         const [countRes, pageRes] = await Promise.all([
           client.execute({ sql: `SELECT COUNT(*) AS c FROM institutions ${whereSql}`, args }),
@@ -3551,16 +3581,14 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           }),
         ]);
         matchedCount = Number((countRes.rows[0] as any)?.c || 0);
-        pagedResults = (pageRes.rows as any[]).map((r) => ({
-          ...r,
-          publishing_tier: publishingTier(r),
-        }));
+        pagedResults = (pageRes.rows as Array<Record<string, unknown>>).map(mapInstitutionRow);
       }
 
       return jsonResponse({
         results: pagedResults,
         count: matchedCount,
         total: allFacets.length,
+        published_count,
         page,
         page_size: pageSize,
         total_pages: Math.max(1, Math.ceil(matchedCount / pageSize)),
@@ -3575,96 +3603,335 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
     }
   }
 
-  if (pathname.match(/^\/api\/v1\/admin\/institutions\/(\d+)$/) && method === "PATCH") {
-    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/institutions\/(\d+)$/)![1], 10);
+  if (pathname === "/api/v1/admin/institutions/duplicates" && method === "GET") {
     try {
-      const existingRes = await client.execute({ sql: "SELECT * FROM institutions WHERE id = ? LIMIT 1", args: [id] });
-      const existing: any = existingRes.rows[0];
-      if (!existing) return jsonResponse({ error: "Institution not found." }, 404);
+      await ensurePhase4Schema();
+      const groups = await detectInstitutionDuplicates(client);
+      return jsonResponse({ groups, total_groups: groups.length });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
 
-      const body = await request.json().catch(() => ({}));
-      const sets: string[] = [];
-      const args: any[] = [];
+  if (pathname === "/api/v1/admin/institutions/merge" && method === "POST") {
+    const staffAuth = currentStaffAuth;
+    if (!staffAuth) return jsonResponse({ detail: "Authentication required" }, 401);
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    try {
+      await ensurePhase4Schema();
+      const result = await mergeInstitutions(client, {
+        keeperId: Number(body.keeper_id),
+        duplicateIds: Array.isArray(body.duplicate_ids)
+          ? body.duplicate_ids.map((v) => Number(v))
+          : [],
+        actor: staffAuth.username,
+      });
+      await recordAdminAudit(
+        "INSTITUTIONS_MERGED",
+        `keeper=${result.keeper.id} merged=[${result.merged_ids.join(",")}]`,
+        staffAuth.username,
+        clientIp(request),
+        {
+          entityType: "institution",
+          entityId: String(result.keeper.id),
+          before: {
+            keeper: result.before_keeper,
+            duplicates: result.before_duplicates,
+          },
+          after: result.keeper as unknown as Record<string, unknown>,
+        },
+      );
+      return jsonResponse({
+        ok: true,
+        keeper: result.keeper,
+        merged_ids: result.merged_ids,
+      });
+    } catch (err: any) {
+      if (err instanceof InstitutionTaxonomyError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
 
-      if (body.review_status !== undefined) {
-        const st = String(body.review_status).toLowerCase().trim();
-        if (!["approved", "pending", "rejected"].includes(st)) {
-          return jsonResponse({ error: "review_status must be approved, pending, or rejected." }, 400);
-        }
-        sets.push("review_status = ?");
-        args.push(st);
-      }
-      if (body.name !== undefined) {
-        const name = String(body.name || "").trim();
-        if (!name) return jsonResponse({ error: "name cannot be empty." }, 400);
-        sets.push("name = ?");
-        args.push(name);
-      }
-      if (body.abbreviation !== undefined) {
-        sets.push("abbreviation = ?");
-        args.push(String(body.abbreviation || "").trim() || null);
-      }
-      if (body.category !== undefined) {
-        const cat = INSTITUTION_CATEGORIES.find((c) => c.key === body.category);
-        if (!cat) return jsonResponse({ error: `Unknown institution category: ${body.category}` }, 400);
-        sets.push("category = ?", "category_order = ?");
-        args.push(cat.key, cat.order);
-      }
-      if (body.state !== undefined) {
-        sets.push("state = ?");
-        args.push(String(body.state || "").trim() || null);
-      }
-      if (body.city !== undefined) {
-        sets.push("city = ?");
-        args.push(String(body.city || "").trim() || null);
-      }
-      if (body.ownership !== undefined) {
-        sets.push("ownership = ?");
-        args.push(String(body.ownership || "").trim() || null);
-      }
-      if (body.institution_type !== undefined) {
-        sets.push("institution_type = ?");
-        args.push(String(body.institution_type || "").trim() || null);
-      }
-      if (body.official_website !== undefined) {
-        const website = String(body.official_website || "").trim() || null;
-        if (website && !isSafeExternalHttpUrl(website)) {
-          return jsonResponse({ error: "official_website must be a valid http(s) URL." }, 400);
-        }
-        sets.push("official_website = ?");
-        args.push(website);
-      }
-      if (body.recruitment_url !== undefined) {
-        const rUrl = String(body.recruitment_url || "").trim() || null;
-        if (rUrl && !isSafeExternalHttpUrl(rUrl)) {
-          return jsonResponse({ error: "recruitment_url must be a valid http(s) URL." }, 400);
-        }
-        sets.push("recruitment_url = ?");
-        args.push(rUrl);
-      }
-      if (body.agency_slug !== undefined) {
-        sets.push("agency_slug = ?");
-        args.push(String(body.agency_slug || "").trim() || null);
-      }
+  if (pathname === "/api/v1/admin/institutions/quality-report" && method === "GET") {
+    try {
+      await ensurePhase4Schema();
+      const report = await getInstitutionDataQualityReport(client);
+      return jsonResponse(report);
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
 
-      if (sets.length > 0) {
-        sets.push("updated_at = CURRENT_TIMESTAMP");
-        args.push(id);
-        await client.execute({
-          sql: `UPDATE institutions SET ${sets.join(", ")} WHERE id = ?`,
-          args,
-        });
+  if (pathname === "/api/v1/admin/institutions/batch-publish-tier-a" && method === "POST") {
+    const staffAuth = currentStaffAuth;
+    if (!staffAuth) return jsonResponse({ detail: "Authentication required" }, 401);
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    try {
+      await ensurePhase4Schema();
+      const ids = Array.isArray(body.ids) ? body.ids.map((n) => Number(n)) : undefined;
+      const dryRun = body.dry_run === true;
+      const result = await batchPublishEligibleTierA(client, { ids, dryRun });
+      if (!dryRun && result.published_count > 0) {
         await recordAdminAudit(
-          "INSTITUTION_UPDATED",
-          `institution:${id} fields:${sets.length - 1}`,
-          currentStaffAuth?.username || "admin",
+          "INSTITUTIONS_BATCH_PUBLISHED_TIER_A",
+          `published=${result.published_count} skipped_thin=${result.skipped_thin_count}`,
+          staffAuth.username,
           clientIp(request),
+          {
+            entityType: "institution_batch",
+            entityId: "tier_a",
+            after: result,
+          },
         );
       }
-      const updatedRes = await client.execute({ sql: "SELECT * FROM institutions WHERE id = ? LIMIT 1", args: [id] });
-      const updated: any = updatedRes.rows[0];
-      return jsonResponse({ ok: true, institution: updated ? { ...updated, publishing_tier: publishingTier(updated) } : null });
+      return jsonResponse({ ok: true, dry_run: dryRun, ...result });
     } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/institutions/export" && method === "GET") {
+    try {
+      await ensurePhase4Schema();
+      const rawFmt = (url.searchParams.get("format") || "csv").toLowerCase().trim();
+      const format: "csv" | "json" = rawFmt === "json" ? "json" : "csv";
+      const exported = await exportInstitutions(
+        client,
+        {
+          search: (url.searchParams.get("search") || "").trim().slice(0, 100),
+          category: (url.searchParams.get("category") || "").trim(),
+          state: (url.searchParams.get("state") || "").trim(),
+          review_status: (url.searchParams.get("review_status") || "").trim(),
+          tier: (url.searchParams.get("tier") || "").trim(),
+        },
+        format,
+      );
+      return new Response(exported.body, {
+        status: 200,
+        headers: {
+          "Content-Type": exported.contentType,
+          "Content-Disposition": `attachment; filename="${exported.filename}"`,
+          "Cache-Control": "private, no-store",
+          "X-Content-Type-Options": "nosniff",
+          "X-Export-Count": String(exported.count),
+        },
+      });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/institutions" && method === "POST") {
+    const staffAuth = currentStaffAuth;
+    if (!staffAuth) return jsonResponse({ detail: "Authentication required" }, 401);
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    try {
+      await ensurePhase4Schema();
+      const created = await createInstitution(client, body, staffAuth.username);
+      await recordAdminAudit(
+        "INSTITUTION_CREATED",
+        `id=${created.id} slug=${created.slug} tier=${created.publishing_tier} published=${created.is_published}`,
+        staffAuth.username,
+        clientIp(request),
+        {
+          entityType: "institution",
+          entityId: String(created.id),
+          after: created as unknown as Record<string, unknown>,
+        },
+      );
+      return jsonResponse({ ok: true, institution: created }, 201);
+    } catch (err: any) {
+      if (err instanceof InstitutionTaxonomyError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/institutions\/(\d+)$/) && method === "PATCH") {
+    const staffAuth = currentStaffAuth;
+    if (!staffAuth) return jsonResponse({ detail: "Authentication required" }, 401);
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/institutions\/(\d+)$/)![1], 10);
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    try {
+      await ensurePhase4Schema();
+      const { before, after } = await updateInstitution(client, id, body, staffAuth.username);
+      await recordAdminAudit(
+        "INSTITUTION_UPDATED",
+        `institution:${id} slug=${after.slug} status=${after.review_status} published=${after.is_published}`,
+        staffAuth.username,
+        clientIp(request),
+        {
+          entityType: "institution",
+          entityId: String(id),
+          before: before as unknown as Record<string, unknown>,
+          after: after as unknown as Record<string, unknown>,
+        },
+      );
+      return jsonResponse({ ok: true, institution: after });
+    } catch (err: any) {
+      if (err instanceof InstitutionTaxonomyError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/institutions\/(\d+)$/) && method === "DELETE") {
+    const staffAuth = currentStaffAuth;
+    if (!staffAuth) return jsonResponse({ detail: "Authentication required" }, 401);
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/institutions\/(\d+)$/)![1], 10);
+    try {
+      await ensurePhase4Schema();
+      const removed = await deleteInstitution(client, id);
+      await recordAdminAudit(
+        "INSTITUTION_DELETED",
+        `institution:${id} slug=${removed.slug} name=${removed.name}`,
+        staffAuth.username,
+        clientIp(request),
+        {
+          entityType: "institution",
+          entityId: String(id),
+          before: removed as unknown as Record<string, unknown>,
+        },
+      );
+      return jsonResponse({ ok: true, deleted_id: id });
+    } catch (err: any) {
+      if (err instanceof InstitutionTaxonomyError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+
+  // Public read-only taxonomies endpoint & Admin Taxonomies CRUD (Phase 4 Gate 2A)
+  if (pathname === "/api/v1/taxonomies" && method === "GET") {
+    try {
+      const results = await getPublicTaxonomiesReadOnly(client, {
+        type: url.searchParams.get("type"),
+        parentSlug: url.searchParams.get("parent_slug"),
+      });
+      return jsonResponse(
+        {
+          results,
+          count: results.length,
+          types: TAXONOMY_TYPES,
+          type_labels: TAXONOMY_TYPE_LABELS,
+        },
+        200,
+        { "Cache-Control": "public, max-age=300, s-maxage=300, stale-while-revalidate=600" },
+      );
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/taxonomies" && method === "GET") {
+    try {
+      await ensurePhase4Schema();
+      const activeRaw = (url.searchParams.get("active") || "all").toLowerCase().trim();
+      const active: "all" | "active" | "inactive" =
+        activeRaw === "active" || activeRaw === "inactive" ? activeRaw : "all";
+      const res = await listAdminTaxonomies(client, {
+        type: url.searchParams.get("type"),
+        parentSlug: url.searchParams.get("parent_slug"),
+        search: url.searchParams.get("search"),
+        active,
+      });
+      return jsonResponse({
+        ...res,
+        types: TAXONOMY_TYPES,
+        type_labels: TAXONOMY_TYPE_LABELS,
+      });
+    } catch (err: any) {
+      if (err instanceof InstitutionTaxonomyError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/taxonomies" && method === "POST") {
+    const staffAuth = currentStaffAuth;
+    if (!staffAuth) return jsonResponse({ detail: "Authentication required" }, 401);
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    try {
+      await ensurePhase4Schema();
+      const created = await createTaxonomy(client, body, staffAuth.username);
+      await recordAdminAudit(
+        "TAXONOMY_CREATED",
+        `type=${created.taxonomy_type} slug=${created.slug}`,
+        staffAuth.username,
+        clientIp(request),
+        {
+          entityType: "taxonomy",
+          entityId: String(created.id),
+          after: created as unknown as Record<string, unknown>,
+        },
+      );
+      return jsonResponse({ ok: true, taxonomy: created }, 201);
+    } catch (err: any) {
+      if (err instanceof InstitutionTaxonomyError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/taxonomies\/(\d+)$/) && method === "PATCH") {
+    const staffAuth = currentStaffAuth;
+    if (!staffAuth) return jsonResponse({ detail: "Authentication required" }, 401);
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/taxonomies\/(\d+)$/)![1], 10);
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    try {
+      await ensurePhase4Schema();
+      const { before, after } = await updateTaxonomy(client, id, body, staffAuth.username);
+      await recordAdminAudit(
+        "TAXONOMY_UPDATED",
+        `type=${after.taxonomy_type} slug=${after.slug}`,
+        staffAuth.username,
+        clientIp(request),
+        {
+          entityType: "taxonomy",
+          entityId: String(id),
+          before: before as unknown as Record<string, unknown>,
+          after: after as unknown as Record<string, unknown>,
+        },
+      );
+      return jsonResponse({ ok: true, taxonomy: after });
+    } catch (err: any) {
+      if (err instanceof InstitutionTaxonomyError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/taxonomies\/(\d+)$/) && method === "DELETE") {
+    const staffAuth = currentStaffAuth;
+    if (!staffAuth) return jsonResponse({ detail: "Authentication required" }, 401);
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/taxonomies\/(\d+)$/)![1], 10);
+    try {
+      await ensurePhase4Schema();
+      const removed = await deleteTaxonomy(client, id);
+      await recordAdminAudit(
+        "TAXONOMY_DELETED",
+        `type=${removed.taxonomy_type} slug=${removed.slug}`,
+        staffAuth.username,
+        clientIp(request),
+        {
+          entityType: "taxonomy",
+          entityId: String(id),
+          before: removed as unknown as Record<string, unknown>,
+        },
+      );
+      return jsonResponse({ ok: true, deleted_id: id });
+    } catch (err: any) {
+      if (err instanceof InstitutionTaxonomyError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
       return serverError(err);
     }
   }
