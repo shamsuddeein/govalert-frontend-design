@@ -53,11 +53,27 @@ export function isSensitivePath(pathname: string): boolean {
   return SENSITIVE_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
 }
 
+export function isPreviewRequest(urlOrSearchParams: URL | URLSearchParams): boolean {
+  const params =
+    urlOrSearchParams instanceof URL ? urlOrSearchParams.searchParams : urlOrSearchParams;
+  for (const [rawKey, rawValue] of params.entries()) {
+    const key = rawKey.toLowerCase();
+    if (key === "preview_token") return true;
+    if (key === "preview") {
+      const value = rawValue.trim().toLowerCase();
+      if (value === "1" || value === "true") return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Add security headers to a response without overriding stricter headers a
  * handler already set (e.g. the media endpoint's `default-src 'none'; sandbox`
- * CSP). Sensitive paths additionally get no-store + no-referrer so reset /
- * session URLs are not cached or leaked via the Referer header.
+ * CSP). Sensitive paths and draft preview URLs (`?preview=1` / `?preview_token=...`)
+ * additionally get no-store (+ private on previews), noindex, and no-referrer
+ * so drafts, reset tokens, and session URLs are never cached by CDN/browsers,
+ * indexed by search engines, or leaked via the Referer header.
  */
 export function applySecurityHeaders(response: Response, requestUrl?: string): Response {
   // Non-standard statuses (e.g. 101 Switching Protocols) cannot be rebuilt
@@ -66,10 +82,14 @@ export function applySecurityHeaders(response: Response, requestUrl?: string): R
   const headers = new Headers(response.headers);
   let pathname = "/";
   let isHttps = false;
+  let previewRequest = false;
   try {
-    const url = new URL(requestUrl || "https://localhost/");
+    const raw = requestUrl || "https://localhost/";
+    const isAbsolute = /^[a-zA-Z][a-zA-Z\d+\-.]*:/.test(raw);
+    const url = isAbsolute ? new URL(raw) : new URL(raw, "http://localhost");
     pathname = url.pathname;
-    isHttps = url.protocol === "https:";
+    isHttps = isAbsolute && url.protocol === "https:";
+    previewRequest = isPreviewRequest(url);
   } catch {
     // Keep defaults.
   }
@@ -97,16 +117,26 @@ export function applySecurityHeaders(response: Response, requestUrl?: string): R
   }
   headers.set(
     "referrer-policy",
-    sensitive ? "no-referrer" : headers.get("referrer-policy") || "strict-origin-when-cross-origin",
+    sensitive || previewRequest
+      ? "no-referrer"
+      : headers.get("referrer-policy") || "strict-origin-when-cross-origin",
   );
-  if (sensitive) {
+  const existingCacheControl = (headers.get("cache-control") || "").toLowerCase();
+  const hasPrivateOrNoStore =
+    existingCacheControl.includes("no-store") || existingCacheControl.includes("private");
+
+  if (previewRequest) {
+    headers.set("cache-control", "no-store, private");
+    headers.set("x-robots-tag", "noindex, nofollow");
+  } else if (sensitive) {
     headers.set("cache-control", "no-store");
     if (!pathname.startsWith("/api/")) headers.set("x-robots-tag", "noindex, nofollow");
   } else if (
     response.status === 200 &&
     !pathname.startsWith("/api/") &&
     (headers.get("content-type") || "").includes("text/html") &&
-    !headers.has("set-cookie")
+    !headers.has("set-cookie") &&
+    !hasPrivateOrNoStore
   ) {
     // Public SSR pages were re-rendered on every mobile visit (TTFB ~1.1s,
     // X-Vercel-Cache: MISS). Short CDN cache + stale-while-revalidate keeps

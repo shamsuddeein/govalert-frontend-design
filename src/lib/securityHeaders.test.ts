@@ -1,6 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { applySecurityHeaders, CONTENT_SECURITY_POLICY, isSensitivePath } from "./securityHeaders";
+import {
+  applySecurityHeaders,
+  CONTENT_SECURITY_POLICY,
+  isPreviewRequest,
+  isSensitivePath,
+} from "./securityHeaders";
 
 describe("security headers", () => {
   it("adds CSP and hardening headers to public pages", () => {
@@ -59,17 +64,75 @@ describe("security headers", () => {
   });
 
   it("vercel.json mirrors the CSP and sensitive-route headers", () => {
-    const config = JSON.parse(readFileSync(new URL("../../vercel.json", import.meta.url), "utf8"));
-    const globalRule = config.headers.find((rule: any) => rule.source === "/(.*)");
-    const csp = globalRule.headers.find((h: any) => h.key === "Content-Security-Policy");
-    expect(csp.value).toBe(CONTENT_SECURITY_POLICY);
-    expect(csp.value).toContain("script-src-attr 'none'");
-    expect(csp.value).toContain("object-src 'none'");
-    expect(csp.value).toContain("frame-ancestors 'none'");
+    type VercelHeader = { key: string; value: string };
+    type VercelRule = { source: string; headers: VercelHeader[] };
+    const config = JSON.parse(readFileSync(new URL("../../vercel.json", import.meta.url), "utf8")) as {
+      headers: VercelRule[];
+    };
+    const globalRule = config.headers.find((rule) => rule.source === "/(.*)");
+    const csp = globalRule?.headers.find((h) => h.key === "Content-Security-Policy");
+    expect(csp?.value).toBe(CONTENT_SECURITY_POLICY);
+    expect(csp?.value).toContain("script-src-attr 'none'");
+    expect(csp?.value).toContain("object-src 'none'");
+    expect(csp?.value).toContain("frame-ancestors 'none'");
 
-    const sensitiveRule = config.headers.find((rule: any) => rule.source.includes("forgot-password"));
-    const sensitiveHeaders = Object.fromEntries(sensitiveRule.headers.map((h: any) => [h.key, h.value]));
+    const sensitiveRule = config.headers.find((rule) => rule.source.includes("forgot-password"));
+    const sensitiveHeaders = Object.fromEntries((sensitiveRule?.headers ?? []).map((h) => [h.key, h.value]));
     expect(sensitiveHeaders["Cache-Control"]).toBe("no-store");
     expect(sensitiveHeaders["Referrer-Policy"]).toBe("no-referrer");
+  });
+
+  it("blocks CDN caching, search indexing, and referer leakage on preview_token and preview=1 HTML pages", () => {
+    const previewUrls = [
+      "https://recruitmentalert.com.ng/jobs/sample-recruitment-2026-0039-ga?preview_token=secret-token-123",
+      "https://recruitmentalert.com.ng/jobs/sample-recruitment-2026-0039-ga?preview=1",
+      "https://recruitmentalert.com.ng/blog/sample-guide?preview_token=secret-token-456",
+      "https://recruitmentalert.com.ng/blog/sample-guide?preview=1",
+      "/jobs/relative-draft?preview=1",
+    ];
+    for (const url of previewUrls) {
+      const res = applySecurityHeaders(
+        new Response("<html><body>Preview</body></html>", {
+          status: 200,
+          headers: { "content-type": "text/html; charset=utf-8" },
+        }),
+        url,
+      );
+      expect(res.headers.get("cache-control")).toBe("no-store, private");
+      expect(res.headers.get("cache-control")).not.toContain("s-maxage");
+      expect(res.headers.get("cache-control")).not.toContain("public");
+      expect(res.headers.get("x-robots-tag")).toContain("noindex");
+      expect(res.headers.get("referrer-policy")).toBe("no-referrer");
+    }
+
+    const notFoundPreview = applySecurityHeaders(
+      new Response("<html>Not found</html>", {
+        status: 404,
+        headers: { "content-type": "text/html; charset=utf-8" },
+      }),
+      "https://recruitmentalert.com.ng/jobs/bad-draft?preview_token=bad-token",
+    );
+    expect(notFoundPreview.headers.get("cache-control")).toBe("no-store, private");
+    expect(notFoundPreview.headers.get("x-robots-tag")).toContain("noindex");
+    expect(notFoundPreview.headers.get("referrer-policy")).toBe("no-referrer");
+
+    expect(isPreviewRequest(new URL("https://recruitmentalert.com.ng/jobs/foo?preview_token=abc"))).toBe(true);
+    expect(isPreviewRequest(new URL("https://recruitmentalert.com.ng/jobs/foo?preview=1"))).toBe(true);
+    expect(isPreviewRequest(new URL("https://recruitmentalert.com.ng/jobs/foo?preview=true"))).toBe(true);
+    expect(isPreviewRequest(new URL("https://recruitmentalert.com.ng/jobs/foo?preview=0"))).toBe(false);
+    expect(isPreviewRequest(new URL("https://recruitmentalert.com.ng/jobs/foo"))).toBe(false);
+
+    // Pre-existing private/no-store HTML responses must never be downgraded to public s-maxage
+    const preMarkedPrivate = applySecurityHeaders(
+      new Response("<html>Private</html>", {
+        status: 200,
+        headers: {
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "private, no-store",
+        },
+      }),
+      "https://recruitmentalert.com.ng/jobs/some-job",
+    );
+    expect(preMarkedPrivate.headers.get("cache-control")).toBe("private, no-store");
   });
 });
