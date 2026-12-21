@@ -3315,6 +3315,159 @@ check(
   `seoEd=${g2SeoPatchEdBlk.status} badRob=${g2SeoBadRobotsBlk.status} allowApi=${g2SeoBypassAllowApiBlk.status} seoOk=${g2SeoPatchOk.status} verifG=${g2SiteConfigAfterVerif.json?.seo_verification?.google} pubSmpRo=${g2GenAtBeforePublic === g2GenAtAfterPublic} reg=${g2SitemapRegen.status}:${g2SitemapRegen.json?.url_count} tplEd=${g2TplCreateEdBlk.status} tplOk=${g2TplCreateOk.status} genLogo=${g2GenLogoBlk.status} genOk=${g2GenOk.status}:${g2GenOk.json?.generation_mode} saveOk=${g2SaveOk.status} pub=${g2SavedMediaPublic?.status}`,
 );
 
+// 51. Phase 4 Gate 2A: Admin-only Institutions CRUD, duplicate detect/merge, quality report, non-thin publish guard, CSV/JSON export & Taxonomies CRUD
+const g2aEdInstReadOk = await api("/api/v1/admin/institutions/quality-report", { headers: { cookie: editorCookies } });
+const g2aEdInstWriteBlk = await api("/api/v1/admin/institutions", {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    name: "Editor Blocked College",
+    category: "college-of-education",
+    source_url: "https://ncce.gov.ng",
+  }),
+});
+const g2aEdInstPatchBlk = await api(`/api/v1/admin/institutions/${adminInstSearch.json?.results?.[0]?.id || 1}`, {
+  method: "PATCH",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({ review_status: "pending" }),
+});
+const g2aEdTaxReadOk = await api("/api/v1/admin/taxonomies", { headers: { cookie: editorCookies } });
+const g2aEdTaxWriteBlk = await api("/api/v1/admin/taxonomies", {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({ taxonomy_type: "blog_tag", name: "Blocked Tag" }),
+});
+
+// Thin institution create with is_published=true must fail closed with 400
+const g2aThinCreateBlk = await api("/api/v1/admin/institutions", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    name: "Smoke Thin State Polytechnic",
+    category: "polytechnic-monotechnic",
+    state: "Ogun",
+    source_url: "https://nbte.gov.ng/polys",
+    review_status: "approved",
+    is_published: true,
+  }),
+});
+
+// Create two duplicate Tier A universities, merge, verify batch-publish non-thin, export CSV/JSON, and clean up
+const g2aKeeperCreate = await api("/api/v1/admin/institutions", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    name: "Smoke Federal University Gusau",
+    category: "university",
+    state: "Zamfara",
+    official_website: "https://fugusau.edu.ng",
+    source_url: "https://nuc.edu.ng/federal-universities",
+    review_status: "approved",
+  }),
+});
+const g2aKeeperId = Number(g2aKeeperCreate.json?.institution?.id || 0);
+const g2aDupCreate = await api("/api/v1/admin/institutions", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    name: "Smoke Federal University, Gusau",
+    abbreviation: "FUGUS",
+    category: "university",
+    state: "Zamfara",
+    lga: "Gusau",
+    source_url: "https://fugusau.edu.ng/about",
+    review_status: "pending",
+  }),
+});
+const g2aDupId = Number(g2aDupCreate.json?.institution?.id || 0);
+const g2aDupList = await api("/api/v1/admin/institutions/duplicates", { headers: { cookie: phaseBCookies } });
+const g2aHasGusauDup = (g2aDupList.json?.groups || []).some(
+  (g: { items: Array<{ id: number }> }) =>
+    g.items.some((i) => i.id === g2aKeeperId) && g.items.some((i) => i.id === g2aDupId),
+);
+const g2aMergeOk = await api("/api/v1/admin/institutions/merge", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ keeper_id: g2aKeeperId, duplicate_ids: [g2aDupId] }),
+});
+const g2aBatchPublish = await api("/api/v1/admin/institutions/batch-publish-tier-a", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ ids: [g2aKeeperId] }),
+});
+const g2aExportCsv = await handleApiRequest(
+  new Request(`${ORIGIN}/api/v1/admin/institutions/export?format=csv&search=Smoke%20Federal%20University%20Gusau`, {
+    method: "GET",
+    headers: { cookie: phaseBCookies },
+  }),
+);
+const g2aExportCsvText = await g2aExportCsv.text();
+const g2aExportJson = await api("/api/v1/admin/institutions/export?format=json&search=Smoke%20Federal%20University%20Gusau", {
+  headers: { cookie: phaseBCookies },
+});
+const g2aKeeperDeleteOk = await api(`/api/v1/admin/institutions/${g2aKeeperId}`, {
+  method: "DELETE",
+  headers: { cookie: phaseBCookies },
+});
+
+// Taxonomies CRUD + public endpoint
+const g2aTaxBadLga = await api("/api/v1/admin/taxonomies", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ taxonomy_type: "lga", name: "Invalid Parent LGA", parent_slug: "missing-state" }),
+});
+const g2aTaxCreateOk = await api("/api/v1/admin/taxonomies", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    taxonomy_type: "blog_tag",
+    name: "Smoke Federal Civil Service",
+    seo_title: "Federal Civil Service Tag",
+  }),
+});
+const g2aTaxId = Number(g2aTaxCreateOk.json?.taxonomy?.id || 0);
+const g2aPublicTax = await api("/api/v1/taxonomies?type=blog_tag");
+const g2aTaxPatchOk = await api(`/api/v1/admin/taxonomies/${g2aTaxId}`, {
+  method: "PATCH",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ is_active: false }),
+});
+const g2aTaxDelOk = await api(`/api/v1/admin/taxonomies/${g2aTaxId}`, {
+  method: "DELETE",
+  headers: { cookie: phaseBCookies },
+});
+
+check(
+  "Phase 4 Gate 2A: Admin-only Institutions CRUD, thin-publish block, duplicate merge, quality report, CSV/JSON export & Taxonomies CRUD",
+  g2aEdInstReadOk.status === 200 &&
+  g2aEdInstWriteBlk.status === 403 &&
+  g2aEdInstPatchBlk.status === 403 &&
+  g2aEdTaxReadOk.status === 200 &&
+  g2aEdTaxWriteBlk.status === 403 &&
+  g2aThinCreateBlk.status === 400 &&
+  g2aThinCreateBlk.json?.code === "THIN_INSTITUTION_CANNOT_PUBLISH" &&
+  g2aKeeperCreate.status === 201 &&
+  g2aDupCreate.status === 201 &&
+  g2aHasGusauDup &&
+  g2aMergeOk.status === 200 &&
+  g2aMergeOk.json?.keeper?.abbreviation === "FUGUS" &&
+  g2aMergeOk.json?.keeper?.lga === "Gusau" &&
+  g2aBatchPublish.status === 200 &&
+  Number(g2aBatchPublish.json?.published_count || 0) === 1 &&
+  g2aExportCsv.status === 200 &&
+  g2aExportCsvText.includes("Smoke Federal University Gusau") &&
+  g2aExportJson.status === 200 &&
+  Number(g2aExportJson.json?.count || 0) === 1 &&
+  g2aKeeperDeleteOk.status === 200 &&
+  g2aTaxBadLga.status === 400 &&
+  g2aTaxCreateOk.status === 201 &&
+  g2aPublicTax.status === 200 &&
+  (g2aPublicTax.json?.results || []).some((t: { id: number }) => t.id === g2aTaxId) &&
+  g2aTaxPatchOk.status === 200 &&
+  g2aTaxDelOk.status === 200,
+  `edRead=${g2aEdInstReadOk.status}/${g2aEdTaxReadOk.status} edBlk=${g2aEdInstWriteBlk.status}/${g2aEdInstPatchBlk.status}/${g2aEdTaxWriteBlk.status} thin=${g2aThinCreateBlk.status}:${g2aThinCreateBlk.json?.code} dup=${g2aHasGusauDup} merge=${g2aMergeOk.status}:${g2aMergeOk.json?.keeper?.abbreviation}:${g2aMergeOk.json?.keeper?.lga} batch=${g2aBatchPublish.status}:${g2aBatchPublish.json?.published_count} csv=${g2aExportCsv.status}:${g2aExportCsvText.includes("Smoke Federal University Gusau")} json=${g2aExportJson.status}:${g2aExportJson.json?.count} del=${g2aKeeperDeleteOk.status} pubTax=${g2aPublicTax.status}:${(g2aPublicTax.json?.results || []).some((t: { id: number }) => t.id === g2aTaxId)} tax=${g2aTaxBadLga.status}/${g2aTaxCreateOk.status}/${g2aTaxPatchOk.status}/${g2aTaxDelOk.status}`,
+);
+
 db.close();
 staticServer.close();
 try {

@@ -22,6 +22,7 @@ import {
   Layers,
   Send,
   Globe,
+  Tags,
 } from "lucide-react";
 import {
   adminApi,
@@ -196,6 +197,12 @@ function AdminLayout() {
       to: "/admin/institutions",
       icon: Landmark,
       permission: "institutions:read",
+    },
+    {
+      label: "Taxonomies",
+      to: "/admin/taxonomies",
+      icon: Tags,
+      permission: "taxonomies:read",
     },
     {
       label: "Blog Posts",

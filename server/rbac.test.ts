@@ -341,4 +341,40 @@ describe("admin RBAC roles & permissions", () => {
     expect(hasAdminPermission("read_only", "seo:read")).toBe(true);
     expect(hasAdminPermission("read_only", "seo:write")).toBe(false);
   });
+
+  it("enforces admin-only writes for all Phase 4 Gate 2A Institutions and Taxonomies routes", () => {
+    expect(resolveAdminRoutePermission("/api/v1/admin/institutions", "GET")).toBe("institutions:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/institutions/duplicates", "GET")).toBe("institutions:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/institutions/quality-report", "GET")).toBe("institutions:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/institutions/export", "GET")).toBe("institutions:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/institutions", "POST")).toBe("institutions:write");
+    expect(resolveAdminRoutePermission("/api/v1/admin/institutions/merge", "POST")).toBe("institutions:write");
+    expect(resolveAdminRoutePermission("/api/v1/admin/institutions/batch-publish-tier-a", "POST")).toBe("institutions:write");
+    expect(resolveAdminRoutePermission("/api/v1/admin/institutions/42", "PATCH")).toBe("institutions:write");
+    expect(resolveAdminRoutePermission("/api/v1/admin/institutions/42", "DELETE")).toBe("institutions:delete");
+    expect(resolveAdminRoutePermission("/api/v1/admin/institutions/import", "POST")).toBe("institutions:import");
+
+    expect(resolveAdminRoutePermission("/api/v1/admin/taxonomies", "GET")).toBe("taxonomies:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/taxonomies", "POST")).toBe("taxonomies:write");
+    expect(resolveAdminRoutePermission("/api/v1/admin/taxonomies/8", "PATCH")).toBe("taxonomies:write");
+    expect(resolveAdminRoutePermission("/api/v1/admin/taxonomies/8", "DELETE")).toBe("taxonomies:delete");
+
+    for (const nonAdmin of ["editor", "content_manager", "read_only"] as const) {
+      expect(hasAdminPermission(nonAdmin, "institutions:read")).toBe(true);
+      expect(hasAdminPermission(nonAdmin, "taxonomies:read")).toBe(true);
+      expect(hasAdminPermission(nonAdmin, "institutions:write")).toBe(false);
+      expect(hasAdminPermission(nonAdmin, "institutions:delete")).toBe(false);
+      expect(hasAdminPermission(nonAdmin, "institutions:import")).toBe(false);
+      expect(hasAdminPermission(nonAdmin, "taxonomies:write")).toBe(false);
+      expect(hasAdminPermission(nonAdmin, "taxonomies:delete")).toBe(false);
+    }
+
+    for (const adminRole of ["super_admin", "administrator"] as const) {
+      expect(hasAdminPermission(adminRole, "institutions:write")).toBe(true);
+      expect(hasAdminPermission(adminRole, "institutions:delete")).toBe(true);
+      expect(hasAdminPermission(adminRole, "institutions:import")).toBe(true);
+      expect(hasAdminPermission(adminRole, "taxonomies:write")).toBe(true);
+      expect(hasAdminPermission(adminRole, "taxonomies:delete")).toBe(true);
+    }
+  });
 });

@@ -49,6 +49,7 @@ import { Route as AdminSecurityRouteImport } from './routes/admin.security'
 import { Route as AdminSeoRouteImport } from './routes/admin.seo'
 import { Route as AdminSettingsRouteImport } from './routes/admin.settings'
 import { Route as AdminSignInRouteImport } from './routes/admin.sign-in'
+import { Route as AdminTaxonomiesRouteImport } from './routes/admin.taxonomies'
 import { Route as AdminUsersRouteImport } from './routes/admin.users'
 import { Route as AgenciesIndexRouteImport } from './routes/agencies.index'
 import { Route as AgenciesAgencyShortRouteImport } from './routes/agencies.$agencyShort'
@@ -261,6 +262,11 @@ const AdminSignInRoute = AdminSignInRouteImport.update({
   path: '/sign-in',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminTaxonomiesRoute = AdminTaxonomiesRouteImport.update({
+  id: '/taxonomies',
+  path: '/taxonomies',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminUsersRoute = AdminUsersRouteImport.update({
   id: '/users',
   path: '/users',
@@ -357,6 +363,7 @@ export interface FileRoutesByFullPath {
   '/admin/seo': typeof AdminSeoRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/sign-in': typeof AdminSignInRoute
+  '/admin/taxonomies': typeof AdminTaxonomiesRoute
   '/admin/users': typeof AdminUsersRoute
   '/agencies/$agencyShort': typeof AgenciesAgencyShortRoute
   '/blog/$slug': typeof BlogSlugRoute
@@ -407,6 +414,7 @@ export interface FileRoutesByTo {
   '/admin/seo': typeof AdminSeoRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/sign-in': typeof AdminSignInRoute
+  '/admin/taxonomies': typeof AdminTaxonomiesRoute
   '/admin/users': typeof AdminUsersRoute
   '/agencies/$agencyShort': typeof AgenciesAgencyShortRoute
   '/blog/$slug': typeof BlogSlugRoute
@@ -461,6 +469,7 @@ export interface FileRoutesById {
   '/admin/seo': typeof AdminSeoRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/sign-in': typeof AdminSignInRoute
+  '/admin/taxonomies': typeof AdminTaxonomiesRoute
   '/admin/users': typeof AdminUsersRoute
   '/agencies/$agencyShort': typeof AgenciesAgencyShortRoute
   '/blog/$slug': typeof BlogSlugRoute
@@ -516,6 +525,7 @@ export interface FileRouteTypes {
     | '/admin/seo'
     | '/admin/settings'
     | '/admin/sign-in'
+    | '/admin/taxonomies'
     | '/admin/users'
     | '/agencies/$agencyShort'
     | '/blog/$slug'
@@ -566,6 +576,7 @@ export interface FileRouteTypes {
     | '/admin/seo'
     | '/admin/settings'
     | '/admin/sign-in'
+    | '/admin/taxonomies'
     | '/admin/users'
     | '/agencies/$agencyShort'
     | '/blog/$slug'
@@ -619,6 +630,7 @@ export interface FileRouteTypes {
     | '/admin/seo'
     | '/admin/settings'
     | '/admin/sign-in'
+    | '/admin/taxonomies'
     | '/admin/users'
     | '/agencies/$agencyShort'
     | '/blog/$slug'
@@ -945,6 +957,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminSignInRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/taxonomies': {
+      id: '/admin/taxonomies'
+      path: '/taxonomies'
+      fullPath: '/admin/taxonomies'
+      preLoaderRoute: typeof AdminTaxonomiesRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/users': {
       id: '/admin/users'
       path: '/users'
@@ -1044,6 +1063,7 @@ interface AdminRouteChildren {
   AdminSeoRoute: typeof AdminSeoRoute
   AdminSettingsRoute: typeof AdminSettingsRoute
   AdminSignInRoute: typeof AdminSignInRoute
+  AdminTaxonomiesRoute: typeof AdminTaxonomiesRoute
   AdminUsersRoute: typeof AdminUsersRoute
   AdminIndexRoute: typeof AdminIndexRoute
 }
@@ -1067,6 +1087,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminSeoRoute: AdminSeoRoute,
   AdminSettingsRoute: AdminSettingsRoute,
   AdminSignInRoute: AdminSignInRoute,
+  AdminTaxonomiesRoute: AdminTaxonomiesRoute,
   AdminUsersRoute: AdminUsersRoute,
   AdminIndexRoute: AdminIndexRoute,
 }

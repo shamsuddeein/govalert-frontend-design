@@ -825,4 +825,62 @@ describe("database SQL migrations", () => {
     expect(second.reconciliation.addedColumns).toEqual([]);
     db.close();
   });
+
+  it("applies 0019 Phase 4 Gate 2A taxonomies table & additive institutions governance columns idempotently", async () => {
+    const legacy = createClient({ url: ":memory:" });
+    await legacy.execute(`CREATE TABLE institutions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      abbreviation TEXT,
+      slug TEXT NOT NULL UNIQUE,
+      category TEXT NOT NULL,
+      category_order INTEGER NOT NULL,
+      ownership TEXT,
+      institution_type TEXT,
+      state TEXT,
+      lga TEXT,
+      city TEXT,
+      official_website TEXT,
+      recruitment_url TEXT,
+      recruitment_status TEXT NOT NULL DEFAULT 'unknown',
+      source_url TEXT NOT NULL,
+      source_name TEXT,
+      last_checked_at TEXT,
+      agency_slug TEXT,
+      logo_url TEXT,
+      review_status TEXT NOT NULL DEFAULT 'pending',
+      quality_score INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+    )`);
+    await legacy.execute(
+      `INSERT INTO institutions (name, slug, category, category_order, source_url, review_status, quality_score)
+       VALUES ('Legacy Federal College', 'legacy-federal-college', 'college-of-education', 3, 'https://ncce.gov.ng', 'approved', 65)`,
+    );
+
+    const first = await applySqlMigrations(legacy);
+    expect(first.filesApplied).toContain("0019_phase4_gate2a_institutions_taxonomies.sql");
+    expect(first.reconciliation.addedColumns).toEqual(
+      expect.arrayContaining(["institutions.accreditation_notes", "institutions.is_published"]),
+    );
+    expect(first.reconciliation.ensuredIndexes).toEqual(
+      expect.arrayContaining([
+        "idx_institutions_published",
+        "idx_taxonomies_type_slug",
+        "idx_taxonomies_type_active_order",
+      ]),
+    );
+
+    // Existing row preserved cleanly & defaults to unpublished (0)
+    const rowRes = await legacy.execute(
+      "SELECT name, is_published, review_status FROM institutions WHERE slug = 'legacy-federal-college'",
+    );
+    expect(rowRes.rows.length).toBe(1);
+    expect(Number(rowRes.rows[0].is_published)).toBe(0);
+    expect(rowRes.rows[0].review_status).toBe("approved");
+
+    const second = await applySqlMigrations(legacy);
+    expect(second.reconciliation.addedColumns).toEqual([]);
+    legacy.close();
+  });
 });

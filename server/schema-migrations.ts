@@ -194,7 +194,7 @@ export async function reconcileAdditiveSchemaColumns(
   const ensuredIndexes: string[] = [];
 
   const tablesRes = await dbClient.execute(
-    "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('alerts', 'blog_posts', 'email_deliveries', 'web_users', 'staff_mfa', 'media_assets', 'media_usages', 'audit_logs', 'redirects', 'agencies', 'agency_status_hubs', 'cms_pages', 'content_versions', 'analytics_events')",
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('alerts', 'blog_posts', 'email_deliveries', 'web_users', 'staff_mfa', 'media_assets', 'media_usages', 'audit_logs', 'redirects', 'agencies', 'agency_status_hubs', 'cms_pages', 'content_versions', 'analytics_events', 'institutions')",
   );
   const existingTables = new Set((tablesRes.rows as Array<{ name?: unknown }>).map((r) => String(r.name || "")));
 
@@ -1112,6 +1112,70 @@ export async function reconcileAdditiveSchemaColumns(
     updated_by TEXT NOT NULL DEFAULT 'System',
     updated_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP)
   )`);
+
+  if (existingTables.has("institutions")) {
+    const instColRes = await dbClient.execute("PRAGMA table_info(institutions)");
+    const instCols = new Set((instColRes.rows as Array<{ name?: unknown }>).map((r) => String(r.name || "")));
+    const instAdditions: Array<{ name: string; ddl: string }> = [
+      { name: "accreditation_notes", ddl: "ALTER TABLE institutions ADD COLUMN accreditation_notes TEXT" },
+      { name: "is_published", ddl: "ALTER TABLE institutions ADD COLUMN is_published INTEGER NOT NULL DEFAULT 0" },
+    ];
+    for (const col of instAdditions) {
+      if (!instCols.has(col.name)) {
+        if (await addColumnIdempotent(dbClient, col.ddl)) {
+          addedColumns.push(`institutions.${col.name}`);
+        }
+      }
+    }
+    await dbClient.execute(
+      "CREATE INDEX IF NOT EXISTS idx_institutions_published ON institutions(is_published, review_status)",
+    );
+    if (!ensuredIndexes.includes("idx_institutions_published")) {
+      ensuredIndexes.push("idx_institutions_published");
+    }
+  }
+
+  await dbClient.execute(`CREATE TABLE IF NOT EXISTS taxonomies (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    taxonomy_type TEXT NOT NULL CHECK (
+      taxonomy_type IN (
+        'job_category',
+        'agency_category',
+        'state',
+        'lga',
+        'qualification',
+        'job_type',
+        'blog_category',
+        'blog_tag'
+      )
+    ),
+    slug TEXT NOT NULL,
+    name TEXT NOT NULL,
+    parent_slug TEXT,
+    description TEXT NOT NULL DEFAULT '',
+    seo_title TEXT NOT NULL DEFAULT '',
+    seo_description TEXT NOT NULL DEFAULT '',
+    hub_intro TEXT NOT NULL DEFAULT '',
+    icon_name TEXT NOT NULL DEFAULT '',
+    sort_order INTEGER NOT NULL DEFAULT 100,
+    is_active INTEGER NOT NULL DEFAULT 1,
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    updated_by TEXT NOT NULL DEFAULT 'System',
+    created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP),
+    updated_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP)
+  )`);
+  await dbClient.execute(
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_taxonomies_type_slug ON taxonomies(taxonomy_type, slug)",
+  );
+  if (!ensuredIndexes.includes("idx_taxonomies_type_slug")) {
+    ensuredIndexes.push("idx_taxonomies_type_slug");
+  }
+  await dbClient.execute(
+    "CREATE INDEX IF NOT EXISTS idx_taxonomies_type_active_order ON taxonomies(taxonomy_type, is_active, sort_order, name)",
+  );
+  if (!ensuredIndexes.includes("idx_taxonomies_type_active_order")) {
+    ensuredIndexes.push("idx_taxonomies_type_active_order");
+  }
 
   await dbClient.execute(`CREATE TABLE IF NOT EXISTS cover_prompt_templates (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

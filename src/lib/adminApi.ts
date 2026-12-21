@@ -308,8 +308,12 @@ export interface AdminInstitutionRecord {
   last_checked_at?: string | null;
   agency_slug?: string | null;
   logo_url?: string | null;
+  accreditation_notes?: string | null;
   review_status: "approved" | "pending" | "rejected";
   quality_score: number;
+  is_published?: boolean;
+  publish_eligible?: boolean;
+  publish_blockers?: string[];
   institution_type?: string | null;
   publishing_tier: "A" | "B" | "C";
   created_at?: string;
@@ -320,6 +324,7 @@ export interface AdminInstitutionsResponse {
   results: AdminInstitutionRecord[];
   count: number;
   total: number;
+  published_count?: number;
   page: number;
   page_size: number;
   total_pages: number;
@@ -1940,6 +1945,7 @@ export const adminApi = {
     state?: string;
     tier?: string;
     review_status?: string;
+    published?: string;
     page?: number;
     page_size?: number;
   }): Promise<AdminInstitutionsResponse> => {
@@ -1949,6 +1955,7 @@ export const adminApi = {
     if (params?.state) q.set("state", params.state);
     if (params?.tier) q.set("tier", params.tier);
     if (params?.review_status) q.set("review_status", params.review_status);
+    if (params?.published) q.set("published", params.published);
     if (params?.page) q.set("page", String(params.page));
     if (params?.page_size) q.set("page_size", String(params.page_size));
     const res = await adminRequest<AdminInstitutionsResponse>(`/institutions/?${q.toString()}`);
@@ -1968,20 +1975,56 @@ export const adminApi = {
     );
   },
 
+  createInstitution: async (
+    data: Partial<{
+      name: string;
+      abbreviation: string;
+      slug: string;
+      category: string;
+      ownership: string;
+      institution_type: string;
+      state: string;
+      lga: string;
+      city: string;
+      official_website: string;
+      recruitment_url: string;
+      source_url: string;
+      source_name: string;
+      agency_slug: string;
+      logo_url: string;
+      accreditation_notes: string;
+      review_status: "approved" | "pending" | "rejected";
+      is_published: boolean;
+    }>
+  ): Promise<{ ok: boolean; institution: AdminInstitutionRecord }> => {
+    const res = await adminRequest<{ ok: boolean; institution: AdminInstitutionRecord }>(
+      "/institutions",
+      { method: "POST", body: JSON.stringify(data) }
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
   updateInstitution: async (
     id: number,
     data: Partial<{
       review_status: "approved" | "pending" | "rejected";
       name: string;
       abbreviation: string;
+      slug: string;
       category: string;
       state: string;
+      lga: string;
       city: string;
       ownership: string;
       institution_type: string;
       official_website: string;
       recruitment_url: string;
+      source_url: string;
       agency_slug: string;
+      logo_url: string;
+      accreditation_notes: string;
+      is_published: boolean;
     }>
   ): Promise<{ ok: boolean; institution: AdminInstitutionRecord | null }> => {
     const res = await adminRequest<{ ok: boolean; institution: AdminInstitutionRecord | null }>(
@@ -1990,6 +2033,166 @@ export const adminApi = {
     );
     if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
     return res;
+  },
+
+  deleteInstitution: async (id: number): Promise<boolean> => {
+    const res = await adminRequest<{ ok: boolean }>(`/institutions/${id}`, {
+      method: "DELETE",
+    });
+    return Boolean(res?.ok);
+  },
+
+  getInstitutionDuplicates: async (): Promise<{
+    groups: AdminInstitutionDuplicateGroup[];
+    total_groups: number;
+  }> => {
+    const res = await adminRequest<{
+      groups: AdminInstitutionDuplicateGroup[];
+      total_groups: number;
+    }>("/institutions/duplicates");
+    return res || { groups: [], total_groups: 0 };
+  },
+
+  mergeInstitutions: async (payload: {
+    keeper_id: number;
+    duplicate_ids: number[];
+  }): Promise<{ ok: boolean; keeper: AdminInstitutionRecord; merged_ids: number[] }> => {
+    const res = await adminRequest<{
+      ok: boolean;
+      keeper: AdminInstitutionRecord;
+      merged_ids: number[];
+    }>("/institutions/merge", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  getInstitutionQualityReport: async (): Promise<AdminInstitutionQualityReport | null> => {
+    return adminRequest<AdminInstitutionQualityReport>("/institutions/quality-report");
+  },
+
+  batchPublishTierAInstitutions: async (payload?: {
+    ids?: number[];
+    dry_run?: boolean;
+  }): Promise<{
+    ok: boolean;
+    dry_run: boolean;
+    published_count: number;
+    skipped_thin_count: number;
+    published_ids: number[];
+    skipped: Array<{ id: number; name: string; blockers: string[] }>;
+  }> => {
+    const res = await adminRequest<{
+      ok: boolean;
+      dry_run: boolean;
+      published_count: number;
+      skipped_thin_count: number;
+      published_ids: number[];
+      skipped: Array<{ id: number; name: string; blockers: string[] }>;
+    }>("/institutions/batch-publish-tier-a", {
+      method: "POST",
+      body: JSON.stringify(payload || {}),
+    });
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  downloadInstitutionsExport: async (
+    params: {
+      search?: string;
+      category?: string;
+      state?: string;
+      tier?: string;
+      review_status?: string;
+    },
+    format: "csv" | "json",
+  ): Promise<{ filename: string; blob: Blob }> => {
+    const q = new URLSearchParams();
+    q.set("format", format);
+    if (params.search) q.set("search", params.search);
+    if (params.category) q.set("category", params.category);
+    if (params.state) q.set("state", params.state);
+    if (params.tier) q.set("tier", params.tier);
+    if (params.review_status) q.set("review_status", params.review_status);
+
+    const headers: Record<string, string> = {};
+    if (memoryAdminAccessToken) headers.Authorization = `Bearer ${memoryAdminAccessToken}`;
+    const res = await fetch(`${ADMIN_API_BASE}/institutions/export?${q.toString()}`, {
+      method: "GET",
+      credentials: "include",
+      headers,
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err?.error || err?.detail || `Export failed (${res.status}).`);
+    }
+    const disp = res.headers.get("Content-Disposition") || "";
+    const match = disp.match(/filename="([^"]+)"/i);
+    const filename = match?.[1] || `recruitmentalert-institutions.${format}`;
+    const blob = await res.blob();
+    return { filename, blob };
+  },
+
+  getTaxonomies: async (params?: {
+    type?: string;
+    parent_slug?: string;
+    search?: string;
+    active?: "all" | "active" | "inactive";
+  }): Promise<{
+    results: AdminTaxonomyRecord[];
+    counts_by_type: Record<string, number>;
+    types: string[];
+    type_labels: Record<string, string>;
+  } | null> => {
+    const q = new URLSearchParams();
+    if (params?.type) q.set("type", params.type);
+    if (params?.parent_slug) q.set("parent_slug", params.parent_slug);
+    if (params?.search) q.set("search", params.search);
+    if (params?.active) q.set("active", params.active);
+    const qs = q.toString();
+    return adminRequest(`/taxonomies${qs ? `?${qs}` : ""}`);
+  },
+
+  createTaxonomy: async (payload: {
+    taxonomy_type: AdminTaxonomyType;
+    name: string;
+    slug?: string;
+    parent_slug?: string | null;
+    description?: string;
+    seo_title?: string;
+    seo_description?: string;
+    hub_intro?: string;
+    sort_order?: number;
+    is_active?: boolean;
+  }): Promise<AdminTaxonomyRecord | null> => {
+    const res = await adminRequest<{ ok: boolean; taxonomy: AdminTaxonomyRecord }>("/taxonomies", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    return res?.taxonomy ?? null;
+  },
+
+  updateTaxonomy: async (
+    id: number,
+    payload: Partial<AdminTaxonomyRecord>,
+  ): Promise<AdminTaxonomyRecord | null> => {
+    const res = await adminRequest<{ ok: boolean; taxonomy: AdminTaxonomyRecord }>(
+      `/taxonomies/${id}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      },
+    );
+    return res?.taxonomy ?? null;
+  },
+
+  deleteTaxonomy: async (id: number): Promise<boolean> => {
+    const res = await adminRequest<{ ok: boolean }>(`/taxonomies/${id}`, {
+      method: "DELETE",
+    });
+    return Boolean(res?.ok);
   },
 
   // Import requires an explicit approval decision: either the bundled seed
@@ -3626,4 +3829,69 @@ export interface AdminCoverGenerateResponse {
   generation_mode: "editorial_vector_preset" | "gemini_ai_image";
   ai_provider_configured: boolean;
   variants: AdminCoverVariant[];
+}
+
+export interface AdminInstitutionDuplicateGroup {
+  group_key: string;
+  reason: string;
+  recommended_keeper_id: number;
+  items: AdminInstitutionRecord[];
+}
+
+export interface AdminInstitutionQualityReport {
+  generated_at: string;
+  summary: {
+    total: number;
+    approved: number;
+    pending: number;
+    rejected: number;
+    published: number;
+    tier_counts: { A: number; B: number; C: number };
+    missing_official_website: number;
+    missing_state: number;
+    missing_lga: number;
+    missing_ownership: number;
+    missing_logo: number;
+    missing_agency_link: number;
+    thin_approved_count: number;
+    publish_ready_tier_a_count: number;
+    duplicate_groups_count: number;
+  };
+  samples: {
+    missing_website: AdminInstitutionRecord[];
+    missing_state: AdminInstitutionRecord[];
+    missing_lga: AdminInstitutionRecord[];
+    missing_logo: AdminInstitutionRecord[];
+    thin_approved: AdminInstitutionRecord[];
+    publish_ready_tier_a: AdminInstitutionRecord[];
+  };
+}
+
+export type AdminTaxonomyType =
+  | "job_category"
+  | "agency_category"
+  | "state"
+  | "lga"
+  | "qualification"
+  | "job_type"
+  | "blog_category"
+  | "blog_tag";
+
+export interface AdminTaxonomyRecord {
+  id: number;
+  taxonomy_type: AdminTaxonomyType;
+  slug: string;
+  name: string;
+  parent_slug: string | null;
+  description: string;
+  seo_title: string;
+  seo_description: string;
+  hub_intro: string;
+  icon_name: string;
+  sort_order: number;
+  is_active: boolean;
+  metadata_json: string;
+  updated_by: string;
+  created_at: string;
+  updated_at: string;
 }
