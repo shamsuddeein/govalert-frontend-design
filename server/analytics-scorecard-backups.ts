@@ -570,6 +570,8 @@ export const BACKUP_EXPORT_TABLES = [
   "ceo_revenue_entries",
   "content_migrations",
   "backup_snapshots",
+  "seo_config",
+  "cover_prompt_templates",
 ] as const;
 
 const REDACTED_COLUMN_PATTERNS = [

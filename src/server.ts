@@ -193,6 +193,33 @@ export default {
       }
     }
 
+    if (url.pathname === "/robots.txt" || url.pathname === "/llms.txt") {
+      try {
+        const { client } = await import("../db/index");
+        const { handleRobotsTxtRequest, handleLlmsTxtRequest } = await import(
+          "../server/seo-cover-service"
+        );
+        return secure(
+          url.pathname === "/robots.txt"
+            ? await handleRobotsTxtRequest(client)
+            : await handleLlmsTxtRequest(client),
+        );
+      } catch (seoTxtError) {
+        console.error("Dynamic SEO txt failed:", redactPreviewTokenInLog(seoTxtError));
+      }
+    }
+
+    if (/^\/[A-Za-z0-9-]{8,128}\.txt$/.test(url.pathname)) {
+      try {
+        const { client } = await import("../db/index");
+        const { handleIndexNowKeyRequest } = await import("../server/seo-cover-service");
+        const keyResp = await handleIndexNowKeyRequest(url.pathname, client);
+        if (keyResp) return secure(keyResp);
+      } catch {
+        // Fall through to router if not an IndexNow key file
+      }
+    }
+
     try {
       const handler = await getServerEntry();
       const response = await normalizeCatastrophicSsrResponse(await handler.fetch(request, env, ctx));

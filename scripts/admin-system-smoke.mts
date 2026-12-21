@@ -3149,6 +3149,172 @@ check(
   `qStrip=${!p4HasQueryInPath} noPhone=${!p4HasPhoneTerm} scEd=${p4ScorecardEdBlk.status} revReadEd=${p4RevReadEdBlk.status} revOk=${p4RevCreateOk.status} sc=${p4ScorecardRes.status} bExp=${p4BackupExportRes.status} ipRedacted=${!p4BackupExportText.includes("198.51.100.77")} dry=${p4DryRunOk.status}:${p4DryRunOk.json?.ok}`,
 );
 
+// 50. Phase 4 Gate 2: Dynamic SEO config, robots.txt/llms.txt validation & serving, read-only public sitemap vs explicit regenerate, verification code live wiring, cover templates & flat-editorial cover generation -> Media Library
+const {
+  handleRobotsTxtRequest,
+  handleLlmsTxtRequest,
+} = await import(pathToFileURL(join(process.cwd(), "server/seo-cover-service.ts")).href);
+const { handleSitemapRequest: handleGate2SitemapRequest } = await import(
+  pathToFileURL(join(process.cwd(), "server/sitemap.ts")).href
+);
+
+const g2SeoGetEdOk = await api("/api/v1/admin/seo", { headers: { cookie: editorCookies } });
+const g2SeoPatchEdBlk = await api("/api/v1/admin/seo", {
+  method: "PATCH",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({ sitemap_include_blog: false }),
+});
+const g2SeoBadRobotsBlk = await api("/api/v1/admin/seo", {
+  method: "PATCH",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ robots_txt: "User-agent: *\nAllow: /\n" }),
+});
+const g2SeoBypassAllowApiBlk = await api("/api/v1/admin/seo", {
+  method: "PATCH",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    robots_txt: "User-agent: *\nDisallow: /api/\nDisallow: /admin/\nDisallow: /dashboard/\nAllow: /api\n",
+  }),
+});
+const g2SeoUpdatedRobots =
+  "User-agent: *\nDisallow: /api/\nDisallow: /admin/\nDisallow: /dashboard/\nAllow: /\nSitemap: https://www.recruitmentalert.com.ng/sitemap.xml\n";
+const g2SeoUpdatedLlms =
+  "# RecruitmentAlert\n\n> Dynamic smoke llms.txt guidance for Nigerian verified jobs.\n";
+const g2SeoPatchOk = await api("/api/v1/admin/seo", {
+  method: "PATCH",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    robots_txt: g2SeoUpdatedRobots,
+    llms_txt: g2SeoUpdatedLlms,
+    sitemap_excluded_paths: ["/privacy"],
+    google_verification_code: "SmokeGoogleToken_123456",
+    bing_verification_code: "SmokeBingToken_654321",
+  }),
+});
+const g2SiteConfigAfterVerif = await api("/api/v1/site-config");
+const g2RobotsResp = await handleRobotsTxtRequest(db);
+const g2RobotsText = await g2RobotsResp.text();
+const g2LlmsResp = await handleLlmsTxtRequest(db);
+const g2LlmsText = await g2LlmsResp.text();
+
+// Public sitemap crawl MUST NOT overwrite last_sitemap_generated_at
+const g2SeoBeforePublicSitemap = await api("/api/v1/admin/seo", { headers: { cookie: editorCookies } });
+const g2GenAtBeforePublic = g2SeoBeforePublicSitemap.json?.config?.last_sitemap_generated_at ?? null;
+const g2PublicSitemapResp = await handleGate2SitemapRequest();
+const g2PublicSitemapXml = await g2PublicSitemapResp.text();
+const g2SeoAfterPublicSitemap = await api("/api/v1/admin/seo", { headers: { cookie: editorCookies } });
+const g2GenAtAfterPublic = g2SeoAfterPublicSitemap.json?.config?.last_sitemap_generated_at ?? null;
+
+const g2SitemapRegen = await api("/api/v1/admin/seo/sitemap/regenerate", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({}),
+});
+
+const g2TplListRes = await api("/api/v1/admin/covers/templates", { headers: { cookie: editorCookies } });
+const g2TplCreateEdBlk = await api("/api/v1/admin/covers/templates", {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    template_key: "ed-blocked-tpl",
+    name: "Blocked",
+    target_kind: "job-cover",
+    prompt_template: "Clean flat editorial illustration of office desk, no text.",
+  }),
+});
+const g2TplCreateOk = await api("/api/v1/admin/covers/templates", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    template_key: "smoke-preset-cover",
+    name: "Smoke Federal Preset",
+    target_kind: "job-cover",
+    prompt_template: "Clean flat editorial illustration of Nigerian professionals reviewing docs, emerald accent, no text.",
+  }),
+});
+const g2GenLogoBlk = await api("/api/v1/admin/covers/generate", {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    template_key: "smoke-preset-cover",
+    target_kind: "logo",
+    employer_name: "NCS",
+    year: 2027,
+  }),
+});
+const g2GenOk = await api("/api/v1/admin/covers/generate", {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    template_key: "smoke-preset-cover",
+    target_kind: "job-cover",
+    employer_name: "Kaduna SUBEB",
+    year: 2027,
+  }),
+});
+const g2FirstVariantDataUrl = String(g2GenOk.json?.variants?.[0]?.data_url || "");
+const g2SaveLogoBlk = await api("/api/v1/admin/covers/save", {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    target_kind: "logo",
+    owner_key: "kaduna-subeb",
+    alt_text: "Not allowed as logo",
+    data_url: g2FirstVariantDataUrl,
+  }),
+});
+const g2SaveOk = await api("/api/v1/admin/covers/save", {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    target_kind: "job-cover",
+    owner_key: "smoke-generated-cover-99",
+    template_key: "smoke-preset-cover",
+    alt_text: "Kaduna SUBEB Recruitment 2027 editorial illustration",
+    data_url: g2FirstVariantDataUrl,
+  }),
+});
+const g2SavedMediaPath = String(g2SaveOk.json?.url || "");
+const g2SavedMediaPublic = g2SavedMediaPath
+  ? await handleApiRequest(new Request(`${ORIGIN}${g2SavedMediaPath}`))
+  : null;
+const g2TplDelOk = await api(`/api/v1/admin/covers/templates/${g2TplCreateOk.json?.template?.id}`, {
+  method: "DELETE",
+  headers: { cookie: phaseBCookies },
+});
+
+check(
+  "Phase 4 Gate 2: Dynamic SEO, robots.txt/llms.txt guards & serving, read-only public sitemap vs explicit regenerate, verification code wiring, cover templates & flat-editorial cover generation -> Media Library",
+  g2SeoGetEdOk.status === 200 &&
+  g2SeoPatchEdBlk.status === 403 &&
+  g2SeoBadRobotsBlk.status === 400 &&
+  g2SeoBypassAllowApiBlk.status === 400 &&
+  g2SeoPatchOk.status === 200 &&
+  g2SiteConfigAfterVerif.json?.seo_verification?.google === "SmokeGoogleToken_123456" &&
+  g2SiteConfigAfterVerif.json?.seo_verification?.bing === "SmokeBingToken_654321" &&
+  g2RobotsText.includes("Disallow: /admin/") &&
+  g2LlmsText.includes("Dynamic smoke llms.txt") &&
+  g2PublicSitemapResp.status === 200 &&
+  g2PublicSitemapXml.includes("<urlset") &&
+  g2GenAtBeforePublic === g2GenAtAfterPublic &&
+  g2SitemapRegen.status === 200 &&
+  Boolean(g2SitemapRegen.json?.generated_at) &&
+  Number(g2SitemapRegen.json?.url_count || 0) > 5 &&
+  (g2TplListRes.json?.templates?.length ?? 0) >= 6 &&
+  g2TplCreateEdBlk.status === 403 &&
+  g2TplCreateOk.status === 201 &&
+  g2GenLogoBlk.status === 400 &&
+  g2GenLogoBlk.json?.code === "GENERATED_COVER_NOT_LOGO" &&
+  g2GenOk.status === 200 &&
+  g2GenOk.json?.generation_mode === "editorial_vector_preset" &&
+  (g2GenOk.json?.variants?.length ?? 0) === 3 &&
+  g2SaveLogoBlk.status === 400 &&
+  g2SaveOk.status === 201 &&
+  g2SavedMediaPublic?.status === 200 &&
+  g2TplDelOk.status === 200,
+  `seoEd=${g2SeoPatchEdBlk.status} badRob=${g2SeoBadRobotsBlk.status} allowApi=${g2SeoBypassAllowApiBlk.status} seoOk=${g2SeoPatchOk.status} verifG=${g2SiteConfigAfterVerif.json?.seo_verification?.google} pubSmpRo=${g2GenAtBeforePublic === g2GenAtAfterPublic} reg=${g2SitemapRegen.status}:${g2SitemapRegen.json?.url_count} tplEd=${g2TplCreateEdBlk.status} tplOk=${g2TplCreateOk.status} genLogo=${g2GenLogoBlk.status} genOk=${g2GenOk.status}:${g2GenOk.json?.generation_mode} saveOk=${g2SaveOk.status} pub=${g2SavedMediaPublic?.status}`,
+);
+
 db.close();
 staticServer.close();
 try {

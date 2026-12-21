@@ -319,4 +319,26 @@ describe("admin RBAC roles & permissions", () => {
     expect(hasAdminPermission("read_only", "scorecard:write")).toBe(false);
     expect(hasAdminPermission("read_only", "backups:manage")).toBe(false);
   });
+
+  it("enforces seo:read, seo:write, and media:write across dynamic SEO & cover generator routes", () => {
+    expect(resolveAdminRoutePermission("/api/v1/admin/seo", "GET")).toBe("seo:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/seo", "PATCH")).toBe("seo:write");
+    expect(resolveAdminRoutePermission("/api/v1/admin/seo/sitemap/regenerate", "POST")).toBe("seo:write");
+    expect(resolveAdminRoutePermission("/api/v1/admin/seo/indexnow/submit", "POST")).toBe("seo:write");
+    expect(resolveAdminRoutePermission("/api/v1/admin/covers/templates", "GET")).toBe("seo:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/covers/templates", "POST")).toBe("seo:write");
+    expect(resolveAdminRoutePermission("/api/v1/admin/covers/templates/3", "PATCH")).toBe("seo:write");
+    expect(resolveAdminRoutePermission("/api/v1/admin/covers/templates/3", "DELETE")).toBe("seo:write");
+    expect(resolveAdminRoutePermission("/api/v1/admin/covers/generate", "POST")).toBe("media:write");
+    expect(resolveAdminRoutePermission("/api/v1/admin/covers/save", "POST")).toBe("media:write");
+
+    expect(hasAdminPermission("super_admin", "seo:write")).toBe(true);
+    expect(hasAdminPermission("administrator", "seo:write")).toBe(true);
+    expect(hasAdminPermission("editor", "seo:read")).toBe(true);
+    expect(hasAdminPermission("editor", "seo:write")).toBe(false);
+    expect(hasAdminPermission("editor", "media:write")).toBe(true);
+    expect(hasAdminPermission("content_manager", "seo:write")).toBe(false);
+    expect(hasAdminPermission("read_only", "seo:read")).toBe(true);
+    expect(hasAdminPermission("read_only", "seo:write")).toBe(false);
+  });
 });

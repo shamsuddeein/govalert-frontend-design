@@ -160,3 +160,20 @@ export const fetchInstitutionsForSsr = createServerFn({ method: "GET" }).handler
     return callApi(`/api/v1/institutions?page=1&page_size=50`);
   },
 );
+
+export const fetchPublicSeoVerificationForSsr = createServerFn({ method: "GET" }).handler(
+  async () => {
+    try {
+      const [{ client }, { getPublicSeoVerification }] = await Promise.all([
+        import("../../db/index"),
+        import("../../server/seo-cover-service"),
+      ]);
+      return await getPublicSeoVerification(client);
+    } catch {
+      return {
+        google: "kR7UcDpncxOJecVqCmw0GrzlmRq77nWrG8Nd_UsTjjk",
+        bing: String(process.env.VITE_BING_SITE_VERIFICATION || "").trim(),
+      };
+    }
+  },
+);

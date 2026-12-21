@@ -1,11 +1,16 @@
 import { eq, desc } from "drizzle-orm";
-import { db, agencies, agencyStatusHubs, alerts, blogPosts, cmsPages } from "../db/index";
+import { db, client, agencies, agencyStatusHubs, alerts, blogPosts, cmsPages } from "../db/index";
 import { BLOG_SLUG_REDIRECTS } from "../src/lib/permanent-redirects";
 import { redirectManager } from "./redirects-instance";
 import { jobSlug } from "../src/lib/jobSlug";
 import { getAgencyStatusUpdate } from "../src/lib/agencyStatusUpdates";
 import { blogPosts as staticBlogPosts } from "../src/lib/blogData";
 import { getActiveStateHubs } from "../src/lib/stateHubs";
+import {
+  getSeoConfigReadOnly,
+  isPrivateSitemapPath,
+  recordSitemapGenerationStats,
+} from "./seo-cover-service";
 
 const SITE_ORIGIN = "https://www.recruitmentalert.com.ng";
 
@@ -66,14 +71,38 @@ type SitemapUrl = {
 // static public/sitemap.xml listed no individual job pages at all and
 // missed newer agency and blog pages. Wired into src/server.ts next to
 // the /api/ handler, the same pattern the rest of the backend uses.
-export async function handleSitemapRequest(): Promise<Response> {
+export async function handleSitemapRequest(options?: {
+  recordStats?: boolean;
+}): Promise<Response> {
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date());
+  const seoCfg = await getSeoConfigReadOnly(client).catch(() => null);
+  const includeJobs = seoCfg ? seoCfg.sitemap_include_jobs : true;
+  const includeAgencies = seoCfg ? seoCfg.sitemap_include_agencies : true;
+  const includeBlog = seoCfg ? seoCfg.sitemap_include_blog : true;
+  const includeStateHubs = seoCfg ? seoCfg.sitemap_include_state_hubs : true;
+  const excludedSet = new Set(seoCfg?.sitemap_excluded_paths ?? []);
+  const prio = seoCfg?.sitemap_priorities ?? {
+    home: "1.0",
+    jobs: "0.9",
+    agencies: "0.8",
+    blog: "0.85",
+    state_hubs: "0.8",
+    static: "0.6",
+  };
+  const freq = seoCfg?.sitemap_changefreqs ?? {
+    home: "daily",
+    jobs: "daily",
+    agencies: "weekly",
+    blog: "weekly",
+    state_hubs: "daily",
+    static: "monthly",
+  };
 
   const urls: SitemapUrl[] = [
-    { loc: "/", lastmod: today, changefreq: "daily", priority: "1.0" },
-    { loc: "/jobs", lastmod: today, changefreq: "hourly", priority: "0.95" },
-    { loc: "/agencies", lastmod: today, changefreq: "daily", priority: "0.9" },
-    { loc: "/blog", lastmod: today, changefreq: "daily", priority: "0.9" },
+    { loc: "/", lastmod: today, changefreq: freq.home, priority: prio.home },
+    { loc: "/jobs", lastmod: today, changefreq: "hourly", priority: prio.jobs },
+    { loc: "/agencies", lastmod: today, changefreq: freq.agencies, priority: prio.agencies },
+    { loc: "/blog", lastmod: today, changefreq: freq.blog, priority: prio.blog },
     { loc: "/university-jobs", lastmod: today, changefreq: "daily", priority: "0.9" },
     { loc: "/healthcare-jobs", lastmod: today, changefreq: "daily", priority: "0.9" },
     { loc: "/closing-soon", lastmod: today, changefreq: "daily", priority: "0.9" },
@@ -83,11 +112,11 @@ export async function handleSitemapRequest(): Promise<Response> {
     // Bump STATIC_LASTMOD when any of these pages' copy changes.
     { loc: "/telegram", lastmod: STATIC_LASTMOD, changefreq: "weekly", priority: "0.85" },
     // /search canonicalizes to /jobs, so it is not listed.
-    { loc: "/verification", lastmod: STATIC_LASTMOD, changefreq: "monthly", priority: "0.75" },
-    { loc: "/about", lastmod: STATIC_LASTMOD, changefreq: "monthly", priority: "0.7" },
-    { loc: "/shamsuddeen", lastmod: STATIC_LASTMOD, changefreq: "monthly", priority: "0.7" },
-    { loc: "/faq", lastmod: STATIC_LASTMOD, changefreq: "monthly", priority: "0.6" },
-    { loc: "/contact", lastmod: STATIC_LASTMOD, changefreq: "monthly", priority: "0.6" },
+    { loc: "/verification", lastmod: STATIC_LASTMOD, changefreq: freq.static, priority: "0.75" },
+    { loc: "/about", lastmod: STATIC_LASTMOD, changefreq: freq.static, priority: "0.7" },
+    { loc: "/shamsuddeen", lastmod: STATIC_LASTMOD, changefreq: freq.static, priority: "0.7" },
+    { loc: "/faq", lastmod: STATIC_LASTMOD, changefreq: freq.static, priority: prio.static },
+    { loc: "/contact", lastmod: STATIC_LASTMOD, changefreq: freq.static, priority: prio.static },
     { loc: "/privacy", lastmod: STATIC_LASTMOD, changefreq: "yearly", priority: "0.3" },
     { loc: "/terms", lastmod: STATIC_LASTMOD, changefreq: "yearly", priority: "0.3" },
   ];
@@ -178,121 +207,141 @@ export async function handleSitemapRequest(): Promise<Response> {
     }
   }
 
-  for (const job of jobRows) {
-    // Expired jobs leave the sitemap (the page stays up, labelled
-    // Closed, for anyone holding the link). Search Console was
-    // still being pointed at UDUTH weeks after it closed.
-    const closingDay = String(job.closingDate || "").slice(0, 10);
-    if (job.eventType === "RECRUITMENT_CLOSED") continue;
-    if (/^\d{4}-\d{2}-\d{2}$/.test(closingDay) && closingDay < today) continue;
-    // Unconfirmed adverts can carry an apply-well-before date in the
-    // free-text deadline with no ISO closing date. Once that date has
-    // passed, stop pointing Google at the listing instead of keeping
-    // a dead job in the sitemap forever.
-    const deadlineText = String(job.deadline || "");
-    if (/\bclosed\b/i.test(deadlineText)) continue;
-    if (!closingDay && /earliest reported|apply well before|exact closing[^.]*unconfirmed|some listings state/i.test(deadlineText)) {
-      const months: Record<string, string> = { january: "01", february: "02", march: "03", april: "04", may: "05", june: "06", july: "07", august: "08", september: "09", october: "10", november: "11", december: "12" };
-      const match = deadlineText.match(/\b(\d{1,2})\s+(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{4})\b/i);
-      if (match) {
-        const applyBefore = `${match[3]}-${months[match[2].toLowerCase()]}-${match[1].padStart(2, "0")}`;
-        if (applyBefore < today) continue;
+  if (includeJobs) {
+    for (const job of jobRows) {
+      // Expired jobs leave the sitemap (the page stays up, labelled
+      // Closed, for anyone holding the link). Search Console was
+      // still being pointed at UDUTH weeks after it closed.
+      const closingDay = String(job.closingDate || "").slice(0, 10);
+      if (job.eventType === "RECRUITMENT_CLOSED") continue;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(closingDay) && closingDay < today) continue;
+      // Unconfirmed adverts can carry an apply-well-before date in the
+      // free-text deadline with no ISO closing date. Once that date has
+      // passed, stop pointing Google at the listing instead of keeping
+      // a dead job in the sitemap forever.
+      const deadlineText = String(job.deadline || "");
+      if (/\bclosed\b/i.test(deadlineText)) continue;
+      if (!closingDay && /earliest reported|apply well before|exact closing[^.]*unconfirmed|some listings state/i.test(deadlineText)) {
+        const months: Record<string, string> = { january: "01", february: "02", march: "03", april: "04", may: "05", june: "06", july: "07", august: "08", september: "09", october: "10", november: "11", december: "12" };
+        const match = deadlineText.match(/\b(\d{1,2})\s+(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{4})\b/i);
+        if (match) {
+          const applyBefore = `${match[3]}-${months[match[2].toLowerCase()]}-${match[1].padStart(2, "0")}`;
+          if (applyBefore < today) continue;
+        }
       }
+      urls.push({
+        loc: `/jobs/${jobSlug(job.title, formatRef(job.id))}`,
+        lastmod: flooredLastmod(formatRef(job.id), job.updatedAt || job.createdAt, today),
+        changefreq: freq.jobs,
+        priority: prio.jobs,
+      });
     }
-    urls.push({
-      loc: `/jobs/${jobSlug(job.title, formatRef(job.id))}`,
-      lastmod: flooredLastmod(formatRef(job.id), job.updatedAt || job.createdAt, today),
-      changefreq: "daily",
-      priority: "0.9",
-    });
   }
 
   const seenLocs = new Set(urls.map((u) => u.loc));
 
   // Emit /jobs-by-state and individual state hubs ONLY where real open
   // approved jobs currently exist (no empty 37-state doorway pages).
-  const activeStateHubs = getActiveStateHubs(
-    jobRows.map((job) => ({
-      status: job.eventType === "RECRUITMENT_CLOSED" ? "closed" : "verified",
-      closingDate: job.closingDate,
-      locationState: job.locationState,
-      location: job.location,
-    })),
-  );
-  if (activeStateHubs.length > 0) {
-    urls.push({ loc: "/jobs-by-state", lastmod: today, changefreq: "daily", priority: "0.85" });
-    seenLocs.add("/jobs-by-state");
-    for (const hub of activeStateHubs) {
-      const stateLoc = `/jobs-by-state/${hub.slug}`;
-      if (!seenLocs.has(stateLoc)) {
-        seenLocs.add(stateLoc);
-        urls.push({ loc: stateLoc, lastmod: today, changefreq: "daily", priority: "0.8" });
+  if (includeStateHubs) {
+    const activeStateHubs = getActiveStateHubs(
+      jobRows.map((job) => ({
+        status: job.eventType === "RECRUITMENT_CLOSED" ? "closed" : "verified",
+        closingDate: job.closingDate,
+        locationState: job.locationState,
+        location: job.location,
+      })),
+    );
+    if (activeStateHubs.length > 0) {
+      urls.push({ loc: "/jobs-by-state", lastmod: today, changefreq: freq.state_hubs, priority: "0.85" });
+      seenLocs.add("/jobs-by-state");
+      for (const hub of activeStateHubs) {
+        const stateLoc = `/jobs-by-state/${hub.slug}`;
+        if (!seenLocs.has(stateLoc)) {
+          seenLocs.add(stateLoc);
+          urls.push({ loc: stateLoc, lastmod: today, changefreq: freq.state_hubs, priority: prio.state_hubs });
+        }
       }
     }
   }
 
-  for (const agency of agencyRows) {
-    // Only real slugs: a template variable or placeholder must never
-    // reach the sitemap (GSC crawled /agencies/$agencyShort once).
-    if (!agency.slug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(agency.slug)) continue;
-    if (seenLocs.has(`/agencies/${agency.slug}`)) continue;
-    seenLocs.add(`/agencies/${agency.slug}`);
-    // Checked status content lives in code, not the DB, so the DB
-    // updatedAt can be months older than the real page change
-    // (22 status pages checked 2026-12-15 still showed July 2026).
-    // Floor lastmod at the checked date; a later DB update wins.
-    const checkedDate =
-      hubCheckedDateBySlug.get(agency.slug.toLowerCase()) ||
-      getAgencyStatusUpdate(agency.slug)?.checkedDate;
-    const dbLastmod = flooredLastmod(agency.slug, agency.updatedAt, today);
-    urls.push({
-      loc: `/agencies/${agency.slug}`,
-      lastmod: checkedDate && checkedDate > dbLastmod ? checkedDate : dbLastmod,
-      changefreq: "weekly",
-      priority: "0.8",
-    });
+  if (includeAgencies) {
+    for (const agency of agencyRows) {
+      // Only real slugs: a template variable or placeholder must never
+      // reach the sitemap (GSC crawled /agencies/$agencyShort once).
+      if (!agency.slug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(agency.slug)) continue;
+      if (seenLocs.has(`/agencies/${agency.slug}`)) continue;
+      seenLocs.add(`/agencies/${agency.slug}`);
+      // Checked status content lives in code, not the DB, so the DB
+      // updatedAt can be months older than the real page change
+      // (22 status pages checked 2026-12-15 still showed July 2026).
+      // Floor lastmod at the checked date; a later DB update wins.
+      const checkedDate =
+        hubCheckedDateBySlug.get(agency.slug.toLowerCase()) ||
+        getAgencyStatusUpdate(agency.slug)?.checkedDate;
+      const dbLastmod = flooredLastmod(agency.slug, agency.updatedAt, today);
+      urls.push({
+        loc: `/agencies/${agency.slug}`,
+        lastmod: checkedDate && checkedDate > dbLastmod ? checkedDate : dbLastmod,
+        changefreq: freq.agencies,
+        priority: prio.agencies,
+      });
+    }
   }
 
   const activeRedirectedBlogSlugs = await redirectManager.getActiveBlogSlugRedirectSet().catch(
     () => new Set(Object.keys(BLOG_SLUG_REDIRECTS)),
   );
 
-  for (const post of postRows) {
-    if (!post.slug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(post.slug)) continue;
-    if (seenLocs.has(`/blog/${post.slug}`)) continue;
-    seenLocs.add(`/blog/${post.slug}`);
-    // Duplicate slugs 301 to their canonical article and must not be
-    // listed — the sitemap used to point at the orphan copies.
-    if (activeRedirectedBlogSlugs.has(post.slug)) continue;
-    urls.push({
-      loc: `/blog/${post.slug}`,
-      lastmod: toLastmod(post.updatedAt || post.publishedDate || post.createdAt, today),
-      changefreq: "weekly",
-      priority: "0.85",
-    });
+  if (includeBlog) {
+    for (const post of postRows) {
+      if (!post.slug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(post.slug)) continue;
+      if (seenLocs.has(`/blog/${post.slug}`)) continue;
+      seenLocs.add(`/blog/${post.slug}`);
+      // Duplicate slugs 301 to their canonical article and must not be
+      // listed — the sitemap used to point at the orphan copies.
+      if (activeRedirectedBlogSlugs.has(post.slug)) continue;
+      urls.push({
+        loc: `/blog/${post.slug}`,
+        lastmod: toLastmod(post.updatedAt || post.publishedDate || post.createdAt, today),
+        changefreq: freq.blog,
+        priority: prio.blog,
+      });
+    }
+
+    // Static guides (src/lib/blogData.ts) render even before their
+    // blog_posts row exists: the content migration is one-time, so a
+    // newly added static guide has no DB row yet. List any static slug
+    // the DB query did not already cover.
+    for (const post of staticBlogPosts) {
+      if (!post.slug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(post.slug)) continue;
+      if (seenLocs.has(`/blog/${post.slug}`)) continue;
+      if (activeRedirectedBlogSlugs.has(post.slug)) continue;
+      seenLocs.add(`/blog/${post.slug}`);
+      urls.push({
+        loc: `/blog/${post.slug}`,
+        lastmod: toLastmod(post.published_date || post.date, today),
+        changefreq: freq.blog,
+        priority: prio.blog,
+      });
+    }
   }
 
-  // Static guides (src/lib/blogData.ts) render even before their
-  // blog_posts row exists: the content migration is one-time, so a
-  // newly added static guide has no DB row yet. List any static slug
-  // the DB query did not already cover.
-  for (const post of staticBlogPosts) {
-    if (!post.slug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(post.slug)) continue;
-    if (seenLocs.has(`/blog/${post.slug}`)) continue;
-    if (activeRedirectedBlogSlugs.has(post.slug)) continue;
-    seenLocs.add(`/blog/${post.slug}`);
-    urls.push({
-      loc: `/blog/${post.slug}`,
-      lastmod: toLastmod(post.published_date || post.date, today),
-      changefreq: "weekly",
-      priority: "0.85",
-    });
+  // Enforce excluded paths and strictly strip any private/admin/account path.
+  const finalUrls = urls.filter(
+    (u) => !excludedSet.has(u.loc) && !isPrivateSitemapPath(u.loc),
+  );
+
+  // Only record sitemap generation metadata when Admin explicitly runs
+  // POST /api/v1/admin/seo/sitemap/regenerate. Public GET /sitemap.xml
+  // crawls must remain strictly read-only.
+  if (options?.recordStats === true) {
+    await recordSitemapGenerationStats(client, finalUrls.length).catch(() => {});
   }
 
   const body =
     `<?xml version="1.0" encoding="UTF-8"?>\n` +
     `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
-    urls
+    finalUrls
       .map(
         (u) =>
           `  <url>\n    <loc>${SITE_ORIGIN}${escapeXml(u.loc)}</loc>\n    <lastmod>${u.lastmod}</lastmod>\n    <changefreq>${u.changefreq}</changefreq>\n    <priority>${u.priority}</priority>\n  </url>`,
@@ -305,6 +354,7 @@ export async function handleSitemapRequest(): Promise<Response> {
     headers: {
       "content-type": "application/xml; charset=utf-8",
       "cache-control": "public, max-age=300, stale-while-revalidate=3600",
+      "x-sitemap-urls": String(finalUrls.length),
     },
   });
 }

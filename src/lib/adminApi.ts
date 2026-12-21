@@ -941,6 +941,114 @@ export const adminApi = {
     return { filename, blob, sha256 };
   },
 
+  // Dynamic SEO, Sitemap, Robots/llms, IndexNow & Cover Generation (Phase 4 Gate 2)
+  getSeoConfig: async (): Promise<AdminSeoConfig | null> => {
+    const res = await adminRequest<{ config: AdminSeoConfig }>("/seo");
+    return res?.config ?? null;
+  },
+
+  updateSeoConfig: async (payload: Partial<AdminSeoConfig>): Promise<AdminSeoConfig | null> => {
+    const res = await adminRequest<{ ok: boolean; config: AdminSeoConfig }>("/seo", {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+    return res?.config ?? null;
+  },
+
+  regenerateSitemap: async (): Promise<{
+    ok: boolean;
+    url_count: number;
+    generated_at: string | null;
+    preview_bytes: number;
+  } | null> => {
+    return adminRequest("/seo/sitemap/regenerate", {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  },
+
+  submitIndexNow: async (urls: string[]): Promise<{
+    ok: boolean;
+    submitted_count: number;
+    status_code: number;
+    status_label: string;
+    urls: string[];
+  } | null> => {
+    return adminRequest("/seo/indexnow/submit", {
+      method: "POST",
+      body: JSON.stringify({ urls }),
+    });
+  },
+
+  getCoverTemplates: async (): Promise<AdminCoverTemplate[]> => {
+    const res = await adminRequest<{ templates: AdminCoverTemplate[] }>("/covers/templates");
+    return res?.templates ?? [];
+  },
+
+  createCoverTemplate: async (payload: {
+    template_key: string;
+    name: string;
+    target_kind: "job-cover" | "blog-cover" | "both";
+    prompt_template: string;
+    title_template: string;
+    accent_color: string;
+    bg_color: string;
+  }): Promise<AdminCoverTemplate | null> => {
+    const res = await adminRequest<{ ok: boolean; template: AdminCoverTemplate }>("/covers/templates", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    return res?.template ?? null;
+  },
+
+  updateCoverTemplate: async (
+    id: number,
+    payload: Partial<AdminCoverTemplate>,
+  ): Promise<AdminCoverTemplate | null> => {
+    const res = await adminRequest<{ ok: boolean; template: AdminCoverTemplate }>(
+      `/covers/templates/${id}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      },
+    );
+    return res?.template ?? null;
+  },
+
+  deleteCoverTemplate: async (id: number): Promise<boolean> => {
+    const res = await adminRequest<{ ok: boolean }>(`/covers/templates/${id}`, {
+      method: "DELETE",
+    });
+    return Boolean(res?.ok);
+  },
+
+  generateCoverVariants: async (payload: {
+    template_key?: string;
+    target_kind: "job-cover" | "blog-cover";
+    employer_name?: string;
+    headline_text?: string;
+    year?: number;
+    mode?: "preset" | "ai";
+  }): Promise<AdminCoverGenerateResponse | null> => {
+    return adminRequest<AdminCoverGenerateResponse>("/covers/generate", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  saveGeneratedCover: async (payload: {
+    target_kind: "job-cover" | "blog-cover";
+    owner_key: string;
+    template_key?: string;
+    alt_text: string;
+    data_url: string;
+  }): Promise<{ ok: boolean; url: string; asset: AdminMediaAsset } | null> => {
+    return adminRequest("/covers/save", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
   getContentAudit: async (): Promise<{
     checked_at: string;
     published: number;
@@ -3443,4 +3551,79 @@ export interface AdminBackupDryRunResult {
   restored_rows: number;
   table_errors: string[];
   detail: string;
+}
+
+export interface AdminSeoConfig {
+  robots_txt: string;
+  llms_txt: string;
+  sitemap_include_jobs: boolean;
+  sitemap_include_agencies: boolean;
+  sitemap_include_blog: boolean;
+  sitemap_include_state_hubs: boolean;
+  sitemap_excluded_paths: string[];
+  sitemap_priorities: {
+    home: string;
+    jobs: string;
+    agencies: string;
+    blog: string;
+    state_hubs: string;
+    static: string;
+  };
+  sitemap_changefreqs: {
+    home: string;
+    jobs: string;
+    agencies: string;
+    blog: string;
+    state_hubs: string;
+    static: string;
+  };
+  last_sitemap_generated_at: string | null;
+  last_sitemap_url_count: number;
+  indexnow_enabled: boolean;
+  indexnow_host: string;
+  indexnow_key_configured: boolean;
+  indexnow_endpoint: string;
+  indexnow_last_submitted_at: string | null;
+  indexnow_last_status: string | null;
+  indexnow_last_url_count: number;
+  google_verification_code: string;
+  bing_verification_code: string;
+  updated_by: string;
+  updated_at: string;
+}
+
+export interface AdminCoverTemplate {
+  id: number;
+  template_key: string;
+  name: string;
+  target_kind: "job-cover" | "blog-cover" | "both";
+  style_preset: string;
+  prompt_template: string;
+  title_template: string;
+  accent_color: string;
+  bg_color: string;
+  is_active: boolean;
+  updated_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminCoverVariant {
+  variant_id: string;
+  label: string;
+  width: number;
+  height: number;
+  alt_text: string;
+  data_url: string;
+}
+
+export interface AdminCoverGenerateResponse {
+  template_key: string;
+  template_name: string;
+  target_kind: "job-cover" | "blog-cover";
+  validated_title: string;
+  resolved_prompt: string;
+  generation_mode: "editorial_vector_preset" | "gemini_ai_image";
+  ai_provider_configured: boolean;
+  variants: AdminCoverVariant[];
 }
