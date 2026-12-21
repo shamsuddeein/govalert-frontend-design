@@ -814,4 +814,15 @@ describe("database SQL migrations", () => {
     expect(second.reconciliation.addedColumns).toEqual([]);
     legacy.close();
   });
+
+  it("applies 0018 Phase 4 Gate 2 seo_config and cover_prompt_templates idempotently", async () => {
+    const db = createClient({ url: ":memory:" });
+    const first = await applySqlMigrations(db);
+    expect(first.filesApplied).toContain("0018_phase4_gate2_seo_sitemap_cover.sql");
+    expect(first.reconciliation.ensuredIndexes).toContain("idx_cover_prompt_templates_kind");
+
+    const second = await applySqlMigrations(db);
+    expect(second.reconciliation.addedColumns).toEqual([]);
+    db.close();
+  });
 });

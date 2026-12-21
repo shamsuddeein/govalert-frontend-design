@@ -83,6 +83,8 @@ export type AdminPermission =
   | "redirects:read"
   | "redirects:write"
   | "redirects:delete"
+  | "seo:read"
+  | "seo:write"
   | "cms:read"
   | "cms:write"
   | "jobs:read"
@@ -142,6 +144,8 @@ const ALL_PERMISSIONS: readonly AdminPermission[] = [
   "redirects:read",
   "redirects:write",
   "redirects:delete",
+  "seo:read",
+  "seo:write",
   "cms:read",
   "cms:write",
   "jobs:read",
@@ -199,6 +203,8 @@ const ROLE_PERMISSION_MATRIX: Record<AdminRole, ReadonlySet<AdminPermission>> = 
     "redirects:read",
     "redirects:write",
     "redirects:delete",
+    "seo:read",
+    "seo:write",
     "cms:read",
     "cms:write",
     "jobs:read",
@@ -233,6 +239,7 @@ const ROLE_PERMISSION_MATRIX: Record<AdminRole, ReadonlySet<AdminPermission>> = 
     "institutions:review",
     "settings:read",
     "redirects:read",
+    "seo:read",
     "cms:read",
     "notifications:read",
     "telegram_queue:read",
@@ -259,6 +266,7 @@ const ROLE_PERMISSION_MATRIX: Record<AdminRole, ReadonlySet<AdminPermission>> = 
     "institutions:review",
     "settings:read",
     "redirects:read",
+    "seo:read",
     "cms:read",
     "notifications:read",
     "telegram_queue:read",
@@ -281,6 +289,7 @@ const ROLE_PERMISSION_MATRIX: Record<AdminRole, ReadonlySet<AdminPermission>> = 
     "users:read",
     "settings:read",
     "redirects:read",
+    "seo:read",
     "cms:read",
     "jobs:read",
     "security:self",
@@ -399,6 +408,23 @@ export function resolveAdminRoutePermission(
     m === "POST"
   ) {
     return "backups:manage";
+  }
+
+  // Dynamic SEO, Sitemap, Robots/llms, IndexNow & Cover Templates (Phase 4 Gate 2)
+  if ((pathname === "/api/v1/admin/seo" || pathname === "/api/v1/admin/covers/templates") && m === "GET") {
+    return "seo:read";
+  }
+  if (
+    (pathname === "/api/v1/admin/seo" && m === "PATCH") ||
+    (pathname === "/api/v1/admin/seo/sitemap/regenerate" && m === "POST") ||
+    (pathname === "/api/v1/admin/seo/indexnow/submit" && m === "POST") ||
+    (pathname === "/api/v1/admin/covers/templates" && m === "POST") ||
+    (/^\/api\/v1\/admin\/covers\/templates\/\d+$/.test(pathname) && (m === "PATCH" || m === "DELETE"))
+  ) {
+    return "seo:write";
+  }
+  if ((pathname === "/api/v1/admin/covers/generate" || pathname === "/api/v1/admin/covers/save") && m === "POST") {
+    return "media:write";
   }
   if (pathname === "/api/v1/admin/system-health" && m === "GET") return "dashboard:read";
   if (pathname === "/api/v1/admin/content-audit" && m === "GET") return "dashboard:read";

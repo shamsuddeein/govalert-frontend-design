@@ -12,6 +12,7 @@ import { useEffect, useState, lazy, Suspense, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { Nav, Footer } from "../components/layout";
+import { fetchPublicSeoVerificationForSsr } from "../lib/ssr-data";
 
 const LazyToaster = lazy(() =>
   import("../components/ui/sonner").then((m) => ({ default: m.Toaster })),
@@ -141,17 +142,27 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
-  head: () => ({
-    // Only truly global tags live here. Per-page tags (title, description,
-    // robots, canonical, og:title/description/url/type/image and
-    // twitter:title/description/image) are rendered by each page's <SeoHead />,
-    // so keeping copies here produced duplicate tags in the served HTML.
-    meta: [
-      { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { name: "author", content: "RecruitmentAlert" },
-      { name: "google-site-verification", content: "kR7UcDpncxOJecVqCmw0GrzlmRq77nWrG8Nd_UsTjjk" },
-      ...(bingSiteVerification ? [{ name: "msvalidate.01", content: bingSiteVerification }] : []),
+  loader: async () => {
+    return fetchPublicSeoVerificationForSsr();
+  },
+  staleTime: 5 * 60_000,
+  head: ({ loaderData }) => {
+    const googleCode =
+      loaderData?.google !== undefined
+        ? loaderData.google
+        : "kR7UcDpncxOJecVqCmw0GrzlmRq77nWrG8Nd_UsTjjk";
+    const bingCode = loaderData?.bing || bingSiteVerification;
+    return {
+      // Only truly global tags live here. Per-page tags (title, description,
+      // robots, canonical, og:title/description/url/type/image and
+      // twitter:title/description/image) are rendered by each page's <SeoHead />,
+      // so keeping copies here produced duplicate tags in the served HTML.
+      meta: [
+        { charSet: "utf-8" },
+        { name: "viewport", content: "width=device-width, initial-scale=1" },
+        { name: "author", content: "RecruitmentAlert" },
+        ...(googleCode ? [{ name: "google-site-verification", content: googleCode }] : []),
+        ...(bingCode ? [{ name: "msvalidate.01", content: bingCode }] : []),
       { property: "og:site_name", content: "RecruitmentAlert" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:site", content: "@RecruitmentAlertNG" },
@@ -172,7 +183,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "icon", href: "/favicon-16.png", type: "image/png", sizes: "16x16" },
       { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
     ],
-  }),
+    };
+  },
   shellComponent: RootShell,
   component: RootComponent,
   notFoundComponent: NotFoundComponent,

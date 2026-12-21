@@ -47,6 +47,20 @@ import {
   recordBackupSnapshot,
   recordFirstPartyAnalyticsEvent,
 } from "./analytics-scorecard-backups";
+import { handleSitemapRequest } from "./sitemap";
+import {
+  SeoCoverError,
+  createCoverTemplate,
+  deleteCoverTemplate,
+  generateCoverVariants,
+  getPublicSeoVerification,
+  getSeoConfig,
+  listCoverTemplates,
+  saveGeneratedCoverToMedia,
+  submitIndexNowUrls,
+  updateCoverTemplate,
+  updateSeoConfig,
+} from "./seo-cover-service";
 import {
   ADMIN_ACCESS_COOKIE,
   ADMIN_ACCESS_TTL_SECONDS,
@@ -2974,6 +2988,246 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       return jsonResponse(result, result.ok ? 200 : 422);
     } catch (err: any) {
       if (err instanceof ScorecardBackupError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+
+  // Dynamic SEO, Sitemap, Robots/llms, IndexNow & Cover Prompt Templates (Phase 4 Gate 2)
+  if (pathname === "/api/v1/admin/seo" && method === "GET") {
+    try {
+      await ensurePhase4Schema();
+      const config = await getSeoConfig(client);
+      return jsonResponse({ config });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+  if (pathname === "/api/v1/admin/seo" && method === "PATCH") {
+    const staffAuth = currentStaffAuth;
+    if (!staffAuth) return jsonResponse({ detail: "Authentication required" }, 401);
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    try {
+      await ensurePhase4Schema();
+      const { before, after } = await updateSeoConfig(client, body, staffAuth.username);
+      await recordAdminAudit(
+        "SEO_CONFIG_UPDATED",
+        `updated_by=${staffAuth.username} indexnow=${after.indexnow_enabled}`,
+        staffAuth.username,
+        clientIp(request),
+        {
+          entityType: "seo_config",
+          entityId: "1",
+          before: before as unknown as Record<string, unknown>,
+          after: after as unknown as Record<string, unknown>,
+        },
+      );
+      return jsonResponse({ ok: true, config: after });
+    } catch (err: any) {
+      if (err instanceof SeoCoverError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+  if (pathname === "/api/v1/admin/seo/sitemap/regenerate" && method === "POST") {
+    const staffAuth = currentStaffAuth;
+    if (!staffAuth) return jsonResponse({ detail: "Authentication required" }, 401);
+    try {
+      await ensurePhase4Schema();
+      const resp = await handleSitemapRequest({ recordStats: true });
+      const xmlText = await resp.text();
+      const config = await getSeoConfig(client);
+      await recordAdminAudit(
+        "SEO_SITEMAP_REGENERATED",
+        `urls=${config.last_sitemap_url_count}`,
+        staffAuth.username,
+        clientIp(request),
+        {
+          entityType: "sitemap",
+          entityId: "1",
+          after: {
+            url_count: config.last_sitemap_url_count,
+            generated_at: config.last_sitemap_generated_at,
+          },
+        },
+      );
+      return jsonResponse({
+        ok: true,
+        url_count: config.last_sitemap_url_count,
+        generated_at: config.last_sitemap_generated_at,
+        preview_bytes: Buffer.byteLength(xmlText, "utf8"),
+      });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+  if (pathname === "/api/v1/admin/seo/indexnow/submit" && method === "POST") {
+    const staffAuth = currentStaffAuth;
+    if (!staffAuth) return jsonResponse({ detail: "Authentication required" }, 401);
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    try {
+      await ensurePhase4Schema();
+      const result = await submitIndexNowUrls(client, { urls: body.urls });
+      await recordAdminAudit(
+        "SEO_INDEXNOW_SUBMITTED",
+        `count=${result.submitted_count} status=${result.status_label}`,
+        staffAuth.username,
+        clientIp(request),
+        { entityType: "indexnow", entityId: "1", after: result },
+      );
+      return jsonResponse(result);
+    } catch (err: any) {
+      if (err instanceof SeoCoverError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+  if (pathname === "/api/v1/admin/covers/templates" && method === "GET") {
+    try {
+      await ensurePhase4Schema();
+      const templates = await listCoverTemplates(client);
+      return jsonResponse({ templates });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+  if (pathname === "/api/v1/admin/covers/templates" && method === "POST") {
+    const staffAuth = currentStaffAuth;
+    if (!staffAuth) return jsonResponse({ detail: "Authentication required" }, 401);
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    try {
+      await ensurePhase4Schema();
+      const template = await createCoverTemplate(client, body, staffAuth.username);
+      await recordAdminAudit(
+        "COVER_TEMPLATE_CREATED",
+        `key=${template.template_key}`,
+        staffAuth.username,
+        clientIp(request),
+        {
+          entityType: "cover_prompt_template",
+          entityId: String(template.id),
+          after: template as unknown as Record<string, unknown>,
+        },
+      );
+      return jsonResponse({ ok: true, template }, 201);
+    } catch (err: any) {
+      if (err instanceof SeoCoverError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+  if (/^\/api\/v1\/admin\/covers\/templates\/\d+$/.test(pathname) && method === "PATCH") {
+    const staffAuth = currentStaffAuth;
+    if (!staffAuth) return jsonResponse({ detail: "Authentication required" }, 401);
+    const id = Number(pathname.split("/").pop());
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    try {
+      await ensurePhase4Schema();
+      const { before, after } = await updateCoverTemplate(client, id, body, staffAuth.username);
+      await recordAdminAudit(
+        "COVER_TEMPLATE_UPDATED",
+        `key=${after.template_key}`,
+        staffAuth.username,
+        clientIp(request),
+        {
+          entityType: "cover_prompt_template",
+          entityId: String(id),
+          before: before as unknown as Record<string, unknown>,
+          after: after as unknown as Record<string, unknown>,
+        },
+      );
+      return jsonResponse({ ok: true, template: after });
+    } catch (err: any) {
+      if (err instanceof SeoCoverError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+  if (/^\/api\/v1\/admin\/covers\/templates\/\d+$/.test(pathname) && method === "DELETE") {
+    const staffAuth = currentStaffAuth;
+    if (!staffAuth) return jsonResponse({ detail: "Authentication required" }, 401);
+    const id = Number(pathname.split("/").pop());
+    try {
+      await ensurePhase4Schema();
+      const removed = await deleteCoverTemplate(client, id);
+      await recordAdminAudit(
+        "COVER_TEMPLATE_DELETED",
+        `key=${removed.template_key}`,
+        staffAuth.username,
+        clientIp(request),
+        {
+          entityType: "cover_prompt_template",
+          entityId: String(id),
+          before: removed as unknown as Record<string, unknown>,
+        },
+      );
+      return jsonResponse({ ok: true, deleted_id: id });
+    } catch (err: any) {
+      if (err instanceof SeoCoverError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+  if (pathname === "/api/v1/admin/covers/generate" && method === "POST") {
+    try {
+      await ensurePhase4Schema();
+      const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+      const result = await generateCoverVariants(client, {
+        templateKey: body.template_key,
+        targetKind: body.target_kind,
+        employerName: body.employer_name,
+        headlineText: body.headline_text,
+        year: body.year,
+        mode: body.mode,
+      });
+      return jsonResponse(result);
+    } catch (err: any) {
+      if (err instanceof SeoCoverError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+  if (pathname === "/api/v1/admin/covers/save" && method === "POST") {
+    const staffAuth = currentStaffAuth;
+    if (!staffAuth) return jsonResponse({ detail: "Authentication required" }, 401);
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    try {
+      await ensurePhase4Schema();
+      const saved = await saveGeneratedCoverToMedia(client, mediaStorage, {
+        targetKind: body.target_kind,
+        ownerKey: body.owner_key,
+        templateKey: body.template_key,
+        altText: body.alt_text,
+        dataUrl: body.data_url,
+        actor: staffAuth.username,
+      });
+      await recordAdminAudit(
+        "COVER_VARIANT_SAVED",
+        `kind=${saved.asset.kind} key=${saved.asset.ownerKey} url=${saved.url}`,
+        staffAuth.username,
+        clientIp(request),
+        {
+          entityType: "media_asset",
+          entityId: String(saved.asset.id),
+          after: {
+            id: saved.asset.id,
+            kind: saved.asset.kind,
+            ownerKey: saved.asset.ownerKey,
+            url: saved.url,
+            verificationStatus: saved.asset.verificationStatus,
+          },
+        },
+      );
+      return jsonResponse({ ok: true, asset: saved.asset, url: saved.url }, 201);
+    } catch (err: any) {
+      if (err instanceof SeoCoverError) {
         return jsonResponse({ error: err.message, code: err.code }, err.status);
       }
       return serverError(err);
@@ -10915,8 +11169,6 @@ if (
         entityType: "agency_status_hub",
         entityId: id,
         action: "UPDATED",
-        actor,
-        beforeSnapshot: beforeSnap,
         afterSnapshot: afterSnap,
       }).catch(() => {});
       await recordAdminAudit("STATUS_HUB_UPDATED", `status_hub:${id} slug:${nextSlug}`, actor, ip, {
@@ -12343,10 +12595,20 @@ if (
       } catch {
         // Fallback to code default site_chrome if cms_pages table does not exist yet
       }
+      let seoVerification = {
+        google: "kR7UcDpncxOJecVqCmw0GrzlmRq77nWrG8Nd_UsTjjk",
+        bing: "",
+      };
+      try {
+        seoVerification = await getPublicSeoVerification(client);
+      } catch {
+        // Fallback default verification codes
+      }
       return jsonResponse(
         {
           ...cfg,
           site_chrome: siteChromeContent,
+          seo_verification: seoVerification,
         },
         200,
         {

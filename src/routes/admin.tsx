@@ -21,6 +21,7 @@ import {
   Image as ImageIcon,
   Layers,
   Send,
+  Globe,
 } from "lucide-react";
 import {
   adminApi,
@@ -225,6 +226,12 @@ function AdminLayout() {
       to: "/admin/redirects",
       icon: ArrowRightLeft,
       permission: "redirects:read",
+    },
+    {
+      label: "SEO & Covers",
+      to: "/admin/seo",
+      icon: Globe,
+      permission: "seo:read",
     },
     {
       label: "Audit Logs",

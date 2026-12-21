@@ -949,3 +949,47 @@ export const backupSnapshots = sqliteTable(
   (t) => [index("idx_backup_snapshots_created").on(t.createdAt, t.id)],
 );
 
+export const seoConfig = sqliteTable("seo_config", {
+  id: integer("id").primaryKey(),
+  robotsTxt: text("robots_txt").notNull(),
+  llmsTxt: text("llms_txt").notNull(),
+  sitemapIncludeJobs: integer("sitemap_include_jobs", { mode: "boolean" }).notNull().default(true),
+  sitemapIncludeAgencies: integer("sitemap_include_agencies", { mode: "boolean" }).notNull().default(true),
+  sitemapIncludeBlog: integer("sitemap_include_blog", { mode: "boolean" }).notNull().default(true),
+  sitemapIncludeStateHubs: integer("sitemap_include_state_hubs", { mode: "boolean" }).notNull().default(true),
+  sitemapExcludedPathsJson: text("sitemap_excluded_paths_json").notNull().default("[]"),
+  sitemapPrioritiesJson: text("sitemap_priorities_json").notNull().default('{"home":"1.0","jobs":"0.9","agencies":"0.8","blog":"0.85","state_hubs":"0.8","static":"0.6"}'),
+  sitemapChangefreqsJson: text("sitemap_changefreqs_json").notNull().default('{"home":"daily","jobs":"daily","agencies":"weekly","blog":"weekly","state_hubs":"daily","static":"monthly"}'),
+  lastSitemapGeneratedAt: text("last_sitemap_generated_at"),
+  lastSitemapUrlCount: integer("last_sitemap_url_count").notNull().default(0),
+  indexnowEnabled: integer("indexnow_enabled", { mode: "boolean" }).notNull().default(false),
+  indexnowHost: text("indexnow_host").notNull().default("www.recruitmentalert.com.ng"),
+  indexnowLastSubmittedAt: text("indexnow_last_submitted_at"),
+  indexnowLastStatus: text("indexnow_last_status"),
+  indexnowLastUrlCount: integer("indexnow_last_url_count").notNull().default(0),
+  googleVerificationCode: text("google_verification_code").notNull().default("kR7UcDpncxOJecVqCmw0GrzlmRq77nWrG8Nd_UsTjjk"),
+  bingVerificationCode: text("bing_verification_code").notNull().default(""),
+  updatedBy: text("updated_by").notNull().default("System"),
+  updatedAt: text("updated_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+});
+
+export const coverPromptTemplates = sqliteTable(
+  "cover_prompt_templates",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    templateKey: text("template_key").notNull().unique(),
+    name: text("name").notNull(),
+    targetKind: text("target_kind").notNull(),
+    stylePreset: text("style_preset").notNull().default("clean-flat-editorial"),
+    promptTemplate: text("prompt_template").notNull(),
+    titleTemplate: text("title_template").notNull().default("{{agency_name}} Recruitment {{year}}"),
+    accentColor: text("accent_color").notNull().default("#0a5c38"),
+    bgColor: text("bg_color").notNull().default("#f8f9fa"),
+    isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+    updatedBy: text("updated_by").notNull().default("System"),
+    createdAt: text("created_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+    updatedAt: text("updated_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (t) => [index("idx_cover_prompt_templates_kind").on(t.targetKind, t.isActive, t.templateKey)],
+);
+

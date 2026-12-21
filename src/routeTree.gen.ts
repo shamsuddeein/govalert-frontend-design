@@ -46,6 +46,7 @@ import { Route as AdminNotificationsRouteImport } from './routes/admin.notificat
 import { Route as AdminOperationsRouteImport } from './routes/admin.operations'
 import { Route as AdminRedirectsRouteImport } from './routes/admin.redirects'
 import { Route as AdminSecurityRouteImport } from './routes/admin.security'
+import { Route as AdminSeoRouteImport } from './routes/admin.seo'
 import { Route as AdminSettingsRouteImport } from './routes/admin.settings'
 import { Route as AdminSignInRouteImport } from './routes/admin.sign-in'
 import { Route as AdminUsersRouteImport } from './routes/admin.users'
@@ -245,6 +246,11 @@ const AdminSecurityRoute = AdminSecurityRouteImport.update({
   path: '/security',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminSeoRoute = AdminSeoRouteImport.update({
+  id: '/seo',
+  path: '/seo',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminSettingsRoute = AdminSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -348,6 +354,7 @@ export interface FileRoutesByFullPath {
   '/admin/operations': typeof AdminOperationsRoute
   '/admin/redirects': typeof AdminRedirectsRoute
   '/admin/security': typeof AdminSecurityRoute
+  '/admin/seo': typeof AdminSeoRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/sign-in': typeof AdminSignInRoute
   '/admin/users': typeof AdminUsersRoute
@@ -397,6 +404,7 @@ export interface FileRoutesByTo {
   '/admin/operations': typeof AdminOperationsRoute
   '/admin/redirects': typeof AdminRedirectsRoute
   '/admin/security': typeof AdminSecurityRoute
+  '/admin/seo': typeof AdminSeoRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/sign-in': typeof AdminSignInRoute
   '/admin/users': typeof AdminUsersRoute
@@ -450,6 +458,7 @@ export interface FileRoutesById {
   '/admin/operations': typeof AdminOperationsRoute
   '/admin/redirects': typeof AdminRedirectsRoute
   '/admin/security': typeof AdminSecurityRoute
+  '/admin/seo': typeof AdminSeoRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/sign-in': typeof AdminSignInRoute
   '/admin/users': typeof AdminUsersRoute
@@ -504,6 +513,7 @@ export interface FileRouteTypes {
     | '/admin/operations'
     | '/admin/redirects'
     | '/admin/security'
+    | '/admin/seo'
     | '/admin/settings'
     | '/admin/sign-in'
     | '/admin/users'
@@ -553,6 +563,7 @@ export interface FileRouteTypes {
     | '/admin/operations'
     | '/admin/redirects'
     | '/admin/security'
+    | '/admin/seo'
     | '/admin/settings'
     | '/admin/sign-in'
     | '/admin/users'
@@ -605,6 +616,7 @@ export interface FileRouteTypes {
     | '/admin/operations'
     | '/admin/redirects'
     | '/admin/security'
+    | '/admin/seo'
     | '/admin/settings'
     | '/admin/sign-in'
     | '/admin/users'
@@ -912,6 +924,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminSecurityRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/seo': {
+      id: '/admin/seo'
+      path: '/seo'
+      fullPath: '/admin/seo'
+      preLoaderRoute: typeof AdminSeoRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/settings': {
       id: '/admin/settings'
       path: '/settings'
@@ -1022,6 +1041,7 @@ interface AdminRouteChildren {
   AdminOperationsRoute: typeof AdminOperationsRoute
   AdminRedirectsRoute: typeof AdminRedirectsRoute
   AdminSecurityRoute: typeof AdminSecurityRoute
+  AdminSeoRoute: typeof AdminSeoRoute
   AdminSettingsRoute: typeof AdminSettingsRoute
   AdminSignInRoute: typeof AdminSignInRoute
   AdminUsersRoute: typeof AdminUsersRoute
@@ -1044,6 +1064,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminOperationsRoute: AdminOperationsRoute,
   AdminRedirectsRoute: AdminRedirectsRoute,
   AdminSecurityRoute: AdminSecurityRoute,
+  AdminSeoRoute: AdminSeoRoute,
   AdminSettingsRoute: AdminSettingsRoute,
   AdminSignInRoute: AdminSignInRoute,
   AdminUsersRoute: AdminUsersRoute,
