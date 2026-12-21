@@ -80,5 +80,26 @@ export const DEFAULT_HOME_PAGE: CmsPageRecord<CmsHomeContent> = {
     freeNoticeGuideLabel: "Why government jobs are free",
     freeNoticeGuideSlug: "why-legitimate-nigerian-government-jobs-never-ask-for-payment",
     freeNoticeReportLabel: "Report a fake portal",
+    introTitle: "How RecruitmentAlert checks every advert",
+    introBody:
+      "Every notice published here is checked against the employer's official domain, real advert date and stated deadline in Nigerian time (Africa/Lagos). We write out who can apply, the open roles and how to apply plainly, then place the official application link at the end of the page.",
+    homeFaqs: [
+      {
+        q: "Are jobs listed on RecruitmentAlert real and free to apply for?",
+        a: "We verify each advert directly on the employer's official domain or announcement before listing it. Nigerian government recruitment is always free; for private or international employers, we state what the advert itself confirms.",
+      },
+      {
+        q: "How do I apply for a job listed here?",
+        a: "Open the job notice, read the requirements and application steps, then use the official link or submission address at the bottom of the page. RecruitmentAlert never collects applications or fees on behalf of employers.",
+      },
+      {
+        q: "How are closing dates and deadlines calculated?",
+        a: "Closing dates come from the employer's advert in Nigerian time (Africa/Lagos), never from the day we share the link. When an advert does not give a firm calendar date, we state that clearly.",
+      },
+      {
+        q: "Where can I browse jobs closing soon or by state?",
+        a: "Check our Closing Soon page for live deadlines ordered earliest first, or visit Jobs by State to see states with active openings alongside federal and nationwide roles.",
+      },
+    ],
   },
 };

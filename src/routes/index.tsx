@@ -301,15 +301,25 @@ function ClosingSoon({
   return (
     <section className="py-8 sm:py-10 bg-background font-sans border-t border-border">
       <div className="mx-auto max-w-[1184px] px-4 sm:px-6">
-        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
-          {cms.closingSoonEyebrow || "Deadlines"}
-        </p>
-        <h2 className="mt-1 text-[28px] sm:text-[32px] font-bold tracking-tight text-foreground">
-          {cms.closingSoonTitle || "Closing soon"}
-        </h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {cms.closingSoonSubtitle || "Sorted by closing date. The one closing first is on top."}
-        </p>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+              {cms.closingSoonEyebrow || "Deadlines"}
+            </p>
+            <h2 className="mt-1 text-[28px] sm:text-[32px] font-bold tracking-tight text-foreground">
+              {cms.closingSoonTitle || "Closing soon"}
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {cms.closingSoonSubtitle || "Sorted by closing date. The one closing first is on top."}
+            </p>
+          </div>
+          <Link
+            to="/closing-soon"
+            className="inline-flex min-h-[44px] items-center py-1 text-sm font-semibold text-primary hover:underline underline-offset-4 shrink-0"
+          >
+            All closing soon <span aria-hidden="true" className="ml-1">›</span>
+          </Link>
+        </div>
         <div className="mt-6 flex flex-col divide-y divide-border border-t border-b border-border">
           {soon.map((job) => (
             <Link
@@ -593,6 +603,74 @@ function EmailCapture({ cms }: { cms: CmsHomeContent }) {
   );
 }
 
+function HomeIntroAndFaq({
+  cms,
+  faqs,
+}: {
+  cms: CmsHomeContent;
+  faqs: Array<{ q: string; a: string }>;
+}) {
+  const introTitle =
+    cms.introTitle ||
+    DEFAULT_HOME_PAGE.content.introTitle ||
+    "How RecruitmentAlert checks every advert";
+  const introBody =
+    cms.introBody ||
+    DEFAULT_HOME_PAGE.content.introBody ||
+    "";
+  return (
+    <section
+      aria-labelledby="home-intro-heading"
+      className="py-8 sm:py-10 bg-background font-sans border-t border-border"
+    >
+      <div className="mx-auto max-w-[1184px] px-4 sm:px-6 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+            About this directory
+          </p>
+          <h2
+            id="home-intro-heading"
+            className="mt-1 text-[22px] sm:text-[26px] font-bold tracking-tight text-foreground"
+          >
+            {introTitle}
+          </h2>
+          <p className="mt-3 text-sm sm:text-[15px] leading-relaxed text-muted-foreground">
+            {introBody}
+          </p>
+          <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1">
+            <Link
+              to="/closing-soon"
+              className="inline-flex min-h-[44px] items-center text-sm font-semibold text-primary hover:underline underline-offset-4"
+            >
+              Jobs closing soon <span aria-hidden="true" className="ml-1">›</span>
+            </Link>
+            <Link
+              to="/jobs-by-state"
+              className="inline-flex min-h-[44px] items-center text-sm font-semibold text-primary hover:underline underline-offset-4"
+            >
+              Jobs by state <span aria-hidden="true" className="ml-1">›</span>
+            </Link>
+            <Link
+              to="/faq"
+              className="inline-flex min-h-[44px] items-center text-sm font-semibold text-muted-foreground hover:text-foreground hover:underline underline-offset-4"
+            >
+              Full FAQ <span aria-hidden="true" className="ml-1">›</span>
+            </Link>
+          </div>
+        </div>
+        <div className="divide-y divide-border border-t border-b border-border">
+          {faqs.map((item) => (
+            <div key={item.q} className="py-4">
+              <h3 className="text-[15px] font-bold text-foreground">{item.q}</h3>
+              <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{item.a}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function FreeNotice({ cms }: { cms: CmsHomeContent }) {
   const guideSlug =
     cms.freeNoticeGuideSlug || "why-legitimate-nigerian-government-jobs-never-ask-for-payment";
@@ -717,6 +795,24 @@ export function Index() {
     },
   };
 
+  const homeFaqs =
+    Array.isArray(homeCms.homeFaqs) && homeCms.homeFaqs.length > 0
+      ? homeCms.homeFaqs
+      : (DEFAULT_HOME_PAGE.content.homeFaqs ?? []);
+
+  const faqSchema = {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: homeFaqs.map((item) => ({
+      "@type": "Question",
+      name: item.q,
+      acceptedAnswer: {
+        "@type": "Answer",
+        text: item.a,
+      },
+    })),
+  };
+
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25">
       <SeoHead
@@ -726,7 +822,7 @@ export function Index() {
           "Latest Nigerian government, university and healthcare recruitment with real closing dates. Read each advert, then apply only on the employer official page."
         }
         canonicalUrl="/"
-        jsonLd={[organizationSchema, websiteSchema]}
+        jsonLd={[organizationSchema, websiteSchema, faqSchema]}
       />
       <Nav />
       <main id="main-content" tabIndex={-1} className="outline-none">
@@ -747,6 +843,7 @@ export function Index() {
         />
         <GuidesSection guides={guides} cms={homeCms} />
         <EmailCapture cms={homeCms} />
+        <HomeIntroAndFaq cms={homeCms} faqs={homeFaqs} />
         <FreeNotice cms={homeCms} />
       </main>
       <Footer />

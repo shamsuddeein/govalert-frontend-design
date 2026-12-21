@@ -7,6 +7,8 @@ export interface SeoHeadProps {
   canonicalUrl?: string;
   ogType?: string;
   ogImage?: string;
+  publishedTime?: string;
+  modifiedTime?: string;
   preloadImage?: string;
   jsonLd?: Record<string, any> | Array<Record<string, any>>;
   noindex?: boolean;
@@ -74,6 +76,8 @@ export function SeoHead({
   canonicalUrl,
   ogType = "website",
   ogImage = DEFAULT_OG_IMAGE,
+  publishedTime,
+  modifiedTime,
   preloadImage,
   jsonLd,
   noindex = false,
@@ -105,6 +109,12 @@ export function SeoHead({
       <meta property="og:description" content={cleanDescription} />
       <meta property="og:url" content={fullCanonical} />
       <meta property="og:type" content={ogType} />
+      {ogType === "article" && publishedTime ? (
+        <meta property="article:published_time" content={publishedTime} />
+      ) : null}
+      {ogType === "article" && modifiedTime ? (
+        <meta property="article:modified_time" content={modifiedTime} />
+      ) : null}
       <meta property="og:image" content={resolvedOgImage} />
       {resolvedOgImage === DEFAULT_OG_IMAGE && (
         <>
