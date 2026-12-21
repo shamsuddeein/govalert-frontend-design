@@ -1493,6 +1493,7 @@ export async function runPageAuditFixesBackfill(
 }
 
 export const BACKFILL_V10_GSC_LINK_MARKER = "admin-system-v10-gsc-link-2026-12-21";
+export const BACKFILL_V11_NYSC_NAME_NOT_FOUND_MARKER = "admin-system-v11-nysc-name-not-found-2026-12-21";
 export async function runGscLinkFixBackfill(dbClient: Pick<Client, "execute"> = client) {
   const res = await dbClient.execute({
     sql: `UPDATE blog_posts SET content = REPLACE(content, '(/jobs/0037-GA)', '(/jobs/fuhso-otukpo-recruitment-2026-0037-ga)'), body = REPLACE(body, '(/jobs/0037-GA)', '(/jobs/fuhso-otukpo-recruitment-2026-0037-ga)'), updated_at = ?
@@ -1638,13 +1639,29 @@ export function ensureContentMigrated(_origin?: string): Promise<{ migrated: boo
         v10Ran = true;
       }
 
+      const v11Done = await client.execute({
+        sql: "SELECT name FROM content_migrations WHERE name = ? LIMIT 1",
+        args: [BACKFILL_V11_NYSC_NAME_NOT_FOUND_MARKER],
+      }).catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
+      let v11Ran = false;
+      if (v11Done.rows.length === 0) {
+        // Insert-missing-only: NYSC name-not-found guide added to
+        // static blog data after the v2 backfill already applied.
+        const v11Counts = await runCoversAndBlogsBackfill();
+        await client.execute({
+          sql: "INSERT INTO content_migrations (name, detail, applied_at) VALUES (?, ?, ?) ON CONFLICT(name) DO NOTHING",
+          args: [BACKFILL_V11_NYSC_NAME_NOT_FOUND_MARKER, JSON.stringify(v11Counts), nowIso()],
+        });
+        v11Ran = true;
+      }
+
       if (migrated || v2Ran || !(await mediaStorage.isReconciled())) {
         await mediaStorage.reconcileUsages();
       }
       if (migrated) {
         await redirectManager.ensureLegacySeeded("system:content-migration").catch(() => undefined);
       }
-      return { migrated: migrated || v2Ran || v3Ran || v4Ran || v5Ran || v6Ran || v8Ran || v9Ran || v10Ran, detail };
+      return { migrated: migrated || v2Ran || v3Ran || v4Ran || v5Ran || v6Ran || v8Ran || v9Ran || v10Ran || v11Ran, detail };
     })().catch((err) => {
       // Never let a migration failure take the site down; the legacy
       // code fallbacks keep serving, and the next request retries.
