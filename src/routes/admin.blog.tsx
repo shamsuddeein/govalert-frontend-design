@@ -14,8 +14,13 @@ import {
   ExternalLink,
   Link2,
   Send,
+  CalendarClock,
+  Monitor,
+  Smartphone,
 } from "lucide-react";
 import { adminApi, AdminBlogPostRecord } from "../lib/adminApi";
+import { api } from "../lib/api";
+import { jobSlug } from "../lib/jobSlug";
 import { parseDateValue, safeFormatDateTime } from "../lib/formatDate";
 import { AccessibleModal } from "../components/AccessibleModal";
 import { ConfirmDialog } from "../components/admin/ConfirmDialog";
@@ -76,6 +81,32 @@ function AdminBlogManagementComponent() {
   >([]);
   const [dedupeConfirmOpen, setDedupeConfirmOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [previewMode, setPreviewMode] = useState<"write" | "desktop" | "mobile">("write");
+  const [internalLinks, setInternalLinks] = useState<Array<{ label: string; path: string }>>([]);
+  const [selectedInternalLink, setSelectedInternalLink] = useState("");
+  const [schedulePost, setSchedulePost] = useState<AdminBlogPostRecord | null>(null);
+  const [scheduleDateTime, setScheduleDateTime] = useState("");
+  const [schedulingBusy, setSchedulingBusy] = useState(false);
+
+  const loadInternalLinks = async () => {
+    if (internalLinks.length > 0) return;
+    try {
+      const [jobsRes, agenciesRes] = await Promise.all([
+        api.getJobs({ page_size: 40 }).catch(() => null),
+        api.getAgencies().catch(() => null),
+      ]);
+      const items: Array<{ label: string; path: string }> = [];
+      for (const j of jobsRes?.results || []) {
+        items.push({ label: `Job: ${j.title}`, path: `/jobs/${jobSlug(j.title, j.ref)}` });
+      }
+      for (const a of agenciesRes?.results || []) {
+        items.push({ label: `Agency: ${a.name} (${a.acronym})`, path: `/agencies/${a.slug}` });
+      }
+      setInternalLinks(items);
+    } catch {
+      // Non-fatal
+    }
+  };
 
   const loadLibraryCovers = async () => {
     setLoadingCovers(true);
@@ -132,7 +163,10 @@ function AdminBlogManagementComponent() {
     setFormCoverImage("");
     setCoverDirty(false);
     setFormCreateRedirect(true);
+    setPreviewMode("write");
+    setSelectedInternalLink("");
     void loadLibraryCovers();
+    void loadInternalLinks();
     setIsModalOpen(true);
   };
 
@@ -152,7 +186,10 @@ function AdminBlogManagementComponent() {
     setFormCoverImage(post.cover_image || "");
     setCoverDirty(false);
     setFormCreateRedirect(true);
+    setPreviewMode("write");
+    setSelectedInternalLink("");
     void loadLibraryCovers();
+    void loadInternalLinks();
     setIsModalOpen(true);
   };
 
@@ -382,12 +419,21 @@ function AdminBlogManagementComponent() {
                         <>
                           <Eye className="size-3" /> Published
                         </>
+                      ) : post.workflow_status === "scheduled" ? (
+                        <>
+                          <CalendarClock className="size-3" /> Scheduled
+                        </>
                       ) : (
                         <>
-                          <EyeOff className="size-3" /> {post.workflow_status === "in_review" ? "In Review" : "Draft"}
+                          <EyeOff className="size-3" /> {post.workflow_status === "in_review" ? "In Review" : post.workflow_status === "approved" ? "Approved" : post.workflow_status === "archived" ? "Archived" : "Draft"}
                         </>
                       )}
                     </button>
+                    {!post.is_published && post.scheduled_publish_at ? (
+                      <div className="mt-1 text-[10px] font-mono text-muted-foreground">
+                        {safeFormatDateTime(post.scheduled_publish_at, post.scheduled_publish_at)}
+                      </div>
+                    ) : null}
                   </td>
                   <td className="p-3.5 font-mono text-muted-foreground">
                     {safeFormatDateTime(post.created_at, "Recent")}
@@ -416,6 +462,22 @@ function AdminBlogManagementComponent() {
                         <Send className="size-4" />
                       </button>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSchedulePost(post);
+                        setScheduleDateTime(
+                          post.scheduled_publish_at
+                            ? String(post.scheduled_publish_at).slice(0, 16)
+                            : "",
+                        );
+                      }}
+                      className="p-1.5 hover:bg-muted rounded text-foreground transition-colors cursor-pointer"
+                      title="Schedule publication"
+                      aria-label={`Schedule publication for ${post.title}`}
+                    >
+                      <CalendarClock className="size-4" />
+                    </button>
                     <button
                       type="button"
                       onClick={() => setPreviewPost(post)}
@@ -595,17 +657,101 @@ function AdminBlogManagementComponent() {
                 </div>
               )}
 
-              <div className="space-y-1">
-                <label htmlFor="blog-content" className="font-semibold text-foreground uppercase tracking-wider font-mono">Article Content (Markdown supported)</label>
-                <textarea
-                  id="blog-content"
-                  rows={10}
-                  value={formContent}
-                  onChange={(e) => setFormContent(e.target.value)}
-                  placeholder="Write your article in Markdown..."
-                  className="w-full p-2.5 bg-background border border-border rounded-[6px] text-xs font-mono text-foreground focus:outline-none focus:border-primary"
-                  required
-                />
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label htmlFor="blog-content" className="font-semibold text-foreground uppercase tracking-wider font-mono">
+                    Article Content (Markdown supported)
+                  </label>
+                  <div className="inline-flex rounded-[6px] border border-border bg-muted/40 p-0.5 text-[11px] font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewMode("write")}
+                      className={`px-2.5 py-1 rounded cursor-pointer ${previewMode === "write" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground"}`}
+                    >
+                      Write
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewMode("desktop")}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded cursor-pointer ${previewMode === "desktop" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground"}`}
+                    >
+                      <Monitor className="size-3" /> Desktop Preview
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewMode("mobile")}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded cursor-pointer ${previewMode === "mobile" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground"}`}
+                    >
+                      <Smartphone className="size-3" /> Mobile 375px
+                    </button>
+                  </div>
+                </div>
+
+                {previewMode === "write" ? (
+                  <>
+                    {internalLinks.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-2 rounded-[6px] border border-border bg-muted/20 p-2">
+                        <label htmlFor="blog-internal-link-picker" className="text-[11px] font-semibold text-muted-foreground">
+                          Internal Job / Agency Link Picker:
+                        </label>
+                        <select
+                          id="blog-internal-link-picker"
+                          value={selectedInternalLink}
+                          onChange={(e) => setSelectedInternalLink(e.target.value)}
+                          className="flex-1 min-w-[200px] p-1.5 bg-background border border-border rounded text-xs text-foreground"
+                        >
+                          <option value="">Select job or agency page to insert...</option>
+                          {internalLinks.map((item) => (
+                            <option key={item.path} value={`${item.label}|||${item.path}`}>
+                              {item.label} ({item.path})
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          disabled={!selectedInternalLink}
+                          onClick={() => {
+                            if (!selectedInternalLink) return;
+                            const [rawLabel, path] = selectedInternalLink.split("|||");
+                            const cleanLabel = rawLabel.replace(/^(Job|Agency):\s*/i, "").trim();
+                            setFormContent((prev) => `${prev ? `${prev.trimEnd()}\n\n` : ""}[${cleanLabel}](${path})`);
+                            setSelectedInternalLink("");
+                          }}
+                          className="px-2.5 py-1.5 rounded border border-border bg-background text-xs font-semibold text-primary hover:bg-muted disabled:opacity-40 cursor-pointer"
+                        >
+                          Insert Link
+                        </button>
+                      </div>
+                    )}
+                    <textarea
+                      id="blog-content"
+                      rows={10}
+                      value={formContent}
+                      onChange={(e) => setFormContent(e.target.value)}
+                      placeholder="Write your article in Markdown..."
+                      className="w-full p-2.5 bg-background border border-border rounded-[6px] text-xs font-mono text-foreground focus:outline-none focus:border-primary"
+                      required
+                    />
+                  </>
+                ) : (
+                  <div
+                    className={`rounded-[10px] border border-border bg-background p-4 mx-auto overflow-y-auto max-h-[340px] space-y-3 ${
+                      previewMode === "mobile" ? "max-w-[375px] shadow-md" : "w-full"
+                    }`}
+                  >
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-primary">
+                      {formCategory || "Recruitment Guides"} · {previewMode === "mobile" ? "375px Mobile Preview" : "Desktop Preview"}
+                    </p>
+                    <h3 className="text-lg font-bold text-foreground leading-snug">
+                      {formTitle || "Untitled Article"}
+                    </h3>
+                    {formExcerpt ? <p className="text-xs text-muted-foreground">{formExcerpt}</p> : null}
+                    <div className="border-t border-border pt-3 whitespace-pre-wrap text-xs leading-relaxed text-foreground font-sans">
+                      {formContent || "Nothing written yet."}
+                    </div>
+                  </div>
+                )}
+
                 {[formTitle, formExcerpt, formMetaDescription, formContent, formCategory].some((v) => v.includes("\u2014")) ? (
                   <p className="text-[11px] text-destructive font-medium">
                     Remove em dashes (—) before publishing. Editorial rules forbid em dashes in public articles.
@@ -773,6 +919,84 @@ function AdminBlogManagementComponent() {
           entityLabel={previewPost.title}
           onClose={() => setPreviewPost(null)}
         />
+      )}
+
+      {schedulePost && (
+        <AccessibleModal
+          isOpen={Boolean(schedulePost)}
+          onClose={() => setSchedulePost(null)}
+          title={`Schedule Blog Publish — ${schedulePost.title}`}
+        >
+          <div className="space-y-4 text-xs">
+            <p className="text-muted-foreground">
+              Scheduled blog posts must pass em-dash, cover, and independent reviewer gates. The background worker publishes due articles without overwriting editorial history.
+            </p>
+            <div className="space-y-1">
+              <label htmlFor="blog-schedule-dt" className="font-semibold text-foreground block">
+                Publish Date &amp; Time (Local Browser Time)
+              </label>
+              <input
+                id="blog-schedule-dt"
+                type="datetime-local"
+                value={scheduleDateTime}
+                onChange={(e) => setScheduleDateTime(e.target.value)}
+                className="w-full p-2.5 bg-background border border-border rounded-[6px] text-xs text-foreground"
+              />
+            </div>
+            <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-border">
+              {schedulePost.workflow_status === "scheduled" && (
+                <button
+                  type="button"
+                  disabled={schedulingBusy}
+                  onClick={async () => {
+                    setSchedulingBusy(true);
+                    try {
+                      await adminApi.scheduleBlogPost(schedulePost.id, { cancel: true });
+                      setSuccessMessage(`Cancelled schedule for "${schedulePost.title}".`);
+                      setSchedulePost(null);
+                      await fetchPosts();
+                    } catch (err: any) {
+                      setError(err?.message || "Failed to cancel schedule.");
+                    } finally {
+                      setSchedulingBusy(false);
+                    }
+                  }}
+                  className="px-3 py-2 rounded-[6px] border border-destructive/40 text-destructive font-semibold hover:bg-destructive/10 cursor-pointer"
+                >
+                  Cancel Schedule
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setSchedulePost(null)}
+                className="px-3 py-2 rounded-[6px] border border-border bg-card font-semibold cursor-pointer"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                disabled={schedulingBusy || !scheduleDateTime}
+                onClick={async () => {
+                  setSchedulingBusy(true);
+                  try {
+                    const iso = new Date(scheduleDateTime).toISOString();
+                    await adminApi.scheduleBlogPost(schedulePost.id, { scheduled_publish_at: iso });
+                    setSuccessMessage(`Scheduled "${schedulePost.title}" for ${iso}.`);
+                    setSchedulePost(null);
+                    await fetchPosts();
+                  } catch (err: any) {
+                    setError(err?.message || "Failed to schedule blog post.");
+                  } finally {
+                    setSchedulingBusy(false);
+                  }
+                }}
+                className="px-4 py-2 rounded-[6px] bg-[#0a5c38] text-white font-semibold hover:bg-[#0f7a4a] disabled:opacity-50 cursor-pointer"
+              >
+                {schedulingBusy ? "Saving..." : "Save Schedule"}
+              </button>
+            </div>
+          </div>
+        </AccessibleModal>
       )}
     </div>
   );

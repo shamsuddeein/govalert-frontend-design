@@ -18,6 +18,10 @@ import {
   History,
   Link2,
   ClipboardCheck,
+  Copy,
+  CalendarClock,
+  Upload,
+  Download,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -73,7 +77,47 @@ function AdminAlertsComponent() {
   const [deletingAlert, setDeletingAlert] = useState<AdminAlert | null>(null);
   const [historyAlert, setHistoryAlert] = useState<AdminAlert | null>(null);
   const [previewAlert, setPreviewAlert] = useState<AdminAlert | null>(null);
+  const [scheduleAlertTarget, setScheduleAlertTarget] = useState<AdminAlert | null>(null);
+  const [scheduleAlertDt, setScheduleAlertDt] = useState("");
+  const [scheduleBusy, setScheduleBusy] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [exportingCsv, setExportingCsv] = useState(false);
   const [showBroadcastModal, setShowBroadcastModal] = useState<boolean>(false);
+
+  const handleCloneAlert = async (alert: AdminAlert) => {
+    try {
+      const res = await adminApi.cloneAlert(alert.id);
+      toast.success(res.detail || `Cloned alert #${alert.id} as a new PENDING draft.`);
+      if (activeTab !== "PENDING") {
+        setActiveTab("PENDING");
+      } else {
+        handleRefresh();
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to clone alert.");
+    }
+  };
+
+  const handleExportCsv = async () => {
+    setExportingCsv(true);
+    try {
+      const csvText = await adminApi.exportAlertsCsv(activeTab);
+      const blob = new Blob([csvText], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `recruitmentalert-jobs-${activeTab.toLowerCase()}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      toast.success(`Exported ${activeTab} alerts CSV.`);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to export alerts.");
+    } finally {
+      setExportingCsv(false);
+    }
+  };
 
   // Load stats & queue alerts
   const loadStats = async () => {
@@ -121,7 +165,7 @@ function AdminAlertsComponent() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2 self-start md:self-auto">
+        <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
           <Link
             to="/admin/jobs-create"
             className="px-4 py-2.5 bg-[#0e311d] dark:bg-[#d3ab56] text-white dark:text-zinc-950 font-semibold rounded-[8px] text-xs flex items-center gap-2 shadow-sm hover:opacity-90 transition-all cursor-pointer border border-transparent hover:border-[#d3ab56]"
@@ -129,6 +173,25 @@ function AdminAlertsComponent() {
             <PlusCircle className="h-4 w-4" />
             <span>Post New Job</span>
           </Link>
+
+          <button
+            type="button"
+            onClick={() => setImportOpen(true)}
+            className="px-3.5 py-2.5 bg-card text-foreground font-semibold rounded-[8px] text-xs flex items-center gap-1.5 shadow-sm hover:bg-muted transition-all cursor-pointer border border-border"
+          >
+            <Upload className="h-4 w-4 text-primary" />
+            <span>Import Drafts</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={exportingCsv}
+            className="px-3.5 py-2.5 bg-card text-foreground font-semibold rounded-[8px] text-xs flex items-center gap-1.5 shadow-sm hover:bg-muted transition-all cursor-pointer border border-border disabled:opacity-50"
+          >
+            {exportingCsv ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4 text-primary" />}
+            <span>Export CSV</span>
+          </button>
 
           <button
             type="button"
@@ -242,6 +305,11 @@ function AdminAlertsComponent() {
                 onDelete={(a) => setDeletingAlert(a)}
                 onHistory={(a) => setHistoryAlert(a)}
                 onPreview={(a) => setPreviewAlert(a)}
+                onClone={handleCloneAlert}
+                onSchedule={(a) => {
+                  setScheduleAlertTarget(a);
+                  setScheduleAlertDt(a.scheduled_publish_at ? String(a.scheduled_publish_at).slice(0, 16) : "");
+                }}
               />
             ))}
           </div>
@@ -255,6 +323,11 @@ function AdminAlertsComponent() {
           onDelete={(a) => setDeletingAlert(a)}
           onHistory={(a) => setHistoryAlert(a)}
           onPreview={(a) => setPreviewAlert(a)}
+          onClone={handleCloneAlert}
+          onSchedule={(a) => {
+            setScheduleAlertTarget(a);
+            setScheduleAlertDt(a.scheduled_publish_at ? String(a.scheduled_publish_at).slice(0, 16) : "");
+          }}
         />
       )}
 
@@ -301,6 +374,96 @@ function AdminAlertsComponent() {
           onClose={() => setPreviewAlert(null)}
         />
       )}
+
+      {scheduleAlertTarget && (
+        <AccessibleModal
+          isOpen={Boolean(scheduleAlertTarget)}
+          onClose={() => setScheduleAlertTarget(null)}
+          title={`Schedule Publish — #${scheduleAlertTarget.id}`}
+          description={scheduleAlertTarget.title}
+        >
+          <div className="space-y-4 text-xs">
+            <p className="text-muted-foreground">
+              The scheduled publication worker re-runs trust score, official domain, date, em-dash, and independent reviewer gates before marking the notice APPROVED. Scheduled publishes never send automatic Telegram broadcasts.
+            </p>
+            <div className="space-y-1">
+              <label htmlFor="alert-schedule-dt" className="font-semibold text-foreground block">
+                Publish Date &amp; Time (Local Browser Time)
+              </label>
+              <input
+                id="alert-schedule-dt"
+                type="datetime-local"
+                value={scheduleAlertDt}
+                onChange={(e) => setScheduleAlertDt(e.target.value)}
+                className="w-full p-2.5 bg-background border border-border rounded-[6px] text-xs text-foreground"
+              />
+            </div>
+            <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-border">
+              {scheduleAlertTarget.workflow_status === "scheduled" && (
+                <button
+                  type="button"
+                  disabled={scheduleBusy}
+                  onClick={async () => {
+                    setScheduleBusy(true);
+                    try {
+                      await adminApi.scheduleAlert(scheduleAlertTarget.id, { cancel: true });
+                      toast.success("Alert schedule cancelled.");
+                      setScheduleAlertTarget(null);
+                      handleRefresh();
+                    } catch (err: any) {
+                      toast.error(err?.message || "Failed to cancel schedule.");
+                    } finally {
+                      setScheduleBusy(false);
+                    }
+                  }}
+                  className="px-3 py-2 rounded-[6px] border border-destructive/40 text-destructive font-semibold hover:bg-destructive/10 cursor-pointer"
+                >
+                  Cancel Schedule
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setScheduleAlertTarget(null)}
+                className="px-3 py-2 rounded-[6px] border border-border bg-card font-semibold cursor-pointer"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                disabled={scheduleBusy || !scheduleAlertDt}
+                onClick={async () => {
+                  setScheduleBusy(true);
+                  try {
+                    const iso = new Date(scheduleAlertDt).toISOString();
+                    const res = await adminApi.scheduleAlert(scheduleAlertTarget.id, { scheduled_publish_at: iso });
+                    toast.success(res.detail || `Scheduled for ${iso}.`);
+                    setScheduleAlertTarget(null);
+                    handleRefresh();
+                  } catch (err: any) {
+                    toast.error(err?.message || "Failed to schedule alert.");
+                  } finally {
+                    setScheduleBusy(false);
+                  }
+                }}
+                className="px-4 py-2 rounded-[6px] bg-[#0e311d] text-white font-semibold hover:opacity-90 disabled:opacity-50 cursor-pointer"
+              >
+                {scheduleBusy ? "Scheduling..." : "Save Schedule"}
+              </button>
+            </div>
+          </div>
+        </AccessibleModal>
+      )}
+
+      {importOpen && (
+        <BulkImportAlertsModal
+          onClose={() => setImportOpen(false)}
+          onImported={() => {
+            setImportOpen(false);
+            if (activeTab !== "PENDING") setActiveTab("PENDING");
+            else handleRefresh();
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -314,6 +477,8 @@ function PendingAlertCard({
   onDelete,
   onHistory,
   onPreview,
+  onClone,
+  onSchedule,
 }: {
   alert: AdminAlert;
   onActionSuccess: (action: "approve" | "reject" | "hold", id: number) => void;
@@ -321,6 +486,8 @@ function PendingAlertCard({
   onDelete: (alert: AdminAlert) => void;
   onHistory: (alert: AdminAlert) => void;
   onPreview: (alert: AdminAlert) => void;
+  onClone: (alert: AdminAlert) => void;
+  onSchedule: (alert: AdminAlert) => void;
 }) {
   const [notes, setNotes] = useState(alert.admin_notes || "");
   const [showMoreExcerpt, setShowMoreExcerpt] = useState(false);
@@ -536,6 +703,22 @@ function PendingAlertCard({
               <span>Preview Link</span>
             </button>
             <button
+              type="button"
+              onClick={() => onClone(alert)}
+              className="px-3 py-1.5 border border-border text-foreground hover:bg-muted text-xs font-sans font-semibold rounded-[6px] transition-all flex items-center gap-1.5 cursor-pointer"
+            >
+              <Copy className="h-3.5 w-3.5 text-primary" />
+              <span>Clone</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onSchedule(alert)}
+              className="px-3 py-1.5 border border-border text-foreground hover:bg-muted text-xs font-sans font-semibold rounded-[6px] transition-all flex items-center gap-1.5 cursor-pointer"
+            >
+              <CalendarClock className="h-3.5 w-3.5 text-primary" />
+              <span>{alert.workflow_status === "scheduled" ? "Reschedule" : "Schedule"}</span>
+            </button>
+            <button
               onClick={() => onDelete(alert)}
               className="px-3 py-1.5 border border-destructive/30 text-destructive hover:bg-destructive/10 text-xs font-sans font-semibold rounded-[6px] transition-all flex items-center gap-1.5 cursor-pointer"
             >
@@ -604,6 +787,8 @@ function CompactAlertsTable({
   onDelete,
   onHistory,
   onPreview,
+  onClone,
+  onSchedule,
 }: {
   alerts: AdminAlert[];
   status: TabStatus;
@@ -611,6 +796,8 @@ function CompactAlertsTable({
   onDelete: (alert: AdminAlert) => void;
   onHistory: (alert: AdminAlert) => void;
   onPreview: (alert: AdminAlert) => void;
+  onClone: (alert: AdminAlert) => void;
+  onSchedule: (alert: AdminAlert) => void;
 }) {
   const [expandedId, setExpandedId] = useState<number | null>(null);
 
@@ -678,6 +865,26 @@ function CompactAlertsTable({
                       >
                         <Link2 className="h-3.5 w-3.5" />
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => onClone(alert)}
+                        title="Clone Alert to New Draft"
+                        aria-label={`Clone alert ${alert.id}`}
+                        className="p-1.5 text-muted-foreground hover:text-primary rounded bg-background border border-border cursor-pointer transition-colors"
+                      >
+                        <Copy className="h-3.5 w-3.5" />
+                      </button>
+                      {status !== "APPROVED" && (
+                        <button
+                          type="button"
+                          onClick={() => onSchedule(alert)}
+                          title="Schedule Publication"
+                          aria-label={`Schedule alert ${alert.id}`}
+                          className="p-1.5 text-muted-foreground hover:text-primary rounded bg-background border border-border cursor-pointer transition-colors"
+                        >
+                          <CalendarClock className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => onHistory(alert)}
@@ -1498,6 +1705,174 @@ function BroadcastModal({ onClose }: { onClose: () => void }) {
             </button>
           </div>
         </form>
+      </div>
+    </AccessibleModal>
+  );
+}
+
+function BulkImportAlertsModal({
+  onClose,
+  onImported,
+}: {
+  onClose: () => void;
+  onImported: () => void;
+}) {
+  const [format, setFormat] = useState<"csv" | "json">("csv");
+  const [rawText, setRawText] = useState(
+    "title,agency_id,source_url,closing_date,original_published_date,location_state,positions\n",
+  );
+  const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState<{
+    total?: number;
+    valid_count?: number;
+    invalid_count?: number;
+    rows?: Array<{
+      index: number;
+      valid: boolean;
+      errors: string[];
+      warnings: string[];
+      normalized: Record<string, unknown>;
+    }>;
+  } | null>(null);
+
+  const runDryRun = async () => {
+    setBusy(true);
+    try {
+      const payload =
+        format === "csv"
+          ? { dry_run: true, format: "csv" as const, csv: rawText }
+          : { dry_run: true, format: "json" as const, items: JSON.parse(rawText) };
+      const res = await adminApi.importAlerts(payload);
+      setPreview(res);
+      toast.success(`Dry-run checked ${res.total ?? 0} row(s): ${res.valid_count ?? 0} valid, ${res.invalid_count ?? 0} invalid.`);
+    } catch (err: any) {
+      toast.error(err?.message || "Dry-run validation failed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const runApply = async () => {
+    setBusy(true);
+    try {
+      const payload =
+        format === "csv"
+          ? { dry_run: false, format: "csv" as const, csv: rawText }
+          : { dry_run: false, format: "json" as const, items: JSON.parse(rawText) };
+      const res = await adminApi.importAlerts(payload);
+      toast.success(`Imported ${res.imported_count ?? 0} job draft(s) as PENDING.`);
+      onImported();
+    } catch (err: any) {
+      toast.error(err?.message || "Bulk import failed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <AccessibleModal
+      isOpen={true}
+      onClose={onClose}
+      title="Bulk Import Job Drafts (Dry-Run First)"
+      description="All imported rows enter as PENDING drafts for editorial verification and are never auto-published."
+      maxWidth="max-w-3xl"
+    >
+      <div className="space-y-4 text-xs">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setFormat("csv");
+              setPreview(null);
+            }}
+            className={cn(
+              "px-3 py-1.5 rounded-[6px] border font-semibold cursor-pointer",
+              format === "csv" ? "bg-[#0e311d] text-white border-[#0e311d]" : "bg-background border-border text-muted-foreground",
+            )}
+          >
+            CSV
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setFormat("json");
+              setPreview(null);
+              if (rawText.startsWith("title,")) {
+                setRawText('[\n  {\n    "title": "",\n    "agency_id": 1,\n    "source_url": "",\n    "closing_date": "2027-02-15",\n    "original_published_date": "2026-12-21"\n  }\n]');
+              }
+            }}
+            className={cn(
+              "px-3 py-1.5 rounded-[6px] border font-semibold cursor-pointer",
+              format === "json" ? "bg-[#0e311d] text-white border-[#0e311d]" : "bg-background border-border text-muted-foreground",
+            )}
+          >
+            JSON Array
+          </button>
+        </div>
+
+        <textarea
+          rows={8}
+          value={rawText}
+          onChange={(e) => {
+            setRawText(e.target.value);
+            setPreview(null);
+          }}
+          className="w-full p-3 rounded-[6px] border border-border bg-background font-mono text-[11px] text-foreground"
+        />
+
+        {preview && Array.isArray(preview.rows) && (
+          <div className="rounded-[6px] border border-border bg-muted/20 p-3 space-y-2 max-h-56 overflow-y-auto">
+            <div className="font-semibold text-foreground">
+              Preview: {preview.valid_count}/{preview.total} valid row(s)
+            </div>
+            {preview.rows.map((r) => (
+              <div
+                key={r.index}
+                className={cn(
+                  "rounded border px-2.5 py-2 text-[11px]",
+                  r.valid ? "border-emerald-500/30 bg-emerald-500/5" : "border-destructive/30 bg-destructive/5",
+                )}
+              >
+                <div className="font-semibold">
+                  Row #{r.index + 1}: {String(r.normalized.title || "(missing title)")} —{" "}
+                  {r.valid ? "VALID (draft)" : "INVALID"}
+                </div>
+                {r.errors.length > 0 && (
+                  <div className="text-destructive mt-0.5">Errors: {r.errors.join("; ")}</div>
+                )}
+                {r.warnings.length > 0 && (
+                  <div className="text-amber-700 dark:text-amber-300 mt-0.5">Warnings: {r.warnings.join("; ")}</div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-border">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-3 py-2 rounded-[6px] border border-border bg-card font-semibold cursor-pointer"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={runDryRun}
+            className="px-4 py-2 rounded-[6px] border border-primary text-primary font-semibold hover:bg-primary/5 disabled:opacity-50 cursor-pointer"
+          >
+            {busy ? "Validating..." : "Dry-Run Validate"}
+          </button>
+          <button
+            type="button"
+            disabled={busy || !preview || (preview.invalid_count ?? 1) > 0 || (preview.valid_count ?? 0) === 0}
+            onClick={runApply}
+            className="px-4 py-2 rounded-[6px] bg-[#0e311d] text-white font-semibold hover:opacity-90 disabled:opacity-40 cursor-pointer"
+          >
+            Import Valid Rows as Drafts
+          </button>
+        </div>
       </div>
     </AccessibleModal>
   );

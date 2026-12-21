@@ -295,9 +295,17 @@ describe("Gate 7 Durable Background Jobs & Schedules", () => {
         enqueueDueScheduledTasks(db, { now: tDue }),
       ]);
 
+      const expectedDueKeys = DEFAULT_SCHEDULED_TASKS.filter(
+        (t) =>
+          t.enabled &&
+          t.taskKey !== "media-usage-reconcile" &&
+          t.intervalMinutes <= 120,
+      ).map((t) => t.taskKey);
+
       const totalNew = tick1.enqueued.length + tick2.enqueued.length;
-      expect(totalNew).toBe(3); // email-delivery-retry, expired-invites-cleanup, session-rate-limit-prune
+      expect(totalNew).toBe(expectedDueKeys.length);
       const jobKeys = [...tick1.enqueued, ...tick2.enqueued].map((j) => j.scheduledTaskKey);
+      expect(jobKeys.sort()).toEqual([...expectedDueKeys].sort());
       expect(jobKeys).not.toContain("media-usage-reconcile");
     } finally {
       db.close();

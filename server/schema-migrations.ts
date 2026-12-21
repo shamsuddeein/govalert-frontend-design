@@ -755,6 +755,8 @@ export async function reconcileAdditiveSchemaColumns(
       { name: "evidence_snapshot", ddl: "ALTER TABLE alerts ADD COLUMN evidence_snapshot TEXT" },
       { name: "verification_checklist_json", ddl: "ALTER TABLE alerts ADD COLUMN verification_checklist_json TEXT" },
       { name: "exception_reason", ddl: "ALTER TABLE alerts ADD COLUMN exception_reason TEXT" },
+      { name: "application_tracks_json", ddl: "ALTER TABLE alerts ADD COLUMN application_tracks_json TEXT" },
+      { name: "cloned_from_alert_id", ddl: "ALTER TABLE alerts ADD COLUMN cloned_from_alert_id INTEGER" },
     ];
     let addedAlertWorkflowStatus = false;
     for (const col of alertAdditions) {
@@ -781,6 +783,12 @@ export async function reconcileAdditiveSchemaColumns(
     );
     if (!ensuredIndexes.includes("idx_alerts_workflow_status")) {
       ensuredIndexes.push("idx_alerts_workflow_status");
+    }
+    await dbClient.execute(
+      "CREATE INDEX IF NOT EXISTS idx_alerts_scheduled_publish ON alerts(workflow_status, scheduled_publish_at)",
+    );
+    if (!ensuredIndexes.includes("idx_alerts_scheduled_publish")) {
+      ensuredIndexes.push("idx_alerts_scheduled_publish");
     }
   }
 
@@ -814,6 +822,38 @@ export async function reconcileAdditiveSchemaColumns(
         END
       `);
     }
+    await dbClient.execute(
+      "CREATE INDEX IF NOT EXISTS idx_blog_scheduled_publish ON blog_posts(workflow_status, scheduled_publish_at)",
+    );
+    if (!ensuredIndexes.includes("idx_blog_scheduled_publish")) {
+      ensuredIndexes.push("idx_blog_scheduled_publish");
+    }
+  }
+
+  await dbClient.execute(`CREATE TABLE IF NOT EXISTS notification_reminder_receipts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    alert_id INTEGER NOT NULL REFERENCES alerts(id) ON DELETE CASCADE,
+    user_id INTEGER,
+    recipient_key TEXT NOT NULL,
+    window_days INTEGER NOT NULL,
+    channel TEXT NOT NULL CHECK (channel IN ('in_app', 'email')),
+    status TEXT NOT NULL DEFAULT 'queued',
+    detail TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP)
+  )`);
+  const reminderIndexes: Array<[string, string]> = [
+    [
+      "idx_reminder_receipts_unique",
+      "CREATE UNIQUE INDEX IF NOT EXISTS idx_reminder_receipts_unique ON notification_reminder_receipts(alert_id, recipient_key, window_days, channel)",
+    ],
+    [
+      "idx_reminder_receipts_alert",
+      "CREATE INDEX IF NOT EXISTS idx_reminder_receipts_alert ON notification_reminder_receipts(alert_id, window_days)",
+    ],
+  ];
+  for (const [idxName, ddl] of reminderIndexes) {
+    await dbClient.execute(ddl);
+    if (!ensuredIndexes.includes(idxName)) ensuredIndexes.push(idxName);
   }
 
   await dbClient.execute(`CREATE TABLE IF NOT EXISTS preview_tokens (

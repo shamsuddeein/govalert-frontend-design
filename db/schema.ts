@@ -209,6 +209,9 @@ export const alerts = sqliteTable(
     evidenceSnapshot: text("evidence_snapshot"),
     verificationChecklistJson: text("verification_checklist_json"),
     exceptionReason: text("exception_reason"),
+    // Phase 3 Gate 2: structured application tracks and cloned source tracking.
+    applicationTracksJson: text("application_tracks_json"),
+    clonedFromAlertId: integer("cloned_from_alert_id"),
   },
   (table) => [
     index("idx_alerts_agency").on(table.agencyId),
@@ -779,6 +782,30 @@ export const backgroundJobs = sqliteTable(
     index("idx_background_jobs_due").on(t.status, t.runAfter, t.priority, t.id),
     index("idx_background_jobs_lease").on(t.status, t.leaseExpiresAt),
     index("idx_background_jobs_task").on(t.scheduledTaskKey, t.createdAt),
+  ],
+);
+
+export const notificationReminderReceipts = sqliteTable(
+  "notification_reminder_receipts",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    alertId: integer("alert_id").notNull().references(() => alerts.id, { onDelete: "cascade" }),
+    userId: integer("user_id"),
+    recipientKey: text("recipient_key").notNull(),
+    windowDays: integer("window_days").notNull(),
+    channel: text("channel").notNull(),
+    status: text("status").notNull().default("queued"),
+    detail: text("detail").notNull().default(""),
+    createdAt: text("created_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (t) => [
+    uniqueIndex("idx_reminder_receipts_unique").on(
+      t.alertId,
+      t.recipientKey,
+      t.windowDays,
+      t.channel,
+    ),
+    index("idx_reminder_receipts_alert").on(t.alertId, t.windowDays),
   ],
 );
 

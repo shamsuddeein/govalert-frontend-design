@@ -1173,6 +1173,36 @@ function JobDetailPage() {
                 )}
               </div>
             )}
+            {!isClosed && !registrationPaused && Array.isArray(job.application_tracks) && job.application_tracks.length > 0 && (
+              <div className="space-y-2 rounded-[12px] border border-border bg-muted/40 p-4">
+                <p className="text-xs font-bold uppercase tracking-[0.08em] text-foreground">Application tracks</p>
+                <div className="space-y-2">
+                  {job.application_tracks.map((track, idx) => {
+                    const safeTrackUrl = safeExternalUrl(track.url);
+                    return (
+                      <div key={`${track.label}-${idx}`} className="flex flex-col gap-1 border-t border-border/60 pt-2 first:border-t-0 first:pt-0 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-foreground">{track.label}</p>
+                          {track.steps ? <p className="text-xs text-muted-foreground">{track.steps}</p> : null}
+                        </div>
+                        {safeTrackUrl ? (
+                          <a
+                            data-analytics-event="apply_click"
+                            data-job-slug={canonicalSlug}
+                            href={safeTrackUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex min-h-[44px] shrink-0 items-center text-xs font-semibold text-primary hover:underline underline-offset-4"
+                          >
+                            Open {track.label} <span aria-hidden="true" className="ml-1">›</span>
+                          </a>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             {!isClosed && !registrationPaused && finalBodyEmails.length > 0 && appMethod.method !== "email" && (
               <p className="text-xs leading-relaxed text-muted-foreground">
                 <strong className="font-semibold text-foreground">Email application:</strong>{" "}

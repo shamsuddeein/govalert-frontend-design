@@ -7,6 +7,10 @@ export const SUPPORTED_JOB_TYPES = [
   "expired_invites_cleanup",
   "session_rate_limit_prune",
   "portal_health_digest",
+  "job_scheduled_publish",
+  "blog_scheduled_publish",
+  "job_auto_expire",
+  "job_deadline_reminders",
 ] as const;
 
 export type BackgroundJobType = (typeof SUPPORTED_JOB_TYPES)[number];
@@ -132,6 +136,46 @@ export const DEFAULT_SCHEDULED_TASKS: readonly DefaultScheduledTaskSpec[] = [
       "Records an internal diagnostic snapshot of active alerts, open deadlines, and agency counts without external broadcast.",
     jobType: "portal_health_digest",
     intervalMinutes: 1440,
+    enabled: true,
+    payload: {},
+  },
+  {
+    taskKey: "scheduled-publish-jobs",
+    name: "Publish Scheduled Job Notices",
+    description:
+      "Re-checks trust gates & reviewer separation on scheduled job notices whose publish timestamp has arrived (never auto-broadcasts Telegram).",
+    jobType: "job_scheduled_publish",
+    intervalMinutes: 5,
+    enabled: true,
+    payload: {},
+  },
+  {
+    taskKey: "scheduled-publish-blogs",
+    name: "Publish Scheduled Blog Guides",
+    description:
+      "Re-checks em-dash, cover & reviewer separation on scheduled blog drafts whose publish timestamp has arrived.",
+    jobType: "blog_scheduled_publish",
+    intervalMinutes: 5,
+    enabled: true,
+    payload: {},
+  },
+  {
+    taskKey: "auto-expire-closed-jobs",
+    name: "Auto-Expire Past-Deadline Job Notices",
+    description:
+      "Marks open approved job alerts whose Africa/Lagos closing_date has passed as RECRUITMENT_CLOSED / expired idempotently.",
+    jobType: "job_auto_expire",
+    intervalMinutes: 60,
+    enabled: true,
+    payload: {},
+  },
+  {
+    taskKey: "deadline-reminders-sweep",
+    name: "Send Closing-Date Reminders (6, 3, 1 Days)",
+    description:
+      "Sends deduplicated in-app & Resend email deadline reminders to saved/keyword subscribers without external Telegram broadcast.",
+    jobType: "job_deadline_reminders",
+    intervalMinutes: 360,
     enabled: true,
     payload: {},
   },

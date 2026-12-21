@@ -60,6 +60,7 @@ export interface ApiJob {
   original_published_date?: string | null;
   last_checked_at?: string | null;
   positions_summary?: string | null;
+  application_tracks?: Array<{ label: string; url: string; steps?: string; method?: string }>;
   requirements?: string[];
   related_jobs?: Array<{
     ref: string;

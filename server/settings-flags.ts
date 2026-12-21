@@ -344,6 +344,46 @@ export const SETTINGS_REGISTRY: readonly SettingDefinition[] = [
     requiresSuperAdmin: true,
   },
   {
+    key: "editorial.auto_expire_closed_alerts",
+    label: "Auto-Expire Past-Deadline Alerts",
+    category: "editorial",
+    description: "Automatically transition open approved alerts whose closing_date has passed in Africa/Lagos time to closed/expired during scheduled sweeps.",
+    valueType: "boolean",
+    defaultValue: true,
+    publicReadable: false,
+  },
+  {
+    key: "notifications.reminder_windows_days",
+    label: "Deadline Reminder Windows (Days)",
+    category: "notifications",
+    description: "Comma-separated day offsets before closing_date to send deduplicated subscriber reminders (e.g. 6,3,1).",
+    valueType: "string",
+    defaultValue: "6,3,1",
+    publicReadable: false,
+    maxLength: 32,
+    validate: (v) => {
+      const parts = String(v)
+        .split(",")
+        .map((p) => p.trim())
+        .filter(Boolean);
+      if (parts.length === 0 || parts.length > 6) {
+        return { ok: false, error: "Provide 1 to 6 comma-separated day integers." };
+      }
+      const seen = new Set<number>();
+      for (const p of parts) {
+        if (!/^\d{1,2}$/.test(p)) {
+          return { ok: false, error: `Invalid reminder day "${p}". Use whole numbers 1–30.` };
+        }
+        const n = Number(p);
+        if (n < 1 || n > 30 || seen.has(n)) {
+          return { ok: false, error: `Reminder day "${p}" must be unique and between 1 and 30.` };
+        }
+        seen.add(n);
+      }
+      return { ok: true };
+    },
+  },
+  {
     key: "notifications.email_digest_enabled",
     label: "Resend Job Alert Emails Enabled",
     category: "notifications",
