@@ -330,15 +330,16 @@ export async function runScheduledJobPublishes(
 
     const beforeSnapshot = snapshotAlertRecord(rawRow);
     const publisherName = String(rawRow.reviewed_by || rawRow.created_by || workerActor);
+    const verifiedEligible = Boolean(checklist.trustBreakdown.verifiedEligible);
     const tx = await client.transaction("write");
     try {
       const upd = await tx.execute({
         sql: `UPDATE alerts
               SET status = 'APPROVED',
                   workflow_status = 'published',
-                  is_verified = 1,
-                  verified_by_id = COALESCE(verified_by_id, ?),
-                  verified_at = COALESCE(verified_at, ?),
+                  is_verified = ?,
+                  verified_by_id = CASE WHEN ? = 1 THEN COALESCE(verified_by_id, ?) ELSE NULL END,
+                  verified_at = CASE WHEN ? = 1 THEN COALESCE(verified_at, ?) ELSE NULL END,
                   published_by_id = COALESCE(published_by_id, ?),
                   published_by = COALESCE(published_by, ?),
                   verification_checklist_json = ?,
@@ -346,7 +347,10 @@ export async function runScheduledJobPublishes(
               WHERE id = ? AND workflow_status = 'scheduled'
               RETURNING *`,
         args: [
+          verifiedEligible ? 1 : 0,
+          verifiedEligible ? 1 : 0,
           reviewerId,
+          verifiedEligible ? 1 : 0,
           nowIso,
           reviewerId,
           publisherName,
@@ -400,6 +404,7 @@ export async function runScheduledBlogPublishes(
   opts: {
     now?: Date;
     requireCoverForPublish?: boolean;
+    requireIndependentReviewer?: boolean;
     actor?: string;
   } = {},
 ): Promise<{
@@ -449,7 +454,7 @@ export async function runScheduledBlogPublishes(
               createdById ?? (reviewerRole === "editor" || reviewerRole === "content_manager" ? reviewerId : null),
             actingUserId: reviewerId,
             actingRole: reviewerRole,
-            requireIndependentReviewer: true,
+            requireIndependentReviewer: Boolean(opts.requireIndependentReviewer),
           })
         : {
             allowed: false,
@@ -761,61 +766,77 @@ export async function runDeadlineReminders(
 
     for (const [uid] of userRecipients.entries()) {
       const recipientKey = `user:${uid}`;
-      const claimed = await client.execute({
-        sql: `INSERT OR IGNORE INTO notification_reminder_receipts
-              (alert_id, user_id, recipient_key, window_days, channel, status, detail, created_at)
-              VALUES (?, ?, ?, ?, 'in_app', 'sent', ?, ?)
-              RETURNING id`,
-        args: [alertId, uid, recipientKey, diffDays, `Deadline ${closingDay}`, nowIso],
-      });
-      if (claimed.rows.length === 0) {
-        duplicatesSkipped += 1;
-        continue;
+      const tx = await client.transaction("write");
+      try {
+        const claimed = await tx.execute({
+          sql: `INSERT OR IGNORE INTO notification_reminder_receipts
+                (alert_id, user_id, recipient_key, window_days, channel, status, detail, created_at)
+                VALUES (?, ?, ?, ?, 'in_app', 'sent', ?, ?)
+                RETURNING id`,
+          args: [alertId, uid, recipientKey, diffDays, `Deadline ${closingDay}`, nowIso],
+        });
+        if (claimed.rows.length === 0) {
+          await tx.rollback();
+          duplicatesSkipped += 1;
+          continue;
+        }
+        await tx.execute({
+          sql: `INSERT INTO web_notifications
+                (user_id, alert_id, title, body, notification_type, target_url, is_read, created_at)
+                VALUES (?, ?, ?, ?, 'DEADLINE_REMINDER', ?, 0, ?)`,
+          args: [
+            uid,
+            alertId,
+            `Deadline reminder: ${title}`,
+            `${title} ${daysPhrase} (${closingDay}). Apply only through the verified official link on the job page.`,
+            targetUrl,
+            nowIso,
+          ],
+        });
+        await tx.commit();
+        inAppSent += 1;
+      } catch (err) {
+        await tx.rollback().catch(() => {});
+        throw err;
       }
-      await client.execute({
-        sql: `INSERT INTO web_notifications
-              (user_id, alert_id, title, body, notification_type, target_url, is_read, created_at)
-              VALUES (?, ?, ?, ?, 'DEADLINE_REMINDER', ?, 0, ?)`,
-        args: [
-          uid,
-          alertId,
-          `Deadline reminder: ${title}`,
-          `${title} ${daysPhrase} (${closingDay}). Apply only through the verified official link on the job page.`,
-          targetUrl,
-          nowIso,
-        ],
-      });
-      inAppSent += 1;
     }
 
     if (opts.emailDigestEnabled !== false) {
       for (const email of emailRecipients) {
         const recipientKey = `email:${email}`;
-        const claimed = await client.execute({
-          sql: `INSERT OR IGNORE INTO notification_reminder_receipts
-                (alert_id, user_id, recipient_key, window_days, channel, status, detail, created_at)
-                VALUES (?, NULL, ?, ?, 'email', 'queued', ?, ?)
-                RETURNING id`,
-          args: [alertId, recipientKey, diffDays, `Queued reminder for ${closingDay}`, nowIso],
-        });
-        if (claimed.rows.length === 0) {
-          duplicatesSkipped += 1;
-          continue;
+        const tx = await client.transaction("write");
+        try {
+          const claimed = await tx.execute({
+            sql: `INSERT OR IGNORE INTO notification_reminder_receipts
+                  (alert_id, user_id, recipient_key, window_days, channel, status, detail, created_at)
+                  VALUES (?, NULL, ?, ?, 'email', 'queued', ?, ?)
+                  RETURNING id`,
+            args: [alertId, recipientKey, diffDays, `Queued reminder for ${closingDay}`, nowIso],
+          });
+          if (claimed.rows.length === 0) {
+            await tx.rollback();
+            duplicatesSkipped += 1;
+            continue;
+          }
+          await tx.execute({
+            sql: `INSERT INTO email_deliveries
+                  (alert_id, email, keyword, status, detail, created_at, updated_at)
+                  VALUES (?, ?, ?, 'queued', ?, ?, ?)`,
+            args: [
+              alertId,
+              email,
+              `deadline_reminder_${diffDays}d`,
+              `${title} ${daysPhrase} (${closingDay})`,
+              nowIso,
+              nowIso,
+            ],
+          });
+          await tx.commit();
+          emailsQueued += 1;
+        } catch (err) {
+          await tx.rollback().catch(() => {});
+          throw err;
         }
-        await client.execute({
-          sql: `INSERT INTO email_deliveries
-                (alert_id, email, keyword, status, detail, created_at, updated_at)
-                VALUES (?, ?, ?, 'queued', ?, ?, ?)`,
-          args: [
-            alertId,
-            email,
-            `deadline_reminder_${diffDays}d`,
-            `${title} ${daysPhrase} (${closingDay})`,
-            nowIso,
-            nowIso,
-          ],
-        });
-        emailsQueued += 1;
       }
     }
   }
@@ -961,6 +982,18 @@ export function validateBulkJobDraftRow(
       warnings.push("source_url host is not in agency's approved official_domains yet.");
     }
   }
+  let normalizedApplyUrl = applyUrl;
+  if (applyUrl) {
+    const applyCheck = validateHttpSourceUrl(applyUrl, agencyDomains);
+    if (!applyCheck.ok) {
+      errors.push(`Invalid apply_url: ${applyCheck.error}`);
+    } else {
+      normalizedApplyUrl = applyCheck.url;
+      if (agencyId && !applyCheck.domainMatched) {
+        warnings.push("apply_url host is not in agency's approved official_domains yet.");
+      }
+    }
+  }
   if (closingDate && !/^\d{4}-\d{2}-\d{2}$/.test(closingDate)) {
     errors.push("closing_date must be YYYY-MM-DD.");
   }
@@ -982,7 +1015,7 @@ export function validateBulkJobDraftRow(
       title,
       agency_id: agencyId,
       source_url: sourceUrl,
-      apply_url: applyUrl,
+      apply_url: normalizedApplyUrl,
       positions,
       requirements,
       description,

@@ -43,6 +43,7 @@ export type AdminPermission =
   | "analytics:read"
   | "audit:read"
   | "alerts:read"
+  | "alerts:export"
   | "alerts:create"
   | "alerts:edit"
   | "alerts:review"
@@ -90,6 +91,7 @@ const ALL_PERMISSIONS: readonly AdminPermission[] = [
   "analytics:read",
   "audit:read",
   "alerts:read",
+  "alerts:export",
   "alerts:create",
   "alerts:edit",
   "alerts:review",
@@ -140,6 +142,7 @@ const ROLE_PERMISSION_MATRIX: Record<AdminRole, ReadonlySet<AdminPermission>> = 
     "analytics:read",
     "audit:read",
     "alerts:read",
+    "alerts:export",
     "alerts:create",
     "alerts:edit",
     "alerts:review",
@@ -336,8 +339,11 @@ export function resolveAdminRoutePermission(
   if (pathname === "/api/v1/admin/content-audit" && m === "GET") return "dashboard:read";
 
   // Alerts
-  if ((pathname === "/api/v1/admin/alerts" || pathname === "/api/v1/admin/alerts/stats" || pathname === "/api/v1/admin/alerts/export") && m === "GET") {
+  if ((pathname === "/api/v1/admin/alerts" || pathname === "/api/v1/admin/alerts/stats") && m === "GET") {
     return "alerts:read";
+  }
+  if (pathname === "/api/v1/admin/alerts/export" && m === "GET") {
+    return "alerts:export";
   }
   if (/^\/api\/v1\/admin\/alerts\/\d+$/.test(pathname) && m === "GET") return "alerts:read";
   if (/^\/api\/v1\/admin\/alerts\/\d+\/checklist$/.test(pathname) && m === "GET") return "alerts:read";

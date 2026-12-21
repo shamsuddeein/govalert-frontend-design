@@ -69,6 +69,9 @@ function timeAgo(dateString: string): string {
 }
 
 function AdminAlertsComponent() {
+  const currentStaffUser = getAdminUser();
+  const canExportAlerts =
+    currentStaffUser?.role === "super_admin" || currentStaffUser?.role === "administrator";
   const [activeTab, setActiveTab] = useState<TabStatus>("PENDING");
   const [stats, setStats] = useState<AdminAlertStats | null>(null);
   const [alerts, setAlerts] = useState<AdminAlert[]>([]);
@@ -183,15 +186,17 @@ function AdminAlertsComponent() {
             <span>Import Drafts</span>
           </button>
 
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            disabled={exportingCsv}
-            className="px-3.5 py-2.5 bg-card text-foreground font-semibold rounded-[8px] text-xs flex items-center gap-1.5 shadow-sm hover:bg-muted transition-all cursor-pointer border border-border disabled:opacity-50"
-          >
-            {exportingCsv ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4 text-primary" />}
-            <span>Export CSV</span>
-          </button>
+          {canExportAlerts && (
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              disabled={exportingCsv}
+              className="px-3.5 py-2.5 bg-card text-foreground font-semibold rounded-[8px] text-xs flex items-center gap-1.5 shadow-sm hover:bg-muted transition-all cursor-pointer border border-border disabled:opacity-50"
+            >
+              {exportingCsv ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4 text-primary" />}
+              <span>Export CSV</span>
+            </button>
+          )}
 
           <button
             type="button"

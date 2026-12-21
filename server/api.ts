@@ -196,6 +196,7 @@ import {
   evaluateBlogPublishChecklist,
   issuePreviewToken,
   listPreviewTokens,
+  normalizeDuplicateTitleKey,
   redactPreviewToken,
   revokePreviewToken,
   verifyPreviewToken,
@@ -4534,6 +4535,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         );
       }
 
+      const requireIndependentBlog = await getRequireIndependentReviewer();
       const effectiveCreatedById =
         existingPost.createdById ??
         (currentStaffAuth?.role === "editor" || currentStaffAuth?.role === "content_manager" ? actorId : null);
@@ -4543,7 +4545,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           createdById: effectiveCreatedById,
           actingUserId: actorId,
           actingRole: currentStaffAuth.role,
-          requireIndependentReviewer: true,
+          requireIndependentReviewer: requireIndependentBlog,
         });
         if (!blogGate.allowed) {
           await recordAdminAudit(
@@ -7751,11 +7753,44 @@ if (
       const agencyDomainsMap = new Map<number, string[]>(
         agencyRows.map((a) => [a.id, parseOfficialDomains(a.officialDomains)]),
       );
+      const normImportUrl = (rawUrl: string) => rawUrl.trim().toLowerCase().replace(/\/+$/, "");
+      const makeTitleDupKey = (
+        agencyIdVal: number | null,
+        titleVal: string,
+        closingDateVal: string | null,
+        deadlineVal: string,
+      ) => {
+        if (!agencyIdVal) return null;
+        const normTitle = normalizeDuplicateTitleKey(titleVal);
+        if (!normTitle) return null;
+        const closePart = String(closingDateVal || "").trim() || String(deadlineVal || "").trim().toLowerCase();
+        return `${agencyIdVal}|${normTitle}|${closePart}`;
+      };
+      const existingAlertRows = (
+        await client.execute(
+          "SELECT id, agency_id, title, status, closing_date, deadline, TRIM(source_url) AS s FROM alerts",
+        )
+      ).rows as Array<Record<string, unknown>>;
       const existingUrls = new Set(
-        (await client.execute("SELECT TRIM(source_url) AS s FROM alerts")).rows.map((r) =>
-          String((r as Record<string, unknown>).s || ""),
-        ),
+        existingAlertRows
+          .map((r) => normImportUrl(String(r.s || "")))
+          .filter(Boolean),
       );
+      const existingTitleKeys = new Set(
+        existingAlertRows
+          .filter((r) => String(r.status || "").toUpperCase() !== "REJECTED")
+          .map((r) =>
+            makeTitleDupKey(
+              r.agency_id != null ? Number(r.agency_id) : null,
+              String(r.title || ""),
+              r.closing_date ? String(r.closing_date) : null,
+              String(r.deadline || ""),
+            ),
+          )
+          .filter((k): k is string => Boolean(k)),
+      );
+      const seenBatchUrls = new Set<string>();
+      const seenBatchTitleKeys = new Set<string>();
       const validated = rawItems.map((raw, idx) => {
         const agencyIdNum = raw.agency_id ? Number(raw.agency_id) : null;
         const domains = agencyIdNum ? agencyDomainsMap.get(agencyIdNum) ?? [] : [];
@@ -7764,8 +7799,34 @@ if (
           res.errors.push(`agency_id ${res.normalized.agency_id} does not exist.`);
           res.valid = false;
         }
-        if (res.normalized.source_url && existingUrls.has(res.normalized.source_url)) {
-          res.warnings.push("Duplicate source_url already exists in alerts table.");
+        if (res.normalized.source_url) {
+          const normUrl = normImportUrl(res.normalized.source_url);
+          if (existingUrls.has(normUrl)) {
+            res.errors.push("Duplicate source_url already exists in alerts table.");
+            res.valid = false;
+          } else if (seenBatchUrls.has(normUrl)) {
+            res.errors.push("Duplicate source_url repeated within this import batch.");
+            res.valid = false;
+          } else {
+            seenBatchUrls.add(normUrl);
+          }
+        }
+        const titleDupKey = makeTitleDupKey(
+          res.normalized.agency_id,
+          res.normalized.title,
+          res.normalized.closing_date,
+          res.normalized.deadline,
+        );
+        if (titleDupKey) {
+          if (existingTitleKeys.has(titleDupKey)) {
+            res.errors.push("Duplicate job notice for this agency, title, and deadline already exists.");
+            res.valid = false;
+          } else if (seenBatchTitleKeys.has(titleDupKey)) {
+            res.errors.push("Duplicate job notice for this agency, title, and deadline repeated in this batch.");
+            res.valid = false;
+          } else {
+            seenBatchTitleKeys.add(titleDupKey);
+          }
         }
         return res;
       });
@@ -12723,9 +12784,13 @@ if (
       });
     },
     blog_scheduled_publish: async () => {
-      const requireCover = await isCoverRequiredForPublish();
+      const [requireCover, requireIndependentReviewer] = await Promise.all([
+        isCoverRequiredForPublish(),
+        getRequireIndependentReviewer(),
+      ]);
       return runScheduledBlogPublishes(client, {
         requireCoverForPublish: requireCover,
+        requireIndependentReviewer,
       });
     },
     job_auto_expire: async () => {
