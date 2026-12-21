@@ -102,6 +102,23 @@ function isH3SwallowedErrorBody(body: string): boolean {
   }
 }
 
+
+const PRIVATE_PREFIXES = ["/admin","/dashboard","/sign-in","/login","/register","/forgot-password","/unsubscribe","/api/"];
+export function applyPublicPageCache(response: Response, request: Request, url: URL): Response {
+  if (request.method !== "GET" || response.status !== 200) return response;
+  if (PRIVATE_PREFIXES.some((p)=>url.pathname===p||url.pathname.startsWith(p+"/"))) return response;
+  if (url.searchParams.has("preview_token") || url.searchParams.has("preview")) return response;
+  if (response.headers.has("set-cookie")) return response;
+  const ct=response.headers.get("content-type")||"";
+  if (!ct.includes("text/html")) return response;
+  const headers=new Headers(response.headers);
+  // Short edge freshness + SWR: repeat visitors get ready copy, publish
+  // changes appear within a minute, never stale deadline for long.
+  headers.set("Cache-Control","public, max-age=0, s-maxage=60, stale-while-revalidate=300");
+  headers.set("CDN-Cache-Control","public, s-maxage=60, stale-while-revalidate=300");
+  return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
+}
+
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     const url = new URL(request.url);
@@ -178,8 +195,9 @@ export default {
 
     try {
       const handler = await getServerEntry();
-      const response = await handler.fetch(request, env, ctx);
-      return secure(await normalizeCatastrophicSsrResponse(response));
+      const response = await normalizeCatastrophicSsrResponse(await handler.fetch(request, env, ctx));
+      return secure(applyPublicPageCache(response, request, url));
+
     } catch (error: unknown) {
       console.error("Critical SSR Error:", redactPreviewTokenInLog(error));
       return secure(
