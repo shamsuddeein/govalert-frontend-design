@@ -195,6 +195,20 @@ export const alerts = sqliteTable(
     lastCheckedAt: text("last_checked_at"),
     positionsSummary: text("positions_summary"),
     intro: text("intro"),
+    // Phase 3 Gate 1: editorial workflow, attribution, verification evidence & logged cover exceptions.
+    workflowStatus: text("workflow_status").notNull().default("draft"),
+    createdById: integer("created_by_id"),
+    createdBy: text("created_by"),
+    reviewedById: integer("reviewed_by_id"),
+    reviewedBy: text("reviewed_by"),
+    reviewedAt: text("reviewed_at"),
+    publishedById: integer("published_by_id"),
+    publishedBy: text("published_by"),
+    scheduledPublishAt: text("scheduled_publish_at"),
+    evidenceNotes: text("evidence_notes"),
+    evidenceSnapshot: text("evidence_snapshot"),
+    verificationChecklistJson: text("verification_checklist_json"),
+    exceptionReason: text("exception_reason"),
   },
   (table) => [
     index("idx_alerts_agency").on(table.agencyId),
@@ -248,7 +262,36 @@ export const blogPosts = sqliteTable("blog_posts", {
   readingTime: integer("reading_time").default(4),
   content: text("content"),
   coverImageUrl: text("cover_image_url"),
+  workflowStatus: text("workflow_status").notNull().default("draft"),
+  createdById: integer("created_by_id"),
+  createdBy: text("created_by"),
+  reviewedById: integer("reviewed_by_id"),
+  reviewedBy: text("reviewed_by"),
+  reviewedAt: text("reviewed_at"),
+  scheduledPublishAt: text("scheduled_publish_at"),
 });
+
+export const previewTokens = sqliteTable(
+  "preview_tokens",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    tokenHash: text("token_hash").notNull().unique(),
+    entityType: text("entity_type").notNull(),
+    entityId: integer("entity_id").notNull(),
+    createdById: integer("created_by_id"),
+    createdBy: text("created_by").notNull(),
+    expiresAt: text("expires_at").notNull(),
+    revokedAt: text("revoked_at"),
+    lastAccessedAt: text("last_accessed_at"),
+    accessCount: integer("access_count").notNull().default(0),
+    createdAt: text("created_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (table) => [
+    uniqueIndex("idx_preview_tokens_hash").on(table.tokenHash),
+    index("idx_preview_tokens_entity").on(table.entityType, table.entityId, table.createdAt),
+    index("idx_preview_tokens_expires").on(table.expiresAt, table.revokedAt),
+  ]
+);
 
 // Uploaded images (agency logos, job covers, blog covers) stored in
 // the database and served by /api/v1/media/<kind>/<owner_key>.

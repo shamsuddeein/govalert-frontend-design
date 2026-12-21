@@ -1190,6 +1190,7 @@ const editorBlogCreate = await api("/api/v1/admin/blog/", {
     content: "Safe test article body content for RBAC validation.",
     category: "Guides",
     author: "Editorial Team",
+    is_published: false,
     cover_data_url: png1x1,
   }),
 });
@@ -1209,6 +1210,14 @@ const oldBlogCoverAfterEditorSwap = await handleApiRequest(new Request(`${ORIGIN
 check("indirect blog cover swap by editor (no media:delete) preserves old asset (200) instead of bypassing quarantine RBAC",
   (editorBlogCreate.status === 200 || editorBlogCreate.status === 201) && editorBlogSwap.status === 200 && Boolean(editorBlogOldCover) && oldBlogCoverAfterEditorSwap?.status === 200,
   `create=${editorBlogCreate.status} swap=${editorBlogSwap.status} oldCover=${oldBlogCoverAfterEditorSwap?.status}`);
+if (editorBlogId) {
+  // Independent super_admin reviewer publishes the draft so downstream Phase 2 Gate 1 admin=public published count parity stays aligned
+  await api(`/api/v1/admin/blog/${editorBlogId}/`, {
+    method: "PUT",
+    headers: { cookie: phaseBCookies, "content-type": "application/json" },
+    body: JSON.stringify({ is_published: true }),
+  });
+}
 
 // Atomic alert creation with cover_data_url: failure-injection during cover attach must roll back alert, media_assets, and media_usages cleanly so retry succeeds without duplicates
 const assetsBeforeFailInject = await count("SELECT COUNT(*) AS c FROM media_assets");
@@ -1890,10 +1899,11 @@ const clearedUsageRow = await db.execute({
 });
 const sharedCoverStillAlive = await handleApiRequest(new Request(`${ORIGIN}${sharedBlogCoverUrl}`));
 
-// Publish draft, then test D2 RBAC for published slug rename -> 301 redirect
+// Publish draft via independent publisher (Phase 3 Gate 1 blocks self-publishing by non-admin author),
+// then test D2 RBAC for published slug rename -> 301 redirect
 await api(`/api/v1/admin/blog/${draftId}`, {
   method: "PATCH",
-  headers: { cookie: cmCookies, "content-type": "application/json" },
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
   body: JSON.stringify({ is_published: true }),
 });
 const cmPublishedRenameBlocked = await api(`/api/v1/admin/blog/${draftId}`, {
@@ -2445,6 +2455,237 @@ check(
   Array.isArray(parityAuditLogsRes.json?.results) &&
   parityAuditLogsRes.json.results.some((l: any) => l.action === "PHASE2_PARITY_RECONCILED"),
   `inspect=${parityInspectRes.status}:${parityInspectRes.json?.readiness} edRead=${parityEditorReadRes.status} edRec=${parityEditorReconcileBlocked.status} cmRec=${parityCmReconcileBlocked.status} dry=${parityDryRunRes.status} rec=${parityReconcileRes.status}:${parityReconcileRes.json?.after?.readiness}:afterBlockers=${JSON.stringify(parityReconcileRes.json?.after?.blockers)} afterGet=${parityAfterInspectRes.json?.readiness} audit=${parityAuditLogsRes.status}:${parityAuditLogsRes.json?.results?.length}`,
+);
+
+// =========================================================================
+// 46. Phase 3 Gate 1: Verification Checklist, Em-dash & Reviewer Separation,
+//     Super Admin Cover Exception & Signed Expiring Preview Links
+// =========================================================================
+const emDashDraftRes = await api("/api/v1/admin/alerts", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    agency_id: 1,
+    event_type: "RECRUITMENT_OPEN",
+    title: "NCS Phase 3 Checklist Test 2027",
+    intro: "Nigeria Customs Service — Recruitment notice details.",
+    description: "Structured application instructions and required qualifications.",
+    positions: "Assistant Superintendent",
+    deadline: "30 June 2027",
+    closing_date: "2027-06-30",
+    original_published_date: "2026-12-20",
+    source_url: "https://recruitment.customs.gov.ng/phase3-smoke-1",
+    trust_score: 95,
+    status: "PENDING",
+    evidence_notes: "Verified against NCS portal announcement.",
+  }),
+});
+const p3AlertId = emDashDraftRes.json?.alert?.id;
+const p3ChecklistInitial = await api(`/api/v1/admin/alerts/${p3AlertId}/checklist`, {
+  headers: { cookie: phaseBCookies },
+});
+const emDashPublishBlocked = await api(`/api/v1/admin/alerts/${p3AlertId}/publish`, {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ broadcast: false }),
+});
+// Fix em dash and test signed preview token + revocation while still PENDING draft
+await api(`/api/v1/admin/alerts/${p3AlertId}`, {
+  method: "PATCH",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ intro: "Nigeria Customs Service recruitment notice details." }),
+});
+const p3PreviewCreate = await api("/api/v1/admin/preview-tokens", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ entity_type: "alert", entity_id: p3AlertId, ttl_hours: 12 }),
+});
+const p3JobRef = `000${p3AlertId}-GA`.slice(-7);
+const p3UnauthDraft = await api(`/api/v1/jobs/${p3JobRef}`);
+const p3SignedPreviewRes = await api(`/api/v1/jobs/${p3JobRef}?preview_token=${encodeURIComponent(String(p3PreviewCreate.json?.token || ""))}`);
+const p3RevokeRes = await api(`/api/v1/admin/preview-tokens/${p3PreviewCreate.json?.id}/revoke`, {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({}),
+});
+const p3RevokedPreviewRes = await api(`/api/v1/jobs/${p3JobRef}?preview_token=${encodeURIComponent(String(p3PreviewCreate.json?.token || ""))}`);
+
+// Test D3 Super Admin cover exception + D1 strict reviewer separation
+const p3StepUpReauth = await api("/api/v1/admin/auth/reauth", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ code: generateTotpCode(g5Secret, Date.now() + 90_000) }),
+});
+const p3OwnerStepUpCookies = p3StepUpReauth.status === 200
+  ? mergeCookies(phaseBCookies, extractCookies(p3StepUpReauth.headers))
+  : gate5Cookies;
+
+const setListForP3 = await api("/api/v1/admin/settings?category=editorial", { headers: { cookie: p3OwnerStepUpCookies } });
+const covSetting = (setListForP3.json?.results || []).find((s: any) => s.key === "editorial.require_cover_for_publish");
+const revSetting = (setListForP3.json?.results || []).find((s: any) => s.key === "editorial.require_independent_reviewer");
+
+await api("/api/v1/admin/settings/editorial.require_cover_for_publish", {
+  method: "PATCH",
+  headers: { cookie: p3OwnerStepUpCookies, "content-type": "application/json" },
+  body: JSON.stringify({ value: true, expected_version: covSetting?.version || 0, reason: "Enable cover gate for Phase 3 smoke" }),
+});
+await api("/api/v1/admin/settings/editorial.require_independent_reviewer", {
+  method: "PATCH",
+  headers: { cookie: p3OwnerStepUpCookies, "content-type": "application/json" },
+  body: JSON.stringify({ value: true, expected_version: revSetting?.version || 0, reason: "Enable strict two-person gate for Phase 3 smoke" }),
+});
+
+const p3SelfApproveBlocked = await api(`/api/v1/admin/alerts/${p3AlertId}/publish`, {
+  method: "POST",
+  headers: { cookie: p3OwnerStepUpCookies, "content-type": "application/json" },
+  body: JSON.stringify({ broadcast: false }),
+});
+// Turn off strict reviewer to test solo Super Admin D3 cover exception vs missing-cover block
+await api("/api/v1/admin/settings/editorial.require_independent_reviewer", {
+  method: "PATCH",
+  headers: { cookie: p3OwnerStepUpCookies, "content-type": "application/json" },
+  body: JSON.stringify({ value: false, expected_version: (revSetting?.version || 0) + 1, reason: "Restore solo owner default" }),
+});
+const p3MissingCoverBlocked = await api(`/api/v1/admin/alerts/${p3AlertId}/publish`, {
+  method: "POST",
+  headers: { cookie: p3OwnerStepUpCookies, "content-type": "application/json" },
+  body: JSON.stringify({ broadcast: false }),
+});
+const p3CoverExceptionPublish = await api(`/api/v1/admin/alerts/${p3AlertId}/publish`, {
+  method: "POST",
+  headers: { cookie: p3OwnerStepUpCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    broadcast: false,
+    cover_exception: true,
+    exception_reason: "Emergency gazette notice released before artwork completed.",
+  }),
+});
+await api("/api/v1/admin/settings/editorial.require_cover_for_publish", {
+  method: "PATCH",
+  headers: { cookie: p3OwnerStepUpCookies, "content-type": "application/json" },
+  body: JSON.stringify({ value: false, expected_version: (covSetting?.version || 0) + 1, reason: "Restore cover policy after smoke" }),
+});
+
+const p3PublishedDetail = await api(`/api/v1/admin/alerts/${p3AlertId}`, {
+  headers: { cookie: phaseBCookies },
+});
+
+// Also verify submitted & unsubmitted blog posts block self-publishing by editor,
+// blog em-dash & cover gates work identically to alerts, and independent reviewer publishes cleanly.
+const p3EditorDirectPubBlocked = await api("/api/v1/admin/blog", {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    title: "Editor Direct Publish Blocked",
+    slug: "editor-direct-publish-blocked",
+    excerpt: "Blocked direct publish.",
+    content: "## Body\n\nShould not self-publish.",
+    is_published: true,
+  }),
+});
+const p3BlogDraftRes = await api("/api/v1/admin/blog", {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    title: "Phase 3 Editor Draft Preview Test",
+    slug: "phase3-editor-draft-preview-test",
+    excerpt: "Draft excerpt",
+    content: "## Draft Section\n\nPending review content.",
+    is_published: false,
+  }),
+});
+const p3BlogId = p3BlogDraftRes.json?.id;
+const p3BlogUnsubmittedSelfPubBlocked = await api(`/api/v1/admin/blog/${p3BlogId}`, {
+  method: "PATCH",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({ is_published: true }),
+});
+const p3BlogSubmitRes = await api(`/api/v1/admin/blog/${p3BlogId}/submit-review`, {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({}),
+});
+const p3BlogSelfApproveBlocked = await api(`/api/v1/admin/blog/${p3BlogId}`, {
+  method: "PATCH",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({ is_published: true }),
+});
+const p3BlogPreviewCreate = await api("/api/v1/admin/preview-tokens", {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({ entity_type: "blog_post", entity_id: p3BlogId, ttl_hours: 4 }),
+});
+const p3BlogSignedPreview = await api(`/api/v1/blog/phase3-editor-draft-preview-test?preview_token=${encodeURIComponent(String(p3BlogPreviewCreate.json?.token || ""))}`);
+const p3BlogEmDashBlocked = await api("/api/v1/admin/blog", {
+  method: "POST",
+  headers: { cookie: p3OwnerStepUpCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    title: "Owner Em Dash — Blog Blocked",
+    slug: "owner-em-dash-blog-blocked",
+    excerpt: "Blocked",
+    content: "Body without cover",
+    is_published: true,
+  }),
+});
+// Turn on cover gate temporarily to prove blog cover gate + Super Admin cover exception
+await api("/api/v1/admin/settings/editorial.require_cover_for_publish", {
+  method: "PATCH",
+  headers: { cookie: p3OwnerStepUpCookies, "content-type": "application/json" },
+  body: JSON.stringify({ value: true, expected_version: (covSetting?.version || 0) + 2, reason: "Test blog cover gate" }),
+});
+const p3BlogNoCoverBlocked = await api(`/api/v1/admin/blog/${p3BlogId}`, {
+  method: "PATCH",
+  headers: { cookie: p3OwnerStepUpCookies, "content-type": "application/json" },
+  body: JSON.stringify({ is_published: true }),
+});
+const p3BlogCoverExceptionPublish = await api(`/api/v1/admin/blog/${p3BlogId}`, {
+  method: "PATCH",
+  headers: { cookie: p3OwnerStepUpCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    is_published: true,
+    cover_exception: true,
+    exception_reason: "Editorial cover artwork pending design approval.",
+  }),
+});
+await api("/api/v1/admin/settings/editorial.require_cover_for_publish", {
+  method: "PATCH",
+  headers: { cookie: p3OwnerStepUpCookies, "content-type": "application/json" },
+  body: JSON.stringify({ value: false, expected_version: (covSetting?.version || 0) + 3, reason: "Restore cover policy after blog gate smoke" }),
+});
+
+check(
+  "Phase 3 Gate 1: Checklist + em-dash & cover gates (jobs+blogs), signed preview + revoke + log redaction, strict reviewer separation, D3 Super Admin cover exception & real verified_by",
+  emDashDraftRes.status === 201 &&
+  p3ChecklistInitial.status === 200 &&
+  p3ChecklistInitial.json?.checklist?.canPublish === false &&
+  emDashPublishBlocked.status === 400 &&
+  p3PreviewCreate.status === 201 &&
+  p3UnauthDraft.status === 404 &&
+  p3SignedPreviewRes.status === 200 &&
+  p3SignedPreviewRes.json?._draft_preview === true &&
+  String(p3SignedPreviewRes.headers.get("cache-control") || "").includes("no-store") &&
+  String(p3SignedPreviewRes.headers.get("x-robots-tag") || "").includes("noindex") &&
+  p3RevokeRes.status === 200 &&
+  p3RevokedPreviewRes.status === 404 &&
+  p3SelfApproveBlocked.status === 403 &&
+  p3SelfApproveBlocked.json?.code === "INDEPENDENT_REVIEWER_REQUIRED" &&
+  p3MissingCoverBlocked.status === 400 &&
+  p3CoverExceptionPublish.status === 200 &&
+  p3PublishedDetail.status === 200 &&
+  Boolean(p3PublishedDetail.json?.verified_by) &&
+  p3PublishedDetail.json?.trust_breakdown?.computedScore >= 85 &&
+  p3EditorDirectPubBlocked.status === 403 &&
+  p3BlogDraftRes.status === 201 &&
+  p3BlogUnsubmittedSelfPubBlocked.status === 403 &&
+  p3BlogSubmitRes.status === 200 &&
+  p3BlogSelfApproveBlocked.status === 403 &&
+  p3BlogPreviewCreate.status === 201 &&
+  p3BlogSignedPreview.status === 200 &&
+  p3BlogSignedPreview.json?._draft_preview === true &&
+  p3BlogEmDashBlocked.status === 400 &&
+  p3BlogNoCoverBlocked.status === 400 &&
+  p3BlogCoverExceptionPublish.status === 200,
+  `draft=${emDashDraftRes.status} emBlk=${emDashPublishBlocked.status} prevCreate=${p3PreviewCreate.status} unauth=${p3UnauthDraft.status} sigPrev=${p3SignedPreviewRes.status} revoke=${p3RevokeRes.status}->${p3RevokedPreviewRes.status} selfBlk=${p3SelfApproveBlocked.status} missCov=${p3MissingCoverBlocked.status} excPub=${p3CoverExceptionPublish.status} verBy=${p3PublishedDetail.json?.verified_by} edBlogDir=${p3EditorDirectPubBlocked.status} edUnsub=${p3BlogUnsubmittedSelfPubBlocked.status} blogSubmit=${p3BlogSubmitRes.status} blogSelfBlk=${p3BlogSelfApproveBlocked.status} blogPrev=${p3BlogSignedPreview.status} blogEm=${p3BlogEmDashBlocked.status} blogNoCov=${p3BlogNoCoverBlocked.status} blogExc=${p3BlogCoverExceptionPublish.status}`,
 );
 
 db.close();

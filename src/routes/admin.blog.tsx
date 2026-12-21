@@ -12,12 +12,15 @@ import {
   Loader2,
   History,
   ExternalLink,
+  Link2,
+  Send,
 } from "lucide-react";
 import { adminApi, AdminBlogPostRecord } from "../lib/adminApi";
 import { parseDateValue, safeFormatDateTime } from "../lib/formatDate";
 import { AccessibleModal } from "../components/AccessibleModal";
 import { ConfirmDialog } from "../components/admin/ConfirmDialog";
 import { ContentHistoryModal } from "../components/admin/ContentHistoryModal";
+import { SharePreviewModal } from "../components/admin/SharePreviewModal";
 import { ImageUpload } from "../components/admin/ImageUpload";
 
 export const Route = createFileRoute("/admin/blog")({
@@ -44,6 +47,7 @@ function AdminBlogManagementComponent() {
   const [editingPost, setEditingPost] = useState<AdminBlogPostRecord | null>(null);
   const [postToDelete, setPostToDelete] = useState<AdminBlogPostRecord | null>(null);
   const [historyPost, setHistoryPost] = useState<AdminBlogPostRecord | null>(null);
+  const [previewPost, setPreviewPost] = useState<AdminBlogPostRecord | null>(null);
   const [formTitle, setFormTitle] = useState("");
   const [formSlug, setFormSlug] = useState("");
   const [formExcerpt, setFormExcerpt] = useState("");
@@ -359,7 +363,12 @@ function AdminBlogManagementComponent() {
                       {post.category}
                     </span>
                   </td>
-                  <td className="p-3.5 text-muted-foreground font-medium">{post.author}</td>
+                  <td className="p-3.5 text-muted-foreground font-medium">
+                    <div>{post.author}</div>
+                    {post.reviewed_by ? (
+                      <div className="text-[10px] text-muted-foreground/80">Reviewed: {post.reviewed_by}</div>
+                    ) : null}
+                  </td>
                   <td className="p-3.5">
                     <button
                       onClick={() => handleTogglePublish(post)}
@@ -375,7 +384,7 @@ function AdminBlogManagementComponent() {
                         </>
                       ) : (
                         <>
-                          <EyeOff className="size-3" /> Draft
+                          <EyeOff className="size-3" /> {post.workflow_status === "in_review" ? "In Review" : "Draft"}
                         </>
                       )}
                     </button>
@@ -384,6 +393,38 @@ function AdminBlogManagementComponent() {
                     {safeFormatDateTime(post.created_at, "Recent")}
                   </td>
                   <td className="p-3.5 text-right space-x-1 whitespace-nowrap">
+                    {!post.is_published && post.workflow_status !== "in_review" && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await adminApi.submitBlogForReview(post.id);
+                            setSuccessMessage(`"${post.title}" submitted for review.`);
+                            await fetchPosts();
+                          } catch (err: unknown) {
+                            const msg =
+                              err && typeof err === "object" && "message" in err
+                                ? String((err as { message: unknown }).message)
+                                : "Failed to submit for review.";
+                            setError(msg);
+                          }
+                        }}
+                        className="p-1.5 hover:bg-muted rounded text-foreground transition-colors cursor-pointer"
+                        title="Submit draft for review"
+                        aria-label={`Submit ${post.title} for review`}
+                      >
+                        <Send className="size-4" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setPreviewPost(post)}
+                      className="p-1.5 hover:bg-muted rounded text-foreground transition-colors cursor-pointer"
+                      title="Generate signed expiring preview link"
+                      aria-label={`Share preview link for ${post.title}`}
+                    >
+                      <Link2 className="size-4" />
+                    </button>
                     <Link
                       to="/blog/$slug"
                       params={{ slug: post.slug }}
@@ -565,6 +606,11 @@ function AdminBlogManagementComponent() {
                   className="w-full p-2.5 bg-background border border-border rounded-[6px] text-xs font-mono text-foreground focus:outline-none focus:border-primary"
                   required
                 />
+                {[formTitle, formExcerpt, formMetaDescription, formContent, formCategory].some((v) => v.includes("\u2014")) ? (
+                  <p className="text-[11px] text-destructive font-medium">
+                    Remove em dashes (—) before publishing. Editorial rules forbid em dashes in public articles.
+                  </p>
+                ) : null}
               </div>
 
               <ImageUpload
@@ -716,6 +762,16 @@ function AdminBlogManagementComponent() {
           entityLabel={historyPost.title}
           onClose={() => setHistoryPost(null)}
           onRestored={() => void fetchPosts()}
+        />
+      )}
+
+      {previewPost && (
+        <SharePreviewModal
+          isOpen={Boolean(previewPost)}
+          entityType="blog_post"
+          entityId={previewPost.id}
+          entityLabel={previewPost.title}
+          onClose={() => setPreviewPost(null)}
         />
       )}
     </div>

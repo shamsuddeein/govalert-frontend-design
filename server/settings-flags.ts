@@ -334,6 +334,16 @@ export const SETTINGS_REGISTRY: readonly SettingDefinition[] = [
     requiresSuperAdmin: true,
   },
   {
+    key: "editorial.require_independent_reviewer",
+    label: "Require Independent Reviewer (Strict Two-Person Rule)",
+    category: "editorial",
+    description: "When enabled, authors (including Super Admin and Administrator) cannot approve or publish their own alert/blog submissions.",
+    valueType: "boolean",
+    defaultValue: false,
+    publicReadable: false,
+    requiresSuperAdmin: true,
+  },
+  {
     key: "notifications.email_digest_enabled",
     label: "Resend Job Alert Emails Enabled",
     category: "notifications",

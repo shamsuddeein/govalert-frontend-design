@@ -340,14 +340,24 @@ export function resolveAdminRoutePermission(
     return "alerts:read";
   }
   if (/^\/api\/v1\/admin\/alerts\/\d+$/.test(pathname) && m === "GET") return "alerts:read";
+  if (/^\/api\/v1\/admin\/alerts\/\d+\/checklist$/.test(pathname) && m === "GET") return "alerts:read";
   if (pathname === "/api/v1/admin/alerts" && m === "POST") return "alerts:create";
   if (/^\/api\/v1\/admin\/alerts\/\d+$/.test(pathname) && m === "PATCH") return "alerts:edit";
+  if (/^\/api\/v1\/admin\/alerts\/\d+\/submit-review$/.test(pathname) && m === "POST") return "alerts:edit";
   if (/^\/api\/v1\/admin\/alerts\/\d+$/.test(pathname) && m === "DELETE") return "alerts:delete";
   if (/^\/api\/v1\/admin\/alerts\/\d+\/(approve|publish)$/.test(pathname) && m === "POST") {
     return "alerts:publish";
   }
   if (/^\/api\/v1\/admin\/alerts\/\d+\/(reject|hold)$/.test(pathname) && m === "POST") {
     return "alerts:review";
+  }
+
+  // Signed Preview Links (entity-specific alerts:edit / blog:write additionally verified inside handler)
+  if (pathname === "/api/v1/admin/preview-tokens" && (m === "GET" || m === "POST")) {
+    return "dashboard:read";
+  }
+  if (/^\/api\/v1\/admin\/preview-tokens\/\d+\/revoke$/.test(pathname) && m === "POST") {
+    return "dashboard:read";
   }
 
   // Broadcast & Notification retries
@@ -384,6 +394,7 @@ export function resolveAdminRoutePermission(
   if (pathname === "/api/v1/admin/blog" && m === "GET") return "blog:read";
   if (pathname === "/api/v1/admin/blog/duplicates" && m === "GET") return "blog:read";
   if (pathname === "/api/v1/admin/blog" && m === "POST") return "blog:write";
+  if (/^\/api\/v1\/admin\/blog\/\d+\/submit-review$/.test(pathname) && m === "POST") return "blog:write";
   if (pathname === "/api/v1/admin/blog/dedupe" && m === "POST") return "blog:delete";
   if (/^\/api\/v1\/admin\/blog\/\d+$/.test(pathname) && (m === "PUT" || m === "PATCH")) return "blog:write";
   if (/^\/api\/v1\/admin\/blog\/\d+$/.test(pathname) && m === "DELETE") return "blog:delete";

@@ -166,6 +166,10 @@ export interface AdminBlogPostRecord {
   cover_image?: string | null;
   cover_data_url?: string;
   is_published: boolean;
+  workflow_status?: string;
+  created_by?: string | null;
+  reviewed_by?: string | null;
+  reviewed_at?: string | null;
   created_at: string;
   updated_at?: string;
   create_redirect?: boolean;
@@ -223,7 +227,17 @@ export interface AdminAlert {
 
   is_verified: boolean;
   verified_by: string | null;
+  verified_by_id?: number | null;
   verified_at: string | null;
+  workflow_status?: string;
+  created_by?: string | null;
+  reviewed_by?: string | null;
+  reviewed_at?: string | null;
+  published_by?: string | null;
+  evidence_notes?: string;
+  evidence_snapshot?: string;
+  exception_reason?: string;
+  trust_breakdown?: AdminTrustScoreBreakdown;
   admin_notes: string;
   cover_image?: string | null;
   apply_url?: string | null;
@@ -899,11 +913,80 @@ export const adminApi = {
     };
   },
 
-  approveAlert: async (id: number, admin_notes?: string): Promise<{ detail: string; alert: AdminAlert }> => {
-    return adminRequest<{ detail: string; alert: AdminAlert }>(`/alerts/${id}/approve/`, {
+  approveAlert: async (
+    id: number,
+    admin_notes?: string,
+    options?: { cover_exception?: boolean; exception_reason?: string },
+  ): Promise<{ detail: string; alert?: AdminAlert; checklist?: AdminPublishChecklist }> => {
+    return adminRequest(`/alerts/${id}/approve/`, {
       method: "POST",
-      body: JSON.stringify({ admin_notes: admin_notes || "" }),
-    }) as Promise<{ detail: string; alert: AdminAlert }>;
+      body: JSON.stringify({ admin_notes: admin_notes || "", ...(options || {}) }),
+    }) as Promise<{ detail: string; alert?: AdminAlert; checklist?: AdminPublishChecklist }>;
+  },
+
+  getAlertChecklist: async (
+    id: number,
+  ): Promise<{ checklist: AdminPublishChecklist; reviewer_gate: AdminReviewerGateResult }> => {
+    const res = await adminRequest<{
+      checklist: AdminPublishChecklist;
+      reviewer_gate: AdminReviewerGateResult;
+    }>(`/alerts/${id}/checklist`);
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  submitAlertForReview: async (
+    id: number,
+    payload?: { evidence_notes?: string; evidence_snapshot?: string },
+  ): Promise<{ detail: string; workflow_status: string }> => {
+    const res = await adminRequest<{ detail: string; workflow_status: string }>(
+      `/alerts/${id}/submit-review`,
+      { method: "POST", body: JSON.stringify(payload || {}) },
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  submitBlogForReview: async (id: number): Promise<{ detail: string; workflow_status: string }> => {
+    const res = await adminRequest<{ detail: string; workflow_status: string }>(
+      `/blog/${id}/submit-review`,
+      { method: "POST", body: JSON.stringify({}) },
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  getPreviewTokens: async (
+    entityType: "alert" | "blog_post",
+    entityId: number,
+  ): Promise<{ results: AdminPreviewTokenSummary[]; count: number }> => {
+    const res = await adminRequest<{ results: AdminPreviewTokenSummary[]; count: number }>(
+      `/preview-tokens?entity_type=${encodeURIComponent(entityType)}&entity_id=${entityId}`,
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  createPreviewToken: async (payload: {
+    entity_type: "alert" | "blog_post";
+    entity_id: number;
+    ttl_hours?: number;
+  }): Promise<AdminIssuedPreviewToken> => {
+    const res = await adminRequest<AdminIssuedPreviewToken>("/preview-tokens", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  revokePreviewToken: async (tokenId: number): Promise<{ detail: string; revoked: boolean; id: number }> => {
+    const res = await adminRequest<{ detail: string; revoked: boolean; id: number }>(
+      `/preview-tokens/${tokenId}/revoke`,
+      { method: "POST", body: JSON.stringify({}) },
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
   },
 
   rejectAlert: async (id: number, admin_notes: string): Promise<{ detail: string; alert: AdminAlert }> => {
@@ -948,6 +1031,11 @@ export const adminApi = {
       cover_image?: string;
       cover_data_url?: string;
       agency_id?: number | null;
+      evidence_notes?: string;
+      evidence_snapshot?: string;
+      workflow_status?: string;
+      cover_exception?: boolean;
+      exception_reason?: string;
     }
   ): Promise<AdminAlert> => {
     return adminRequest<AdminAlert>(`/alerts/${id}/`, {
@@ -964,12 +1052,35 @@ export const adminApi = {
 
   publishAlert: async (
     id: number,
-    data: { broadcast?: boolean; dry_run?: boolean } = {}
-  ): Promise<{ detail: string; ref: string; url: string; telegram: { sent: boolean; dryRun: boolean; messageId: number | null; detail: string } }> => {
+    data: {
+      broadcast?: boolean;
+      dry_run?: boolean;
+      cover_exception?: boolean;
+      exception_reason?: string;
+    } = {}
+  ): Promise<{
+    detail: string;
+    dry_run?: boolean;
+    would_publish?: boolean;
+    ref: string;
+    url: string;
+    checklist?: AdminPublishChecklist;
+    reviewer_gate?: AdminReviewerGateResult;
+    telegram: { sent: boolean; dryRun: boolean; messageId: number | null; detail: string };
+  }> => {
     return adminRequest(`/alerts/${id}/publish/`, {
       method: "POST",
       body: JSON.stringify(data),
-    }) as Promise<{ detail: string; ref: string; url: string; telegram: { sent: boolean; dryRun: boolean; messageId: number | null; detail: string } }>;
+    }) as Promise<{
+      detail: string;
+      dry_run?: boolean;
+      would_publish?: boolean;
+      ref: string;
+      url: string;
+      checklist?: AdminPublishChecklist;
+      reviewer_gate?: AdminReviewerGateResult;
+      telegram: { sent: boolean; dryRun: boolean; messageId: number | null; detail: string };
+    }>;
   },
 
   sendBroadcast: async (
@@ -1634,6 +1745,9 @@ export const adminApi = {
     last_checked_at?: string | null;
     cover_image?: string;
     cover_data_url?: string;
+    evidence_notes?: string;
+    evidence_snapshot?: string;
+    workflow_status?: string;
     custom_agency_name?: string;
     custom_agency_acronym?: string;
     custom_category?: string;
@@ -2649,4 +2763,75 @@ export interface AdminPhase2ReconcileResult {
   actionsPerformed: string[];
   before: AdminPhase2ParityReport;
   after: AdminPhase2ParityReport;
+}
+
+export interface AdminTrustScoreBreakdown {
+  storedScore: number;
+  computedScore: number;
+  effectiveScore: number;
+  verifiedThreshold: number;
+  verifiedEligible: boolean;
+  items: Array<{
+    key: string;
+    label: string;
+    points: number;
+    maxPoints: number;
+    passed: boolean;
+    detail: string;
+  }>;
+}
+
+export interface AdminPublishChecklist {
+  canPublish: boolean;
+  blockers: string[];
+  warnings: string[];
+  items: Array<{
+    key: string;
+    label: string;
+    passed: boolean;
+    severity: "blocker" | "warning" | "info";
+    detail: string;
+  }>;
+  emDashFields: string[];
+  duplicates: Array<{
+    id: number;
+    title: string;
+    status: string;
+    closingDate: string | null;
+    deadline: string | null;
+  }>;
+  trustBreakdown: AdminTrustScoreBreakdown;
+  coverMissingWithExceptionAllowed: boolean;
+}
+
+export interface AdminReviewerGateResult {
+  allowed: boolean;
+  code?: "INDEPENDENT_REVIEWER_REQUIRED";
+  reason?: string;
+  soloOwnerPublish?: boolean;
+}
+
+export interface AdminPreviewTokenSummary {
+  id: number;
+  entityType: "alert" | "blog_post";
+  entityId: number;
+  createdBy: string;
+  expiresAt: string;
+  revokedAt: string | null;
+  lastAccessedAt: string | null;
+  accessCount: number;
+  createdAt: string;
+  isActive: boolean;
+}
+
+export interface AdminIssuedPreviewToken {
+  id: number;
+  entityType: "alert" | "blog_post";
+  entityId: number;
+  token: string;
+  expiresAt: string;
+  ttlHours: number;
+  createdBy: string;
+  previewPath: string;
+  previewUrl: string;
 }

@@ -286,38 +286,60 @@ function deriveRelatedJobs(rows: any[], currentRef: string, currentJob?: ApiJobD
 }
 
 export const Route = createFileRoute("/jobs/$jobId")({
+  validateSearch: (search: Record<string, unknown>): { preview?: "1"; preview_token?: string } => {
+    const out: { preview?: "1"; preview_token?: string } = {};
+    if (search?.preview === "1" || search?.preview === 1 || search?.preview === true) {
+      out.preview = "1";
+    }
+    if (typeof search?.preview_token === "string" && search.preview_token.trim()) {
+      out.preview_token = search.preview_token.trim();
+    }
+    return out;
+  },
+  loaderDeps: ({ search }) => ({ preview: search.preview, previewToken: search.preview_token }),
   // Load the alert on the server so the first HTML already carries the
   // page content, the SeoHead tags and the JobPosting JSON-LD. A loader
   // miss is a real 404 — the page used to serve a 200 shell and only
   // show "Listing Not Found" after the client fetch failed.
-  loader: async ({ params }) => {
-    const raw = await fetchJobDetailForSsr({ data: { ref: extractJobRef(params.jobId) } });
+  loader: async ({ params, deps }) => {
+    const previewToken = deps.previewToken || "";
+    const previewRequested = deps.preview === "1" || Boolean(previewToken);
+    const raw = await fetchJobDetailForSsr({
+      data: { ref: extractJobRef(params.jobId), previewToken: previewToken || undefined },
+    });
     const initialJob = raw ? validateAndSanitizeJob(raw) : null;
-    if (!initialJob) throw notFound();
-    const canonicalSlug = jobSlug(initialJob.title, initialJob.ref);
-    if (params.jobId !== canonicalSlug) {
-      throw redirect({ to: "/jobs/$jobId", params: { jobId: canonicalSlug }, statusCode: 301 });
+    if (!initialJob && !previewRequested) throw notFound();
+    if (initialJob) {
+      const canonicalSlug = jobSlug(initialJob.title, initialJob.ref);
+      if (params.jobId !== canonicalSlug && !previewRequested) {
+        throw redirect({ to: "/jobs/$jobId", params: { jobId: canonicalSlug }, statusCode: 301 });
+      }
     }
     // The "More alerts" rows ride the same loader so they are in the
     // first HTML too. null means the list load missed and the client
     // derives them instead; an empty array means none are open.
     let initialRelated: RelatedJob[] | null = null;
-    try {
-      const list = await fetchJobsListForSsr();
-      if (list && Array.isArray(list.results)) {
-        initialRelated = deriveRelatedJobs(list.results, initialJob.ref, initialJob);
+    if (initialJob) {
+      try {
+        const list = await fetchJobsListForSsr();
+        if (list && Array.isArray(list.results)) {
+          initialRelated = deriveRelatedJobs(list.results, initialJob.ref, initialJob);
+        }
+      } catch {
+        // Related alerts are a nicety; never block the page on them.
       }
-    } catch {
-      // Related alerts are a nicety; never block the page on them.
     }
-    return { initialJob, initialRelated };
+    return { initialJob, initialRelated, previewRequested };
   },
   component: JobDetailPage,
 });
 
 function JobDetailPage() {
   const { jobId } = Route.useParams();
-  const { initialJob, initialRelated } = Route.useLoaderData();
+  const { preview, preview_token: previewToken } = Route.useSearch();
+  const { initialJob, initialRelated, previewRequested } = Route.useLoaderData();
+  const isStaffPreview = preview === "1";
+  const isPreviewMode = isStaffPreview || Boolean(previewToken) || previewRequested;
   const router = useRouter();
   const [job, setJob] = useState<ApiJobDetail | null>(initialJob);
   const [loading, setLoading] = useState(!initialJob);
@@ -330,7 +352,10 @@ function JobDetailPage() {
     setLoading(true);
     setError(null);
     try {
-      const data = await api.getJobDetail(extractJobRef(jobId));
+      const data = await api.getJobDetail(extractJobRef(jobId), {
+        preview: isStaffPreview,
+        previewToken: previewToken || undefined,
+      });
       if (data) {
         setJob(data);
         if (isAuthenticated()) {
@@ -783,6 +808,7 @@ function JobDetailPage() {
         title={pageTitle}
         description={pageDescription}
         canonicalUrl={`/jobs/${canonicalSlug}`}
+        noindex={isPreviewMode}
         {...(cover
           ? { ogImage: toAbsoluteSiteUrl(cover.url), preloadImage: cover.url }
           : {})}
@@ -790,6 +816,11 @@ function JobDetailPage() {
       />
       <Nav />
       <main id="main-content" tabIndex={-1} className="mx-auto max-w-[760px] px-4 sm:px-6 py-8 sm:py-12 outline-none font-sans">
+        {isPreviewMode ? (
+          <div className="mb-4 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-xs font-medium text-amber-800 dark:text-amber-300">
+            Draft Preview Mode (non-indexed{previewToken ? " signed preview link" : " staff session"}). Not publicly live until published.
+          </div>
+        ) : null}
         <div className="mb-3 flex justify-start">
           <BackButton fallbackTo="/jobs" label="Back to Jobs" />
         </div>

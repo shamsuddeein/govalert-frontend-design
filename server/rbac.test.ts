@@ -235,4 +235,13 @@ describe("admin RBAC roles & permissions", () => {
     expect(hasAdminPermission("content_manager", "settings:write")).toBe(false);
     expect(hasAdminPermission("read_only", "settings:write")).toBe(false);
   });
+
+  it("enforces Phase 3 Gate 1 workflow checklist, review submission, and preview token routes", () => {
+    expect(resolveAdminRoutePermission("/api/v1/admin/alerts/10/checklist", "GET")).toBe("alerts:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/alerts/10/submit-review", "POST")).toBe("alerts:edit");
+    expect(resolveAdminRoutePermission("/api/v1/admin/blog/10/submit-review", "POST")).toBe("blog:write");
+    expect(resolveAdminRoutePermission("/api/v1/admin/preview-tokens", "GET")).toBe("dashboard:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/preview-tokens", "POST")).toBe("dashboard:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/preview-tokens/10/revoke", "POST")).toBe("dashboard:read");
+  });
 });
