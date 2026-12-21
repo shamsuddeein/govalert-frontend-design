@@ -72,6 +72,10 @@ function AdminOperationsPage() {
     "expired_invites_cleanup",
     "session_rate_limit_prune",
     "portal_health_digest",
+    "job_scheduled_publish",
+    "blog_scheduled_publish",
+    "job_auto_expire",
+    "job_deadline_reminders",
   ]);
   const [statusFilter, setStatusFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");

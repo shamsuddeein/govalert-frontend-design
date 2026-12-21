@@ -167,6 +167,7 @@ export interface AdminBlogPostRecord {
   cover_data_url?: string;
   is_published: boolean;
   workflow_status?: string;
+  scheduled_publish_at?: string | null;
   created_by?: string | null;
   reviewed_by?: string | null;
   reviewed_at?: string | null;
@@ -230,6 +231,9 @@ export interface AdminAlert {
   verified_by_id?: number | null;
   verified_at: string | null;
   workflow_status?: string;
+  scheduled_publish_at?: string | null;
+  cloned_from_alert_id?: number | null;
+  application_tracks?: Array<{ label: string; url: string; steps?: string; method?: string }>;
   created_by?: string | null;
   reviewed_by?: string | null;
   reviewed_at?: string | null;
@@ -1036,12 +1040,96 @@ export const adminApi = {
       workflow_status?: string;
       cover_exception?: boolean;
       exception_reason?: string;
+      application_tracks?: Array<{ label: string; url: string; steps?: string; method?: string }>;
     }
   ): Promise<AdminAlert> => {
     return adminRequest<AdminAlert>(`/alerts/${id}/`, {
       method: "PATCH",
       body: JSON.stringify(data),
     }) as Promise<AdminAlert>;
+  },
+
+  cloneAlert: async (
+    id: number,
+    title?: string,
+  ): Promise<{ detail: string; alert: AdminAlert }> => {
+    const res = await adminRequest<{ detail: string; alert: AdminAlert }>(`/alerts/${id}/clone`, {
+      method: "POST",
+      body: JSON.stringify(title ? { title } : {}),
+    });
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  scheduleAlert: async (
+    id: number,
+    data: {
+      scheduled_publish_at?: string;
+      cancel?: boolean;
+      cover_exception?: boolean;
+      exception_reason?: string;
+    },
+  ): Promise<{
+    detail: string;
+    workflow_status: string;
+    scheduled_publish_at: string | null;
+    reviewed_by?: string;
+  }> => {
+    const res = await adminRequest<{
+      detail: string;
+      workflow_status: string;
+      scheduled_publish_at: string | null;
+      reviewed_by?: string;
+    }>(`/alerts/${id}/schedule`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  importAlerts: async (data: {
+    dry_run?: boolean;
+    format?: "csv" | "json";
+    csv?: string;
+    items?: Array<Record<string, unknown>>;
+  }): Promise<{
+    dry_run: boolean;
+    total?: number;
+    valid_count?: number;
+    invalid_count?: number;
+    imported_count?: number;
+    created_ids?: number[];
+    created_refs?: string[];
+    rows?: Array<{
+      index: number;
+      valid: boolean;
+      errors: string[];
+      warnings: string[];
+      normalized: Record<string, unknown>;
+    }>;
+  }> => {
+    const res = await adminRequest<any>("/alerts/import", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  exportAlertsCsv: async (status?: string): Promise<string> => {
+    const q = new URLSearchParams({ format: "csv" });
+    if (status && status !== "ALL") q.set("status", status);
+    const headers: Record<string, string> = {};
+    const token = getAdminAccessToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const res = await fetch(`${ADMIN_API_BASE}/alerts/export?${q.toString()}`, {
+      method: "GET",
+      credentials: "include",
+      headers,
+    });
+    if (!res.ok) throw new Error(`Export failed (${res.status}).`);
+    return res.text();
   },
 
   deleteAlert: async (id: number): Promise<{ detail: string; id: number }> => {
@@ -1645,6 +1733,33 @@ export const adminApi = {
 
   deleteBlogPost: async (id: number): Promise<void> => {
     await adminRequest(`/blog/${id}/`, { method: "DELETE" });
+  },
+
+  scheduleBlogPost: async (
+    id: number,
+    data: {
+      scheduled_publish_at?: string;
+      cancel?: boolean;
+      cover_exception?: boolean;
+      exception_reason?: string;
+    },
+  ): Promise<{
+    detail: string;
+    workflow_status: string;
+    scheduled_publish_at: string | null;
+    reviewed_by?: string;
+  }> => {
+    const res = await adminRequest<{
+      detail: string;
+      workflow_status: string;
+      scheduled_publish_at: string | null;
+      reviewed_by?: string;
+    }>(`/blog/${id}/schedule`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
   },
 
   // Institutions Directory Management

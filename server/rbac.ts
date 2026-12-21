@@ -43,6 +43,7 @@ export type AdminPermission =
   | "analytics:read"
   | "audit:read"
   | "alerts:read"
+  | "alerts:export"
   | "alerts:create"
   | "alerts:edit"
   | "alerts:review"
@@ -90,6 +91,7 @@ const ALL_PERMISSIONS: readonly AdminPermission[] = [
   "analytics:read",
   "audit:read",
   "alerts:read",
+  "alerts:export",
   "alerts:create",
   "alerts:edit",
   "alerts:review",
@@ -140,6 +142,7 @@ const ROLE_PERMISSION_MATRIX: Record<AdminRole, ReadonlySet<AdminPermission>> = 
     "analytics:read",
     "audit:read",
     "alerts:read",
+    "alerts:export",
     "alerts:create",
     "alerts:edit",
     "alerts:review",
@@ -339,13 +342,19 @@ export function resolveAdminRoutePermission(
   if ((pathname === "/api/v1/admin/alerts" || pathname === "/api/v1/admin/alerts/stats") && m === "GET") {
     return "alerts:read";
   }
+  if (pathname === "/api/v1/admin/alerts/export" && m === "GET") {
+    return "alerts:export";
+  }
   if (/^\/api\/v1\/admin\/alerts\/\d+$/.test(pathname) && m === "GET") return "alerts:read";
   if (/^\/api\/v1\/admin\/alerts\/\d+\/checklist$/.test(pathname) && m === "GET") return "alerts:read";
-  if (pathname === "/api/v1/admin/alerts" && m === "POST") return "alerts:create";
+  if ((pathname === "/api/v1/admin/alerts" || pathname === "/api/v1/admin/alerts/import") && m === "POST") {
+    return "alerts:create";
+  }
+  if (/^\/api\/v1\/admin\/alerts\/\d+\/clone$/.test(pathname) && m === "POST") return "alerts:create";
   if (/^\/api\/v1\/admin\/alerts\/\d+$/.test(pathname) && m === "PATCH") return "alerts:edit";
   if (/^\/api\/v1\/admin\/alerts\/\d+\/submit-review$/.test(pathname) && m === "POST") return "alerts:edit";
   if (/^\/api\/v1\/admin\/alerts\/\d+$/.test(pathname) && m === "DELETE") return "alerts:delete";
-  if (/^\/api\/v1\/admin\/alerts\/\d+\/(approve|publish)$/.test(pathname) && m === "POST") {
+  if (/^\/api\/v1\/admin\/alerts\/\d+\/(approve|publish|schedule)$/.test(pathname) && m === "POST") {
     return "alerts:publish";
   }
   if (/^\/api\/v1\/admin\/alerts\/\d+\/(reject|hold)$/.test(pathname) && m === "POST") {
@@ -394,7 +403,7 @@ export function resolveAdminRoutePermission(
   if (pathname === "/api/v1/admin/blog" && m === "GET") return "blog:read";
   if (pathname === "/api/v1/admin/blog/duplicates" && m === "GET") return "blog:read";
   if (pathname === "/api/v1/admin/blog" && m === "POST") return "blog:write";
-  if (/^\/api\/v1\/admin\/blog\/\d+\/submit-review$/.test(pathname) && m === "POST") return "blog:write";
+  if (/^\/api\/v1\/admin\/blog\/\d+\/(submit-review|schedule)$/.test(pathname) && m === "POST") return "blog:write";
   if (pathname === "/api/v1/admin/blog/dedupe" && m === "POST") return "blog:delete";
   if (/^\/api\/v1\/admin\/blog\/\d+$/.test(pathname) && (m === "PUT" || m === "PATCH")) return "blog:write";
   if (/^\/api\/v1\/admin\/blog\/\d+$/.test(pathname) && m === "DELETE") return "blog:delete";

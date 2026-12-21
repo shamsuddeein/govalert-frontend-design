@@ -196,11 +196,24 @@ import {
   evaluateBlogPublishChecklist,
   issuePreviewToken,
   listPreviewTokens,
+  normalizeDuplicateTitleKey,
   redactPreviewToken,
   revokePreviewToken,
   verifyPreviewToken,
   type WorkflowStatus,
 } from "./workflow-gates";
+import {
+  buildAlertsExportCsv,
+  normalizeApplicationTracks,
+  parseApplicationTracks,
+  parseCsvRecords,
+  parseReminderWindows,
+  runAutoExpireAlerts,
+  runDeadlineReminders,
+  runScheduledBlogPublishes,
+  runScheduledJobPublishes,
+  validateBulkJobDraftRow,
+} from "./scheduling-engine";
 
 const settingsFlagsStore = new SettingsFlagsStore(client);
 
@@ -230,6 +243,33 @@ async function getRequireIndependentReviewer(): Promise<boolean> {
     return rec.value === true;
   } catch {
     return false;
+  }
+}
+
+async function getAutoExpireEnabled(): Promise<boolean> {
+  try {
+    const rec = await settingsFlagsStore.getSetting("editorial.auto_expire_closed_alerts");
+    return rec.value !== false;
+  } catch {
+    return true;
+  }
+}
+
+async function getReminderWindowsDays(): Promise<number[]> {
+  try {
+    const rec = await settingsFlagsStore.getSetting("notifications.reminder_windows_days");
+    return parseReminderWindows(rec.value);
+  } catch {
+    return [6, 3, 1];
+  }
+}
+
+async function getEmailDigestEnabled(): Promise<boolean> {
+  try {
+    const rec = await settingsFlagsStore.getSetting("notifications.email_digest_enabled");
+    return rec.value !== false;
+  } catch {
+    return true;
   }
 }
 
@@ -3357,6 +3397,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           agencyLogoIsWide: agencies.logoIsWide,
           coverImageUrl: alerts.coverImageUrl,
           positionsSummary: alerts.positionsSummary,
+          applicationTracksJson: alerts.applicationTracksJson,
           description: alerts.description,
           portalStatus: portals.status,
           portalLastChecked: portals.lastCheckedAt,
@@ -3550,6 +3591,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         agency_logo_needs_dark_chip: Boolean(row.agencyLogoNeedsDarkChip),
         agency_logo_is_wide: Boolean(row.agencyLogoIsWide),
         positions_summary: row.positionsSummary || null,
+        application_tracks: parseApplicationTracks(row.applicationTracksJson),
         registration_paused: isRegistrationPaused(row.description),
       }));
 
@@ -3604,6 +3646,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           originalPublishedDate: alerts.originalPublishedDate,
           lastCheckedAt: alerts.lastCheckedAt,
           positionsSummary: alerts.positionsSummary,
+          applicationTracksJson: alerts.applicationTracksJson,
           intro: alerts.intro,
           portalUrl: portals.url,
           portalStatus: portals.status,
@@ -3712,6 +3755,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         original_published_date: row.originalPublishedDate || null,
         last_checked_at: row.lastCheckedAt || null,
         positions_summary: row.positionsSummary || null,
+        application_tracks: parseApplicationTracks(row.applicationTracksJson),
         registration_paused: isRegistrationPaused(row.description),
         official_url: row.sourceUrl,
         requirements: row.requirements ? row.requirements.split("\n").map((s) => s.trim()).filter(Boolean) : [],
@@ -3827,6 +3871,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         cover_image: p.coverImageUrl || null,
         is_published: p.isPublished ?? true,
         workflow_status: p.workflowStatus || (p.isPublished ? "published" : "draft"),
+        scheduled_publish_at: p.scheduledPublishAt || null,
         created_by: p.createdBy || null,
         reviewed_by: p.reviewedBy || null,
         reviewed_at: p.reviewedAt || null,
@@ -4096,6 +4141,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         cover_image: created.cover_image_url || coverImageUrl,
         is_published: Boolean(created.is_published),
         workflow_status: created.workflow_status || workflowStatus,
+        scheduled_publish_at: created.scheduled_publish_at || null,
         created_by: created.created_by || actor,
         reviewed_by: created.reviewed_by || null,
         reviewed_at: created.reviewed_at || null,
@@ -4439,12 +4485,130 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         cover_image: updated.coverImageUrl || null,
         is_published: Boolean(updated.isPublished),
         workflow_status: updated.workflowStatus || (updated.isPublished ? "published" : "draft"),
+        scheduled_publish_at: updated.scheduledPublishAt || null,
         created_by: updated.createdBy || null,
         reviewed_by: updated.reviewedBy || null,
         reviewed_at: updated.reviewedAt || null,
         created_at: updated.createdAt || new Date().toISOString(),
         updated_at: updated.updatedAt || updated.createdAt || new Date().toISOString(),
         redirect_created: createdRedirect,
+      });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/blog\/(\d+)\/schedule$/) && method === "POST") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/blog\/(\d+)\/schedule$/)![1], 10);
+    try {
+      const body = await request.json().catch(() => ({}));
+      const [existingPost] = await db.select().from(blogPosts).where(eq(blogPosts.id, id)).limit(1);
+      if (!existingPost) return jsonResponse({ error: "Post not found" }, 404);
+      const actor = currentStaffAuth?.username || "admin";
+      const actorId = currentStaffAuth?.id ?? null;
+      const ip = clientIp(request);
+      const nowIso = new Date().toISOString();
+
+      if (body.cancel === true) {
+        await client.execute({
+          sql: `UPDATE blog_posts
+                SET workflow_status = CASE WHEN is_published = 1 THEN 'published' ELSE 'draft' END,
+                    scheduled_publish_at = NULL,
+                    updated_at = ?
+                WHERE id = ?`,
+          args: [nowIso, id],
+        });
+        await recordAdminAudit("BLOG_SCHEDULE_CANCELLED", `blog:${id}`, actor, ip);
+        return jsonResponse({
+          detail: "Blog schedule cancelled.",
+          workflow_status: existingPost.isPublished ? "published" : "draft",
+          scheduled_publish_at: null,
+        });
+      }
+
+      const rawSched = String(body.scheduled_publish_at || "").trim();
+      const parsedSched = rawSched ? new Date(rawSched) : null;
+      if (!parsedSched || Number.isNaN(parsedSched.getTime()) || parsedSched.getTime() <= Date.now()) {
+        return jsonResponse(
+          { error: "scheduled_publish_at must be a valid future ISO date/time." },
+          400,
+        );
+      }
+
+      const requireIndependentBlog = await getRequireIndependentReviewer();
+      const effectiveCreatedById =
+        existingPost.createdById ??
+        (currentStaffAuth?.role === "editor" || currentStaffAuth?.role === "content_manager" ? actorId : null);
+      if (currentStaffAuth) {
+        const blogGate = checkIndependentReviewerGate({
+          entityType: "blog_post",
+          createdById: effectiveCreatedById,
+          actingUserId: actorId,
+          actingRole: currentStaffAuth.role,
+          requireIndependentReviewer: requireIndependentBlog,
+        });
+        if (!blogGate.allowed) {
+          await recordAdminAudit(
+            "ADMIN_ACCESS_DENIED",
+            `POST /api/v1/admin/blog/${id}/schedule self_schedule_blocked role:${currentStaffAuth.role}`,
+            actor,
+            ip,
+          );
+          return jsonResponse({ error: blogGate.reason, code: blogGate.code }, 403);
+        }
+      }
+
+      const requireCoverBlog = await isCoverRequiredForPublish();
+      const coverExceptionReq = body.cover_exception === true;
+      const exceptionReason = String(body.exception_reason || "").trim();
+      if (coverExceptionReq && currentStaffAuth?.role !== "super_admin") {
+        return jsonResponse({ error: "Only Super Admin can log a cover-image exception.", code: "SUPER_ADMIN_REQUIRED" }, 403);
+      }
+      if (coverExceptionReq && exceptionReason.length < 10) {
+        return jsonResponse({ error: "Cover exception requires a documented reason (at least 10 characters)." }, 400);
+      }
+      const checklist = evaluateBlogPublishChecklist({
+        title: existingPost.title,
+        excerpt: existingPost.excerpt,
+        metaDescription: existingPost.metaDescription,
+        content: existingPost.content || existingPost.body,
+        category: existingPost.category,
+        coverImageUrl: existingPost.coverImageUrl,
+        requireCoverForPublish: requireCoverBlog,
+        actorRole: currentStaffAuth?.role,
+        coverExceptionRequested: coverExceptionReq,
+        exceptionReason,
+      });
+      if (!checklist.canPublish) {
+        return jsonResponse(
+          { error: checklist.blockers[0] || "Cannot schedule blog post: editorial gates failed.", checklist },
+          400,
+        );
+      }
+
+      const scheduledIso = parsedSched.toISOString();
+      await client.execute({
+        sql: `UPDATE blog_posts
+              SET workflow_status = 'scheduled',
+                  scheduled_publish_at = ?,
+                  reviewed_by_id = ?,
+                  reviewed_by = ?,
+                  reviewed_at = ?,
+                  updated_at = ?
+              WHERE id = ?`,
+        args: [scheduledIso, actorId, actor, nowIso, nowIso, id],
+      });
+      await recordAdminAudit(
+        "BLOG_SCHEDULED",
+        `blog:${id} publish_at:${scheduledIso}`,
+        actor,
+        ip,
+      );
+      return jsonResponse({
+        detail: `Blog post scheduled for ${scheduledIso}.`,
+        workflow_status: "scheduled",
+        scheduled_publish_at: scheduledIso,
+        reviewed_by: actor,
       });
     } catch (err: any) {
       return serverError(err);
@@ -6965,6 +7129,9 @@ if (
           lastCheckedAt: alerts.lastCheckedAt,
           positionsSummary: alerts.positionsSummary,
           intro: alerts.intro,
+          scheduledPublishAt: alerts.scheduledPublishAt,
+          applicationTracksJson: alerts.applicationTracksJson,
+          clonedFromAlertId: alerts.clonedFromAlertId,
           agencyId: alerts.agencyId,
           createdAt: alerts.createdAt,
           agencyName: agencies.name,
@@ -7010,6 +7177,9 @@ if (
         ai_red_flags: parseJsonStringArray(a.aiRedFlags),
         status: a.status,
         workflow_status: a.workflowStatus || (a.status === "APPROVED" ? "published" : a.status === "REJECTED" ? "archived" : a.status === "HELD" ? "in_review" : "draft"),
+        scheduled_publish_at: a.scheduledPublishAt || null,
+        cloned_from_alert_id: a.clonedFromAlertId ?? null,
+        application_tracks: parseApplicationTracks(a.applicationTracksJson),
         event_type: a.eventType,
         is_verified: a.isVerified,
         verified_by: a.verifiedById ? (a.publishedBy || a.reviewedBy || null) : null,
@@ -7503,6 +7673,521 @@ if (
     }
   }
 
+  if (pathname === "/api/v1/admin/alerts/export" && method === "GET") {
+    try {
+      const format = String(url.searchParams.get("format") || "csv").toLowerCase();
+      const statusFilter = String(url.searchParams.get("status") || "").toUpperCase().trim();
+      const sqlRows = await client.execute({
+        sql: `SELECT a.*, ag.name AS agency_name
+              FROM alerts a
+              LEFT JOIN agencies ag ON ag.id = a.agency_id
+              ${statusFilter && statusFilter !== "ALL" ? "WHERE a.status = ?" : ""}
+              ORDER BY a.id DESC
+              LIMIT 500`,
+        args: statusFilter && statusFilter !== "ALL" ? [statusFilter] : [],
+      });
+      const rows = sqlRows.rows as Array<Record<string, unknown>>;
+      const actor = currentStaffAuth?.username || "admin";
+      await recordAdminAudit(
+        "ALERTS_EXPORTED",
+        `format:${format} status:${statusFilter || "ALL"} count:${rows.length}`,
+        actor,
+        clientIp(request),
+      );
+      if (format === "json") {
+        return jsonResponse({
+          count: rows.length,
+          exported_at: new Date().toISOString(),
+          results: rows.map((r) => ({
+            id: Number(r.id),
+            ref: formatRef(Number(r.id)),
+            title: String(r.title || ""),
+            agency_id: r.agency_id != null ? Number(r.agency_id) : null,
+            agency_name: String(r.agency_name || ""),
+            status: String(r.status || "PENDING"),
+            workflow_status: String(r.workflow_status || "draft"),
+            closing_date: r.closing_date ?? null,
+            deadline: r.deadline ?? null,
+            original_published_date: r.original_published_date ?? null,
+            source_url: String(r.source_url || ""),
+            apply_url: r.apply_url ?? null,
+            location_state: r.location_state ?? null,
+            location: r.location ?? null,
+            trust_score: Number(r.trust_score ?? 0),
+            application_tracks: parseApplicationTracks(r.application_tracks_json),
+          })),
+        });
+      }
+      const csv = buildAlertsExportCsv(rows);
+      return new Response(csv, {
+        status: 200,
+        headers: {
+          "content-type": "text/csv; charset=utf-8",
+          "content-disposition": `attachment; filename="recruitmentalert-jobs-${lagosToday()}.csv"`,
+          "cache-control": "no-store",
+        },
+      });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/alerts/import" && method === "POST") {
+    try {
+      const body = await request.json().catch(() => ({}));
+      const dryRun = body.dry_run !== false;
+      const format = String(body.format || (typeof body.csv === "string" ? "csv" : "json")).toLowerCase();
+      const rawItems: Array<Record<string, unknown>> =
+        format === "csv"
+          ? parseCsvRecords(String(body.csv || ""))
+          : Array.isArray(body.items)
+            ? (body.items as Array<Record<string, unknown>>)
+            : [];
+      if (rawItems.length === 0) {
+        return jsonResponse({ error: "Provide at least one job draft row (items array or non-empty csv)." }, 400);
+      }
+      if (rawItems.length > 50) {
+        return jsonResponse({ error: "Maximum 50 alerts per bulk import batch." }, 400);
+      }
+      const agencyRows = await db.select().from(agencies);
+      const agencyDomainsMap = new Map<number, string[]>(
+        agencyRows.map((a) => [a.id, parseOfficialDomains(a.officialDomains)]),
+      );
+      const normImportUrl = (rawUrl: string) => rawUrl.trim().toLowerCase().replace(/\/+$/, "");
+      const makeTitleDupKey = (
+        agencyIdVal: number | null,
+        titleVal: string,
+        closingDateVal: string | null,
+        deadlineVal: string,
+      ) => {
+        if (!agencyIdVal) return null;
+        const normTitle = normalizeDuplicateTitleKey(titleVal);
+        if (!normTitle) return null;
+        const closePart = String(closingDateVal || "").trim() || String(deadlineVal || "").trim().toLowerCase();
+        return `${agencyIdVal}|${normTitle}|${closePart}`;
+      };
+      const existingAlertRows = (
+        await client.execute(
+          "SELECT id, agency_id, title, status, closing_date, deadline, TRIM(source_url) AS s FROM alerts",
+        )
+      ).rows as Array<Record<string, unknown>>;
+      const existingUrls = new Set(
+        existingAlertRows
+          .map((r) => normImportUrl(String(r.s || "")))
+          .filter(Boolean),
+      );
+      const existingTitleKeys = new Set(
+        existingAlertRows
+          .filter((r) => String(r.status || "").toUpperCase() !== "REJECTED")
+          .map((r) =>
+            makeTitleDupKey(
+              r.agency_id != null ? Number(r.agency_id) : null,
+              String(r.title || ""),
+              r.closing_date ? String(r.closing_date) : null,
+              String(r.deadline || ""),
+            ),
+          )
+          .filter((k): k is string => Boolean(k)),
+      );
+      const seenBatchUrls = new Set<string>();
+      const seenBatchTitleKeys = new Set<string>();
+      const validated = rawItems.map((raw, idx) => {
+        const agencyIdNum = raw.agency_id ? Number(raw.agency_id) : null;
+        const domains = agencyIdNum ? agencyDomainsMap.get(agencyIdNum) ?? [] : [];
+        const res = validateBulkJobDraftRow(raw, idx, domains);
+        if (res.normalized.agency_id && !agencyDomainsMap.has(res.normalized.agency_id)) {
+          res.errors.push(`agency_id ${res.normalized.agency_id} does not exist.`);
+          res.valid = false;
+        }
+        if (res.normalized.source_url) {
+          const normUrl = normImportUrl(res.normalized.source_url);
+          if (existingUrls.has(normUrl)) {
+            res.errors.push("Duplicate source_url already exists in alerts table.");
+            res.valid = false;
+          } else if (seenBatchUrls.has(normUrl)) {
+            res.errors.push("Duplicate source_url repeated within this import batch.");
+            res.valid = false;
+          } else {
+            seenBatchUrls.add(normUrl);
+          }
+        }
+        const titleDupKey = makeTitleDupKey(
+          res.normalized.agency_id,
+          res.normalized.title,
+          res.normalized.closing_date,
+          res.normalized.deadline,
+        );
+        if (titleDupKey) {
+          if (existingTitleKeys.has(titleDupKey)) {
+            res.errors.push("Duplicate job notice for this agency, title, and deadline already exists.");
+            res.valid = false;
+          } else if (seenBatchTitleKeys.has(titleDupKey)) {
+            res.errors.push("Duplicate job notice for this agency, title, and deadline repeated in this batch.");
+            res.valid = false;
+          } else {
+            seenBatchTitleKeys.add(titleDupKey);
+          }
+        }
+        return res;
+      });
+      const invalidCount = validated.filter((v) => !v.valid).length;
+      const validRows = validated.filter((v) => v.valid);
+      const actor = currentStaffAuth?.username || "admin";
+      const actorId = currentStaffAuth?.id ?? null;
+      const ip = clientIp(request);
+
+      if (dryRun) {
+        return jsonResponse({
+          dry_run: true,
+          total: validated.length,
+          valid_count: validRows.length,
+          invalid_count: invalidCount,
+          rows: validated,
+        });
+      }
+      if (invalidCount > 0) {
+        return jsonResponse(
+          {
+            error: `Cannot import: ${invalidCount} row(s) failed validation. Run dry_run or fix errors first.`,
+            dry_run: false,
+            total: validated.length,
+            valid_count: validRows.length,
+            invalid_count: invalidCount,
+            rows: validated,
+          },
+          400,
+        );
+      }
+
+      const now = new Date().toISOString();
+      const createdIds: number[] = [];
+      const txImp = await client.transaction("write");
+      try {
+        for (const item of validRows) {
+          const n = item.normalized;
+          const ins = await txImp.execute({
+            sql: `INSERT INTO alerts (
+              event_type, title, positions, deadline, location_state, location,
+              description, closing_date, requirements, source_url,
+              content_excerpt, trust_score, ai_classification, ai_confidence,
+              ai_red_flags, status, is_verified, recipients_count, report_count,
+              created_at, updated_at, agency_id, decision_source, admin_notes,
+              apply_url, original_published_date, last_checked_at,
+              workflow_status, created_by_id, created_by
+            ) VALUES ('RECRUITMENT_OPEN', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'MANUAL', 0, '[]', 'PENDING', 0, 0, 0, ?, ?, ?, 'BULK_IMPORT', 'Imported as PENDING draft', ?, ?, ?, 'draft', ?, ?)
+            RETURNING id`,
+            args: [
+              n.title,
+              n.positions || null,
+              n.deadline || null,
+              n.location_state,
+              n.location,
+              n.description || null,
+              n.closing_date,
+              n.requirements || null,
+              n.source_url,
+              n.title,
+              n.trust_score,
+              now,
+              now,
+              n.agency_id,
+              n.apply_url,
+              n.original_published_date,
+              now,
+              actorId,
+              actor,
+            ],
+          });
+          const insertedId = Number((ins.rows[0] as Record<string, unknown> | undefined)?.id || 0);
+          if (insertedId > 0) createdIds.push(insertedId);
+        }
+        await txImp.commit();
+      } catch (impErr) {
+        await txImp.rollback().catch(() => {});
+        throw impErr;
+      }
+      await recordAdminAudit(
+        "ALERTS_BULK_IMPORTED",
+        `imported:${createdIds.length} ids:${createdIds.join(",")}`,
+        actor,
+        ip,
+      );
+      return jsonResponse(
+        {
+          dry_run: false,
+          imported_count: createdIds.length,
+          created_ids: createdIds,
+          created_refs: createdIds.map(formatRef),
+        },
+        201,
+      );
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)\/clone$/) && method === "POST") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)\/clone$/)![1], 10);
+    try {
+      const body = await request.json().catch(() => ({}));
+      const [sourceRow] = await db.select().from(alerts).where(eq(alerts.id, id)).limit(1);
+      if (!sourceRow) return jsonResponse({ detail: "Alert not found." }, 404);
+      const actor = currentStaffAuth?.username || "admin";
+      const actorId = currentStaffAuth?.id ?? null;
+      const ip = clientIp(request);
+      const now = new Date().toISOString();
+      const customTitle = String(body.title || "").trim();
+      const cloneTitle = customTitle || `${sourceRow.title} (Copy)`;
+      if (cloneTitle.includes("\u2014")) {
+        return jsonResponse({ error: "Cloned title must not contain em dashes (\u2014)." }, 400);
+      }
+
+      // Preserve active cover if unquarantined; omit cleanly if quarantined/missing.
+      let cloneCoverUrl: string | null = sourceRow.coverImageUrl || null;
+      if (cloneCoverUrl) {
+        const refCheck = await mediaStorage.assertActiveMediaReference(cloneCoverUrl, "job-cover");
+        if (!refCheck.ok) cloneCoverUrl = null;
+      }
+
+      const txClone = await client.transaction("write");
+      let cloned: any = {};
+      try {
+        const ins = await txClone.execute({
+          sql: `INSERT INTO alerts (
+            event_type, title, positions, deadline, location_state, location,
+            description, closing_date, requirements, source_url,
+            content_excerpt, trust_score, ai_classification, ai_confidence,
+            ai_red_flags, status, is_verified, recipients_count, report_count,
+            created_at, updated_at, agency_id, portal_id, decision_source, admin_notes,
+            intro, apply_url, original_published_date, last_checked_at,
+            positions_summary, cover_image_url, workflow_status, created_by_id, created_by,
+            application_tracks_json, cloned_from_alert_id
+          ) VALUES ('RECRUITMENT_OPEN', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'MANUAL', 0, '[]', 'PENDING', 0, 0, 0, ?, ?, ?, ?, 'CLONED_DRAFT', ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?)
+          RETURNING *`,
+          args: [
+            cloneTitle,
+            sourceRow.positions ?? null,
+            sourceRow.deadline ?? null,
+            sourceRow.locationState ?? null,
+            sourceRow.location ?? null,
+            sourceRow.description ?? null,
+            sourceRow.closingDate ?? null,
+            sourceRow.requirements ?? null,
+            sourceRow.sourceUrl,
+            sourceRow.contentExcerpt ?? cloneTitle,
+            Number(sourceRow.trustScore ?? 50),
+            now,
+            now,
+            sourceRow.agencyId ?? null,
+            sourceRow.portalId ?? null,
+            `Cloned from ${formatRef(id)} for review.`,
+            sourceRow.intro ?? null,
+            sourceRow.applyUrl ?? null,
+            sourceRow.originalPublishedDate ?? null,
+            now,
+            sourceRow.positionsSummary ?? null,
+            cloneCoverUrl,
+            actorId,
+            actor,
+            sourceRow.applicationTracksJson ?? null,
+            id,
+          ],
+        });
+        cloned = (ins.rows[0] as any) || {};
+        if (cloned.id) {
+          const usageStmts = buildEntityUsageSyncStatements({
+            entityType: "alert",
+            entityId: Number(cloned.id),
+            dedicatedRole: "job_cover",
+            dedicatedUrl: cloneCoverUrl,
+            contentRole: "alert_content",
+            contentTexts: [sourceRow.description, sourceRow.intro],
+            now,
+          });
+          for (const stmt of usageStmts) {
+            await txClone.execute(stmt);
+          }
+        }
+        await txClone.commit();
+      } catch (cloneErr) {
+        await txClone.rollback().catch(() => {});
+        throw cloneErr;
+      }
+
+      if (cloned.id) {
+        const afterSnap = snapshotAlertRecord(cloned);
+        await recordContentVersion(client, {
+          entityType: "alert",
+          entityId: Number(cloned.id),
+          action: "CLONED",
+          actor,
+          reason: `Cloned from ${formatRef(id)}`,
+          afterSnapshot: afterSnap,
+        }).catch(() => {});
+      }
+      await recordAdminAudit("ALERT_CLONED", `source:${id} clone:${cloned.id}`, actor, ip);
+      return jsonResponse({
+        detail: `Cloned ${formatRef(id)} to draft ${formatRef(Number(cloned.id))}.`,
+        alert: {
+          id: cloned.id,
+          ref: formatRef(Number(cloned.id)),
+          title: cloned.title,
+          status: "PENDING",
+          workflow_status: "draft",
+          cloned_from_alert_id: id,
+          cover_image: cloneCoverUrl,
+          application_tracks: parseApplicationTracks(cloned.application_tracks_json),
+        },
+      }, 201);
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)\/schedule$/) && method === "POST") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)\/schedule$/)![1], 10);
+    try {
+      const body = await request.json().catch(() => ({}));
+      const [existing] = await db.select().from(alerts).where(eq(alerts.id, id)).limit(1);
+      if (!existing) return jsonResponse({ detail: "Alert not found." }, 404);
+      const actor = currentStaffAuth?.username || "admin";
+      const actorId = currentStaffAuth?.id ?? null;
+      const ip = clientIp(request);
+      const nowIso = new Date().toISOString();
+
+      if (body.cancel === true) {
+        await client.execute({
+          sql: `UPDATE alerts
+                SET workflow_status = CASE WHEN status = 'APPROVED' THEN 'published' ELSE 'draft' END,
+                    scheduled_publish_at = NULL,
+                    updated_at = ?
+                WHERE id = ?`,
+          args: [nowIso, id],
+        });
+        await recordAdminAudit("ALERT_SCHEDULE_CANCELLED", `alert:${id}`, actor, ip);
+        return jsonResponse({
+          detail: "Alert schedule cancelled.",
+          workflow_status: existing.status === "APPROVED" ? "published" : "draft",
+          scheduled_publish_at: null,
+        });
+      }
+
+      if (existing.status === "APPROVED") {
+        return jsonResponse({ error: "Already published alerts do not need scheduling." }, 400);
+      }
+      const rawSched = String(body.scheduled_publish_at || "").trim();
+      const parsedSched = rawSched ? new Date(rawSched) : null;
+      if (!parsedSched || Number.isNaN(parsedSched.getTime()) || parsedSched.getTime() <= Date.now()) {
+        return jsonResponse(
+          { error: "scheduled_publish_at must be a valid future ISO date/time." },
+          400,
+        );
+      }
+
+      const requireIndependentReviewer = await getRequireIndependentReviewer();
+      if (currentStaffAuth) {
+        const reviewerGate = checkIndependentReviewerGate({
+          entityType: "alert",
+          createdById: existing.createdById ?? null,
+          actingUserId: actorId,
+          actingRole: currentStaffAuth.role,
+          requireIndependentReviewer,
+        });
+        if (!reviewerGate.allowed) {
+          await recordAdminAudit("ADMIN_ACCESS_DENIED", `POST /api/v1/admin/alerts/${id}/schedule self_schedule_blocked`, actor, ip);
+          return jsonResponse({ error: reviewerGate.reason, code: reviewerGate.code }, 403);
+        }
+      }
+
+      let domains: string[] = [];
+      if (existing.agencyId) {
+        const [ag] = await db.select().from(agencies).where(eq(agencies.id, existing.agencyId)).limit(1);
+        if (ag) domains = parseOfficialDomains(ag.officialDomains);
+      }
+      const srcCheck = validateOfficialSourceUrl(existing.sourceUrl, domains);
+      const coverExceptionReq = body.cover_exception === true;
+      const exceptionReasonStr = String(body.exception_reason || existing.exceptionReason || "").trim();
+      if (coverExceptionReq && currentStaffAuth?.role !== "super_admin") {
+        return jsonResponse({ error: "Only Super Admin can log a cover-image exception.", code: "SUPER_ADMIN_REQUIRED" }, 403);
+      }
+      if (coverExceptionReq && exceptionReasonStr.length < 10) {
+        return jsonResponse({ error: "Cover exception requires a documented reason (at least 10 characters)." }, 400);
+      }
+      const [requireCover, verifiedThreshold] = await Promise.all([
+        isCoverRequiredForPublish(),
+        getVerifiedTrustThreshold(),
+      ]);
+      const checklist = await evaluateAlertPublishChecklist(client, {
+        alert: {
+          id: existing.id,
+          agencyId: existing.agencyId,
+          title: existing.title,
+          positions: existing.positions,
+          positionsSummary: existing.positionsSummary,
+          requirements: existing.requirements,
+          intro: existing.intro,
+          description: existing.description,
+          deadline: existing.deadline,
+          closingDate: existing.closingDate,
+          originalPublishedDate: existing.originalPublishedDate,
+          sourceUrl: existing.sourceUrl,
+          applyUrl: existing.applyUrl,
+          coverImageUrl: existing.coverImageUrl,
+          eventType: existing.eventType,
+          trustScore: existing.trustScore ?? 0,
+          exceptionReason: exceptionReasonStr || null,
+        },
+        domainMatched: srcCheck.ok && srcCheck.domainMatched,
+        domainError: srcCheck.ok ? undefined : srcCheck.error,
+        requireCoverForPublish: requireCover,
+        verifiedThreshold,
+        actorRole: currentStaffAuth?.role,
+        coverExceptionRequested: coverExceptionReq,
+        exceptionReason: exceptionReasonStr,
+      });
+      if (!checklist.canPublish) {
+        return jsonResponse(
+          { error: checklist.blockers[0] || "Cannot schedule alert: verification checklist failed.", checklist },
+          400,
+        );
+      }
+
+      const scheduledIso = parsedSched.toISOString();
+      await client.execute({
+        sql: `UPDATE alerts
+              SET workflow_status = 'scheduled',
+                  scheduled_publish_at = ?,
+                  reviewed_by_id = ?,
+                  reviewed_by = ?,
+                  reviewed_at = ?,
+                  exception_reason = ?,
+                  verification_checklist_json = ?,
+                  updated_at = ?
+              WHERE id = ?`,
+        args: [
+          scheduledIso,
+          actorId,
+          actor,
+          nowIso,
+          coverExceptionReq ? exceptionReasonStr : existing.exceptionReason ?? null,
+          JSON.stringify(checklist),
+          nowIso,
+          id,
+        ],
+      });
+      await recordAdminAudit("ALERT_SCHEDULED", `alert:${id} publish_at:${scheduledIso}`, actor, ip);
+      return jsonResponse({
+        detail: `Alert scheduled for publication at ${scheduledIso}.`,
+        workflow_status: "scheduled",
+        scheduled_publish_at: scheduledIso,
+        reviewed_by: actor,
+        checklist,
+      });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
    if (pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)$/) && method === "GET") {
     const id = parseInt(pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)$/)![1], 10);
     try {
@@ -7546,6 +8231,9 @@ if (
           lastCheckedAt: alerts.lastCheckedAt,
           positionsSummary: alerts.positionsSummary,
           intro: alerts.intro,
+          scheduledPublishAt: alerts.scheduledPublishAt,
+          applicationTracksJson: alerts.applicationTracksJson,
+          clonedFromAlertId: alerts.clonedFromAlertId,
           agencyId: alerts.agencyId,
           createdAt: alerts.createdAt,
           agencyName: agencies.name,
@@ -7598,6 +8286,9 @@ if (
         ai_red_flags: parseJsonStringArray(a.aiRedFlags),
         status: a.status,
         workflow_status: a.workflowStatus || (a.status === "APPROVED" ? "published" : a.status === "REJECTED" ? "archived" : a.status === "HELD" ? "in_review" : "draft"),
+        scheduled_publish_at: a.scheduledPublishAt || null,
+        cloned_from_alert_id: a.clonedFromAlertId ?? null,
+        application_tracks: parseApplicationTracks(a.applicationTracksJson),
         event_type: a.eventType,
         is_verified: a.isVerified,
         verified_by: a.verifiedById ? (a.publishedBy || a.reviewedBy || null) : null,
@@ -7686,6 +8377,11 @@ if (
         updateData.applyUrl = apply;
       }
       if (body.positions_summary !== undefined) updateData.positionsSummary = String(body.positions_summary || "").trim() || null;
+      if (body.application_tracks !== undefined) {
+        const tracksRes = normalizeApplicationTracks(body.application_tracks);
+        if (!tracksRes.ok) return jsonResponse({ error: tracksRes.error }, 400);
+        updateData.applicationTracksJson = tracksRes.tracks.length > 0 ? JSON.stringify(tracksRes.tracks) : null;
+      }
       if (body.original_published_date !== undefined) {
         const raw = String(body.original_published_date || "").trim();
         if (raw !== "" && !isValidCalendarIsoDate(raw)) {
@@ -7890,6 +8586,7 @@ if (
           evidenceSnapshot: "evidence_snapshot",
           verificationChecklistJson: "verification_checklist_json",
           exceptionReason: "exception_reason",
+          applicationTracksJson: "application_tracks_json",
           updatedAt: "updated_at",
         };
         const setParts: string[] = [];
@@ -8035,6 +8732,9 @@ if (
           lastCheckedAt: alerts.lastCheckedAt,
           positionsSummary: alerts.positionsSummary,
           intro: alerts.intro,
+          scheduledPublishAt: alerts.scheduledPublishAt,
+          applicationTracksJson: alerts.applicationTracksJson,
+          clonedFromAlertId: alerts.clonedFromAlertId,
           agencyId: alerts.agencyId,
           createdAt: alerts.createdAt,
           agencyName: agencies.name,
@@ -8087,6 +8787,9 @@ if (
         ai_red_flags: parseJsonStringArray(a.aiRedFlags),
         status: a.status,
         workflow_status: a.workflowStatus || (a.status === "APPROVED" ? "published" : a.status === "REJECTED" ? "archived" : a.status === "HELD" ? "in_review" : "draft"),
+        scheduled_publish_at: a.scheduledPublishAt || null,
+        cloned_from_alert_id: a.clonedFromAlertId ?? null,
+        application_tracks: parseApplicationTracks(a.applicationTracksJson),
         event_type: a.eventType,
         is_verified: a.isVerified,
         verified_by: a.verifiedById ? (a.publishedBy || a.reviewedBy || null) : null,
@@ -8394,6 +9097,12 @@ if (
       const adminNotesValue = String(body.admin_notes || "").trim();
       const evidenceNotesValue = String(body.evidence_notes || "").trim() || null;
       const evidenceSnapshotValue = String(body.evidence_snapshot || "").trim() || null;
+      const tracksCreateRes = normalizeApplicationTracks(body.application_tracks);
+      if (!tracksCreateRes.ok) {
+        return jsonResponse({ error: tracksCreateRes.error }, 400);
+      }
+      const applicationTracksJson =
+        tracksCreateRes.tracks.length > 0 ? JSON.stringify(tracksCreateRes.tracks) : null;
       const requestedWorkflowStatus = String(body.workflow_status || "").trim();
       const createWorkflowStatus: WorkflowStatus =
         status === "APPROVED"
@@ -8422,8 +9131,8 @@ if (
             original_published_date, last_checked_at, positions_summary, cover_image_url,
             workflow_status, created_by_id, created_by, reviewed_by_id, reviewed_by, reviewed_at,
             published_by_id, published_by, evidence_notes, evidence_snapshot,
-            verification_checklist_json, exception_reason
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
+            verification_checklist_json, exception_reason, application_tracks_json
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
           args: [
             body.event_type || "RECRUITMENT_OPEN",
             title,
@@ -8471,6 +9180,7 @@ if (
             evidenceSnapshotValue,
             createChecklistJson,
             status === "APPROVED" && coverExceptionReq ? exceptionReasonStr : null,
+            applicationTracksJson,
           ],
         });
         created = (insertRes.rows[0] as any) || {};
@@ -12060,6 +12770,42 @@ if (
         portals_degraded: Number(pRow.degraded ?? 0),
         generated_at: new Date().toISOString(),
       };
+    },
+    job_scheduled_publish: async () => {
+      const [requireCover, verifiedThreshold, requireIndependentReviewer] = await Promise.all([
+        isCoverRequiredForPublish(),
+        getVerifiedTrustThreshold(),
+        getRequireIndependentReviewer(),
+      ]);
+      return runScheduledJobPublishes(client, {
+        requireCoverForPublish: requireCover,
+        verifiedThreshold,
+        requireIndependentReviewer,
+      });
+    },
+    blog_scheduled_publish: async () => {
+      const [requireCover, requireIndependentReviewer] = await Promise.all([
+        isCoverRequiredForPublish(),
+        getRequireIndependentReviewer(),
+      ]);
+      return runScheduledBlogPublishes(client, {
+        requireCoverForPublish: requireCover,
+        requireIndependentReviewer,
+      });
+    },
+    job_auto_expire: async () => {
+      const enabled = await getAutoExpireEnabled();
+      return runAutoExpireAlerts(client, { enabled });
+    },
+    job_deadline_reminders: async () => {
+      const [windows, emailDigestEnabled] = await Promise.all([
+        getReminderWindowsDays(),
+        getEmailDigestEnabled(),
+      ]);
+      return runDeadlineReminders(client, {
+        windows,
+        emailDigestEnabled,
+      });
     },
   });
 

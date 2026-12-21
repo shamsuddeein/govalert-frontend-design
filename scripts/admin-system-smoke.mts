@@ -2688,6 +2688,206 @@ check(
   `draft=${emDashDraftRes.status} emBlk=${emDashPublishBlocked.status} prevCreate=${p3PreviewCreate.status} unauth=${p3UnauthDraft.status} sigPrev=${p3SignedPreviewRes.status} revoke=${p3RevokeRes.status}->${p3RevokedPreviewRes.status} selfBlk=${p3SelfApproveBlocked.status} missCov=${p3MissingCoverBlocked.status} excPub=${p3CoverExceptionPublish.status} verBy=${p3PublishedDetail.json?.verified_by} edBlogDir=${p3EditorDirectPubBlocked.status} edUnsub=${p3BlogUnsubmittedSelfPubBlocked.status} blogSubmit=${p3BlogSubmitRes.status} blogSelfBlk=${p3BlogSelfApproveBlocked.status} blogPrev=${p3BlogSignedPreview.status} blogEm=${p3BlogEmDashBlocked.status} blogNoCov=${p3BlogNoCoverBlocked.status} blogExc=${p3BlogCoverExceptionPublish.status}`,
 );
 
+// 47. Phase 3 Gate 2: Job Clone, Tracks, Dry-Run Bulk Import/Export, Scheduled Blog/Alert Publish, Auto-Expire & Deadline Reminders
+const gate2CloneRes = await api(`/api/v1/admin/alerts/${p3AlertId}/clone`, {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({ title: "Nigeria Customs Service Cloned Recruitment 2026" }),
+});
+const gate2CloneId = Number(gate2CloneRes.json?.alert?.id || 0);
+
+const gate2TrackUpdate = await api(`/api/v1/admin/alerts/${gate2CloneId}/`, {
+  method: "PATCH",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    application_tracks: [
+      { label: "Graduate Portal", url: "https://customs.gov.ng/graduate-track", method: "portal" },
+    ],
+  }),
+});
+
+const gate2ImportDry = await api("/api/v1/admin/alerts/import", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    dry_run: true,
+    items: [
+      {
+        title: "Smoke Imported Draft Vacancy 2026",
+        agency_id: 1,
+        source_url: "https://customs.gov.ng/smoke-import-1",
+        closing_date: "2099-11-30",
+        original_published_date: "2026-12-15",
+      },
+    ],
+  }),
+});
+const gate2ImportApply = await api("/api/v1/admin/alerts/import", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    dry_run: false,
+    items: [
+      {
+        title: "Smoke Imported Draft Vacancy 2026",
+        agency_id: 1,
+        source_url: "https://customs.gov.ng/smoke-import-1",
+        closing_date: "2099-11-30",
+        original_published_date: "2026-12-15",
+      },
+    ],
+  }),
+});
+
+const gate2ExportEditorBlk = await handleApiRequest(
+  new Request(`${ORIGIN}/api/v1/admin/alerts/export?format=csv`, {
+    headers: { cookie: editorCookies },
+  }),
+);
+const gate2ExportRes = await handleApiRequest(
+  new Request(`${ORIGIN}/api/v1/admin/alerts/export?format=csv`, {
+    headers: { cookie: phaseBCookies },
+  }),
+);
+const gate2ExportCsv = gate2ExportRes ? await gate2ExportRes.text() : "";
+
+const gate2ImportBadReject = await api("/api/v1/admin/alerts/import", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    dry_run: false,
+    items: [
+      {
+        title: "Smoke Imported Draft Vacancy 2026",
+        agency_id: 1,
+        source_url: "https://customs.gov.ng/smoke-import-1",
+        closing_date: "2099-11-30",
+      },
+      {
+        title: "Bad Apply URL Draft 2026",
+        agency_id: 1,
+        source_url: "https://customs.gov.ng/smoke-import-bad-apply",
+        apply_url: "javascript:alert(1)",
+        closing_date: "2099-11-30",
+      },
+    ],
+  }),
+});
+
+const gate2SchedBlogDraftRes = await api("/api/v1/admin/blog", {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    title: "Phase 3 Gate 2 Scheduled Guide",
+    slug: "phase3-gate2-scheduled-guide",
+    excerpt: "Scheduled blog excerpt",
+    content: "## Schedule Body\n\nReady for scheduled publication.",
+    is_published: false,
+  }),
+});
+const gate2SchedBlogId = Number(gate2SchedBlogDraftRes.json?.id || 0);
+const gate2OwnerBlogDraftRes = await api("/api/v1/admin/blog", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    title: "Phase 3 Gate 2 Solo Owner Scheduled Guide",
+    slug: "phase3-gate2-solo-owner-scheduled-guide",
+    excerpt: "Owner draft excerpt",
+    content: "## Owner Body\n\nSolo owner scheduling check.",
+    is_published: false,
+  }),
+});
+const gate2OwnerBlogId = Number(gate2OwnerBlogDraftRes.json?.id || 0);
+const futureScheduleIso = new Date(Date.now() + 3600_000).toISOString();
+
+const gate2SchedAlertSelfBlk = await api(`/api/v1/admin/alerts/${gate2CloneId}/schedule`, {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({ scheduled_publish_at: futureScheduleIso }),
+});
+const gate2SchedAlertOk = await api(`/api/v1/admin/alerts/${gate2CloneId}/schedule`, {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ scheduled_publish_at: futureScheduleIso }),
+});
+const gate2SchedBlogSelfBlk = await api(`/api/v1/admin/blog/${gate2SchedBlogId}/schedule`, {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({ scheduled_publish_at: futureScheduleIso }),
+});
+const gate2SchedBlogOk = await api(`/api/v1/admin/blog/${gate2SchedBlogId}/schedule`, {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ scheduled_publish_at: futureScheduleIso }),
+});
+const gate2OwnerSelfSchedBlogOk = await api(`/api/v1/admin/blog/${gate2OwnerBlogId}/schedule`, {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ scheduled_publish_at: futureScheduleIso }),
+});
+
+await db.execute({
+  sql: "UPDATE blog_posts SET scheduled_publish_at = '2020-01-01T00:00:00.000Z' WHERE id IN (?, ?)",
+  args: [gate2SchedBlogId, gate2OwnerBlogId],
+});
+const gate2BlogWorkerEnq = await api("/api/v1/admin/ops/jobs", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ job_type: "blog_scheduled_publish" }),
+});
+const gate2ExpireEnq = await api("/api/v1/admin/ops/jobs", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ job_type: "job_auto_expire" }),
+});
+const gate2ReminderEnq = await api("/api/v1/admin/ops/jobs", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ job_type: "job_deadline_reminders" }),
+});
+const gate2WorkerRun = await api("/api/v1/admin/ops/worker/run", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ max_jobs: 10, include_due_schedules: false }),
+});
+const gate2BlogAfterWorker = await db.execute({
+  sql: "SELECT is_published, workflow_status FROM blog_posts WHERE id = ?",
+  args: [gate2SchedBlogId],
+});
+const gate2OwnerBlogAfterWorker = await db.execute({
+  sql: "SELECT is_published, workflow_status FROM blog_posts WHERE id = ?",
+  args: [gate2OwnerBlogId],
+});
+
+check(
+  "Phase 3 Gate 2: Job clone, tracks, dry-run bulk import/export, scheduled blog/job publish, auto-expire, and deadline reminders",
+  gate2CloneRes.status === 201 &&
+  gate2CloneRes.json?.alert?.cloned_from_alert_id === p3AlertId &&
+  gate2CloneRes.json?.alert?.status === "PENDING" &&
+  gate2TrackUpdate.status === 200 &&
+  gate2ImportDry.status === 200 &&
+  gate2ImportDry.json?.dry_run === true &&
+  gate2ImportApply.status === 201 &&
+  (gate2ImportApply.json?.imported_count ?? 0) === 1 &&
+  gate2ImportBadReject.status === 400 &&
+  (gate2ImportBadReject.json?.invalid_count ?? 0) === 2 &&
+  gate2ExportEditorBlk?.status === 403 &&
+  gate2ExportRes?.status === 200 &&
+  gate2ExportCsv.includes("Smoke Imported Draft Vacancy 2026") &&
+  gate2SchedAlertSelfBlk.status === 403 &&
+  gate2SchedAlertOk.status === 200 &&
+  gate2SchedBlogSelfBlk.status === 403 &&
+  gate2SchedBlogOk.status === 200 &&
+  gate2OwnerSelfSchedBlogOk.status === 200 &&
+  gate2BlogWorkerEnq.status === 201 &&
+  gate2ExpireEnq.status === 201 &&
+  gate2ReminderEnq.status === 201 &&
+  gate2WorkerRun.status === 200 &&
+  Number((gate2BlogAfterWorker.rows[0] as { is_published?: unknown })?.is_published) === 1 &&
+  Number((gate2OwnerBlogAfterWorker.rows[0] as { is_published?: unknown })?.is_published) === 1,
+  `clone=${gate2CloneRes.status} track=${gate2TrackUpdate.status} impDry=${gate2ImportDry.status} impApply=${gate2ImportApply.status} impBad=${gate2ImportBadReject.status} expEd=${gate2ExportEditorBlk?.status} exp=${gate2ExportRes?.status} alertSchedSelf=${gate2SchedAlertSelfBlk.status} alertSchedOk=${gate2SchedAlertOk.status} blogSchedSelf=${gate2SchedBlogSelfBlk.status} blogSchedOk=${gate2SchedBlogOk.status} ownerBlogSched=${gate2OwnerSelfSchedBlogOk.status} blogPubAfter=${(gate2BlogAfterWorker.rows[0] as { is_published?: unknown })?.is_published} ownerPubAfter=${(gate2OwnerBlogAfterWorker.rows[0] as { is_published?: unknown })?.is_published} worker=${gate2WorkerRun.status}`,
+);
+
 db.close();
 staticServer.close();
 try {

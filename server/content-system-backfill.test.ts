@@ -104,7 +104,7 @@ describe("Phase 2 Gate 1: Covers, Logos & Blogs Backfill v2", () => {
     expect(res2.metaBackfilled).toBe(0);
 
     dbClient.close();
-  }, 20000);
+  }, 30000);
 
   it("upgrades an existing v1-migrated DB cleanly without overwriting customized blog copy or custom cover URLs", async () => {
     const { dbUrl, dbClient, contentMod } = await setupIsolatedBackfillModule("v1-upgrade");

@@ -244,4 +244,13 @@ describe("admin RBAC roles & permissions", () => {
     expect(resolveAdminRoutePermission("/api/v1/admin/preview-tokens", "POST")).toBe("dashboard:read");
     expect(resolveAdminRoutePermission("/api/v1/admin/preview-tokens/10/revoke", "POST")).toBe("dashboard:read");
   });
+
+  it("restricts /api/v1/admin/alerts/export to super_admin and administrator only", () => {
+    expect(resolveAdminRoutePermission("/api/v1/admin/alerts/export", "GET")).toBe("alerts:export");
+    expect(hasAdminPermission("super_admin", "alerts:export")).toBe(true);
+    expect(hasAdminPermission("administrator", "alerts:export")).toBe(true);
+    expect(hasAdminPermission("editor", "alerts:export")).toBe(false);
+    expect(hasAdminPermission("content_manager", "alerts:export")).toBe(false);
+    expect(hasAdminPermission("read_only", "alerts:export")).toBe(false);
+  });
 });
