@@ -1494,6 +1494,33 @@ export async function runPageAuditFixesBackfill(
 
 export const BACKFILL_V10_GSC_LINK_MARKER = "admin-system-v10-gsc-link-2026-12-21";
 export const BACKFILL_V11_NYSC_NAME_NOT_FOUND_MARKER = "admin-system-v11-nysc-name-not-found-2026-12-21";
+
+export const BACKFILL_V12_NYSC_GUIDE_LINK_MARKER = "admin-system-v12-nysc-guide-link-2026-12-21";
+
+// Append the NYSC name-not-found guide to the NYSC status hub guide
+// links in the database (the DB row wins over the code fallback).
+// Append-only: existing links and hub fields are untouched.
+export async function runNyscGuideLinkBackfill(
+  dbClient: Pick<Client, "execute"> = client,
+): Promise<{ updated: number }> {
+  const slug = "nysc-name-not-found-on-senate-list-what-to-do";
+  const res = await dbClient.execute({
+    sql: "SELECT guide_links_json FROM agency_status_hubs WHERE LOWER(agency_slug) = 'nysc' LIMIT 1",
+    args: [],
+  }).catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
+  if (res.rows.length === 0) return { updated: 0 };
+  let links: Array<{ slug: string; label: string }> = [];
+  try { links = JSON.parse(String((res.rows[0] as any).guide_links_json || "[]")); } catch { links = []; }
+  if (!Array.isArray(links) || links.some((l) => l?.slug === slug)) return { updated: 0 };
+  const senateIdx = links.findIndex((l) => l?.slug === "nysc-senate-list-call-up-letter-how-to-check");
+  const entry = { slug, label: "Name not found on senate list: what to do" };
+  if (senateIdx >= 0) links.splice(senateIdx + 1, 0, entry); else links.push(entry);
+  const upd = await dbClient.execute({
+    sql: "UPDATE agency_status_hubs SET guide_links_json = ?, updated_at = ? WHERE LOWER(agency_slug) = 'nysc'",
+    args: [JSON.stringify(links), nowIso()],
+  }).catch(() => ({ rowsAffected: 0 }));
+  return { updated: Number((upd as any).rowsAffected || 0) };
+}
 export async function runGscLinkFixBackfill(dbClient: Pick<Client, "execute"> = client) {
   const res = await dbClient.execute({
     sql: `UPDATE blog_posts SET content = REPLACE(content, '(/jobs/0037-GA)', '(/jobs/fuhso-otukpo-recruitment-2026-0037-ga)'), body = REPLACE(body, '(/jobs/0037-GA)', '(/jobs/fuhso-otukpo-recruitment-2026-0037-ga)'), updated_at = ?
@@ -1655,13 +1682,27 @@ export function ensureContentMigrated(_origin?: string): Promise<{ migrated: boo
         v11Ran = true;
       }
 
+      const v12Done = await client.execute({
+        sql: "SELECT name FROM content_migrations WHERE name = ? LIMIT 1",
+        args: [BACKFILL_V12_NYSC_GUIDE_LINK_MARKER],
+      }).catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
+      let v12Ran = false;
+      if (v12Done.rows.length === 0) {
+        const v12Counts = await runNyscGuideLinkBackfill();
+        await client.execute({
+          sql: "INSERT INTO content_migrations (name, detail, applied_at) VALUES (?, ?, ?) ON CONFLICT(name) DO NOTHING",
+          args: [BACKFILL_V12_NYSC_GUIDE_LINK_MARKER, JSON.stringify(v12Counts), nowIso()],
+        });
+        v12Ran = true;
+      }
+
       if (migrated || v2Ran || !(await mediaStorage.isReconciled())) {
         await mediaStorage.reconcileUsages();
       }
       if (migrated) {
         await redirectManager.ensureLegacySeeded("system:content-migration").catch(() => undefined);
       }
-      return { migrated: migrated || v2Ran || v3Ran || v4Ran || v5Ran || v6Ran || v8Ran || v9Ran || v10Ran || v11Ran, detail };
+      return { migrated: migrated || v2Ran || v3Ran || v4Ran || v5Ran || v6Ran || v8Ran || v9Ran || v10Ran || v11Ran || v12Ran, detail };
     })().catch((err) => {
       // Never let a migration failure take the site down; the legacy
       // code fallbacks keep serving, and the next request retries.
