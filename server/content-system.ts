@@ -1422,7 +1422,16 @@ export const BACKFILL_V8_JAMB_MOCK_CLOSED_MARKER = "admin-system-v8-jamb-mock-cl
 export async function runJambMockClosedBackfill(
   dbClient: Pick<Client, "execute"> = client,
 ): Promise<{ updated: number }> {
-  const hub = AGENCY_STATUS_UPDATE_ENTRIES.jamb;
+  return runStatusHubRefreshBackfill("jamb", "2026-12-19", "migration:v8-jamb-mock-closed", dbClient);
+}
+
+export async function runStatusHubRefreshBackfill(
+  slug: string,
+  staleCheckedDate: string,
+  updatedBy: string,
+  dbClient: Pick<Client, "execute"> = client,
+): Promise<{ updated: number }> {
+  const hub = AGENCY_STATUS_UPDATE_ENTRIES[slug];
   if (!hub) return { updated: 0 };
   const stamp = nowIso();
   const res = await dbClient.execute({
@@ -1438,8 +1447,8 @@ export async function runJambMockClosedBackfill(
             cover_image = COALESCE(NULLIF(TRIM(cover_image), ''), ?),
             cover_alt = COALESCE(NULLIF(TRIM(cover_alt), ''), ?),
             faqs_json = ?, related_slugs_json = ?,
-            updated_by = 'migration:v8-jamb-mock-closed', updated_at = ?
-          WHERE LOWER(agency_slug) = 'jamb' AND checked_date = '2026-12-19'`,
+            updated_by = ?, updated_at = ?
+          WHERE LOWER(agency_slug) = ? AND checked_date <= ?`,
     args: [
       hub.checkedDate, hub.checkedLabel, hub.headline, hub.summary,
       hub.lastExercise, hub.officialPortalLabel, hub.officialPortalUrl,
@@ -1452,10 +1461,35 @@ export async function runJambMockClosedBackfill(
       JSON.stringify(hub.fees ?? []), JSON.stringify(hub.officialLinks ?? []),
       JSON.stringify(hub.steps ?? []), hub.coverImage ?? null,
       hub.coverAlt ?? null, JSON.stringify(hub.faqs ?? []),
-      JSON.stringify(RELATED_AGENCY_STATUS_SLUGS.jamb ?? []), stamp,
+      JSON.stringify(RELATED_AGENCY_STATUS_SLUGS[slug] ?? []), updatedBy, stamp, slug, staleCheckedDate,
     ],
   }).catch(() => ({ rowsAffected: 0 }));
   return { updated: Number(res.rowsAffected || 0) };
+}
+
+export const BACKFILL_V9_PAGE_AUDIT_MARKER = "admin-system-v9-page-audit-2026-12-21";
+
+// 21 Dec 2026 full sitemap audit fixes: Kaduna SUBEB hub still said
+// checked 19/20 Dec and "opens" after the portal opened; About,
+// Privacy and Terms shared one generic meta description. Guarded:
+// only stale/generic rows refresh, Admin edits are never overwritten.
+export async function runPageAuditFixesBackfill(
+  dbClient: Pick<Client, "execute"> = client,
+): Promise<{ subeb: number; cmsSeo: number }> {
+  const subeb = await runStatusHubRefreshBackfill(
+    "kaduna-subeb", "2026-12-20", "migration:v9-page-audit", dbClient,
+  );
+  let cmsSeo = 0;
+  for (const page of ALL_DEFAULT_CMS_PAGES) {
+    if (!["about", "privacy", "terms"].includes(page.pageKey)) continue;
+    const res = await dbClient.execute({
+      sql: `UPDATE cms_pages SET seo_description = ?, updated_by = 'migration:v9-page-audit', updated_at = ?
+            WHERE page_key = ? AND seo_description LIKE 'RecruitmentAlert is not a government site%'`,
+      args: [page.seoDescription, nowIso(), page.pageKey],
+    }).catch(() => ({ rowsAffected: 0 }));
+    cmsSeo += Number(res.rowsAffected || 0);
+  }
+  return { subeb: subeb.updated, cmsSeo };
 }
 
 export function ensureContentMigrated(_origin?: string): Promise<{ migrated: boolean; detail: string }> {
@@ -1566,13 +1600,27 @@ export function ensureContentMigrated(_origin?: string): Promise<{ migrated: boo
         v8Ran = true;
       }
 
+      const v9Done = await client.execute({
+        sql: "SELECT name FROM content_migrations WHERE name = ? LIMIT 1",
+        args: [BACKFILL_V9_PAGE_AUDIT_MARKER],
+      }).catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
+      let v9Ran = false;
+      if (v9Done.rows.length === 0) {
+        const v9Counts = await runPageAuditFixesBackfill();
+        await client.execute({
+          sql: "INSERT INTO content_migrations (name, detail, applied_at) VALUES (?, ?, ?) ON CONFLICT(name) DO NOTHING",
+          args: [BACKFILL_V9_PAGE_AUDIT_MARKER, JSON.stringify(v9Counts), nowIso()],
+        });
+        v9Ran = true;
+      }
+
       if (migrated || v2Ran || !(await mediaStorage.isReconciled())) {
         await mediaStorage.reconcileUsages();
       }
       if (migrated) {
         await redirectManager.ensureLegacySeeded("system:content-migration").catch(() => undefined);
       }
-      return { migrated: migrated || v2Ran || v3Ran || v4Ran || v5Ran || v6Ran || v8Ran, detail };
+      return { migrated: migrated || v2Ran || v3Ran || v4Ran || v5Ran || v6Ran || v8Ran || v9Ran, detail };
     })().catch((err) => {
       // Never let a migration failure take the site down; the legacy
       // code fallbacks keep serving, and the next request retries.

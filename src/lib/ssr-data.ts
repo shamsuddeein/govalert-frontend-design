@@ -134,3 +134,9 @@ export const fetchSiteChromeForSsr = createServerFn({ method: "GET" }).handler(
     return callApi(`/api/v1/cms/site_chrome`);
   },
 );
+
+export const fetchInstitutionsForSsr = createServerFn({ method: "GET" }).handler(
+  async () => {
+    return callApi(`/api/v1/institutions?page=1&page_size=50`);
+  },
+);

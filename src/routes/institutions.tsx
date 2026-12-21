@@ -8,7 +8,7 @@ import {
   normalizeInstitutionStates,
 } from "../lib/institutions";
 import { trackEvent } from "../lib/analytics";
-import { fetchCmsPageForSsr } from "../lib/ssr-data";
+import { fetchCmsPageForSsr, fetchInstitutionsForSsr } from "../lib/ssr-data";
 import {
   isSafeCmsLinkUrl,
   mergeCmsRecordWithBase,
@@ -18,8 +18,11 @@ import { DEFAULT_INSTITUTIONS_HUB_PAGE } from "../lib/cms/hubsDefaults";
 
 export const Route = createFileRoute("/institutions")({
   loader: async () => {
-    const rawCms = await fetchCmsPageForSsr({ data: { pageKey: "institutions" } }).catch(() => null);
-    return { rawCms };
+    const [rawCms, initialData] = await Promise.all([
+      fetchCmsPageForSsr({ data: { pageKey: "institutions" } }).catch(() => null),
+      fetchInstitutionsForSsr().catch(() => null),
+    ]);
+    return { rawCms, initialData };
   },
   component: InstitutionsDirectoryPage,
 });
@@ -50,7 +53,7 @@ interface PublicInstitutionsPayload {
 }
 
 function InstitutionsDirectoryPage() {
-  const { rawCms } = Route.useLoaderData();
+  const { rawCms, initialData } = Route.useLoaderData();
   const cmsPage =
     mergeCmsRecordWithBase<CmsSeoHubContent>(DEFAULT_INSTITUTIONS_HUB_PAGE, "institutions", rawCms) ??
     DEFAULT_INSTITUTIONS_HUB_PAGE;
@@ -58,8 +61,8 @@ function InstitutionsDirectoryPage() {
     Array.isArray(cmsPage.content.nextSteps) && cmsPage.content.nextSteps.length > 0
       ? cmsPage.content.nextSteps
       : DEFAULT_INSTITUTIONS_HUB_PAGE.content.nextSteps || [];
-  const [data, setData] = useState<PublicInstitutionsPayload | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<PublicInstitutionsPayload | null>(initialData as PublicInstitutionsPayload | null);
+  const [loading, setLoading] = useState(!initialData);
   const [error, setError] = useState("");
   const [retryKey, setRetryKey] = useState(0);
   const [q, setQ] = useState("");

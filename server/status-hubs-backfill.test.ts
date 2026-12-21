@@ -120,7 +120,7 @@ describe("Phase 2 Gate 3: Agency & Candidate Status Hubs DB Backfill, Versioning
       const subebHub = (
         await client.execute("SELECT headline, summary, seo_title, official_portal_url, faqs_json, guide_links_json FROM agency_status_hubs WHERE agency_slug = 'kaduna-subeb'")
       ).rows[0];
-      expect(String(subebHub?.headline)).toContain("21 Dec 2026");
+      expect(String(subebHub?.headline)).toContain("open now");
       expect(String(subebHub?.headline)).toContain("3 Jan 2027");
       expect(String(subebHub?.summary)).toContain("40 years of age or below");
       expect(String(subebHub?.official_portal_url)).toBe("https://portal.subeb.kdsg.gov.ng");

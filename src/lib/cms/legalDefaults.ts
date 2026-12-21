@@ -11,7 +11,7 @@ export const DEFAULT_PRIVACY_PAGE: CmsPageRecord<CmsPrivacyContent> = {
   subtitle:
     "Last Updated: December 16, 2026 · Compliant with the Nigeria Data Protection Act (NDPA 2023) & NDPR 2019.",
   seoTitle: "Privacy Policy | RecruitmentAlert",
-  seoDescription: SITE_SELF_DESCRIPTION,
+  seoDescription: "RecruitmentAlert privacy policy: what account and alert data we collect, how it is used, and how to contact us about your data.",
   isActive: true,
   checkedDate: "2026-12-16",
   content: {
@@ -148,7 +148,7 @@ export const DEFAULT_TERMS_PAGE: CmsPageRecord<CmsTermsContent> = {
   subtitle:
     "Last Updated: December 15, 2026 · Terms governing the use of RecruitmentAlert (recruitmentalert.com.ng).",
   seoTitle: "Terms of Service | RecruitmentAlert",
-  seoDescription: SITE_SELF_DESCRIPTION,
+  seoDescription: "RecruitmentAlert terms of service: using the site, job alerts, official employer links, and the free government recruitment warning.",
   isActive: true,
   checkedDate: "2026-12-16",
   content: {

@@ -10,7 +10,7 @@ export const DEFAULT_ABOUT_PAGE: CmsPageRecord<CmsStandardPageContent> = {
   headline: "About RecruitmentAlert",
   subtitle: SITE_SELF_DESCRIPTION,
   seoTitle: "About RecruitmentAlert",
-  seoDescription: SITE_SELF_DESCRIPTION,
+  seoDescription: "About RecruitmentAlert: who runs it, how real Nigerian government jobs are checked, and why every listing carries the employer link and closing date.",
   isActive: true,
   checkedDate: "2026-12-16",
   content: {
