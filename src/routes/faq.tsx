@@ -151,6 +151,11 @@ function FaqPage() {
             <h1 className="text-[clamp(2rem,6vw,2.75rem)] font-bold tracking-tight text-foreground leading-[1.08] mt-1">
               {cmsPage.headline || "Frequently Asked Questions"}
             </h1>
+            {cmsPage.subtitle?.trim() ? (
+              <p className="mt-4 text-base sm:text-lg leading-relaxed text-muted-foreground">
+                {cmsPage.subtitle}
+              </p>
+            ) : null}
           </div>
 
           <div className="flex flex-col sm:flex-row sm:items-center gap-3 pt-2">
