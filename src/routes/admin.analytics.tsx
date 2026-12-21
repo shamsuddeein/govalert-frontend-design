@@ -75,6 +75,10 @@ function WeeklyDeltaPill({ delta, label = "vs prev 7d" }: { delta?: AdminWeeklyD
 
 function Page() {
   const user = getAdminUser();
+  const canReadRevenue =
+    user?.role === "super_admin" ||
+    user?.role === "administrator" ||
+    Boolean(user?.permissions?.includes("revenue:read"));
   const canEditScorecard =
     user?.role === "super_admin" ||
     user?.role === "administrator" ||
@@ -291,17 +295,19 @@ function Page() {
         >
           Traffic & Search Terms
         </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "scorecard"}
-          onClick={() => setTab("scorecard")}
-          className={`rounded-full px-4 py-2 text-sm font-medium transition-colors cursor-pointer ${
-            tab === "scorecard" ? "bg-primary text-primary-foreground" : "bg-muted text-foreground hover:bg-muted/80"
-          }`}
-        >
-          CEO Scorecard
-        </button>
+        {canReadRevenue ? (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "scorecard"}
+            onClick={() => setTab("scorecard")}
+            className={`rounded-full px-4 py-2 text-sm font-medium transition-colors cursor-pointer ${
+              tab === "scorecard" ? "bg-primary text-primary-foreground" : "bg-muted text-foreground hover:bg-muted/80"
+            }`}
+          >
+            CEO Scorecard
+          </button>
+        ) : null}
         {canManageBackups ? (
           <button
             type="button"
@@ -478,7 +484,7 @@ function Page() {
         </>
       )}
 
-      {tab === "scorecard" && (
+      {tab === "scorecard" && canReadRevenue && (
         <section className="mt-6 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>

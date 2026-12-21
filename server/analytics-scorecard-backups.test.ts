@@ -25,10 +25,15 @@ async function createMigratedMemoryDb() {
 }
 
 describe("Phase 4 Gate 1 — Analytics, CEO Scorecard & Admin Backups", () => {
-  it("sanitizes search terms strictly and aggregates analytics without storing raw IPs", async () => {
+  it("sanitizes search terms strictly (including spaced/formatted phone numbers), strips path queries, and aggregates analytics without storing raw IPs", async () => {
     expect(sanitizeAnalyticsSearchTerm("  NNPC  Graduate  ")).toBe("nnpc graduate");
     expect(sanitizeAnalyticsSearchTerm("user@example.com")).toBeNull();
     expect(sanitizeAnalyticsSearchTerm("08031234567")).toBeNull();
+    expect(sanitizeAnalyticsSearchTerm("0803 123 4567")).toBeNull();
+    expect(sanitizeAnalyticsSearchTerm("+234 803 123 4567")).toBeNull();
+    expect(sanitizeAnalyticsSearchTerm("0803-123-4567")).toBeNull();
+    expect(sanitizeAnalyticsSearchTerm("call (080) 3123 4567")).toBeNull();
+    expect(sanitizeAnalyticsSearchTerm("GL07 2026 customs")).toBe("gl07 2026 customs");
     expect(sanitizeAnalyticsSearchTerm("https://evil.example.com/phish")).toBeNull();
     expect(sanitizeAnalyticsSearchTerm("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.abc.def")).toBeNull();
     expect(sanitizeAnalyticsSearchTerm("<script>alert(1)</script>")).toBeNull();
@@ -38,16 +43,31 @@ describe("Phase 4 Gate 1 — Analytics, CEO Scorecard & Admin Backups", () => {
     try {
       await recordFirstPartyAnalyticsEvent(db, {
         event: "page_view",
-        path: "/",
+        path: "/jobs?token=secret123&email=user@test.ng#frag",
         visitor_id: "visitor-alpha-1234",
         session_id: "session-alpha-1234",
       });
+      await expect(
+        recordFirstPartyAnalyticsEvent(db, {
+          event: "page_view",
+          path: "/forgot-password?token=abc",
+          visitor_id: "visitor-alpha-1234",
+          session_id: "session-alpha-1234",
+        }),
+      ).rejects.toThrow(/Invalid event/);
       await recordFirstPartyAnalyticsEvent(db, {
         event: "job_search",
-        path: "/search",
+        path: "/search?q=customs",
         visitor_id: "visitor-alpha-1234",
         session_id: "session-alpha-1234",
         search_term: "Customs Service",
+      });
+      await recordFirstPartyAnalyticsEvent(db, {
+        event: "job_search",
+        path: "/jobs",
+        visitor_id: "visitor-beta-5678",
+        session_id: "session-beta-5678",
+        search_term: "0803 123 4567",
       });
       await recordFirstPartyAnalyticsEvent(db, {
         event: "job_search",
@@ -64,6 +84,14 @@ describe("Phase 4 Gate 1 — Analytics, CEO Scorecard & Admin Backups", () => {
         search_term: "leaky@email.com",
       });
 
+      const storedPaths = await db.execute("SELECT path FROM analytics_events");
+      for (const r of storedPaths.rows) {
+        const p = String((r as Record<string, unknown>).path || "");
+        expect(p).not.toContain("?");
+        expect(p).not.toContain("#");
+        expect(p).not.toContain("secret123");
+      }
+
       const colsRes = await db.execute("PRAGMA table_info(analytics_events)");
       const colNames = colsRes.rows.map((r) => String((r as Record<string, unknown>).name || ""));
       expect(colNames).not.toContain("ip");
@@ -71,12 +99,14 @@ describe("Phase 4 Gate 1 — Analytics, CEO Scorecard & Admin Backups", () => {
       expect(colNames).toContain("search_term");
 
       const report = await getAdminAnalyticsReport(db, "7d");
-      expect(Number(report.totals.searches)).toBe(3);
+      expect(Number(report.totals.searches)).toBe(4);
       expect(report.privacy_mode).toBe("aggregate_only_no_ip");
+      expect(report.pages.some((p) => String(p.path) === "/jobs")).toBe(true);
       expect(report.search_terms).toEqual([
         { term: "customs service", searches: 2, sessions: 2 },
       ]);
       expect(JSON.stringify(report)).not.toContain("visitor-alpha-1234");
+      expect(JSON.stringify(report)).not.toContain("0803");
       expect(JSON.stringify(report)).not.toContain("leaky@email.com");
     } finally {
       db.close();
@@ -184,6 +214,11 @@ describe("Phase 4 Gate 1 — Analytics, CEO Scorecard & Admin Backups", () => {
         sql: `INSERT INTO agencies (name, acronym, slug) VALUES ('Nigeria Customs Service', 'NCS', 'ncs')`,
         args: [],
       });
+      await db.execute({
+        sql: `INSERT INTO audit_logs (action, details, actor, ip_address)
+              VALUES ('BACKUP_IP_CHECK', 'login from 198.51.100.42 succeeded', 'super_owner', '198.51.100.42')`,
+        args: [],
+      });
 
       const exported = await buildRedactedBackupExport(db);
       const rawJson = JSON.stringify(exported);
@@ -192,6 +227,9 @@ describe("Phase 4 Gate 1 — Analytics, CEO Scorecard & Admin Backups", () => {
         expect(Object.prototype.hasOwnProperty.call(exported.tables, secretTable)).toBe(false);
       }
       expect(BACKUP_EXPORT_TABLES).toContain("agencies");
+      expect(exported.redacted_columns).toContain("audit_logs.ip_address");
+      expect((exported.tables.audit_logs?.[0] as Record<string, unknown>)?.ip_address).toBeUndefined();
+      expect(rawJson).not.toContain("198.51.100.42");
       expect(rawJson).not.toContain("pbkdf2_sha256");
       expect(rawJson).not.toContain("SECRETHASH");
       expect(rawJson).not.toContain("ShouldNotLeakAdminSettingsRaw");

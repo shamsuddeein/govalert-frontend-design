@@ -41,6 +41,7 @@ export const ADMIN_ROLE_LABELS: Record<AdminRole, string> = {
 export type AdminPermission =
   | "dashboard:read"
   | "analytics:read"
+  | "revenue:read"
   | "scorecard:write"
   | "backups:manage"
   | "audit:read"
@@ -99,6 +100,7 @@ export type AdminPermission =
 const ALL_PERMISSIONS: readonly AdminPermission[] = [
   "dashboard:read",
   "analytics:read",
+  "revenue:read",
   "scorecard:write",
   "backups:manage",
   "audit:read",
@@ -160,6 +162,7 @@ const ROLE_PERMISSION_MATRIX: Record<AdminRole, ReadonlySet<AdminPermission>> = 
   administrator: new Set<AdminPermission>([
     "dashboard:read",
     "analytics:read",
+    "revenue:read",
     "scorecard:write",
     "backups:manage",
     "audit:read",
@@ -373,9 +376,14 @@ export function resolveAdminRoutePermission(
     return "cms:write";
   }
 
-  // Analytics, CEO Scorecard & Admin-only Backups
+  // Analytics, CEO Scorecard (Revenue read/write admin-only) & Admin-only Backups
   if (pathname === "/api/v1/admin/analytics" && m === "GET") return "analytics:read";
-  if (pathname === "/api/v1/admin/scorecard" && m === "GET") return "analytics:read";
+  if (
+    (pathname === "/api/v1/admin/scorecard" || pathname === "/api/v1/admin/scorecard/revenue") &&
+    m === "GET"
+  ) {
+    return "revenue:read";
+  }
   if (pathname === "/api/v1/admin/scorecard/revenue" && m === "POST") return "scorecard:write";
   if (/^\/api\/v1\/admin\/scorecard\/revenue\/\d+$/.test(pathname) && m === "DELETE") {
     return "scorecard:write";

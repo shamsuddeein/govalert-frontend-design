@@ -43,6 +43,7 @@ import {
   getAdminAnalyticsReport,
   getCeoScorecard,
   listBackupSnapshots,
+  listRevenueEntries,
   recordBackupSnapshot,
   recordFirstPartyAnalyticsEvent,
 } from "./analytics-scorecard-backups";
@@ -2787,12 +2788,21 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
     }
   }
 
-  // CEO Scorecard & Manual Revenue Ledger (Phase 4 Gate 1)
+  // CEO Scorecard & Manual Revenue Ledger (Phase 4 Gate 1 — revenue read/write admin-only)
   if (pathname === "/api/v1/admin/scorecard" && method === "GET") {
     try {
       await ensurePhase4Schema();
       const scorecard = await getCeoScorecard(client);
       return jsonResponse(scorecard);
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+  if (pathname === "/api/v1/admin/scorecard/revenue" && method === "GET") {
+    try {
+      await ensurePhase4Schema();
+      const entries = await listRevenueEntries(client, 30);
+      return jsonResponse({ currency: "NGN", entries });
     } catch (err: any) {
       return serverError(err);
     }

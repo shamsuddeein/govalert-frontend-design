@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { createClient, type Client, type InValue } from "@libsql/client";
+import { isAnalyticsBlockedPath, scrubAnalyticsPath } from "../src/lib/analytics";
 import { applySqlMigrations, reconcileAdditiveSchemaColumns } from "./schema-migrations";
 
 export const ALLOWED_ANALYTICS_EVENTS = new Set([
@@ -62,7 +63,8 @@ export function sanitizeAnalyticsSearchTerm(raw: unknown): string | null {
   if (
     /@/.test(collapsed) ||
     /https?:\/\//i.test(collapsed) ||
-    /\b\d{7,}\b/.test(collapsed) ||
+    /(?:\+?\d[\s().-]*){7,}/.test(collapsed) ||
+    collapsed.replace(/[^0-9]/g, "").length >= 9 ||
     /\beyJ[A-Za-z0-9_-]{8,}\b/.test(collapsed) ||
     /\b[0-9a-f]{24,}\b/i.test(collapsed) ||
     /[<>]/.test(collapsed)
@@ -96,11 +98,18 @@ export async function recordFirstPartyAnalyticsEvent(
   const event = ALLOWED_ANALYTICS_EVENTS.has(rawEvent as AnalyticsEventName)
     ? (rawEvent as AnalyticsEventName)
     : null;
-  const path =
-    typeof body.path === "string" && body.path.startsWith("/") ? body.path.slice(0, 200) : null;
-  if (!event || !path || path.startsWith("/admin") || path === "/__analytics_test__") {
+  const rawPath = typeof body.path === "string" ? body.path.trim() : "";
+  const rawPathname = rawPath.startsWith("/") ? rawPath : "";
+  const scrubbedPath = rawPathname ? scrubAnalyticsPath(rawPathname).slice(0, 200) : null;
+  if (
+    !event ||
+    !scrubbedPath ||
+    isAnalyticsBlockedPath(scrubbedPath) ||
+    scrubbedPath === "/__analytics_test__"
+  ) {
     throw new ScorecardBackupError("Invalid event", 400, "INVALID_EVENT");
   }
+  const path = scrubbedPath;
 
   let refHost: string | null = null;
   try {
@@ -560,7 +569,24 @@ const REDACTED_COLUMN_PATTERNS = [
   /cookie/i,
   /authorization/i,
   /api_key/i,
+  /^(?:ip|ip_address|client_ip|remote_ip|last_ip)$/i,
+  /ip_address/i,
+  /_ip$/i,
 ];
+
+const IPV4_PATTERN =
+  /\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b/g;
+
+function scrubBackupRowValue(table: string, col: string, value: unknown): unknown {
+  if (value === null || value === undefined) return null;
+  if (table === "audit_logs" && typeof value === "string") {
+    return value.replace(IPV4_PATTERN, "[REDACTED_IP]");
+  }
+  if (col === "details" && typeof value === "string") {
+    return value.replace(IPV4_PATTERN, "[REDACTED_IP]");
+  }
+  return value;
+}
 
 const FORBIDDEN_SECRET_PATTERNS = [
   /pbkdf2_sha256\$\d+\$/i,
@@ -634,7 +660,7 @@ export async function buildRedactedBackupExport(
     const rows = (dataRes.rows as Array<Record<string, unknown>>).map((row) => {
       const cleanRow: Record<string, unknown> = {};
       for (const col of safeCols) {
-        cleanRow[col] = row[col] ?? null;
+        cleanRow[col] = scrubBackupRowValue(table, col, row[col]);
       }
       return cleanRow;
     });

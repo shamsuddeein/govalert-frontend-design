@@ -127,7 +127,8 @@ export function sanitizeClientSearchTerm(raw: unknown): string | null {
   if (
     /@/.test(trimmed) ||
     /https?:\/\//i.test(trimmed) ||
-    /\b\d{7,}\b/.test(trimmed) ||
+    /(?:\+?\d[\s().-]*){7,}/.test(trimmed) ||
+    trimmed.replace(/[^0-9]/g, "").length >= 9 ||
     /\beyJ[A-Za-z0-9_-]{8,}\b/.test(trimmed) ||
     /\b[0-9a-f]{24,}\b/i.test(trimmed) ||
     /[<>]/.test(trimmed)
