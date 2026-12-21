@@ -35,6 +35,7 @@ const BLOG_COVERS: Record<string, { file: string; width: number; height: number 
 
   "nysc-portal-registration-mobilisation-guide": { file: "nysc-portal-registration-mobilisation-guide.svg", width: 1200, height: 600 },
   "nysc-senate-list-call-up-letter-how-to-check": { file: "nysc-senate-list-call-up-letter-how-to-check.svg", width: 1200, height: 600 },
+  "nysc-name-not-found-on-senate-list-what-to-do": { file: "nysc-name-not-found-on-senate-list-what-to-do.svg", width: 1200, height: 600 },
   "nysc-exemption-exclusion-certificate-who-qualifies": { file: "nysc-exemption-exclusion-certificate-who-qualifies.svg", width: 1200, height: 600 },
   "nysc-relocation-redeployment-marital-health-grounds": { file: "nysc-relocation-redeployment-marital-health-grounds.svg", width: 1200, height: 600 },
   "nysc-orientation-camp-ppa-certificate-guide": { file: "nysc-orientation-camp-ppa-certificate-guide.svg", width: 1200, height: 600 },

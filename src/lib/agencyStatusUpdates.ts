@@ -95,6 +95,7 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
     guideLinks: [
       { slug: "nysc-portal-registration-mobilisation-guide", label: "NYSC portal and registration step by step" },
       { slug: "nysc-senate-list-call-up-letter-how-to-check", label: "Senate list and call-up letter: how to check" },
+      { slug: "nysc-name-not-found-on-senate-list-what-to-do", label: "Name not found on senate list: what to do" },
       { slug: "nysc-exemption-exclusion-certificate-who-qualifies", label: "Exemption and exclusion: who qualifies" },
       { slug: "nysc-relocation-redeployment-marital-health-grounds", label: "Relocation on marital and health grounds" },
       { slug: "nysc-orientation-camp-ppa-certificate-guide", label: "Camp, PPA, CDS and certificate guide" },

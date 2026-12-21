@@ -76,6 +76,7 @@ describe("getAgencyStatusUpdate", () => {
     expect(update?.guideLinks?.map((guide) => guide.slug)).toEqual([
       "nysc-portal-registration-mobilisation-guide",
       "nysc-senate-list-call-up-letter-how-to-check",
+      "nysc-name-not-found-on-senate-list-what-to-do",
       "nysc-exemption-exclusion-certificate-who-qualifies",
       "nysc-relocation-redeployment-marital-health-grounds",
       "nysc-orientation-camp-ppa-certificate-guide",

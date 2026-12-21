@@ -23,6 +23,76 @@ export interface BlogPost {
 
 export const blogPosts: BlogPost[] = [
   {
+    slug: "nysc-name-not-found-on-senate-list-what-to-do",
+    title: "NYSC name not found on senate list: what to do",
+    excerpt: "If your name is not found on the NYSC senate list, NYSC official FAQ says contact your institution. Check your matriculation number first, then go to your Student Affairs office. Do not pay an agent.",
+    date: "21 December 2026",
+    published_date: "2026-12-21T15:00:00Z",
+    author: "Shamsuddeen Yusuf",
+    category: "recruitment",
+    category_display: "Recruitment Guides",
+    meta_description: "NYSC name not found on senate list: official NYSC FAQ says contact your institution. Check matriculation number, Student Affairs steps, and what is not confirmed. Checked 21 December 2026.",
+    content: `You checked the NYSC senate list and your name is not there. Do not panic, and do not pay anybody.
+
+We checked the official NYSC FAQ on 21 December 2026. For "Name not found on Senate list", NYSC says: contact your institution.
+
+### Why your name may not show
+
+For locally trained graduates, only names on the Senate or Academic Board approved result list submitted by their institution can register on the NYSC portal. That is the official NYSC rule.
+
+So if your name is missing, the first place to fix it is your school, not an agent and not a cyber cafe.
+
+### What to do, step by step
+
+1. Check again with your correct institution matriculation number. NYSC says locally trained graduates must use the correct matriculation number to register. One wrong digit can hide your record.
+2. Confirm your details are correct as uploaded on the NYSC portal senate list verification page, linked at the end of this page.
+3. If your name is still not found, go to your institution Student Affairs office. This is the official NYSC instruction.
+4. Ask Student Affairs three questions: Was my name on the approved result list sent to NYSC? Was it uploaded correctly? What correction or revalidation list will my name go on?
+5. Keep evidence of your visit: date, officer name if given, and any form or letter you submitted.
+6. Check the senate list again after your institution confirms a correction or a new upload. Do not create multiple accounts while you wait.
+
+### Related portal errors
+
+NYSC official FAQ gives the same instruction for "Matriculation/Jamb Number Already Exist": contact your institution.
+
+Name spelling correction is different. After registration, NYSC allows correction of name spelling mistakes from your dashboard, but NYSC does not approve addition or removal of names. A missing name is an institution list problem, not a spelling correction.
+
+### What is not confirmed
+
+- NYSC has not published a date when your name will appear. Any date an agent gives you is not confirmed.
+- No agent can add your name to the senate list. The list comes from your institution.
+- Registration is closed right now, checked 20 December 2026. No batch is open. See our [NYSC hub](/agencies/nysc) for the current status.
+
+### Warning
+
+Do not pay anybody for mobilisation, senate list addition, call-up letter or preferred posting. Never register by proxy and never send your portal password to an agent.
+
+### Frequently asked questions
+
+**My name is not on the NYSC senate list. Who do I contact?**
+Your institution. NYSC official FAQ lists "Name not found on Senate list" under contact your institution.
+
+**Can NYSC add my name directly?**
+The official rule is that only names on the approved list submitted by the institution can register. Start with your Student Affairs office.
+
+**I used the wrong matriculation number. What now?**
+Check again with the correct matriculation number first. If it still fails, contact your institution.
+
+**Should I create another account?**
+No. Do not create multiple accounts. Fix the senate list record through your institution first.
+
+**When will my name appear?**
+Not confirmed. It depends on your institution correcting or uploading the list. Check only the official portal.
+
+### Official links
+
+- [NYSC FAQ](https://nysc.gov.ng/faq.html)
+- [NYSC senate list verification](https://portal.nysc.org.ng/nysc2/VerifySenateLists.aspx)
+- [NYSC portal](https://portal.nysc.org.ng/nysc/)
+
+Read next: [NYSC senate list and call-up letter: how to check](/blog/nysc-senate-list-call-up-letter-how-to-check)`,
+  },
+  {
     slug: "ptdf-research-grant-2026-how-to-apply",
     title: "PTDF Research Grant 2026: Who Can Apply and How to Submit",
     excerpt: "PTDF is inviting research proposals for its 2026 Annual Oil and Gas Research Grant Competition. Deadline is Wednesday, 10 February 2027. Principal Researcher should be a senior academic resident in Nigeria.",
