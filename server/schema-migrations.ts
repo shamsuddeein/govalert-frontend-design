@@ -194,7 +194,7 @@ export async function reconcileAdditiveSchemaColumns(
   const ensuredIndexes: string[] = [];
 
   const tablesRes = await dbClient.execute(
-    "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('alerts', 'blog_posts', 'email_deliveries', 'web_users', 'staff_mfa', 'media_assets', 'media_usages', 'audit_logs', 'redirects', 'agencies', 'agency_status_hubs', 'cms_pages', 'content_versions')",
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('alerts', 'blog_posts', 'email_deliveries', 'web_users', 'staff_mfa', 'media_assets', 'media_usages', 'audit_logs', 'redirects', 'agencies', 'agency_status_hubs', 'cms_pages', 'content_versions', 'analytics_events')",
   );
   const existingTables = new Set((tablesRes.rows as Array<{ name?: unknown }>).map((r) => String(r.name || "")));
 
@@ -1032,6 +1032,62 @@ export async function reconcileAdditiveSchemaColumns(
          OR LOWER(target_path) LIKE '%/null'
          OR LOWER(target_path) LIKE '%/null/%'`);
   }
+
+  if (existingTables.has("analytics_events")) {
+    const aeColRes = await dbClient.execute("PRAGMA table_info(analytics_events)");
+    const aeCols = new Set((aeColRes.rows as Array<{ name?: unknown }>).map((r) => String(r.name || "")));
+    if (!aeCols.has("search_term")) {
+      if (await addColumnIdempotent(dbClient, "ALTER TABLE analytics_events ADD COLUMN search_term TEXT")) {
+        addedColumns.push("analytics_events.search_term");
+      }
+    }
+    await dbClient.execute(
+      "CREATE INDEX IF NOT EXISTS idx_analytics_events_search_term ON analytics_events(search_term, created_at)",
+    );
+    if (!ensuredIndexes.includes("idx_analytics_events_search_term")) {
+      ensuredIndexes.push("idx_analytics_events_search_term");
+    }
+  }
+
+  await dbClient.execute(`CREATE TABLE IF NOT EXISTS ceo_revenue_entries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    period_date TEXT NOT NULL,
+    source_label TEXT NOT NULL,
+    amount_ngn REAL NOT NULL DEFAULT 0 CHECK (amount_ngn >= 0),
+    notes TEXT NOT NULL DEFAULT '',
+    created_by TEXT NOT NULL,
+    created_by_id INTEGER,
+    created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP),
+    updated_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP)
+  )`);
+  await dbClient.execute(
+    "CREATE INDEX IF NOT EXISTS idx_ceo_revenue_period ON ceo_revenue_entries(period_date DESC, id DESC)",
+  );
+  if (!ensuredIndexes.includes("idx_ceo_revenue_period")) ensuredIndexes.push("idx_ceo_revenue_period");
+
+  await dbClient.execute(`CREATE TABLE IF NOT EXISTS backup_snapshots (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    snapshot_key TEXT NOT NULL UNIQUE,
+    trigger_mode TEXT NOT NULL CHECK (trigger_mode IN ('manual', 'scheduled')),
+    status TEXT NOT NULL DEFAULT 'recorded' CHECK (status IN ('recorded', 'verified', 'failed')),
+    format TEXT NOT NULL DEFAULT 'json_redacted_v1',
+    table_count INTEGER NOT NULL DEFAULT 0,
+    total_rows INTEGER NOT NULL DEFAULT 0,
+    byte_size INTEGER NOT NULL DEFAULT 0,
+    sha256 TEXT NOT NULL,
+    row_counts_json TEXT NOT NULL DEFAULT '{}',
+    excluded_tables_json TEXT NOT NULL DEFAULT '[]',
+    redacted_columns_json TEXT NOT NULL DEFAULT '[]',
+    last_dry_run_at TEXT,
+    last_dry_run_ok INTEGER,
+    last_dry_run_detail TEXT,
+    created_by TEXT NOT NULL DEFAULT 'System',
+    created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP)
+  )`);
+  await dbClient.execute(
+    "CREATE INDEX IF NOT EXISTS idx_backup_snapshots_created ON backup_snapshots(created_at DESC, id DESC)",
+  );
+  if (!ensuredIndexes.includes("idx_backup_snapshots_created")) ensuredIndexes.push("idx_backup_snapshots_created");
 
   return { addedColumns, ensuredIndexes };
 }

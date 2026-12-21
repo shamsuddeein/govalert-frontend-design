@@ -289,4 +289,28 @@ describe("admin RBAC roles & permissions", () => {
     expect(hasAdminPermission("read_only", "social_drafts:read")).toBe(false);
     expect(hasAdminPermission("read_only", "social_drafts:draft")).toBe(false);
   });
+
+  it("restricts CEO scorecard revenue mutations and DB backup/export/dry-run to admins only", () => {
+    expect(resolveAdminRoutePermission("/api/v1/admin/analytics", "GET")).toBe("analytics:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/scorecard", "GET")).toBe("analytics:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/scorecard/revenue", "POST")).toBe("scorecard:write");
+    expect(resolveAdminRoutePermission("/api/v1/admin/scorecard/revenue/12", "DELETE")).toBe("scorecard:write");
+
+    expect(resolveAdminRoutePermission("/api/v1/admin/backups", "GET")).toBe("backups:manage");
+    expect(resolveAdminRoutePermission("/api/v1/admin/backups/export", "GET")).toBe("backups:manage");
+    expect(resolveAdminRoutePermission("/api/v1/admin/backups/snapshot", "POST")).toBe("backups:manage");
+    expect(resolveAdminRoutePermission("/api/v1/admin/backups/dry-run", "POST")).toBe("backups:manage");
+
+    expect(hasAdminPermission("super_admin", "scorecard:write")).toBe(true);
+    expect(hasAdminPermission("super_admin", "backups:manage")).toBe(true);
+    expect(hasAdminPermission("administrator", "scorecard:write")).toBe(true);
+    expect(hasAdminPermission("administrator", "backups:manage")).toBe(true);
+
+    expect(hasAdminPermission("editor", "scorecard:write")).toBe(false);
+    expect(hasAdminPermission("editor", "backups:manage")).toBe(false);
+    expect(hasAdminPermission("content_manager", "scorecard:write")).toBe(false);
+    expect(hasAdminPermission("content_manager", "backups:manage")).toBe(false);
+    expect(hasAdminPermission("read_only", "scorecard:write")).toBe(false);
+    expect(hasAdminPermission("read_only", "backups:manage")).toBe(false);
+  });
 });

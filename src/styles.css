@@ -84,7 +84,7 @@
   --foreground: #1d1d1f;
   --card-foreground: #1d1d1f;
   --popover-foreground: #1d1d1f;
-  --muted-foreground: #6e6e73;
+  --muted-foreground: #52525b;
   
   /* Borders, Inputs, Ring */
   --border: #e3e3e8;
@@ -113,7 +113,7 @@
   --new-foreground: #ffffff;
   --updating: #3b4bbf;
   --updating-foreground: #ffffff;
-  --closed: #6b7280;
+  --closed: #52525b;
   --closed-foreground: #ffffff;
 }
 
@@ -135,7 +135,7 @@
   --foreground: #e8edf2;
   --card-foreground: #e8edf2;
   --popover-foreground: #e8edf2;
-  --muted-foreground: #94a3b8;
+  --muted-foreground: #a1b0c4;
   
   /* Borders, Inputs, Ring */
   --border: #242c38;

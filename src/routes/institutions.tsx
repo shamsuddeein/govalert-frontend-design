@@ -7,7 +7,7 @@ import {
   normalizeInstitutionState,
   normalizeInstitutionStates,
 } from "../lib/institutions";
-import { trackEvent } from "../lib/analytics";
+import { trackEvent, trackSearchTerm } from "../lib/analytics";
 import { fetchCmsPageForSsr, fetchInstitutionsForSsr } from "../lib/ssr-data";
 import {
   isSafeCmsLinkUrl,
@@ -107,8 +107,9 @@ function InstitutionsDirectoryPage() {
 
   useEffect(() => {
     if (debouncedQ.length < 3 || !data) return;
+    trackSearchTerm(debouncedQ, "institution_search", cat || undefined);
     trackEvent("institution_search", { result_count: data.count });
-  }, [debouncedQ, data?.count]);
+  }, [debouncedQ, data?.count, cat]);
 
   const rows = data?.results || [];
   // Normalise defensively so dirty values (Ibadan, Plataeu, FCT variants)

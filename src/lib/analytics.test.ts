@@ -3,6 +3,7 @@ import {
   hasSensitiveQuery,
   isAnalyticsBlockedPath,
   sanitizeAnalyticsProps,
+  sanitizeClientSearchTerm,
   scrubAnalyticsPath,
   scrubAnalyticsUrl,
 } from "./analytics";
@@ -83,5 +84,14 @@ describe("analytics URL scrubbing", () => {
   it("detects sensitive query keys", () => {
     expect(hasSensitiveQuery("https://example.com/forgot-password?token=abc")).toBe(true);
     expect(hasSensitiveQuery("https://example.com/jobs?utm_source=telegram")).toBe(false);
+  });
+
+  it("sanitizes search terms safely and blocks emails, phones, URLs, and tokens", () => {
+    expect(sanitizeClientSearchTerm("  NNPC  Graduate ")).toBe("nnpc graduate");
+    expect(sanitizeClientSearchTerm("candidate@gmail.com")).toBeNull();
+    expect(sanitizeClientSearchTerm("08031234567")).toBeNull();
+    expect(sanitizeClientSearchTerm("https://phish.test/reset")).toBeNull();
+    expect(sanitizeClientSearchTerm("eyJhbGciOiJIUzI1NiJ9.payload.sig")).toBeNull();
+    expect(sanitizeClientSearchTerm("a")).toBeNull();
   });
 });

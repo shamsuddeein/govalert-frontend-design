@@ -878,6 +878,69 @@ export const adminApi = {
     return adminRequest(`/analytics?range=${encodeURIComponent(range)}`);
   },
 
+  getScorecard: async (): Promise<AdminCeoScorecard | null> => {
+    return adminRequest<AdminCeoScorecard>("/scorecard");
+  },
+
+  createRevenueEntry: async (payload: {
+    period_date: string;
+    source_label: string;
+    amount_ngn: number;
+    notes?: string;
+  }): Promise<AdminRevenueEntry | null> => {
+    const res = await adminRequest<{ ok: boolean; entry: AdminRevenueEntry }>("/scorecard/revenue", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    return res?.entry ?? null;
+  },
+
+  deleteRevenueEntry: async (id: number): Promise<boolean> => {
+    const res = await adminRequest<{ ok: boolean }>(`/scorecard/revenue/${id}`, {
+      method: "DELETE",
+    });
+    return Boolean(res?.ok);
+  },
+
+  getBackups: async (): Promise<AdminBackupsSummary | null> => {
+    return adminRequest<AdminBackupsSummary>("/backups");
+  },
+
+  recordBackupSnapshot: async (): Promise<AdminBackupSnapshot | null> => {
+    const res = await adminRequest<{ ok: boolean; snapshot: AdminBackupSnapshot }>("/backups/snapshot", {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+    return res?.snapshot ?? null;
+  },
+
+  runBackupDryRun: async (snapshotId?: number): Promise<AdminBackupDryRunResult | null> => {
+    return adminRequest<AdminBackupDryRunResult>("/backups/dry-run", {
+      method: "POST",
+      body: JSON.stringify(snapshotId ? { snapshot_id: snapshotId } : {}),
+    });
+  },
+
+  downloadBackupExport: async (): Promise<{ filename: string; blob: Blob; sha256: string | null }> => {
+    const headers: Record<string, string> = {};
+    if (memoryAdminAccessToken) headers.Authorization = `Bearer ${memoryAdminAccessToken}`;
+    const res = await fetch(`${ADMIN_API_BASE}/backups/export`, {
+      method: "GET",
+      credentials: "include",
+      headers,
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err?.error || err?.detail || `Backup export failed (${res.status}).`);
+    }
+    const disp = res.headers.get("Content-Disposition") || "";
+    const fnMatch = disp.match(/filename="([^"]+)"/i);
+    const filename = fnMatch?.[1] || `recruitmentalert-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    const sha256 = res.headers.get("X-Backup-Sha256");
+    const blob = await res.blob();
+    return { filename, blob, sha256 };
+  },
+
   getContentAudit: async (): Promise<{
     checked_at: string;
     published: number;
@@ -3287,4 +3350,97 @@ export interface AdminSocialDraftRecord {
   posted_at: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface AdminWeeklyDelta {
+  current: number;
+  previous: number;
+  delta: number;
+  pct_change: number;
+}
+
+export interface AdminRevenueEntry {
+  id: number;
+  period_date: string;
+  source_label: string;
+  amount_ngn: number;
+  notes: string;
+  created_by: string;
+  created_at: string;
+}
+
+export interface AdminCeoScorecard {
+  generated_at: string;
+  windows: {
+    current_week: { from: string; to: string };
+    previous_week: { from: string; to: string };
+  };
+  listings: {
+    open: number;
+    closed: number;
+    new_weekly: AdminWeeklyDelta;
+  };
+  clicks: {
+    pageviews_weekly: AdminWeeklyDelta;
+    job_views_weekly: AdminWeeklyDelta;
+    apply_clicks_weekly: AdminWeeklyDelta;
+    searches_weekly: AdminWeeklyDelta;
+  };
+  telegram: {
+    active_subscribers: number;
+    clicks_weekly: AdminWeeklyDelta;
+    broadcasts_weekly: AdminWeeklyDelta;
+  };
+  users: {
+    total_web_users: number;
+    active_keyword_subscriptions: number;
+    new_users_weekly: AdminWeeklyDelta;
+  };
+  revenue: {
+    currency: "NGN";
+    manual_only: boolean;
+    total_ngn: number;
+    entry_count: number;
+    weekly: AdminWeeklyDelta;
+    entries: AdminRevenueEntry[];
+  };
+}
+
+export interface AdminBackupSnapshot {
+  id: number;
+  snapshot_key: string;
+  trigger_mode: "manual" | "scheduled";
+  status: "recorded" | "verified" | "failed";
+  format: string;
+  table_count: number;
+  total_rows: number;
+  byte_size: number;
+  sha256: string;
+  row_counts: Record<string, number>;
+  excluded_tables: string[];
+  redacted_columns: string[];
+  last_dry_run_at: string | null;
+  last_dry_run_ok: boolean | null;
+  last_dry_run_detail: string | null;
+  created_by: string;
+  created_at: string;
+}
+
+export interface AdminBackupsSummary {
+  snapshots: AdminBackupSnapshot[];
+  export_tables: string[];
+  excluded_tables: string[];
+  format: string;
+}
+
+export interface AdminBackupDryRunResult {
+  ok: boolean;
+  checked_at: string;
+  checksum_matched: boolean;
+  sha256: string;
+  source_quick_check: string;
+  restored_tables: number;
+  restored_rows: number;
+  table_errors: string[];
+  detail: string;
 }

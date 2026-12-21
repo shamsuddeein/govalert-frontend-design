@@ -144,4 +144,4 @@ export function isJobClosed(status: string | null | undefined, closingDate: stri
   return closingDate.slice(0, 10) < todayLagos;
 }
 
-export function urgencyClass(closingDate: string | null | undefined): string { const l=daysLeftLabel(closingDate); if(l==="Closes today"||l==="1 day left") return "text-red-600 dark:text-red-400"; if(l&&parseInt(l)<=3) return "text-amber-600 dark:text-amber-400"; return "text-primary"; }
+export function urgencyClass(closingDate: string | null | undefined): string { const l=daysLeftLabel(closingDate); if(l==="Closes today"||l==="1 day left") return "text-red-700 dark:text-red-300"; if(l&&parseInt(l)<=3) return "text-[#92400e] dark:text-[#fcd34d]"; return "text-primary"; }

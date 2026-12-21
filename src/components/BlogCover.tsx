@@ -44,6 +44,7 @@ export function BlogCover({
             aria-hidden={decorative ? "true" : undefined}
             width={imgWidth}
             height={imgHeight}
+            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 380px"
             loading={eager ? "eager" : "lazy"}
             fetchPriority={priority ? "high" : undefined}
             decoding="async"
@@ -72,6 +73,7 @@ export function BlogCover({
           aria-hidden={decorative ? "true" : undefined}
           width={imgWidth}
           height={imgHeight}
+          sizes="(max-width: 640px) 100vw, 760px"
           loading="eager"
           fetchPriority="high"
           decoding="async"

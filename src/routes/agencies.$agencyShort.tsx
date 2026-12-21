@@ -5,7 +5,7 @@ import { StatusBadge, KeywordSubscriptionForm, type Status } from "../components
 import { api, ApiAgency, safeExternalUrl, validateAndSanitizeAgency } from "../lib/api";
 import { advertStatesApplicationFree, classifyInstitution } from "../lib/jobTruth";
 import { getAgencyProfileDescription } from "../lib/agencyProfiles";
-import { getAgencyStatusUpdate, getRelatedAgencyStatusLinks } from "../lib/agencyStatusUpdates";
+import type { AgencyStatusUpdate } from "../lib/agencyStatusUpdates";
 import { fetchAgencyDetailForSsr, fetchAgencyJobsForSsr } from "../lib/ssr-data";
 import { safeFormatDate, closingLabel, daysLeftLabel, isJobClosed , urgencyClass } from "../lib/formatDate";
 import { OfficialSourceLink } from "../components/OfficialSourceLink";
@@ -56,6 +56,19 @@ export const Route = createFileRoute("/agencies/$agencyShort")({
     } catch {
       // Jobs retry on client
     }
+    if ((agency.status_hub === undefined || agency.related_status_links === undefined) && !agency.status_hub_disabled) {
+      try {
+        const mod = await import("../lib/agencyStatusUpdates");
+        if (agency.status_hub === undefined) {
+          agency.status_hub = mod.getAgencyStatusUpdate(agency.slug);
+        }
+        if (agency.related_status_links === undefined && agency.status_hub) {
+          agency.related_status_links = mod.getRelatedAgencyStatusLinks(agency.slug);
+        }
+      } catch {
+        // Optional static fallback
+      }
+    }
     return { initialAgency: agency, initialJobs };
   },
   component: AgencyProfilePage,
@@ -67,6 +80,10 @@ function AgencyProfilePage() {
 
   const [agency, setAgency] = useState<ApiAgency | null>(initialAgency);
   const [allJobs, setAllJobs] = useState<any[]>(initialJobs);
+  const [fallbackHub, setFallbackHub] = useState<{
+    statusHub: AgencyStatusUpdate | null;
+    relatedLinks: Array<{ slug: string; label: string }>;
+  }>({ statusHub: null, relatedLinks: [] });
   const [loading, setLoading] = useState(!initialAgency);
   const [error, setError] = useState<string | null>(null);
 
@@ -82,6 +99,19 @@ function AgencyProfilePage() {
     try {
       const agencyData = await api.getAgency(targetKey);
       if (agencyData) {
+        if ((agencyData.status_hub === undefined || agencyData.related_status_links === undefined) && !agencyData.status_hub_disabled) {
+          try {
+            const mod = await import("../lib/agencyStatusUpdates");
+            if (agencyData.status_hub === undefined) {
+              agencyData.status_hub = mod.getAgencyStatusUpdate(agencyData.slug);
+            }
+            if (agencyData.related_status_links === undefined && agencyData.status_hub) {
+              agencyData.related_status_links = mod.getRelatedAgencyStatusLinks(agencyData.slug);
+            }
+          } catch {
+            // Optional fallback
+          }
+        }
         setAgency(agencyData);
         const jobsData = await api.getJobs({ agency: agencyData.acronym });
         if (jobsData && jobsData.results) {
@@ -108,6 +138,31 @@ function AgencyProfilePage() {
     fetchAgencyData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agencyShort, initialAgency, initialJobs]);
+
+  useEffect(() => {
+    if (!agency || agency.status_hub_disabled || (agency.status_hub !== undefined && agency.related_status_links !== undefined)) {
+      return;
+    }
+    let cancelled = false;
+    import("../lib/agencyStatusUpdates")
+      .then((mod) => {
+        if (cancelled) return;
+        const hub = agency.status_hub !== undefined ? agency.status_hub : mod.getAgencyStatusUpdate(agency.slug);
+        setFallbackHub({
+          statusHub: hub,
+          relatedLinks:
+            agency.related_status_links !== undefined
+              ? agency.related_status_links
+              : hub
+                ? mod.getRelatedAgencyStatusLinks(agency.slug)
+                : [],
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [agency]);
 
   if (loading) {
     return (
@@ -211,7 +266,7 @@ function AgencyProfilePage() {
       ? agency.status_hub
       : agency.status_hub_disabled
         ? null
-        : getAgencyStatusUpdate(agency.slug);
+        : fallbackHub.statusHub;
   const statusUpdate = !isRecruiting ? resolvedStatusHub : null;
 
   // A checked status update carries the portal we verified; it wins
@@ -224,7 +279,7 @@ function AgencyProfilePage() {
   const relatedStatusLinks = statusUpdate
     ? agency.related_status_links !== undefined
       ? agency.related_status_links
-      : getRelatedAgencyStatusLinks(agency.slug)
+      : fallbackHub.relatedLinks
     : [];
 
   const statusAnswer = statusUpdate
@@ -325,6 +380,7 @@ function AgencyProfilePage() {
         title={pageTitle}
         description={pageMetaDescription}
         canonicalUrl={`/agencies/${canonicalAgencySlug}`}
+        {...(statusUpdate?.coverImage ? { preloadImage: statusUpdate.coverImage } : {})}
         jsonLd={[govtOrgSchema, breadcrumbSchema, faqSchema]}
       />
       <Nav />
@@ -365,6 +421,7 @@ function AgencyProfilePage() {
             alt={statusUpdate.coverAlt || `${agency.acronym} portal guide`}
             width={1200}
             height={600}
+            sizes="(max-width: 640px) 100vw, 760px"
             className="mt-6 aspect-[2/1] w-full rounded-[16px] border border-border/70 bg-muted/60 object-cover"
             loading="eager"
             fetchPriority="high"

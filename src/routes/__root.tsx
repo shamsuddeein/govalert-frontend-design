@@ -8,10 +8,20 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, lazy, Suspense, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
-import { Toaster } from "../components/ui/sonner"; import { Nav, Footer } from "../components/layout";
+import { Nav, Footer } from "../components/layout";
+
+const LazyToaster = lazy(() =>
+  import("../components/ui/sonner").then((m) => ({ default: m.Toaster })),
+);
+const LazyPwaInstallPrompt = lazy(() =>
+  import("../components/PwaInstallPrompt").then((m) => ({ default: m.PwaInstallPrompt })),
+);
+const LazySiteAnalytics = lazy(() =>
+  import("../components/Analytics").then((m) => ({ default: m.SiteAnalytics })),
+);
 
 // Bing Webmaster Tools verification: set VITE_BING_SITE_VERIFICATION in
 // Vercel to the msvalidate.01 value from Bing, then redeploy. No token is
@@ -190,13 +200,12 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
-import { PwaInstallPrompt } from "../components/PwaInstallPrompt";
-import { SiteAnalytics } from "../components/Analytics";
-
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const [clientMounted, setClientMounted] = useState(false);
 
   useEffect(() => {
+    setClientMounted(true);
     if (typeof window !== "undefined" && "serviceWorker" in navigator) {
       window.addEventListener("load", () => {
         navigator.serviceWorker
@@ -213,8 +222,13 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
-      <Toaster />
-      <PwaInstallPrompt /><SiteAnalytics />
+      {clientMounted ? (
+        <Suspense fallback={null}>
+          <LazyToaster />
+          <LazyPwaInstallPrompt />
+          <LazySiteAnalytics />
+        </Suspense>
+      ) : null}
     </QueryClientProvider>
   );
 }
