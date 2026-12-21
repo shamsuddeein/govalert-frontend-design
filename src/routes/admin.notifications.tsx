@@ -91,12 +91,16 @@ function AdminNotificationsSocialPage() {
 
   const canReadNotifs = hasPerm("notifications:read", user?.role !== "read_only");
   const canManageNotifs = hasPerm("notifications:manage", isElevatedAdmin);
+  const canReadTelegram = hasPerm("telegram_queue:read", user?.role !== "read_only");
   const canDraftTelegram = hasPerm("telegram_queue:draft", user?.role !== "read_only");
   const canApproveTelegram = hasPerm("telegram_queue:approve", isElevatedAdmin);
+  const canReadSocial = hasPerm("social_drafts:read", user?.role !== "read_only");
   const canDraftSocial = hasPerm("social_drafts:draft", user?.role !== "read_only");
   const canApproveSocial = hasPerm("social_drafts:approve", isElevatedAdmin);
 
-  const [tab, setTab] = useState<ActiveTab>(canReadNotifs ? "notifications" : "telegram");
+  const [tab, setTab] = useState<ActiveTab>(
+    canReadNotifs ? "notifications" : canReadTelegram ? "telegram" : "social",
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -160,12 +164,23 @@ function AdminNotificationsSocialPage() {
                 telegram_configured: false,
               },
             }),
-        adminApi.getTelegramQueue({ status: tgStatusFilter, limit: 50 }),
-        adminApi.getSocialDrafts({
-          platform: socialPlatformFilter,
-          status: socialStatusFilter,
-          limit: 50,
-        }),
+        canReadTelegram
+          ? adminApi.getTelegramQueue({ status: tgStatusFilter, limit: 50 })
+          : Promise.resolve({
+              stats: EMPTY_TG_STATS,
+              items: [] as AdminTelegramQueueRecord[],
+              telegram_configured: false,
+            }),
+        canReadSocial
+          ? adminApi.getSocialDrafts({
+              platform: socialPlatformFilter,
+              status: socialStatusFilter,
+              limit: 50,
+            })
+          : Promise.resolve({
+              stats: EMPTY_SOCIAL_STATS,
+              drafts: [] as AdminSocialDraftRecord[],
+            }),
         adminApi.getAlerts({ status: "APPROVED", page: 1 }).catch(() => ({ results: [] as AdminAlert[] })),
       ]);
       setNotifStats(notifRes.stats);
@@ -181,7 +196,7 @@ function AdminNotificationsSocialPage() {
     } finally {
       setLoading(false);
     }
-  }, [canReadNotifs, notifStatusFilter, notifChannelFilter, tgStatusFilter, socialPlatformFilter, socialStatusFilter]);
+  }, [canReadNotifs, canReadTelegram, canReadSocial, notifStatusFilter, notifChannelFilter, tgStatusFilter, socialPlatformFilter, socialStatusFilter]);
 
   useEffect(() => {
     void loadAll();
@@ -361,29 +376,39 @@ function AdminNotificationsSocialPage() {
             Notification Queue ({notifStats.total})
           </button>
         )}
-        <button
-          type="button"
-          onClick={() => setTab("telegram")}
-          className={cn(
-            "px-4 py-2 rounded-[6px] text-xs font-semibold flex items-center gap-1.5 cursor-pointer",
-            tab === "telegram" ? "bg-[#0e311d] text-white" : "text-muted-foreground hover:bg-muted",
-          )}
-        >
-          <Send className="h-3.5 w-3.5" />
-          Telegram Queue ({tgStats.draft + tgStats.approved + tgStats.failed + tgStats.sent})
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab("social")}
-          className={cn(
-            "px-4 py-2 rounded-[6px] text-xs font-semibold flex items-center gap-1.5 cursor-pointer",
-            tab === "social" ? "bg-[#0e311d] text-white" : "text-muted-foreground hover:bg-muted",
-          )}
-        >
-          <Share2 className="h-3.5 w-3.5" />
-          Social Drafts ({socialStats.draft + socialStats.approved + socialStats.posted})
-        </button>
+        {canReadTelegram && (
+          <button
+            type="button"
+            onClick={() => setTab("telegram")}
+            className={cn(
+              "px-4 py-2 rounded-[6px] text-xs font-semibold flex items-center gap-1.5 cursor-pointer",
+              tab === "telegram" ? "bg-[#0e311d] text-white" : "text-muted-foreground hover:bg-muted",
+            )}
+          >
+            <Send className="h-3.5 w-3.5" />
+            Telegram Queue ({tgStats.draft + tgStats.approved + tgStats.failed + tgStats.sent})
+          </button>
+        )}
+        {canReadSocial && (
+          <button
+            type="button"
+            onClick={() => setTab("social")}
+            className={cn(
+              "px-4 py-2 rounded-[6px] text-xs font-semibold flex items-center gap-1.5 cursor-pointer",
+              tab === "social" ? "bg-[#0e311d] text-white" : "text-muted-foreground hover:bg-muted",
+            )}
+          >
+            <Share2 className="h-3.5 w-3.5" />
+            Social Drafts ({socialStats.draft + socialStats.approved + socialStats.posted})
+          </button>
+        )}
       </div>
+
+      {!canReadNotifs && !canReadTelegram && !canReadSocial && (
+        <div className="p-6 rounded-[8px] border border-border bg-card text-center text-xs text-muted-foreground">
+          You do not have permission to view notification queues, Telegram queues, or social drafts.
+        </div>
+      )}
 
       {/* TAB 1: NOTIFICATIONS QUEUE */}
       {canReadNotifs && tab === "notifications" && (
@@ -506,7 +531,7 @@ function AdminNotificationsSocialPage() {
       )}
 
       {/* TAB 2: TELEGRAM QUEUE */}
-      {tab === "telegram" && (
+      {canReadTelegram && tab === "telegram" && (
         <div className="space-y-4">
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
             {[
@@ -686,7 +711,7 @@ function AdminNotificationsSocialPage() {
       )}
 
       {/* TAB 3: SOCIAL DRAFTS */}
-      {tab === "social" && (
+      {canReadSocial && tab === "social" && (
         <div className="space-y-4">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {[

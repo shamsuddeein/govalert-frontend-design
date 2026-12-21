@@ -6,6 +6,8 @@ import { keywordMatches } from "../src/lib/notificationLogic";
 import { hasVerificationEvidence } from "../src/lib/verification";
 import { sendJobEmail, type EmailResult } from "./email";
 import { detectEmDashFields } from "./workflow-gates";
+import { JOB_COVER_ENTRIES } from "../src/lib/jobCovers";
+import { BLOG_COVER_ENTRIES } from "../src/lib/blogCovers";
 import { resolveCanonicalStateName } from "../src/lib/stateHubs";
 
 const SITE_ORIGIN = "https://www.recruitmentalert.com.ng";
@@ -935,28 +937,14 @@ export async function listNotificationQueueAndStats(
 
 // ─── Telegram Queue (Draft -> Admin Approve -> Cover-Live Gate -> Send) ──────
 
-export type CoverFetchFn = (url: string, init?: RequestInit) => Promise<{ ok: boolean; status: number; headers: { get(name: string): string | null } }>;
-
-function isBlockedPrivateHost(hostname: string): boolean {
-  const h = hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  return (
-    h === "localhost" ||
-    h === "127.0.0.1" ||
-    h === "::1" ||
-    h === "0.0.0.0" ||
-    h.startsWith("10.") ||
-    h.startsWith("192.168.") ||
-    h.startsWith("169.254.") ||
-    /^172\.(1[6-9]|2\d|3[01])\./.test(h) ||
-    h.endsWith(".local") ||
-    h.endsWith(".internal")
-  );
-}
+const KNOWN_STATIC_COVER_PATHS = new Set<string>([
+  ...Object.values(JOB_COVER_ENTRIES).map((c) => `/jobs/${c.file}`),
+  ...Object.values(BLOG_COVER_ENTRIES).map((c) => `/blog/${c.file}`),
+]);
 
 export async function verifyAlertCoverLive(
   client: Client,
   alertId: number,
-  opts: { coverFetchFn?: CoverFetchFn } = {},
 ): Promise<{
   ok: true;
   alert: Record<string, unknown>;
@@ -993,10 +981,11 @@ export async function verifyAlertCoverLive(
     };
   }
 
-  // Normalize same-origin URLs (e.g. https://www.recruitmentalert.com.ng/jobs/x.svg) to local pathname
+  // Strictly permit only first-party RecruitmentAlert covers (site-relative path or
+  // exact https://[www.]recruitmentalert.com.ng/... URL). External URLs are rejected
+  // outright to eliminate SSRF and third-party dependency risks.
   let localPath: string | null = null;
-  let externalUrl: string | null = null;
-  if (rawCoverUrl.startsWith("/")) {
+  if (rawCoverUrl.startsWith("/") && !rawCoverUrl.startsWith("//")) {
     localPath = rawCoverUrl.split(/[?#]/)[0];
   } else {
     let parsed: URL;
@@ -1006,119 +995,46 @@ export async function verifyAlertCoverLive(
       return {
         ok: false,
         code: "COVER_NOT_LIVE",
-        error: "Cover-live gate failed: cover_image_url is not a valid path or URL.",
+        error: "Cover-live gate failed: cover_image_url is not a valid RecruitmentAlert asset path.",
       };
     }
     if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
       return {
         ok: false,
         code: "COVER_NOT_LIVE",
-        error: "Cover-live gate failed: cover_image_url must use http(s) or a site-relative path.",
+        error: "Cover-live gate failed: unsupported cover URL scheme.",
       };
     }
     const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
-    if (host === "recruitmentalert.com.ng") {
-      localPath = parsed.pathname;
-    } else {
-      externalUrl = parsed.toString();
+    if (host !== "recruitmentalert.com.ng") {
+      return {
+        ok: false,
+        code: "COVER_NOT_LIVE",
+        error: "Cover-live gate failed: external cover URLs are not permitted; use a RecruitmentAlert cover asset.",
+      };
     }
+    localPath = parsed.pathname;
   }
 
-  if (localPath !== null) {
-    const mediaMatch = localPath.match(/^\/api\/v1\/media\/([^/?#]+)\/([^/?#]+)$/);
-    if (mediaMatch) {
-      const kind = decodeURIComponent(mediaMatch[1]);
-      const ownerKey = decodeURIComponent(mediaMatch[2]);
-      const mediaRes = await client.execute({
-        sql: `SELECT id, deleted_at, byte_size
-              FROM media_assets
-              WHERE kind = ? AND owner_key = ?
-              LIMIT 1`,
-        args: [kind, ownerKey],
-      });
-      const asset = mediaRes.rows[0] as Record<string, unknown> | undefined;
-      if (!asset || asset.deleted_at != null || Number(asset.byte_size ?? 0) <= 0) {
-        return {
-          ok: false,
-          code: "COVER_NOT_LIVE",
-          error: "Cover-live gate failed: referenced media cover is quarantined or missing.",
-        };
-      }
-      return {
-        ok: true,
-        alert: row,
-        jobUrl: buildJobPageUrl(alertId, String(row.title || "")),
-      };
-    }
-
-    // Static asset check (e.g. /jobs/0032-GA-v3.svg)
-    if (localPath.includes("..") || localPath.includes("\\") || localPath.includes("\0")) {
+  const mediaMatch = localPath.match(/^\/api\/v1\/media\/([^/?#]+)\/([^/?#]+)$/);
+  if (mediaMatch) {
+    const kind = decodeURIComponent(mediaMatch[1]);
+    const ownerKey = decodeURIComponent(mediaMatch[2]);
+    const mediaRes = await client.execute({
+      sql: `SELECT id, deleted_at, byte_size
+            FROM media_assets
+            WHERE kind = ? AND owner_key = ?
+            LIMIT 1`,
+      args: [kind, ownerKey],
+    });
+    const asset = mediaRes.rows[0] as Record<string, unknown> | undefined;
+    if (!asset || asset.deleted_at != null || Number(asset.byte_size ?? 0) <= 0) {
       return {
         ok: false,
         code: "COVER_NOT_LIVE",
-        error: "Cover-live gate failed: invalid static cover path.",
+        error: "Cover-live gate failed: referenced media cover is quarantined or missing.",
       };
     }
-    const rel = localPath.replace(/^\/+/, "");
-    if (!rel) {
-      return {
-        ok: false,
-        code: "COVER_NOT_LIVE",
-        error: "Cover-live gate failed: empty static cover path.",
-      };
-    }
-    const staticRoots = [
-      path.resolve(process.cwd(), "public"),
-      path.resolve(process.cwd(), ".vercel", "output", "static"),
-    ].filter((root) => existsSync(root));
-
-    if (staticRoots.length > 0 && !opts.coverFetchFn) {
-      let foundLive = false;
-      for (const root of staticRoots) {
-        const candidate = path.resolve(root, rel);
-        if (!candidate.startsWith(root + path.sep)) continue;
-        try {
-          const st = statSync(candidate);
-          if (st.isFile() && st.size > 0) {
-            foundLive = true;
-            break;
-          }
-        } catch {
-          // check next root
-        }
-      }
-      if (!foundLive) {
-        return {
-          ok: false,
-          code: "COVER_NOT_LIVE",
-          error: `Cover-live gate failed: static cover asset ${localPath} does not exist or is empty.`,
-        };
-      }
-    } else {
-      const targetStaticUrl = `${SITE_ORIGIN}${localPath}`;
-      const fetchFn: CoverFetchFn = opts.coverFetchFn ?? ((u, init) => fetch(u, init));
-      try {
-        let headRes = await fetchFn(targetStaticUrl, { method: "HEAD", signal: AbortSignal.timeout(3000) });
-        if (headRes.status === 405) {
-          headRes = await fetchFn(targetStaticUrl, { method: "GET", signal: AbortSignal.timeout(3000) });
-        }
-        const ct = String(headRes.headers.get("content-type") || "").toLowerCase();
-        if (!headRes.ok || (ct && !ct.startsWith("image/"))) {
-          return {
-            ok: false,
-            code: "COVER_NOT_LIVE",
-            error: `Cover-live gate failed: static cover asset ${localPath} returned HTTP ${headRes.status}.`,
-          };
-        }
-      } catch {
-        return {
-          ok: false,
-          code: "COVER_NOT_LIVE",
-          error: `Cover-live gate failed: could not verify static cover asset ${localPath}.`,
-        };
-      }
-    }
-
     return {
       ok: true,
       alert: row,
@@ -1126,37 +1042,52 @@ export async function verifyAlertCoverLive(
     };
   }
 
-  // External cover URL check
-  if (externalUrl) {
-    const host = new URL(externalUrl).hostname;
-    if (isBlockedPrivateHost(host)) {
-      return {
-        ok: false,
-        code: "COVER_NOT_LIVE",
-        error: "Cover-live gate failed: private/loopback cover host is not allowed.",
-      };
-    }
-    const fetchFn: CoverFetchFn = opts.coverFetchFn ?? ((u, init) => fetch(u, init));
-    try {
-      let headRes = await fetchFn(externalUrl, { method: "HEAD", signal: AbortSignal.timeout(3000) });
-      if (headRes.status === 405) {
-        headRes = await fetchFn(externalUrl, { method: "GET", signal: AbortSignal.timeout(3000) });
+  // First-party static asset check (e.g. /jobs/0032-GA-v3.svg)
+  if (localPath.includes("..") || localPath.includes("\\") || localPath.includes("\0")) {
+    return {
+      ok: false,
+      code: "COVER_NOT_LIVE",
+      error: "Cover-live gate failed: invalid static cover path.",
+    };
+  }
+  const rel = localPath.replace(/^\/+/, "");
+  if (!rel) {
+    return {
+      ok: false,
+      code: "COVER_NOT_LIVE",
+      error: "Cover-live gate failed: empty static cover path.",
+    };
+  }
+  const staticRoots = [
+    path.resolve(process.cwd(), "public"),
+    path.resolve(process.cwd(), ".vercel", "output", "static"),
+  ].filter((root) => existsSync(root));
+
+  let staticLive = false;
+  if (staticRoots.length > 0) {
+    for (const root of staticRoots) {
+      const candidate = path.resolve(root, rel);
+      if (!candidate.startsWith(root + path.sep)) continue;
+      try {
+        const st = statSync(candidate);
+        if (st.isFile() && st.size > 0) {
+          staticLive = true;
+          break;
+        }
+      } catch {
+        // check next root
       }
-      const ct = String(headRes.headers.get("content-type") || "").toLowerCase();
-      if (!headRes.ok || (ct && !ct.startsWith("image/"))) {
-        return {
-          ok: false,
-          code: "COVER_NOT_LIVE",
-          error: `Cover-live gate failed: remote cover returned HTTP ${headRes.status}.`,
-        };
-      }
-    } catch {
-      return {
-        ok: false,
-        code: "COVER_NOT_LIVE",
-        error: "Cover-live gate failed: remote cover URL is unreachable.",
-      };
     }
+  } else {
+    staticLive = KNOWN_STATIC_COVER_PATHS.has(localPath);
+  }
+
+  if (!staticLive) {
+    return {
+      ok: false,
+      code: "COVER_NOT_LIVE",
+      error: `Cover-live gate failed: static cover asset ${localPath} does not exist or is empty.`,
+    };
   }
 
   return {

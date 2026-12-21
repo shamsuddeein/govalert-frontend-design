@@ -766,9 +766,11 @@ const roBroadcast = await api("/api/v1/admin/broadcast/", {
 });
 const roNotifQueueBlk = await api("/api/v1/admin/notifications/queue", { headers: { cookie: editorCookies } });
 const roNotifCountsBlk = await api("/api/v1/admin/notifications/counts?alert_ids=1", { headers: { cookie: editorCookies } });
-check("read_only role can read alerts (200) but cannot read notification queue/emails, create alerts, or broadcast (403)",
-  setReadOnly.status === 200 && roAlertsGet.status === 200 && roAlertPost.status === 403 && roBroadcast.status === 403 && roNotifQueueBlk.status === 403 && roNotifCountsBlk.status === 403,
-  `get=${roAlertsGet.status} post=${roAlertPost.status} broadcast=${roBroadcast.status} nq=${roNotifQueueBlk.status} ncnt=${roNotifCountsBlk.status}`);
+const roTgQueueBlk = await api("/api/v1/admin/telegram-queue", { headers: { cookie: editorCookies } });
+const roSocialDraftsBlk = await api("/api/v1/admin/social-drafts", { headers: { cookie: editorCookies } });
+check("read_only role can read alerts (200) but cannot read notification/telegram/social queues, create alerts, or broadcast (403)",
+  setReadOnly.status === 200 && roAlertsGet.status === 200 && roAlertPost.status === 403 && roBroadcast.status === 403 && roNotifQueueBlk.status === 403 && roNotifCountsBlk.status === 403 && roTgQueueBlk.status === 403 && roSocialDraftsBlk.status === 403,
+  `get=${roAlertsGet.status} post=${roAlertPost.status} broadcast=${roBroadcast.status} nq=${roNotifQueueBlk.status} ncnt=${roNotifCountsBlk.status} tg=${roTgQueueBlk.status} soc=${roSocialDraftsBlk.status}`);
 
 // Role: content_manager -> can create PENDING draft, blocked from publishing APPROVED or reading users
 await api(`/api/v1/admin/staff/${editorStaffRow?.id}/role/`, {
@@ -2929,6 +2931,16 @@ const g3TgDeadStaticBlk = await api("/api/v1/admin/telegram-queue", {
   headers: { cookie: editorCookies, "content-type": "application/json" },
   body: JSON.stringify({ alert_id: p3AlertId }),
 });
+// External cover URL (SSRF vector) must also be rejected
+await db.execute({
+  sql: "UPDATE alerts SET cover_image_url = 'https://evil.example.com/ssrf.png' WHERE id = ?",
+  args: [p3AlertId],
+});
+const g3TgExternalBlk = await api("/api/v1/admin/telegram-queue", {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({ alert_id: p3AlertId }),
+});
 const g3CoverUrl = String(g3CoverUpload.json?.asset?.url || "");
 if (g3CoverUrl) {
   await db.execute({
@@ -2999,6 +3011,8 @@ check(
   g3TgNoCoverBlk.json?.code === "COVER_NOT_LIVE" &&
   g3TgDeadStaticBlk.status === 400 &&
   g3TgDeadStaticBlk.json?.code === "COVER_NOT_LIVE" &&
+  g3TgExternalBlk.status === 400 &&
+  g3TgExternalBlk.json?.code === "COVER_NOT_LIVE" &&
   g3TgDraftOk.status === 201 &&
   g3TgEdApproveBlk.status === 403 &&
   g3TgAdminApproveOk.status === 200 &&
