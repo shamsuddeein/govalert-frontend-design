@@ -764,9 +764,11 @@ const roBroadcast = await api("/api/v1/admin/broadcast/", {
   headers: { cookie: editorCookies, "content-type": "application/json" },
   body: JSON.stringify({ text: "Unauthorized broadcast" }),
 });
-check("read_only role can read alerts (200) but cannot create alerts or broadcast (403)",
-  setReadOnly.status === 200 && roAlertsGet.status === 200 && roAlertPost.status === 403 && roBroadcast.status === 403,
-  `get=${roAlertsGet.status} post=${roAlertPost.status} broadcast=${roBroadcast.status}`);
+const roNotifQueueBlk = await api("/api/v1/admin/notifications/queue", { headers: { cookie: editorCookies } });
+const roNotifCountsBlk = await api("/api/v1/admin/notifications/counts?alert_ids=1", { headers: { cookie: editorCookies } });
+check("read_only role can read alerts (200) but cannot read notification queue/emails, create alerts, or broadcast (403)",
+  setReadOnly.status === 200 && roAlertsGet.status === 200 && roAlertPost.status === 403 && roBroadcast.status === 403 && roNotifQueueBlk.status === 403 && roNotifCountsBlk.status === 403,
+  `get=${roAlertsGet.status} post=${roAlertPost.status} broadcast=${roBroadcast.status} nq=${roNotifQueueBlk.status} ncnt=${roNotifCountsBlk.status}`);
 
 // Role: content_manager -> can create PENDING draft, blocked from publishing APPROVED or reading users
 await api(`/api/v1/admin/staff/${editorStaffRow?.id}/role/`, {
@@ -2917,6 +2919,16 @@ const g3TgNoCoverBlk = await api("/api/v1/admin/telegram-queue", {
   headers: { cookie: editorCookies, "content-type": "application/json" },
   body: JSON.stringify({ alert_id: p3AlertId }),
 });
+// Dead static cover URL must also block Telegram draft
+await db.execute({
+  sql: "UPDATE alerts SET cover_image_url = '/jobs/dead-static-cover-smoke.svg' WHERE id = ?",
+  args: [p3AlertId],
+});
+const g3TgDeadStaticBlk = await api("/api/v1/admin/telegram-queue", {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({ alert_id: p3AlertId }),
+});
 const g3CoverUrl = String(g3CoverUpload.json?.asset?.url || "");
 if (g3CoverUrl) {
   await db.execute({
@@ -2985,6 +2997,8 @@ check(
   g3NotifDrainOk.json?.sent === 0 &&
   g3TgNoCoverBlk.status === 400 &&
   g3TgNoCoverBlk.json?.code === "COVER_NOT_LIVE" &&
+  g3TgDeadStaticBlk.status === 400 &&
+  g3TgDeadStaticBlk.json?.code === "COVER_NOT_LIVE" &&
   g3TgDraftOk.status === 201 &&
   g3TgEdApproveBlk.status === 403 &&
   g3TgAdminApproveOk.status === 200 &&

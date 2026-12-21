@@ -4989,6 +4989,18 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         sql: "UPDATE keyword_subscriptions SET is_active = 0 WHERE LOWER(email) = ?",
         args: [email],
       });
+      await client
+        .execute({
+          sql: `UPDATE notification_deliveries
+                SET status = 'skipped_opt_out',
+                    detail = 'Keyword subscription unsubscribed via one-click link.',
+                    updated_at = ?
+                WHERE LOWER(email) = ?
+                  AND channel = 'email'
+                  AND status IN ('queued', 'paused', 'failed')`,
+          args: [new Date().toISOString(), email],
+        })
+        .catch(() => {});
       if (method === "POST") {
         return jsonResponse({ detail: "Unsubscribed from RecruitmentAlert keyword alerts." });
       }

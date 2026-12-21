@@ -89,13 +89,14 @@ function AdminNotificationsSocialPage() {
   const hasPerm = (perm: string, fallback: boolean) =>
     user?.permissions ? user.permissions.includes(perm) : fallback;
 
+  const canReadNotifs = hasPerm("notifications:read", user?.role !== "read_only");
   const canManageNotifs = hasPerm("notifications:manage", isElevatedAdmin);
   const canDraftTelegram = hasPerm("telegram_queue:draft", user?.role !== "read_only");
   const canApproveTelegram = hasPerm("telegram_queue:approve", isElevatedAdmin);
   const canDraftSocial = hasPerm("social_drafts:draft", user?.role !== "read_only");
   const canApproveSocial = hasPerm("social_drafts:approve", isElevatedAdmin);
 
-  const [tab, setTab] = useState<ActiveTab>("notifications");
+  const [tab, setTab] = useState<ActiveTab>(canReadNotifs ? "notifications" : "telegram");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -144,11 +145,21 @@ function AdminNotificationsSocialPage() {
     setError("");
     try {
       const [notifRes, tgRes, socialRes, alertsRes] = await Promise.all([
-        adminApi.getNotificationQueue({
-          status: notifStatusFilter,
-          channel: notifChannelFilter,
-          limit: 50,
-        }),
+        canReadNotifs
+          ? adminApi.getNotificationQueue({
+              status: notifStatusFilter,
+              channel: notifChannelFilter,
+              limit: 50,
+            })
+          : Promise.resolve({
+              stats: EMPTY_NOTIF_STATS,
+              deliveries: [] as AdminNotificationDeliveryRecord[],
+              posture: {
+                resend_configured: false,
+                email_digest_enabled: true,
+                telegram_configured: false,
+              },
+            }),
         adminApi.getTelegramQueue({ status: tgStatusFilter, limit: 50 }),
         adminApi.getSocialDrafts({
           platform: socialPlatformFilter,
@@ -170,7 +181,7 @@ function AdminNotificationsSocialPage() {
     } finally {
       setLoading(false);
     }
-  }, [notifStatusFilter, notifChannelFilter, tgStatusFilter, socialPlatformFilter, socialStatusFilter]);
+  }, [canReadNotifs, notifStatusFilter, notifChannelFilter, tgStatusFilter, socialPlatformFilter, socialStatusFilter]);
 
   useEffect(() => {
     void loadAll();
@@ -337,17 +348,19 @@ function AdminNotificationsSocialPage() {
 
       {/* Navigation Tabs */}
       <div className="flex items-center gap-2 border-b border-border pb-2 overflow-x-auto">
-        <button
-          type="button"
-          onClick={() => setTab("notifications")}
-          className={cn(
-            "px-4 py-2 rounded-[6px] text-xs font-semibold flex items-center gap-1.5 cursor-pointer",
-            tab === "notifications" ? "bg-[#0e311d] text-white" : "text-muted-foreground hover:bg-muted",
-          )}
-        >
-          <Bell className="h-3.5 w-3.5" />
-          Notification Queue ({notifStats.total})
-        </button>
+        {canReadNotifs && (
+          <button
+            type="button"
+            onClick={() => setTab("notifications")}
+            className={cn(
+              "px-4 py-2 rounded-[6px] text-xs font-semibold flex items-center gap-1.5 cursor-pointer",
+              tab === "notifications" ? "bg-[#0e311d] text-white" : "text-muted-foreground hover:bg-muted",
+            )}
+          >
+            <Bell className="h-3.5 w-3.5" />
+            Notification Queue ({notifStats.total})
+          </button>
+        )}
         <button
           type="button"
           onClick={() => setTab("telegram")}
@@ -373,7 +386,7 @@ function AdminNotificationsSocialPage() {
       </div>
 
       {/* TAB 1: NOTIFICATIONS QUEUE */}
-      {tab === "notifications" && (
+      {canReadNotifs && tab === "notifications" && (
         <div className="space-y-4">
           <div className="grid grid-cols-2 sm:grid-cols-6 gap-3">
             {[

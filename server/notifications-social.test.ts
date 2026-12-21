@@ -17,6 +17,7 @@ import {
   sendTelegramQueueItem,
   updateTelegramQueueDraft,
   validateSocialDraftCopy,
+  verifyAlertCoverLive,
 } from "./notifications-social";
 
 async function setupDb() {
@@ -210,6 +211,46 @@ describe("Phase 3 Gate 3: Notifications Queue, Telegram Queue & Social Drafts", 
     }
   });
 
+  it("re-checks keyword_subscriptions.is_active before sending and skips unsubscribed emails", async () => {
+    const db = await setupDb();
+    try {
+      await db.execute("INSERT INTO agencies (id, name, acronym, slug) VALUES (1, 'NCS', 'NCS', 'ncs')");
+      await db.execute("INSERT INTO alerts (id, title, agency_id, source_url, status) VALUES (1, 'NCS Unsub Check 2026', 1, 'https://customs.gov.ng/u', 'APPROVED')");
+      await db.execute("INSERT INTO keyword_subscriptions (email, query_text, is_active) VALUES ('unsub@test.ng', 'customs', 1)");
+
+      // Queue while Resend key missing (status = paused)
+      const qRes = await queueAlertNotifications(
+        db,
+        { id: 1, title: "NCS Unsub Check 2026", agencyId: 1, agencyName: "Nigeria Customs Service", agencyAcronym: "NCS" },
+        { resendApiKey: "", drainImmediately: false },
+      );
+      expect(qRes.email_paused).toBe(1);
+
+      // User unsubscribes via keyword_subscriptions BEFORE drain runs
+      await db.execute("UPDATE keyword_subscriptions SET is_active = 0 WHERE email = 'unsub@test.ng'");
+
+      let sendCalled = false;
+      const drainRes = await drainNotificationQueue(db, {
+        resendApiKey: "re_test_123",
+        sendEmailFn: async () => {
+          sendCalled = true;
+          return { sent: true, configured: true, detail: "sent", id: "should-not-send" };
+        },
+      });
+      expect(sendCalled).toBe(false);
+      expect(drainRes.sent).toBe(0);
+      expect(drainRes.attempted).toBe(0);
+
+      const row = (
+        await db.execute("SELECT status, detail FROM notification_deliveries WHERE email = 'unsub@test.ng' AND channel = 'email'")
+      ).rows[0];
+      expect(row.status).toBe("skipped_opt_out");
+      expect(String(row.detail)).toContain("unsubscribed");
+    } finally {
+      db.close();
+    }
+  });
+
   it("enforces Telegram cover-live gate, job-page link, no auto-send, idempotent send, and retry", async () => {
     const db = await setupDb();
     try {
@@ -307,6 +348,30 @@ describe("Phase 3 Gate 3: Notifications Queue, Telegram Queue & Social Drafts", 
       });
       expect(idempotentRepeat.alreadySent).toBe(true);
       expect(sendCount).toBe(1);
+
+      // Dead static cover path, path traversal, and dead remote URL must block Telegram
+      await db.execute(`
+        INSERT INTO alerts (id, title, agency_id, source_url, cover_image_url, status, is_verified, trust_score, verified_at)
+        VALUES
+        (3, 'NCS Dead Static Cover 2026', 1, 'https://customs.gov.ng/3', '/jobs/nonexistent-dead-cover.svg', 'APPROVED', 1, 95, '2026-12-20T00:00:00Z'),
+        (4, 'NCS Traversal Cover 2026', 1, 'https://customs.gov.ng/4', '/jobs/../../package.json', 'APPROVED', 1, 95, '2026-12-20T00:00:00Z'),
+        (5, 'NCS Live Static Cover 2026', 1, 'https://customs.gov.ng/5', '/jobs/0032-GA-v3.svg', 'APPROVED', 1, 95, '2026-12-20T00:00:00Z'),
+        (6, 'NCS Dead Remote Cover 2026', 1, 'https://customs.gov.ng/6', 'https://cdn.example.com/missing-cover.png', 'APPROVED', 1, 95, '2026-12-20T00:00:00Z')
+      `);
+      await expect(createTelegramQueueDraft(db, { alertId: 3, actor: "ed", actorId: 2 })).rejects.toMatchObject({
+        code: "COVER_NOT_LIVE",
+      });
+      await expect(createTelegramQueueDraft(db, { alertId: 4, actor: "ed", actorId: 2 })).rejects.toMatchObject({
+        code: "COVER_NOT_LIVE",
+      });
+      const deadRemoteCheck = await verifyAlertCoverLive(db, 6, {
+        coverFetchFn: async () => ({ ok: false, status: 404, headers: { get: () => "text/html" } }),
+      });
+      expect(deadRemoteCheck.ok).toBe(false);
+
+      // Existing live file in public/jobs/0032-GA-v3.svg passes cover-live gate
+      const liveStaticCheck = await verifyAlertCoverLive(db, 5);
+      expect(liveStaticCheck.ok).toBe(true);
     } finally {
       db.close();
     }

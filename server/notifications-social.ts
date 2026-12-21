@@ -1,3 +1,5 @@
+import { existsSync, statSync } from "node:fs";
+import path from "node:path";
 import type { Client } from "@libsql/client";
 import { jobSlug } from "../src/lib/jobSlug";
 import { keywordMatches } from "../src/lib/notificationLogic";
@@ -600,15 +602,60 @@ export async function drainNotificationQueue(
     const emailAddr = String(row.email || "").trim().toLowerCase();
     if (!emailAddr) continue;
 
-    // Re-check opt-out at dispatch time before contacting provider
-    if (Number(row.email_alerts_enabled ?? 1) === 0) {
+    // Re-check both web_users email_alerts_enabled and keyword_subscriptions opt-out before sending
+    if (row.user_id != null && Number(row.email_alerts_enabled ?? 1) === 0) {
       await client.execute({
         sql: `UPDATE notification_deliveries
               SET status = 'skipped_opt_out', detail = 'Opted out prior to send.', updated_at = ?
               WHERE id = ?`,
         args: [nowIso, deliveryId],
       });
+      await client
+        .execute({
+          sql: "UPDATE email_deliveries SET status = 'skipped_opt_out', detail = 'Opted out prior to send.', updated_at = ? WHERE alert_id = ? AND LOWER(email) = ?",
+          args: [nowIso, alertId, emailAddr],
+        })
+        .catch(() => {});
       continue;
+    }
+
+    const reasons = parseJsonStringArray(row.match_reasons_json);
+    const kwReasons = reasons.filter((r) => r.startsWith("keyword:")).map((r) => r.slice(8).trim().toLowerCase());
+    const hasNonKwPrefSignal =
+      row.user_id != null &&
+      Number(row.email_alerts_enabled ?? 1) === 1 &&
+      reasons.some((r) => r === "saved" || r.startsWith("agency:") || r.startsWith("state:"));
+
+    if (kwReasons.length > 0 || !hasNonKwPrefSignal) {
+      const kwStatusRes = await client
+        .execute({
+          sql: "SELECT LOWER(TRIM(query_text)) AS q, is_active FROM keyword_subscriptions WHERE LOWER(TRIM(email)) = ?",
+          args: [emailAddr],
+        })
+        .catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
+      const activeKws = new Set<string>();
+      for (const kr of kwStatusRes.rows) {
+        if (Number(kr.is_active ?? 0) === 1) {
+          activeKws.add(String(kr.q || ""));
+        }
+      }
+      const anyMatchedKwStillActive =
+        kwReasons.length > 0 ? kwReasons.some((q) => activeKws.has(q)) : activeKws.size > 0;
+      if (!hasNonKwPrefSignal && !anyMatchedKwStillActive) {
+        await client.execute({
+          sql: `UPDATE notification_deliveries
+                SET status = 'skipped_opt_out', detail = 'Keyword subscription unsubscribed prior to send.', updated_at = ?
+                WHERE id = ?`,
+          args: [nowIso, deliveryId],
+        });
+        await client
+          .execute({
+            sql: "UPDATE email_deliveries SET status = 'skipped_opt_out', detail = 'Keyword subscription unsubscribed prior to send.', updated_at = ? WHERE alert_id = ? AND LOWER(email) = ?",
+            args: [nowIso, alertId, emailAddr],
+          })
+          .catch(() => {});
+        continue;
+      }
     }
 
     const claim = await client.execute({
@@ -621,7 +668,6 @@ export async function drainNotificationQueue(
     if (claim.rows.length === 0) continue;
 
     attempted += 1;
-    const reasons = parseJsonStringArray(row.match_reasons_json);
     const keywordLabel = reasons.find((r) => r.startsWith("keyword:"))?.slice(8) || reasons[0];
     const sendResult = await sender(emailAddr, {
       title: String(row.title || "Recruitment Alert"),
@@ -889,9 +935,28 @@ export async function listNotificationQueueAndStats(
 
 // ─── Telegram Queue (Draft -> Admin Approve -> Cover-Live Gate -> Send) ──────
 
+export type CoverFetchFn = (url: string, init?: RequestInit) => Promise<{ ok: boolean; status: number; headers: { get(name: string): string | null } }>;
+
+function isBlockedPrivateHost(hostname: string): boolean {
+  const h = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  return (
+    h === "localhost" ||
+    h === "127.0.0.1" ||
+    h === "::1" ||
+    h === "0.0.0.0" ||
+    h.startsWith("10.") ||
+    h.startsWith("192.168.") ||
+    h.startsWith("169.254.") ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(h) ||
+    h.endsWith(".local") ||
+    h.endsWith(".internal")
+  );
+}
+
 export async function verifyAlertCoverLive(
   client: Client,
   alertId: number,
+  opts: { coverFetchFn?: CoverFetchFn } = {},
 ): Promise<{
   ok: true;
   alert: Record<string, unknown>;
@@ -919,34 +984,181 @@ export async function verifyAlertCoverLive(
       error: "Telegram queue requires an APPROVED public alert.",
     };
   }
-  const coverUrl = String(row.cover_image_url || "").trim();
-  if (!coverUrl) {
+  const rawCoverUrl = String(row.cover_image_url || "").trim();
+  if (!rawCoverUrl) {
     return {
       ok: false,
       code: "COVER_NOT_LIVE",
       error: "Cover-live gate failed: attach an active cover image before approving or sending Telegram.",
     };
   }
-  const mediaMatch = coverUrl.match(/^\/api\/v1\/media\/([^/?#]+)\/([^/?#]+)/);
-  if (mediaMatch) {
-    const kind = decodeURIComponent(mediaMatch[1]);
-    const ownerKey = decodeURIComponent(mediaMatch[2]);
-    const mediaRes = await client.execute({
-      sql: `SELECT id, deleted_at, byte_size
-            FROM media_assets
-            WHERE kind = ? AND owner_key = ?
-            LIMIT 1`,
-      args: [kind, ownerKey],
-    });
-    const asset = mediaRes.rows[0] as Record<string, unknown> | undefined;
-    if (!asset || asset.deleted_at != null || Number(asset.byte_size ?? 0) <= 0) {
+
+  // Normalize same-origin URLs (e.g. https://www.recruitmentalert.com.ng/jobs/x.svg) to local pathname
+  let localPath: string | null = null;
+  let externalUrl: string | null = null;
+  if (rawCoverUrl.startsWith("/")) {
+    localPath = rawCoverUrl.split(/[?#]/)[0];
+  } else {
+    let parsed: URL;
+    try {
+      parsed = new URL(rawCoverUrl);
+    } catch {
       return {
         ok: false,
         code: "COVER_NOT_LIVE",
-        error: "Cover-live gate failed: referenced media cover is quarantined or missing.",
+        error: "Cover-live gate failed: cover_image_url is not a valid path or URL.",
+      };
+    }
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return {
+        ok: false,
+        code: "COVER_NOT_LIVE",
+        error: "Cover-live gate failed: cover_image_url must use http(s) or a site-relative path.",
+      };
+    }
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
+    if (host === "recruitmentalert.com.ng") {
+      localPath = parsed.pathname;
+    } else {
+      externalUrl = parsed.toString();
+    }
+  }
+
+  if (localPath !== null) {
+    const mediaMatch = localPath.match(/^\/api\/v1\/media\/([^/?#]+)\/([^/?#]+)$/);
+    if (mediaMatch) {
+      const kind = decodeURIComponent(mediaMatch[1]);
+      const ownerKey = decodeURIComponent(mediaMatch[2]);
+      const mediaRes = await client.execute({
+        sql: `SELECT id, deleted_at, byte_size
+              FROM media_assets
+              WHERE kind = ? AND owner_key = ?
+              LIMIT 1`,
+        args: [kind, ownerKey],
+      });
+      const asset = mediaRes.rows[0] as Record<string, unknown> | undefined;
+      if (!asset || asset.deleted_at != null || Number(asset.byte_size ?? 0) <= 0) {
+        return {
+          ok: false,
+          code: "COVER_NOT_LIVE",
+          error: "Cover-live gate failed: referenced media cover is quarantined or missing.",
+        };
+      }
+      return {
+        ok: true,
+        alert: row,
+        jobUrl: buildJobPageUrl(alertId, String(row.title || "")),
+      };
+    }
+
+    // Static asset check (e.g. /jobs/0032-GA-v3.svg)
+    if (localPath.includes("..") || localPath.includes("\\") || localPath.includes("\0")) {
+      return {
+        ok: false,
+        code: "COVER_NOT_LIVE",
+        error: "Cover-live gate failed: invalid static cover path.",
+      };
+    }
+    const rel = localPath.replace(/^\/+/, "");
+    if (!rel) {
+      return {
+        ok: false,
+        code: "COVER_NOT_LIVE",
+        error: "Cover-live gate failed: empty static cover path.",
+      };
+    }
+    const staticRoots = [
+      path.resolve(process.cwd(), "public"),
+      path.resolve(process.cwd(), ".vercel", "output", "static"),
+    ].filter((root) => existsSync(root));
+
+    if (staticRoots.length > 0 && !opts.coverFetchFn) {
+      let foundLive = false;
+      for (const root of staticRoots) {
+        const candidate = path.resolve(root, rel);
+        if (!candidate.startsWith(root + path.sep)) continue;
+        try {
+          const st = statSync(candidate);
+          if (st.isFile() && st.size > 0) {
+            foundLive = true;
+            break;
+          }
+        } catch {
+          // check next root
+        }
+      }
+      if (!foundLive) {
+        return {
+          ok: false,
+          code: "COVER_NOT_LIVE",
+          error: `Cover-live gate failed: static cover asset ${localPath} does not exist or is empty.`,
+        };
+      }
+    } else {
+      const targetStaticUrl = `${SITE_ORIGIN}${localPath}`;
+      const fetchFn: CoverFetchFn = opts.coverFetchFn ?? ((u, init) => fetch(u, init));
+      try {
+        let headRes = await fetchFn(targetStaticUrl, { method: "HEAD", signal: AbortSignal.timeout(3000) });
+        if (headRes.status === 405) {
+          headRes = await fetchFn(targetStaticUrl, { method: "GET", signal: AbortSignal.timeout(3000) });
+        }
+        const ct = String(headRes.headers.get("content-type") || "").toLowerCase();
+        if (!headRes.ok || (ct && !ct.startsWith("image/"))) {
+          return {
+            ok: false,
+            code: "COVER_NOT_LIVE",
+            error: `Cover-live gate failed: static cover asset ${localPath} returned HTTP ${headRes.status}.`,
+          };
+        }
+      } catch {
+        return {
+          ok: false,
+          code: "COVER_NOT_LIVE",
+          error: `Cover-live gate failed: could not verify static cover asset ${localPath}.`,
+        };
+      }
+    }
+
+    return {
+      ok: true,
+      alert: row,
+      jobUrl: buildJobPageUrl(alertId, String(row.title || "")),
+    };
+  }
+
+  // External cover URL check
+  if (externalUrl) {
+    const host = new URL(externalUrl).hostname;
+    if (isBlockedPrivateHost(host)) {
+      return {
+        ok: false,
+        code: "COVER_NOT_LIVE",
+        error: "Cover-live gate failed: private/loopback cover host is not allowed.",
+      };
+    }
+    const fetchFn: CoverFetchFn = opts.coverFetchFn ?? ((u, init) => fetch(u, init));
+    try {
+      let headRes = await fetchFn(externalUrl, { method: "HEAD", signal: AbortSignal.timeout(3000) });
+      if (headRes.status === 405) {
+        headRes = await fetchFn(externalUrl, { method: "GET", signal: AbortSignal.timeout(3000) });
+      }
+      const ct = String(headRes.headers.get("content-type") || "").toLowerCase();
+      if (!headRes.ok || (ct && !ct.startsWith("image/"))) {
+        return {
+          ok: false,
+          code: "COVER_NOT_LIVE",
+          error: `Cover-live gate failed: remote cover returned HTTP ${headRes.status}.`,
+        };
+      }
+    } catch {
+      return {
+        ok: false,
+        code: "COVER_NOT_LIVE",
+        error: "Cover-live gate failed: remote cover URL is unreachable.",
       };
     }
   }
+
   return {
     ok: true,
     alert: row,
