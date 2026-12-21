@@ -20,6 +20,7 @@ import {
   Cpu,
   Image as ImageIcon,
   Layers,
+  Send,
 } from "lucide-react";
 import {
   adminApi,
@@ -231,6 +232,12 @@ function AdminLayout() {
       to: "/admin/operations",
       icon: Cpu,
       permission: "jobs:read",
+    },
+    {
+      label: "Notifications & Social",
+      to: "/admin/notifications",
+      icon: Send,
+      permission: "notifications:read",
     },
     {
       label: "Settings & Flags",

@@ -214,6 +214,26 @@ import {
   runScheduledJobPublishes,
   validateBulkJobDraftRow,
 } from "./scheduling-engine";
+import {
+  NotificationSocialError,
+  approveSocialDraft,
+  approveTelegramQueueItem,
+  cancelTelegramQueueItem,
+  createOrUpdateSocialDraft,
+  createTelegramQueueDraft,
+  drainNotificationQueue,
+  generateSocialDrafts,
+  listNotificationQueueAndStats,
+  listSocialDrafts,
+  listTelegramQueue,
+  markSocialDraftPosted,
+  queueAlertNotifications,
+  rejectSocialDraft,
+  retryNotificationDelivery,
+  sendTelegramQueueItem,
+  updateTelegramQueueDraft,
+  type SocialPlatform,
+} from "./notifications-social";
 
 const settingsFlagsStore = new SettingsFlagsStore(client);
 
@@ -619,124 +639,85 @@ export type NotificationDispatchResult = {
   email_matched: number;
   email_sent: number;
   email_queued: number;
+  email_paused?: number;
   email_failed: number;
+  email_dead_lettered?: number;
+  email_opted_out?: number;
+  in_app_opted_out?: number;
   email_configured: boolean;
 };
 
 async function dispatchJobNotifications(
-  alert: { id: number; title: string; deadline?: string | null; positions?: string | null; location?: string | null; locationState?: string | null; description?: string | null },
+  alert: { id: number; title: string; deadline?: string | null; closingDate?: string | null; positions?: string | null; location?: string | null; locationState?: string | null; description?: string | null; agencyId?: number | null },
   agencyName: string,
   actor = "Admin publish",
   ipAddress: string | null = null,
 ): Promise<NotificationDispatchResult> {
-  const result: NotificationDispatchResult = { dashboard_created: 0, email_matched: 0, email_sent: 0, email_queued: 0, email_failed: 0, email_configured: Boolean(process.env.RESEND_API_KEY) };
   try {
     await ensureNotificationTables();
-    const url = jobPageUrl(alert.id, alert.title);
-    const targetPath = url.replace(SITE_ORIGIN, "");
-    const body = `${agencyName} is recruiting.${alert.deadline ? ` Closing: ${alert.deadline}.` : ""}`;
-    const inserted = await client.execute({
-      sql: `INSERT OR IGNORE INTO web_notifications (user_id, title, body, notification_type, target_url, is_read, alert_id)
-            SELECT id, ?, ?, 'NEW_JOB', ?, 0, ? FROM auth_user WHERE is_active = 1`,
-      args: [alert.title, body, targetPath, alert.id],
-    });
-    result.dashboard_created = Number(inserted.rowsAffected || 0);
-
-    const haystack = [alert.title, agencyName, alert.positions, alert.location, alert.locationState, alert.description].filter(Boolean).join(" ");
-    const subs = await client.execute("SELECT id, email, query_text FROM keyword_subscriptions WHERE is_active = 1").catch(() => ({ rows: [] as any[] }));
-    const byEmail = new Map<string, string>();
-    const matchedSubIds: number[] = [];
-    for (const sub of subs.rows as any[]) {
-      const email = String(sub.email || "").trim().toLowerCase();
-      if (!email || !keywordMatches(String(sub.query_text || ""), haystack)) continue;
-      if (!byEmail.has(email)) byEmail.set(email, String(sub.query_text || ""));
-      matchedSubIds.push(Number(sub.id));
-    }
-    if (matchedSubIds.length > 0) {
-      const placeholders = matchedSubIds.map(() => "?").join(",");
-      await client.execute({
-        sql: `UPDATE keyword_subscriptions SET last_matched_at = CURRENT_TIMESTAMP WHERE id IN (${placeholders})`,
-        args: matchedSubIds,
-      }).catch(() => {});
-    }
-    result.email_matched = byEmail.size;
-
-    // Insert all queued deliveries first, then send in bounded concurrent
-    // batches within a 12-second budget so serverless publish never 504s.
-    const toSend: Array<{ email: string; keyword: string }> = [];
-    for (const [email, keyword] of byEmail) {
-      const claim = await client.execute({
-        sql: "INSERT OR IGNORE INTO email_deliveries (alert_id, email, keyword, status) VALUES (?, ?, ?, 'queued')",
-        args: [alert.id, email, keyword],
-      });
-      if (Number(claim.rowsAffected || 0) > 0) toSend.push({ email, keyword });
-    }
-
     const emailDigestSetting = await settingsFlagsStore
       .getSetting("notifications.email_digest_enabled")
       .catch(() => null);
-    const emailDigestPaused = emailDigestSetting?.value === false;
-
-    if (!process.env.RESEND_API_KEY || emailDigestPaused) {
-      result.email_queued = toSend.length;
-    } else {
-      const deadlineMs = Date.now() + 12000;
-      const BATCH_SIZE = 5;
-      for (let i = 0; i < toSend.length; i += BATCH_SIZE) {
-        if (Date.now() > deadlineMs) {
-          result.email_queued += toSend.length - i;
-          break;
-        }
-        const slice = toSend.slice(i, i + BATCH_SIZE);
-        await Promise.all(
-          slice.map(async ({ email, keyword }) => {
-            const locked = await client.execute({
-              sql: "UPDATE email_deliveries SET status = 'sending' WHERE alert_id = ? AND email = ? AND status = 'queued'",
-              args: [alert.id, email],
-            }).catch(() => ({ rowsAffected: 0 }));
-            if (Number(locked.rowsAffected || 0) === 0) return;
-            const sent = await sendJobEmail(email, {
-              title: alert.title,
-              agencyName,
-              url,
-              deadline: alert.deadline,
-              keyword,
-              unsubscribeUrl: buildUnsubscribeUrl(email),
-            });
-            if (sent.sent) {
-              result.email_sent += 1;
-              await client.execute({
-                sql: "UPDATE email_deliveries SET status = 'sent', detail = ?, error_detail = NULL, attempts = COALESCE(attempts, 0) + 1, sent_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE alert_id = ? AND email = ?",
-                args: [sent.id || "sent", alert.id, email],
-              }).catch(() => {});
-            } else if (!sent.configured) {
-              result.email_queued += 1;
-              await client.execute({
-                sql: "UPDATE email_deliveries SET status = 'queued', detail = ?, updated_at = CURRENT_TIMESTAMP WHERE alert_id = ? AND email = ?",
-                args: [sent.detail, alert.id, email],
-              }).catch(() => {});
-            } else {
-              result.email_failed += 1;
-              await client.execute({
-                sql: "UPDATE email_deliveries SET status = 'failed', detail = ?, error_detail = ?, attempts = COALESCE(attempts, 0) + 1, updated_at = CURRENT_TIMESTAMP WHERE alert_id = ? AND email = ?",
-                args: [sent.detail, sent.detail, alert.id, email],
-              }).catch(() => {});
-            }
-          }),
-        );
+    const emailDigestEnabled = emailDigestSetting?.value !== false;
+    let agencyAcronym: string | null = null;
+    let agencySlug: string | null = null;
+    let agencyCategory: string | null = null;
+    if (alert.agencyId) {
+      const [ag] = await db.select().from(agencies).where(eq(agencies.id, alert.agencyId)).limit(1);
+      if (ag) {
+        agencyAcronym = ag.acronym;
+        agencySlug = ag.slug;
+        agencyCategory = ag.category;
       }
     }
-    await db.insert(auditLogs).values({
-      action: "JOB_NOTIFICATIONS_DISPATCHED",
-      details: `alert:${alert.id} dashboard:${result.dashboard_created} email_matched:${result.email_matched} email_sent:${result.email_sent} email_queued:${result.email_queued} email_failed:${result.email_failed}`,
-      actor,
-      ipAddress,
-      createdAt: new Date().toISOString(),
-    }).catch(() => {});
+    const res = await queueAlertNotifications(
+      client,
+      {
+        id: alert.id,
+        title: alert.title,
+        deadline: alert.deadline,
+        closingDate: alert.closingDate,
+        positions: alert.positions,
+        location: alert.location,
+        locationState: alert.locationState,
+        description: alert.description,
+        agencyId: alert.agencyId ?? null,
+        agencyName,
+        agencyAcronym,
+        agencySlug,
+        agencyCategory,
+      },
+      {
+        actor,
+        ipAddress,
+        emailDigestEnabled,
+        unsubscribeUrlBuilder: buildUnsubscribeUrl,
+        drainImmediately: true,
+      },
+    );
+    return {
+      dashboard_created: res.dashboard_created,
+      email_matched: res.email_matched,
+      email_sent: res.email_sent,
+      email_queued: res.email_queued,
+      email_paused: res.email_paused,
+      email_failed: res.email_failed,
+      email_dead_lettered: res.email_dead_lettered,
+      email_opted_out: res.email_opted_out,
+      in_app_opted_out: res.in_app_opted_out,
+      email_configured: res.email_configured,
+    };
   } catch (err) {
     console.error("dispatchJobNotifications failed:", err);
+    return {
+      dashboard_created: 0,
+      email_matched: 0,
+      email_sent: 0,
+      email_queued: 0,
+      email_failed: 0,
+      email_configured: Boolean(process.env.RESEND_API_KEY),
+    };
   }
-  return result;
 }
 
 // Official source URL validation for published alerts. The URL must be an
@@ -6114,14 +6095,17 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         }
 
         const webUser: any = await getOrCreateWebUser(Number(user.id), String(user.email));
-        let categories: string[] = [];
-        try {
-          if (webUser?.categories_of_interest) {
-            categories = JSON.parse(String(webUser.categories_of_interest));
+        const safeParseArr = (raw: unknown): string[] => {
+          try {
+            const p = raw ? JSON.parse(String(raw)) : [];
+            return Array.isArray(p) ? p.map((x) => String(x || "").trim()).filter(Boolean) : [];
+          } catch {
+            return [];
           }
-        } catch {
-          categories = [];
-        }
+        };
+        const categories = safeParseArr(webUser?.categories_of_interest);
+        const preferredAgencies = safeParseArr(webUser?.preferred_agencies_json);
+        const preferredStates = safeParseArr(webUser?.preferred_states_json);
 
         const staffRole = user.is_staff
           ? await getEffectiveRoleForStaff(Number(user.id), Boolean(user.is_superuser))
@@ -6135,6 +6119,10 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           last_name: String(user.last_name || ""),
           phone: String(webUser?.phone || ""),
           categories_of_interest: categories,
+          email_alerts_enabled: webUser?.email_alerts_enabled === undefined ? true : Boolean(Number(webUser.email_alerts_enabled)),
+          in_app_alerts_enabled: webUser?.in_app_alerts_enabled === undefined ? true : Boolean(Number(webUser.in_app_alerts_enabled)),
+          preferred_agencies: preferredAgencies,
+          preferred_states: preferredStates,
           auth_provider: String(webUser?.auth_provider || "email"),
           is_staff: Boolean(user.is_staff),
           is_superuser: Boolean(user.is_superuser),
@@ -6184,12 +6172,52 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
             : [];
           newCategoriesStr = JSON.stringify(catArr);
         }
+        const nextEmailEnabled =
+          body.email_alerts_enabled !== undefined
+            ? Boolean(body.email_alerts_enabled)
+            : webUser?.email_alerts_enabled === undefined
+              ? true
+              : Boolean(Number(webUser.email_alerts_enabled));
+        const nextInAppEnabled =
+          body.in_app_alerts_enabled !== undefined
+            ? Boolean(body.in_app_alerts_enabled)
+            : webUser?.in_app_alerts_enabled === undefined
+              ? true
+              : Boolean(Number(webUser.in_app_alerts_enabled));
+        let newPrefAgenciesStr = String(webUser?.preferred_agencies_json || "[]");
+        if (body.preferred_agencies !== undefined) {
+          const arr = Array.isArray(body.preferred_agencies)
+            ? body.preferred_agencies.map((a: unknown) => String(a || "").trim().slice(0, 64)).filter(Boolean).slice(0, 30)
+            : [];
+          newPrefAgenciesStr = JSON.stringify(arr);
+        }
+        let newPrefStatesStr = String(webUser?.preferred_states_json || "[]");
+        if (body.preferred_states !== undefined) {
+          const arr = Array.isArray(body.preferred_states)
+            ? body.preferred_states.map((s: unknown) => String(s || "").trim().slice(0, 64)).filter(Boolean).slice(0, 37)
+            : [];
+          newPrefStatesStr = JSON.stringify(arr);
+        }
 
         await client.execute({
           sql: `UPDATE web_users 
-                SET phone = ?, categories_of_interest = ?, updated_at = CURRENT_TIMESTAMP
+                SET phone = ?,
+                    categories_of_interest = ?,
+                    email_alerts_enabled = ?,
+                    in_app_alerts_enabled = ?,
+                    preferred_agencies_json = ?,
+                    preferred_states_json = ?,
+                    updated_at = CURRENT_TIMESTAMP
                 WHERE id = ?`,
-          args: [newPhone, newCategoriesStr, webUser.id],
+          args: [
+            newPhone,
+            newCategoriesStr,
+            nextEmailEnabled ? 1 : 0,
+            nextInAppEnabled ? 1 : 0,
+            newPrefAgenciesStr,
+            newPrefStatesStr,
+            webUser.id,
+          ],
         });
 
         const userRes = await client.execute({
@@ -6198,12 +6226,14 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         });
         const user: any = userRes.rows[0];
 
-        let parsedCats: string[] = [];
-        try {
-          parsedCats = JSON.parse(newCategoriesStr);
-        } catch {
-          parsedCats = [];
-        }
+        const parseJsonList = (val: string) => {
+          try {
+            const p = JSON.parse(val);
+            return Array.isArray(p) ? p : [];
+          } catch {
+            return [];
+          }
+        };
 
         return jsonResponse({
           id: Number(user.id),
@@ -6212,7 +6242,11 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           first_name: String(user.first_name || ""),
           last_name: String(user.last_name || ""),
           phone: newPhone,
-          categories_of_interest: parsedCats,
+          categories_of_interest: parseJsonList(newCategoriesStr),
+          email_alerts_enabled: nextEmailEnabled,
+          in_app_alerts_enabled: nextInAppEnabled,
+          preferred_agencies: parseJsonList(newPrefAgenciesStr),
+          preferred_states: parseJsonList(newPrefStatesStr),
           auth_provider: String(webUser?.auth_provider || "email"),
           is_staff: Boolean(user.is_staff),
           is_superuser: Boolean(user.is_superuser),
@@ -6990,44 +7024,402 @@ if (
   if (pathname === "/api/v1/admin/notifications/retry-email" && method === "POST") {
     try {
       await ensureNotificationTables();
-      const pending = await client.execute("SELECT d.id, d.alert_id, d.email, d.keyword, a.title, a.deadline, ag.name AS agency_name FROM email_deliveries d JOIN alerts a ON a.id = d.alert_id LEFT JOIN agencies ag ON ag.id = a.agency_id WHERE d.status IN ('pending','queued','failed') ORDER BY d.id ASC LIMIT 100").catch(() => ({ rows: [] as any[] }));
-      let sentCount = 0, failedCount = 0, attemptedCount = 0;
-      const rows = pending.rows as any[];
-      const deadlineMs = Date.now() + 15000;
-      for (let i = 0; i < rows.length; i += 5) {
-        if (Date.now() > deadlineMs) break;
-        const slice = rows.slice(i, i + 5);
-        await Promise.all(
-          slice.map(async (row) => {
-            const claim = await client.execute({
-              sql: "UPDATE email_deliveries SET status = 'sending', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status IN ('pending','queued','failed')",
-              args: [row.id],
-            }).catch(() => ({ rowsAffected: 0 }));
-            if (Number(claim.rowsAffected || 0) === 0) return;
-            attemptedCount += 1;
-            const emailAddr = String(row.email);
-            const sent = await sendJobEmail(emailAddr, {
-              title: String(row.title),
-              agencyName: String(row.agency_name || "Federal Agency"),
-              url: jobPageUrl(Number(row.alert_id), String(row.title)),
-              deadline: row.deadline,
-              keyword: row.keyword || undefined,
-              unsubscribeUrl: buildUnsubscribeUrl(emailAddr),
-            });
-            if (sent.sent) {
-              sentCount += 1;
-              await client.execute({ sql: "UPDATE email_deliveries SET status='sent', detail=?, error_detail=NULL, attempts=COALESCE(attempts, 0) + 1, sent_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP WHERE id=?", args: [sent.id || "sent", row.id] }).catch(() => {});
-            } else if (sent.configured) {
-              failedCount += 1;
-              await client.execute({ sql: "UPDATE email_deliveries SET status='failed', detail=?, error_detail=?, attempts=COALESCE(attempts, 0) + 1, updated_at=CURRENT_TIMESTAMP WHERE id=?", args: [sent.detail, sent.detail, row.id] }).catch(() => {});
-            } else {
-              await client.execute({ sql: "UPDATE email_deliveries SET status='queued', detail=?, updated_at=CURRENT_TIMESTAMP WHERE id=?", args: [sent.detail, row.id] }).catch(() => {});
-            }
-          }),
-        );
-      }
-      return jsonResponse({ detail: "Email retry complete.", attempted: attemptedCount, sent: sentCount, failed: failedCount, email_configured: Boolean(process.env.RESEND_API_KEY) });
+      const emailDigestSetting = await settingsFlagsStore
+        .getSetting("notifications.email_digest_enabled")
+        .catch(() => null);
+      const drain = await drainNotificationQueue(client, {
+        limit: 100,
+        emailDigestEnabled: emailDigestSetting?.value !== false,
+        unsubscribeUrlBuilder: buildUnsubscribeUrl,
+        actor: currentStaffAuth?.username || "admin",
+        ipAddress: clientIp(request),
+      });
+      return jsonResponse({
+        detail: drain.emailConfigured
+          ? "Email retry complete."
+          : "RESEND_API_KEY not configured; deliveries remain paused.",
+        attempted: drain.attempted,
+        sent: drain.sent,
+        failed: drain.failed,
+        dead_lettered: drain.deadLettered,
+        paused: drain.paused,
+        email_configured: drain.emailConfigured,
+      });
     } catch (err: any) { return serverError(err); }
+  }
+
+  // ─── 8d. Admin Notification Queue, Telegram Queue & Social Drafts (Phase 3 Gate 3) ───
+  if (pathname === "/api/v1/admin/notifications/queue" && method === "GET") {
+    try {
+      await ensureNotificationTables();
+      const statusParam = String(url.searchParams.get("status") || "all");
+      const channelParam = String(url.searchParams.get("channel") || "all");
+      const limitParam = Number(url.searchParams.get("limit") || "50");
+      const data = await listNotificationQueueAndStats(client, {
+        status: statusParam,
+        channel: channelParam,
+        limit: limitParam,
+      });
+      const emailDigestSetting = await settingsFlagsStore
+        .getSetting("notifications.email_digest_enabled")
+        .catch(() => null);
+      return jsonResponse({
+        ...data,
+        posture: {
+          resend_configured: Boolean(String(process.env.RESEND_API_KEY || "").trim()),
+          email_digest_enabled: emailDigestSetting?.value !== false,
+          telegram_configured: Boolean(bot && process.env.TELEGRAM_CHANNEL_ID),
+        },
+      });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/notifications/queue/drain" && method === "POST") {
+    try {
+      await ensureNotificationTables();
+      const body = await request.json().catch(() => ({}));
+      const emailDigestSetting = await settingsFlagsStore
+        .getSetting("notifications.email_digest_enabled")
+        .catch(() => null);
+      const drain = await drainNotificationQueue(client, {
+        limit: Number(body.limit ?? 50),
+        alertId: body.alert_id ? Number(body.alert_id) : undefined,
+        emailDigestEnabled: emailDigestSetting?.value !== false,
+        unsubscribeUrlBuilder: buildUnsubscribeUrl,
+        actor: currentStaffAuth?.username || "admin",
+        ipAddress: clientIp(request),
+      });
+      return jsonResponse({
+        detail: drain.emailConfigured
+          ? "Notification queue drain completed."
+          : "RESEND_API_KEY not configured; email deliveries paused cleanly.",
+        ...drain,
+      });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/notifications\/queue\/(\d+)\/retry$/) && method === "POST") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/notifications\/queue\/(\d+)\/retry$/)![1], 10);
+    try {
+      await ensureNotificationTables();
+      const updated = await retryNotificationDelivery(
+        client,
+        id,
+        currentStaffAuth?.username || "admin",
+        clientIp(request),
+      );
+      return jsonResponse({ detail: "Delivery re-queued for retry.", delivery: updated });
+    } catch (err: any) {
+      if (err instanceof NotificationSocialError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/telegram-queue" && method === "GET") {
+    try {
+      await ensureNotificationTables();
+      const statusParam = String(url.searchParams.get("status") || "all");
+      const limitParam = Number(url.searchParams.get("limit") || "50");
+      const data = await listTelegramQueue(client, {
+        status: statusParam,
+        limit: limitParam,
+      });
+      return jsonResponse({
+        ...data,
+        telegram_configured: Boolean(bot && process.env.TELEGRAM_CHANNEL_ID),
+      });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/telegram-queue" && method === "POST") {
+    try {
+      await ensureNotificationTables();
+      const body = await request.json().catch(() => ({}));
+      const alertId = Number(body.alert_id || 0);
+      if (!Number.isInteger(alertId) || alertId <= 0) {
+        return jsonResponse({ error: "Valid alert_id is required." }, 400);
+      }
+      const res = await createTelegramQueueDraft(client, {
+        alertId,
+        messageText: body.message_text !== undefined ? String(body.message_text) : undefined,
+        channelHandle: body.channel_handle !== undefined ? String(body.channel_handle) : undefined,
+        actor: currentStaffAuth?.username || "admin",
+        actorId: currentStaffAuth?.id ?? null,
+        ipAddress: clientIp(request),
+      });
+      return jsonResponse(
+        {
+          detail: res.created
+            ? "Telegram draft created (pending administrator approval)."
+            : "Existing Telegram queue item returned for this alert.",
+          created: res.created,
+          item: res.item,
+        },
+        res.created ? 201 : 200,
+      );
+    } catch (err: any) {
+      if (err instanceof NotificationSocialError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/telegram-queue\/(\d+)$/) && method === "PATCH") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/telegram-queue\/(\d+)$/)![1], 10);
+    try {
+      await ensureNotificationTables();
+      const body = await request.json().catch(() => ({}));
+      const updated = await updateTelegramQueueDraft(
+        client,
+        id,
+        String(body.message_text || ""),
+        currentStaffAuth?.username || "admin",
+        clientIp(request),
+      );
+      return jsonResponse({ detail: "Telegram draft updated.", item: updated });
+    } catch (err: any) {
+      if (err instanceof NotificationSocialError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/telegram-queue\/(\d+)\/approve$/) && method === "POST") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/telegram-queue\/(\d+)\/approve$/)![1], 10);
+    try {
+      await ensureNotificationTables();
+      const updated = await approveTelegramQueueItem(
+        client,
+        id,
+        currentStaffAuth?.username || "admin",
+        currentStaffAuth?.id ?? null,
+        clientIp(request),
+      );
+      return jsonResponse({ detail: "Telegram draft approved. Ready for explicit send.", item: updated });
+    } catch (err: any) {
+      if (err instanceof NotificationSocialError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/telegram-queue\/(\d+)\/(send|retry)$/) && method === "POST") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/telegram-queue\/(\d+)\/(send|retry)$/)![1], 10);
+    try {
+      await ensureNotificationTables();
+      const res = await sendTelegramQueueItem(client, id, currentStaffAuth?.username || "admin", {
+        ipAddress: clientIp(request),
+      });
+      return jsonResponse(
+        { detail: res.detail, sent: res.sent, already_sent: Boolean(res.alreadySent), item: res.item },
+        res.sent ? 200 : 502,
+      );
+    } catch (err: any) {
+      if (err instanceof NotificationSocialError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/telegram-queue\/(\d+)\/cancel$/) && method === "POST") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/telegram-queue\/(\d+)\/cancel$/)![1], 10);
+    try {
+      await ensureNotificationTables();
+      const updated = await cancelTelegramQueueItem(
+        client,
+        id,
+        currentStaffAuth?.username || "admin",
+        clientIp(request),
+      );
+      return jsonResponse({ detail: "Telegram queue item cancelled.", item: updated });
+    } catch (err: any) {
+      if (err instanceof NotificationSocialError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/social-drafts" && method === "GET") {
+    try {
+      await ensureNotificationTables();
+      const platformParam = String(url.searchParams.get("platform") || "all");
+      const statusParam = String(url.searchParams.get("status") || "all");
+      const limitParam = Number(url.searchParams.get("limit") || "50");
+      const data = await listSocialDrafts(client, {
+        platform: platformParam,
+        status: statusParam,
+        limit: limitParam,
+      });
+      return jsonResponse(data);
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/social-drafts/generate" && method === "POST") {
+    try {
+      await ensureNotificationTables();
+      const body = await request.json().catch(() => ({}));
+      const alertId = Number(body.alert_id || 0);
+      if (!Number.isInteger(alertId) || alertId <= 0) {
+        return jsonResponse({ error: "Valid alert_id is required." }, 400);
+      }
+      const platforms = Array.isArray(body.platforms)
+        ? body.platforms.filter((p: unknown): p is SocialPlatform => p === "facebook" || p === "linkedin" || p === "x")
+        : undefined;
+      const verifiedThreshold = await getVerifiedTrustThreshold();
+      const res = await generateSocialDrafts(client, {
+        alertId,
+        platforms,
+        verifiedThreshold,
+        actor: currentStaffAuth?.username || "admin",
+        actorId: currentStaffAuth?.id ?? null,
+        ipAddress: clientIp(request),
+      });
+      return jsonResponse(
+        { detail: "Social drafts generated from verified alert fields (never auto-posted).", drafts: res.drafts },
+        201,
+      );
+    } catch (err: any) {
+      if (err instanceof NotificationSocialError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/social-drafts" && method === "POST") {
+    try {
+      await ensureNotificationTables();
+      const body = await request.json().catch(() => ({}));
+      const alertId = Number(body.alert_id || 0);
+      const platform = String(body.platform || "") as SocialPlatform;
+      if (!Number.isInteger(alertId) || alertId <= 0) {
+        return jsonResponse({ error: "Valid alert_id is required." }, 400);
+      }
+      if (platform !== "facebook" && platform !== "linkedin" && platform !== "x") {
+        return jsonResponse({ error: "platform must be facebook, linkedin, or x." }, 400);
+      }
+      const draft = await createOrUpdateSocialDraft(client, {
+        alertId,
+        platform,
+        copyText: String(body.copy_text || ""),
+        verifiedThreshold: await getVerifiedTrustThreshold(),
+        actor: currentStaffAuth?.username || "admin",
+        actorId: currentStaffAuth?.id ?? null,
+        ipAddress: clientIp(request),
+      });
+      return jsonResponse({ detail: "Social draft created.", draft }, 201);
+    } catch (err: any) {
+      if (err instanceof NotificationSocialError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/social-drafts\/(\d+)$/) && method === "PATCH") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/social-drafts\/(\d+)$/)![1], 10);
+    try {
+      await ensureNotificationTables();
+      const body = await request.json().catch(() => ({}));
+      const existingRes = await client.execute({
+        sql: "SELECT alert_id, platform FROM social_drafts WHERE id = ? LIMIT 1",
+        args: [id],
+      });
+      const row = existingRes.rows[0] as Record<string, unknown> | undefined;
+      if (!row) return jsonResponse({ error: "Social draft not found." }, 404);
+      const draft = await createOrUpdateSocialDraft(client, {
+        draftId: id,
+        alertId: Number(row.alert_id),
+        platform: String(row.platform) as SocialPlatform,
+        copyText: String(body.copy_text || ""),
+        verifiedThreshold: await getVerifiedTrustThreshold(),
+        actor: currentStaffAuth?.username || "admin",
+        actorId: currentStaffAuth?.id ?? null,
+        ipAddress: clientIp(request),
+      });
+      return jsonResponse({ detail: "Social draft updated.", draft });
+    } catch (err: any) {
+      if (err instanceof NotificationSocialError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/social-drafts\/(\d+)\/approve$/) && method === "POST") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/social-drafts\/(\d+)\/approve$/)![1], 10);
+    try {
+      await ensureNotificationTables();
+      const draft = await approveSocialDraft(client, id, {
+        verifiedThreshold: await getVerifiedTrustThreshold(),
+        actor: currentStaffAuth?.username || "admin",
+        actorId: currentStaffAuth?.id ?? null,
+        ipAddress: clientIp(request),
+      });
+      return jsonResponse({ detail: "Social draft approved for manual posting.", draft });
+    } catch (err: any) {
+      if (err instanceof NotificationSocialError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/social-drafts\/(\d+)\/reject$/) && method === "POST") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/social-drafts\/(\d+)\/reject$/)![1], 10);
+    try {
+      await ensureNotificationTables();
+      const body = await request.json().catch(() => ({}));
+      const draft = await rejectSocialDraft(
+        client,
+        id,
+        String(body.reason || ""),
+        currentStaffAuth?.username || "admin",
+        clientIp(request),
+      );
+      return jsonResponse({ detail: "Social draft rejected.", draft });
+    } catch (err: any) {
+      if (err instanceof NotificationSocialError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/social-drafts\/(\d+)\/mark-posted$/) && method === "POST") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/social-drafts\/(\d+)\/mark-posted$/)![1], 10);
+    try {
+      await ensureNotificationTables();
+      const body = await request.json().catch(() => ({}));
+      const draft = await markSocialDraftPosted(
+        client,
+        id,
+        String(body.posted_url || ""),
+        currentStaffAuth?.username || "admin",
+        clientIp(request),
+      );
+      return jsonResponse({ detail: "Posted social URL recorded.", draft });
+    } catch (err: any) {
+      if (err instanceof NotificationSocialError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
   }
 
   // ─── 9. Admin Alerts Review Queue & Stats ──────────────────────────────────
@@ -12625,73 +13017,40 @@ if (
 
   // ─── 8c. Durable Background Operations & Cron Tick (Gate 7) ─────────────────
   const buildBackgroundJobHandlers = (): JobHandlerMap => ({
+    notification_queue_drain: async (payload) => {
+      await ensureNotificationTables();
+      const rawLimit = Number(payload.limit ?? 50);
+      const limit = Math.max(1, Math.min(100, Number.isFinite(rawLimit) ? Math.trunc(rawLimit) : 50));
+      const emailDigestSetting = await settingsFlagsStore
+        .getSetting("notifications.email_digest_enabled")
+        .catch(() => null);
+      return drainNotificationQueue(client, {
+        limit,
+        emailDigestEnabled: emailDigestSetting?.value !== false,
+        unsubscribeUrlBuilder: buildUnsubscribeUrl,
+        actor: "NotificationQueueWorker",
+      });
+    },
     email_retry_queued: async (payload) => {
       await ensureNotificationTables();
       const rawLimit = Number(payload.limit ?? 50);
       const limit = Math.max(1, Math.min(100, Number.isFinite(rawLimit) ? Math.trunc(rawLimit) : 50));
-      const pending = await client.execute({
-        sql: `SELECT d.id, d.alert_id, d.email, d.keyword, a.title, a.deadline, ag.name AS agency_name
-              FROM email_deliveries d
-              JOIN alerts a ON a.id = d.alert_id
-              LEFT JOIN agencies ag ON ag.id = a.agency_id
-              WHERE d.status IN ('pending','queued','failed')
-              ORDER BY d.id ASC LIMIT ?`,
-        args: [limit],
+      const emailDigestSetting = await settingsFlagsStore
+        .getSetting("notifications.email_digest_enabled")
+        .catch(() => null);
+      const drain = await drainNotificationQueue(client, {
+        limit,
+        emailDigestEnabled: emailDigestSetting?.value !== false,
+        unsubscribeUrlBuilder: buildUnsubscribeUrl,
+        actor: "EmailRetryWorker",
       });
-      let sentCount = 0;
-      let failedCount = 0;
-      let attemptedCount = 0;
-      let requeuedCount = 0;
-      const rows = pending.rows;
-      const deadlineMs = Date.now() + 15000;
-      for (let i = 0; i < rows.length; i += 5) {
-        if (Date.now() > deadlineMs) break;
-        const slice = rows.slice(i, i + 5);
-        await Promise.all(
-          slice.map(async (row) => {
-            const claim = await client.execute({
-              sql: "UPDATE email_deliveries SET status = 'sending', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status IN ('pending','queued','failed')",
-              args: [row.id],
-            });
-            if (Number(claim.rowsAffected || 0) === 0) return;
-            attemptedCount += 1;
-            const emailAddr = String(row.email);
-            const sent = await sendJobEmail(emailAddr, {
-              title: String(row.title),
-              agencyName: String(row.agency_name || "Federal Agency"),
-              url: jobPageUrl(Number(row.alert_id), String(row.title)),
-              deadline: row.deadline ? String(row.deadline) : null,
-              keyword: row.keyword ? String(row.keyword) : undefined,
-              unsubscribeUrl: buildUnsubscribeUrl(emailAddr),
-            });
-            if (sent.sent) {
-              sentCount += 1;
-              await client.execute({
-                sql: "UPDATE email_deliveries SET status='sent', detail=?, error_detail=NULL, attempts=COALESCE(attempts, 0) + 1, sent_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP WHERE id=?",
-                args: [sent.id || "sent", row.id],
-              });
-            } else if (sent.configured) {
-              failedCount += 1;
-              await client.execute({
-                sql: "UPDATE email_deliveries SET status='failed', detail=?, error_detail=?, attempts=COALESCE(attempts, 0) + 1, updated_at=CURRENT_TIMESTAMP WHERE id=?",
-                args: [sent.detail, sent.detail, row.id],
-              });
-            } else {
-              requeuedCount += 1;
-              await client.execute({
-                sql: "UPDATE email_deliveries SET status='queued', detail=?, updated_at=CURRENT_TIMESTAMP WHERE id=?",
-                args: [sent.detail, row.id],
-              });
-            }
-          }),
-        );
-      }
       return {
-        attempted: attemptedCount,
-        sent: sentCount,
-        failed: failedCount,
-        requeued: requeuedCount,
-        email_configured: Boolean(process.env.RESEND_API_KEY),
+        attempted: drain.attempted,
+        sent: drain.sent,
+        failed: drain.failed,
+        dead_lettered: drain.deadLettered,
+        paused: drain.paused,
+        email_configured: drain.emailConfigured,
       };
     },
     media_usage_reconcile: async () => {

@@ -194,7 +194,7 @@ export async function reconcileAdditiveSchemaColumns(
   const ensuredIndexes: string[] = [];
 
   const tablesRes = await dbClient.execute(
-    "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('alerts', 'blog_posts', 'email_deliveries', 'staff_mfa', 'media_assets', 'media_usages', 'audit_logs', 'redirects', 'agencies', 'agency_status_hubs', 'cms_pages', 'content_versions')",
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('alerts', 'blog_posts', 'email_deliveries', 'web_users', 'staff_mfa', 'media_assets', 'media_usages', 'audit_logs', 'redirects', 'agencies', 'agency_status_hubs', 'cms_pages', 'content_versions')",
   );
   const existingTables = new Set((tablesRes.rows as Array<{ name?: unknown }>).map((r) => String(r.name || "")));
 
@@ -875,6 +875,135 @@ export async function reconcileAdditiveSchemaColumns(
     ["idx_preview_tokens_expires", "CREATE INDEX IF NOT EXISTS idx_preview_tokens_expires ON preview_tokens(expires_at, revoked_at)"],
   ];
   for (const [idxName, ddl] of previewIndexes) {
+    await dbClient.execute(ddl);
+    if (!ensuredIndexes.includes(idxName)) ensuredIndexes.push(idxName);
+  }
+
+  // Phase 3 Gate 3: web_users preferences, email_deliveries backoff/dead-letter,
+  // notification_deliveries, telegram_queue, and social_drafts
+  if (existingTables.has("web_users")) {
+    const wuColRes = await dbClient.execute("PRAGMA table_info(web_users)");
+    const wuCols = new Set((wuColRes.rows as Array<{ name?: unknown }>).map((r) => String(r.name || "")));
+    const wuAdditions: Array<{ name: string; ddl: string }> = [
+      { name: "in_app_alerts_enabled", ddl: "ALTER TABLE web_users ADD COLUMN in_app_alerts_enabled INTEGER NOT NULL DEFAULT 1" },
+      { name: "preferred_agencies_json", ddl: "ALTER TABLE web_users ADD COLUMN preferred_agencies_json TEXT NOT NULL DEFAULT '[]'" },
+      { name: "preferred_states_json", ddl: "ALTER TABLE web_users ADD COLUMN preferred_states_json TEXT NOT NULL DEFAULT '[]'" },
+    ];
+    for (const col of wuAdditions) {
+      if (!wuCols.has(col.name)) {
+        if (await addColumnIdempotent(dbClient, col.ddl)) {
+          addedColumns.push(`web_users.${col.name}`);
+        }
+      }
+    }
+  }
+
+  if (existingTables.has("email_deliveries")) {
+    const edColRes = await dbClient.execute("PRAGMA table_info(email_deliveries)");
+    const edCols = new Set((edColRes.rows as Array<{ name?: unknown }>).map((r) => String(r.name || "")));
+    const edAdditions: Array<{ name: string; ddl: string }> = [
+      { name: "max_attempts", ddl: "ALTER TABLE email_deliveries ADD COLUMN max_attempts INTEGER NOT NULL DEFAULT 5" },
+      { name: "next_retry_at", ddl: "ALTER TABLE email_deliveries ADD COLUMN next_retry_at TEXT" },
+      { name: "last_error", ddl: "ALTER TABLE email_deliveries ADD COLUMN last_error TEXT" },
+      { name: "match_reasons_json", ddl: "ALTER TABLE email_deliveries ADD COLUMN match_reasons_json TEXT NOT NULL DEFAULT '[]'" },
+      { name: "dead_lettered_at", ddl: "ALTER TABLE email_deliveries ADD COLUMN dead_lettered_at TEXT" },
+    ];
+    for (const col of edAdditions) {
+      if (!edCols.has(col.name)) {
+        if (await addColumnIdempotent(dbClient, col.ddl)) {
+          addedColumns.push(`email_deliveries.${col.name}`);
+        }
+      }
+    }
+  }
+
+  await dbClient.execute(`CREATE TABLE IF NOT EXISTS notification_deliveries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    alert_id INTEGER NOT NULL REFERENCES alerts(id) ON DELETE CASCADE,
+    user_id INTEGER,
+    recipient_key TEXT NOT NULL,
+    email TEXT,
+    channel TEXT NOT NULL CHECK (channel IN ('in_app', 'email')),
+    match_reasons_json TEXT NOT NULL DEFAULT '[]',
+    status TEXT NOT NULL DEFAULT 'queued'
+      CHECK (status IN ('queued', 'paused', 'sending', 'sent', 'failed', 'dead_letter', 'skipped_opt_out')),
+    attempts INTEGER NOT NULL DEFAULT 0,
+    max_attempts INTEGER NOT NULL DEFAULT 5,
+    next_retry_at TEXT,
+    last_error TEXT,
+    detail TEXT,
+    provider_message_id TEXT,
+    sent_at TEXT,
+    dead_lettered_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP),
+    updated_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP)
+  )`);
+  for (const [idxName, ddl] of [
+    ["idx_notif_deliveries_dedupe", "CREATE UNIQUE INDEX IF NOT EXISTS idx_notif_deliveries_dedupe ON notification_deliveries(alert_id, recipient_key, channel)"],
+    ["idx_notif_deliveries_due", "CREATE INDEX IF NOT EXISTS idx_notif_deliveries_due ON notification_deliveries(status, channel, next_retry_at, id)"],
+    ["idx_notif_deliveries_alert", "CREATE INDEX IF NOT EXISTS idx_notif_deliveries_alert ON notification_deliveries(alert_id, channel, status)"],
+  ] as const) {
+    await dbClient.execute(ddl);
+    if (!ensuredIndexes.includes(idxName)) ensuredIndexes.push(idxName);
+  }
+
+  await dbClient.execute(`CREATE TABLE IF NOT EXISTS telegram_queue (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    alert_id INTEGER NOT NULL REFERENCES alerts(id) ON DELETE CASCADE,
+    idempotency_key TEXT NOT NULL UNIQUE,
+    channel_handle TEXT NOT NULL DEFAULT '@RecruitmentAlertch',
+    message_text TEXT NOT NULL,
+    target_url TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'draft'
+      CHECK (status IN ('draft', 'approved', 'sending', 'sent', 'failed', 'cancelled')),
+    attempts INTEGER NOT NULL DEFAULT 0,
+    max_attempts INTEGER NOT NULL DEFAULT 5,
+    next_retry_at TEXT,
+    telegram_message_id INTEGER,
+    last_error TEXT,
+    created_by_id INTEGER,
+    created_by TEXT,
+    approved_by_id INTEGER,
+    approved_by TEXT,
+    approved_at TEXT,
+    sent_by TEXT,
+    sent_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP),
+    updated_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP)
+  )`);
+  for (const [idxName, ddl] of [
+    ["idx_telegram_queue_status", "CREATE INDEX IF NOT EXISTS idx_telegram_queue_status ON telegram_queue(status, next_retry_at, id)"],
+    ["idx_telegram_queue_alert", "CREATE INDEX IF NOT EXISTS idx_telegram_queue_alert ON telegram_queue(alert_id, status)"],
+  ] as const) {
+    await dbClient.execute(ddl);
+    if (!ensuredIndexes.includes(idxName)) ensuredIndexes.push(idxName);
+  }
+
+  await dbClient.execute(`CREATE TABLE IF NOT EXISTS social_drafts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    alert_id INTEGER NOT NULL REFERENCES alerts(id) ON DELETE CASCADE,
+    platform TEXT NOT NULL CHECK (platform IN ('facebook', 'linkedin', 'x')),
+    copy_text TEXT NOT NULL,
+    target_url TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'draft'
+      CHECK (status IN ('draft', 'approved', 'posted', 'rejected', 'archived')),
+    verified_snapshot_json TEXT NOT NULL DEFAULT '{}',
+    created_by_id INTEGER,
+    created_by TEXT,
+    approved_by_id INTEGER,
+    approved_by TEXT,
+    approved_at TEXT,
+    rejection_reason TEXT,
+    posted_url TEXT,
+    posted_by TEXT,
+    posted_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP),
+    updated_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP)
+  )`);
+  for (const [idxName, ddl] of [
+    ["idx_social_drafts_platform_status", "CREATE INDEX IF NOT EXISTS idx_social_drafts_platform_status ON social_drafts(platform, status, created_at DESC)"],
+    ["idx_social_drafts_alert", "CREATE INDEX IF NOT EXISTS idx_social_drafts_alert ON social_drafts(alert_id, platform, status)"],
+  ] as const) {
     await dbClient.execute(ddl);
     if (!ensuredIndexes.includes(idxName)) ensuredIndexes.push(idxName);
   }
