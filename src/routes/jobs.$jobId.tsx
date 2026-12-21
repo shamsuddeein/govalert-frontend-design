@@ -286,10 +286,12 @@ function deriveRelatedJobs(rows: any[], currentRef: string, currentJob?: ApiJobD
 }
 
 export const Route = createFileRoute("/jobs/$jobId")({
-  validateSearch: (search: Record<string, unknown>): { preview?: "1"; preview_token?: string } => {
-    const out: { preview?: "1"; preview_token?: string } = {};
-    if (search?.preview === "1" || search?.preview === 1 || search?.preview === true) {
-      out.preview = "1";
+  validateSearch: (search: Record<string, unknown>): { preview?: 1 | "1"; preview_token?: string } => {
+    const out: { preview?: 1 | "1"; preview_token?: string } = {};
+    if (search?.preview === 1 || search?.preview === "1" || search?.preview === true) {
+      // Return numeric 1 so TanStack Router's default JSON search parser (?preview=1 -> 1)
+      // does not emit a 307 canonicalizing redirect to ?preview=%221%22.
+      out.preview = 1;
     }
     if (typeof search?.preview_token === "string" && search.preview_token.trim()) {
       out.preview_token = search.preview_token.trim();
@@ -303,7 +305,7 @@ export const Route = createFileRoute("/jobs/$jobId")({
   // show "Listing Not Found" after the client fetch failed.
   loader: async ({ params, deps }) => {
     const previewToken = deps.previewToken || "";
-    const previewRequested = deps.preview === "1" || Boolean(previewToken);
+    const previewRequested = deps.preview === 1 || deps.preview === "1" || Boolean(previewToken);
     const raw = await fetchJobDetailForSsr({
       data: { ref: extractJobRef(params.jobId), previewToken: previewToken || undefined },
     });
@@ -338,7 +340,7 @@ function JobDetailPage() {
   const { jobId } = Route.useParams();
   const { preview, preview_token: previewToken } = Route.useSearch();
   const { initialJob, initialRelated, previewRequested } = Route.useLoaderData();
-  const isStaffPreview = preview === "1";
+  const isStaffPreview = preview === 1 || preview === "1";
   const isPreviewMode = isStaffPreview || Boolean(previewToken) || previewRequested;
   const router = useRouter();
   const [job, setJob] = useState<ApiJobDetail | null>(initialJob);

@@ -17,10 +17,12 @@ import { toast } from "sonner";
 import { ShareButtons } from "../components/ShareButtons";
 
 export const Route = createFileRoute("/blog/$slug")({
-  validateSearch: (search: Record<string, unknown>): { preview?: "1"; preview_token?: string } => {
-    const out: { preview?: "1"; preview_token?: string } = {};
-    if (search?.preview === "1" || search?.preview === 1 || search?.preview === true) {
-      out.preview = "1";
+  validateSearch: (search: Record<string, unknown>): { preview?: 1 | "1"; preview_token?: string } => {
+    const out: { preview?: 1 | "1"; preview_token?: string } = {};
+    if (search?.preview === 1 || search?.preview === "1" || search?.preview === true) {
+      // Return numeric 1 so TanStack Router's default JSON search parser (?preview=1 -> 1)
+      // does not emit a 307 canonicalizing redirect to ?preview=%221%22.
+      out.preview = 1;
     }
     if (typeof search?.preview_token === "string" && search.preview_token.trim()) {
       out.preview_token = search.preview_token.trim();
@@ -30,7 +32,7 @@ export const Route = createFileRoute("/blog/$slug")({
   loaderDeps: ({ search }) => ({ preview: search.preview, previewToken: search.preview_token }),
   loader: async ({ params, deps }) => {
     const previewToken = deps.previewToken || "";
-    const previewRequested = deps.preview === "1" || Boolean(previewToken);
+    const previewRequested = deps.preview === 1 || deps.preview === "1" || Boolean(previewToken);
     const duplicateTarget = BLOG_SLUG_REDIRECTS[params.slug];
     if (duplicateTarget && !previewRequested) {
       throw redirect({ to: "/blog/$slug", params: { slug: duplicateTarget }, statusCode: 301 });
@@ -436,7 +438,7 @@ function BlogPostDetailPage() {
   const { preview, preview_token: previewToken } = Route.useSearch();
   const { initialPost, previewRequested } = Route.useLoaderData();
   const [fallback, setFallback] = useState<BlogPost | undefined>(undefined);
-  const isStaffPreview = preview === "1";
+  const isStaffPreview = preview === 1 || preview === "1";
   const isPreviewMode = isStaffPreview || Boolean(previewToken) || previewRequested;
   const [post, setPost] = useState<BlogPost | null>(isPreviewMode ? null : initialPost ?? fallback ?? null);
   const [loading, setLoading] = useState(isPreviewMode || !(initialPost ?? fallback));

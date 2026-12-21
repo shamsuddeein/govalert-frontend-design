@@ -60,7 +60,8 @@ export function isPreviewRequest(urlOrSearchParams: URL | URLSearchParams): bool
     const key = rawKey.toLowerCase();
     if (key === "preview_token") return true;
     if (key === "preview") {
-      const value = rawValue.trim().toLowerCase();
+      // TanStack Router may canonicalize string "1" to JSON-quoted '"1"' (?preview=%221%22).
+      const value = rawValue.trim().replace(/^["']+|["']+$/g, "").toLowerCase();
       if (value === "1" || value === "true") return true;
     }
   }

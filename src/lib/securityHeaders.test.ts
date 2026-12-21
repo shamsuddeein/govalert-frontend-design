@@ -86,6 +86,7 @@ describe("security headers", () => {
     const previewUrls = [
       "https://recruitmentalert.com.ng/jobs/sample-recruitment-2026-0039-ga?preview_token=secret-token-123",
       "https://recruitmentalert.com.ng/jobs/sample-recruitment-2026-0039-ga?preview=1",
+      "https://recruitmentalert.com.ng/jobs/sample-recruitment-2026-0039-ga?preview=%221%22",
       "https://recruitmentalert.com.ng/blog/sample-guide?preview_token=secret-token-456",
       "https://recruitmentalert.com.ng/blog/sample-guide?preview=1",
       "/jobs/relative-draft?preview=1",
