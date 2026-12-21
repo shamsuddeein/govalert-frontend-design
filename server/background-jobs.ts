@@ -11,6 +11,7 @@ export const SUPPORTED_JOB_TYPES = [
   "blog_scheduled_publish",
   "job_auto_expire",
   "job_deadline_reminders",
+  "notification_queue_drain",
 ] as const;
 
 export type BackgroundJobType = (typeof SUPPORTED_JOB_TYPES)[number];
@@ -178,6 +179,16 @@ export const DEFAULT_SCHEDULED_TASKS: readonly DefaultScheduledTaskSpec[] = [
     intervalMinutes: 360,
     enabled: true,
     payload: {},
+  },
+  {
+    taskKey: "notification-queue-drain",
+    name: "Drain Due Email Notification Deliveries",
+    description:
+      "Retries due email deliveries with exponential backoff and moves exhausted rows to dead-letter; pauses automatically when RESEND_API_KEY is missing.",
+    jobType: "notification_queue_drain",
+    intervalMinutes: 15,
+    enabled: true,
+    payload: { limit: 50 },
   },
 ];
 

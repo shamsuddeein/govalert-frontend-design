@@ -764,9 +764,11 @@ const roBroadcast = await api("/api/v1/admin/broadcast/", {
   headers: { cookie: editorCookies, "content-type": "application/json" },
   body: JSON.stringify({ text: "Unauthorized broadcast" }),
 });
-check("read_only role can read alerts (200) but cannot create alerts or broadcast (403)",
-  setReadOnly.status === 200 && roAlertsGet.status === 200 && roAlertPost.status === 403 && roBroadcast.status === 403,
-  `get=${roAlertsGet.status} post=${roAlertPost.status} broadcast=${roBroadcast.status}`);
+const roNotifQueueBlk = await api("/api/v1/admin/notifications/queue", { headers: { cookie: editorCookies } });
+const roNotifCountsBlk = await api("/api/v1/admin/notifications/counts?alert_ids=1", { headers: { cookie: editorCookies } });
+check("read_only role can read alerts (200) but cannot read notification queue/emails, create alerts, or broadcast (403)",
+  setReadOnly.status === 200 && roAlertsGet.status === 200 && roAlertPost.status === 403 && roBroadcast.status === 403 && roNotifQueueBlk.status === 403 && roNotifCountsBlk.status === 403,
+  `get=${roAlertsGet.status} post=${roAlertPost.status} broadcast=${roBroadcast.status} nq=${roNotifQueueBlk.status} ncnt=${roNotifCountsBlk.status}`);
 
 // Role: content_manager -> can create PENDING draft, blocked from publishing APPROVED or reading users
 await api(`/api/v1/admin/staff/${editorStaffRow?.id}/role/`, {
@@ -2886,6 +2888,129 @@ check(
   Number((gate2BlogAfterWorker.rows[0] as { is_published?: unknown })?.is_published) === 1 &&
   Number((gate2OwnerBlogAfterWorker.rows[0] as { is_published?: unknown })?.is_published) === 1,
   `clone=${gate2CloneRes.status} track=${gate2TrackUpdate.status} impDry=${gate2ImportDry.status} impApply=${gate2ImportApply.status} impBad=${gate2ImportBadReject.status} expEd=${gate2ExportEditorBlk?.status} exp=${gate2ExportRes?.status} alertSchedSelf=${gate2SchedAlertSelfBlk.status} alertSchedOk=${gate2SchedAlertOk.status} blogSchedSelf=${gate2SchedBlogSelfBlk.status} blogSchedOk=${gate2SchedBlogOk.status} ownerBlogSched=${gate2OwnerSelfSchedBlogOk.status} blogPubAfter=${(gate2BlogAfterWorker.rows[0] as { is_published?: unknown })?.is_published} ownerPubAfter=${(gate2OwnerBlogAfterWorker.rows[0] as { is_published?: unknown })?.is_published} worker=${gate2WorkerRun.status}`,
+);
+
+// 48. Phase 3 Gate 3: Notification Queue (Resend paused/opt-out), Telegram Queue (cover gate/RBAC/no auto-send) & Social Drafts (FB/LI/X rules + RBAC)
+const g3NotifQueueRes = await api("/api/v1/admin/notifications/queue", { headers: { cookie: phaseBCookies } });
+const g3NotifDrainEdBlk = await api("/api/v1/admin/notifications/queue/drain", {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({}),
+});
+const g3NotifDrainOk = await api("/api/v1/admin/notifications/queue/drain", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({}),
+});
+
+// Upload a valid 1x1 PNG media asset + test cover-live gate on Telegram Queue & Social Drafts
+const g3CoverUpload = await api("/api/v1/admin/media", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    kind: "job-cover",
+    owner_key: `gate3-smoke-${p3AlertId}`,
+    data_url: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  }),
+});
+// First confirm p3AlertId (which used D3 cover exception / has no cover_image_url) is blocked by Telegram cover-live gate
+const g3TgNoCoverBlk = await api("/api/v1/admin/telegram-queue", {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({ alert_id: p3AlertId }),
+});
+// Dead static cover URL must also block Telegram draft
+await db.execute({
+  sql: "UPDATE alerts SET cover_image_url = '/jobs/dead-static-cover-smoke.svg' WHERE id = ?",
+  args: [p3AlertId],
+});
+const g3TgDeadStaticBlk = await api("/api/v1/admin/telegram-queue", {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({ alert_id: p3AlertId }),
+});
+const g3CoverUrl = String(g3CoverUpload.json?.asset?.url || "");
+if (g3CoverUrl) {
+  await db.execute({
+    sql: "UPDATE alerts SET cover_image_url = ?, trust_score = 95, is_verified = 1, verified_at = COALESCE(verified_at, ?) WHERE id = ?",
+    args: [g3CoverUrl, new Date().toISOString(), p3AlertId],
+  });
+}
+const g3TgDraftOk = await api("/api/v1/admin/telegram-queue", {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({ alert_id: p3AlertId }),
+});
+const g3TgId = Number(g3TgDraftOk.json?.item?.id || 0);
+const g3TgEdApproveBlk = await api(`/api/v1/admin/telegram-queue/${g3TgId}/approve`, {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({}),
+});
+const g3TgAdminApproveOk = await api(`/api/v1/admin/telegram-queue/${g3TgId}/approve`, {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({}),
+});
+const g3TgMissingSecretFail = await api(`/api/v1/admin/telegram-queue/${g3TgId}/send`, {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({}),
+});
+
+// Social Drafts: editor generates FB/LI/X, X clickable domain blocked, editor cannot approve, admin approves & records posted URL
+const g3SocialGenOk = await api("/api/v1/admin/social-drafts/generate", {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({ alert_id: p3AlertId }),
+});
+const g3SocialDrafts: Array<Record<string, unknown>> = g3SocialGenOk.json?.drafts || [];
+const g3XDraft = g3SocialDrafts.find((d) => d.platform === "x");
+const g3XId = Number(g3XDraft?.id || 0);
+const g3XDomainBlk = await api(`/api/v1/admin/social-drafts/${g3XId}`, {
+  method: "PATCH",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({ copy_text: "Apply on https://www.recruitmentalert.com.ng now" }),
+});
+const g3SocialEdApproveBlk = await api(`/api/v1/admin/social-drafts/${g3XId}/approve`, {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({}),
+});
+const g3SocialAdminApproveOk = await api(`/api/v1/admin/social-drafts/${g3XId}/approve`, {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({}),
+});
+const g3SocialPostedOk = await api(`/api/v1/admin/social-drafts/${g3XId}/mark-posted`, {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ posted_url: "https://x.com/recruitalert/status/20261221" }),
+});
+
+check(
+  "Phase 3 Gate 3: Notification queue (paused without Resend), Telegram queue (cover gate/RBAC/no-token 503), and Social drafts (FB/LI/X rules & RBAC)",
+  g3NotifQueueRes.status === 200 &&
+  g3NotifQueueRes.json?.posture?.resend_configured === false &&
+  g3NotifDrainEdBlk.status === 403 &&
+  g3NotifDrainOk.status === 200 &&
+  g3NotifDrainOk.json?.sent === 0 &&
+  g3TgNoCoverBlk.status === 400 &&
+  g3TgNoCoverBlk.json?.code === "COVER_NOT_LIVE" &&
+  g3TgDeadStaticBlk.status === 400 &&
+  g3TgDeadStaticBlk.json?.code === "COVER_NOT_LIVE" &&
+  g3TgDraftOk.status === 201 &&
+  g3TgEdApproveBlk.status === 403 &&
+  g3TgAdminApproveOk.status === 200 &&
+  g3TgMissingSecretFail.status === 503 &&
+  g3SocialGenOk.status === 201 &&
+  g3SocialDrafts.length === 3 &&
+  g3XDomainBlk.status === 400 &&
+  g3SocialEdApproveBlk.status === 403 &&
+  g3SocialAdminApproveOk.status === 200 &&
+  g3SocialPostedOk.status === 200 &&
+  g3SocialPostedOk.json?.draft?.status === "posted",
+  `nq=${g3NotifQueueRes.status} drainEd=${g3NotifDrainEdBlk.status} drainOk=${g3NotifDrainOk.status}:sent=${g3NotifDrainOk.json?.sent} tgNoCov=${g3TgNoCoverBlk.status} tgDraft=${g3TgDraftOk.status} tgEdApp=${g3TgEdApproveBlk.status} tgAdmApp=${g3TgAdminApproveOk.status} tgSend=${g3TgMissingSecretFail.status} socGen=${g3SocialGenOk.status} xDom=${g3XDomainBlk.status} socEdApp=${g3SocialEdApproveBlk.status} socAdmApp=${g3SocialAdminApproveOk.status} socPost=${g3SocialPostedOk.status}`,
 );
 
 db.close();

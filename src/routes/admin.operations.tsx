@@ -76,6 +76,7 @@ function AdminOperationsPage() {
     "blog_scheduled_publish",
     "job_auto_expire",
     "job_deadline_reminders",
+    "notification_queue_drain",
   ]);
   const [statusFilter, setStatusFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");

@@ -84,6 +84,14 @@ export type AdminPermission =
   | "cms:write"
   | "jobs:read"
   | "jobs:manage"
+  | "notifications:read"
+  | "notifications:manage"
+  | "telegram_queue:read"
+  | "telegram_queue:draft"
+  | "telegram_queue:approve"
+  | "social_drafts:read"
+  | "social_drafts:draft"
+  | "social_drafts:approve"
   | "security:self";
 
 const ALL_PERMISSIONS: readonly AdminPermission[] = [
@@ -132,6 +140,14 @@ const ALL_PERMISSIONS: readonly AdminPermission[] = [
   "cms:write",
   "jobs:read",
   "jobs:manage",
+  "notifications:read",
+  "notifications:manage",
+  "telegram_queue:read",
+  "telegram_queue:draft",
+  "telegram_queue:approve",
+  "social_drafts:read",
+  "social_drafts:draft",
+  "social_drafts:approve",
   "security:self",
 ];
 
@@ -178,6 +194,14 @@ const ROLE_PERMISSION_MATRIX: Record<AdminRole, ReadonlySet<AdminPermission>> = 
     "cms:write",
     "jobs:read",
     "jobs:manage",
+    "notifications:read",
+    "notifications:manage",
+    "telegram_queue:read",
+    "telegram_queue:draft",
+    "telegram_queue:approve",
+    "social_drafts:read",
+    "social_drafts:draft",
+    "social_drafts:approve",
     "security:self",
   ]),
   editor: new Set<AdminPermission>([
@@ -201,6 +225,11 @@ const ROLE_PERMISSION_MATRIX: Record<AdminRole, ReadonlySet<AdminPermission>> = 
     "settings:read",
     "redirects:read",
     "cms:read",
+    "notifications:read",
+    "telegram_queue:read",
+    "telegram_queue:draft",
+    "social_drafts:read",
+    "social_drafts:draft",
     "security:self",
   ]),
   content_manager: new Set<AdminPermission>([
@@ -222,6 +251,11 @@ const ROLE_PERMISSION_MATRIX: Record<AdminRole, ReadonlySet<AdminPermission>> = 
     "settings:read",
     "redirects:read",
     "cms:read",
+    "notifications:read",
+    "telegram_queue:read",
+    "telegram_queue:draft",
+    "social_drafts:read",
+    "social_drafts:draft",
     "security:self",
   ]),
   read_only: new Set<AdminPermission>([
@@ -240,6 +274,8 @@ const ROLE_PERMISSION_MATRIX: Record<AdminRole, ReadonlySet<AdminPermission>> = 
     "redirects:read",
     "cms:read",
     "jobs:read",
+    "telegram_queue:read",
+    "social_drafts:read",
     "security:self",
   ]),
 };
@@ -369,9 +405,38 @@ export function resolveAdminRoutePermission(
     return "dashboard:read";
   }
 
-  // Broadcast & Notification retries
+  // Broadcast, Notifications Queue, Telegram Queue & Social Drafts
   if (pathname === "/api/v1/admin/broadcast" && m === "POST") return "broadcast:send";
-  if (pathname === "/api/v1/admin/notifications/retry-email" && m === "POST") return "broadcast:send";
+  if (pathname === "/api/v1/admin/notifications/retry-email" && m === "POST") return "notifications:manage";
+  if ((pathname === "/api/v1/admin/notifications/counts" || pathname === "/api/v1/admin/notifications/queue") && m === "GET") {
+    return "notifications:read";
+  }
+  if (pathname === "/api/v1/admin/notifications/queue/drain" && m === "POST") {
+    return "notifications:manage";
+  }
+  if (/^\/api\/v1\/admin\/notifications\/queue\/\d+\/retry$/.test(pathname) && m === "POST") {
+    return "notifications:manage";
+  }
+
+  if (pathname === "/api/v1/admin/telegram-queue" && m === "GET") return "telegram_queue:read";
+  if (pathname === "/api/v1/admin/telegram-queue" && m === "POST") return "telegram_queue:draft";
+  if (/^\/api\/v1\/admin\/telegram-queue\/\d+$/.test(pathname) && m === "PATCH") {
+    return "telegram_queue:draft";
+  }
+  if (/^\/api\/v1\/admin\/telegram-queue\/\d+\/(approve|send|retry|cancel)$/.test(pathname) && m === "POST") {
+    return "telegram_queue:approve";
+  }
+
+  if (pathname === "/api/v1/admin/social-drafts" && m === "GET") return "social_drafts:read";
+  if ((pathname === "/api/v1/admin/social-drafts" || pathname === "/api/v1/admin/social-drafts/generate") && m === "POST") {
+    return "social_drafts:draft";
+  }
+  if (/^\/api\/v1\/admin\/social-drafts\/\d+$/.test(pathname) && m === "PATCH") {
+    return "social_drafts:draft";
+  }
+  if (/^\/api\/v1\/admin\/social-drafts\/\d+\/(approve|reject|mark-posted)$/.test(pathname) && m === "POST") {
+    return "social_drafts:approve";
+  }
 
   // Agencies & Domain Verification
   if (pathname === "/api/v1/admin/agencies" && m === "GET") return "agencies:read";

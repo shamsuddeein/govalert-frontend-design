@@ -2581,6 +2581,252 @@ export const adminApi = {
     if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
     return res;
   },
+
+  // Phase 3 Gate 3: Notifications Queue, Telegram Queue & Social Drafts
+  getNotificationQueue: async (params?: {
+    status?: string;
+    channel?: string;
+    limit?: number;
+  }): Promise<{
+    stats: AdminNotificationQueueStats;
+    deliveries: AdminNotificationDeliveryRecord[];
+    posture: {
+      resend_configured: boolean;
+      email_digest_enabled: boolean;
+      telegram_configured: boolean;
+    };
+  }> => {
+    const qs = new URLSearchParams();
+    if (params?.status && params.status !== "all") qs.set("status", params.status);
+    if (params?.channel && params.channel !== "all") qs.set("channel", params.channel);
+    if (params?.limit) qs.set("limit", String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    const res = await adminRequest<{
+      stats: AdminNotificationQueueStats;
+      deliveries: AdminNotificationDeliveryRecord[];
+      posture: {
+        resend_configured: boolean;
+        email_digest_enabled: boolean;
+        telegram_configured: boolean;
+      };
+    }>(`/notifications/queue${suffix}`);
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  drainNotificationQueue: async (payload?: {
+    limit?: number;
+    alert_id?: number;
+  }): Promise<{
+    detail: string;
+    emailConfigured: boolean;
+    emailDigestEnabled: boolean;
+    attempted: number;
+    sent: number;
+    failed: number;
+    deadLettered: number;
+    paused: number;
+  }> => {
+    const res = await adminRequest<{
+      detail: string;
+      emailConfigured: boolean;
+      emailDigestEnabled: boolean;
+      attempted: number;
+      sent: number;
+      failed: number;
+      deadLettered: number;
+      paused: number;
+    }>("/notifications/queue/drain", {
+      method: "POST",
+      body: JSON.stringify(payload ?? {}),
+    });
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  retryNotificationDelivery: async (
+    id: number,
+  ): Promise<{ detail: string; delivery: AdminNotificationDeliveryRecord }> => {
+    const res = await adminRequest<{ detail: string; delivery: AdminNotificationDeliveryRecord }>(
+      `/notifications/queue/${id}/retry`,
+      { method: "POST" },
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  getTelegramQueue: async (params?: {
+    status?: string;
+    limit?: number;
+  }): Promise<{
+    stats: AdminTelegramQueueStats;
+    items: AdminTelegramQueueRecord[];
+    telegram_configured: boolean;
+  }> => {
+    const qs = new URLSearchParams();
+    if (params?.status && params.status !== "all") qs.set("status", params.status);
+    if (params?.limit) qs.set("limit", String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    const res = await adminRequest<{
+      stats: AdminTelegramQueueStats;
+      items: AdminTelegramQueueRecord[];
+      telegram_configured: boolean;
+    }>(`/telegram-queue${suffix}`);
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  createTelegramDraft: async (payload: {
+    alert_id: number;
+    message_text?: string;
+  }): Promise<{ detail: string; created: boolean; item: AdminTelegramQueueRecord }> => {
+    const res = await adminRequest<{ detail: string; created: boolean; item: AdminTelegramQueueRecord }>(
+      "/telegram-queue",
+      { method: "POST", body: JSON.stringify(payload) },
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  updateTelegramDraft: async (
+    id: number,
+    payload: { message_text: string },
+  ): Promise<{ detail: string; item: AdminTelegramQueueRecord }> => {
+    const res = await adminRequest<{ detail: string; item: AdminTelegramQueueRecord }>(
+      `/telegram-queue/${id}`,
+      { method: "PATCH", body: JSON.stringify(payload) },
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  approveTelegramDraft: async (
+    id: number,
+  ): Promise<{ detail: string; item: AdminTelegramQueueRecord }> => {
+    const res = await adminRequest<{ detail: string; item: AdminTelegramQueueRecord }>(
+      `/telegram-queue/${id}/approve`,
+      { method: "POST" },
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  sendTelegramQueueItem: async (
+    id: number,
+  ): Promise<{ detail: string; sent: boolean; already_sent: boolean; item: AdminTelegramQueueRecord }> => {
+    const res = await adminRequest<{
+      detail: string;
+      sent: boolean;
+      already_sent: boolean;
+      item: AdminTelegramQueueRecord;
+    }>(`/telegram-queue/${id}/send`, { method: "POST" });
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  retryTelegramQueueItem: async (
+    id: number,
+  ): Promise<{ detail: string; sent: boolean; already_sent: boolean; item: AdminTelegramQueueRecord }> => {
+    const res = await adminRequest<{
+      detail: string;
+      sent: boolean;
+      already_sent: boolean;
+      item: AdminTelegramQueueRecord;
+    }>(`/telegram-queue/${id}/retry`, { method: "POST" });
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  cancelTelegramQueueItem: async (
+    id: number,
+  ): Promise<{ detail: string; item: AdminTelegramQueueRecord }> => {
+    const res = await adminRequest<{ detail: string; item: AdminTelegramQueueRecord }>(
+      `/telegram-queue/${id}/cancel`,
+      { method: "POST" },
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  getSocialDrafts: async (params?: {
+    platform?: string;
+    status?: string;
+    limit?: number;
+  }): Promise<{
+    stats: AdminSocialDraftStats;
+    drafts: AdminSocialDraftRecord[];
+  }> => {
+    const qs = new URLSearchParams();
+    if (params?.platform && params.platform !== "all") qs.set("platform", params.platform);
+    if (params?.status && params.status !== "all") qs.set("status", params.status);
+    if (params?.limit) qs.set("limit", String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    const res = await adminRequest<{
+      stats: AdminSocialDraftStats;
+      drafts: AdminSocialDraftRecord[];
+    }>(`/social-drafts${suffix}`);
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  generateSocialDrafts: async (payload: {
+    alert_id: number;
+    platforms?: Array<"facebook" | "linkedin" | "x">;
+  }): Promise<{ detail: string; drafts: AdminSocialDraftRecord[] }> => {
+    const res = await adminRequest<{ detail: string; drafts: AdminSocialDraftRecord[] }>(
+      "/social-drafts/generate",
+      { method: "POST", body: JSON.stringify(payload) },
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  updateSocialDraft: async (
+    id: number,
+    payload: { copy_text: string },
+  ): Promise<{ detail: string; draft: AdminSocialDraftRecord }> => {
+    const res = await adminRequest<{ detail: string; draft: AdminSocialDraftRecord }>(
+      `/social-drafts/${id}`,
+      { method: "PATCH", body: JSON.stringify(payload) },
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  approveSocialDraft: async (
+    id: number,
+  ): Promise<{ detail: string; draft: AdminSocialDraftRecord }> => {
+    const res = await adminRequest<{ detail: string; draft: AdminSocialDraftRecord }>(
+      `/social-drafts/${id}/approve`,
+      { method: "POST" },
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  rejectSocialDraft: async (
+    id: number,
+    payload: { reason: string },
+  ): Promise<{ detail: string; draft: AdminSocialDraftRecord }> => {
+    const res = await adminRequest<{ detail: string; draft: AdminSocialDraftRecord }>(
+      `/social-drafts/${id}/reject`,
+      { method: "POST", body: JSON.stringify(payload) },
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  markSocialDraftPosted: async (
+    id: number,
+    payload: { posted_url: string },
+  ): Promise<{ detail: string; draft: AdminSocialDraftRecord }> => {
+    const res = await adminRequest<{ detail: string; draft: AdminSocialDraftRecord }>(
+      `/social-drafts/${id}/mark-posted`,
+      { method: "POST", body: JSON.stringify(payload) },
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
 };
 
 export interface AdminRedirectRecord {
@@ -2949,4 +3195,96 @@ export interface AdminIssuedPreviewToken {
   createdBy: string;
   previewPath: string;
   previewUrl: string;
+}
+
+export interface AdminNotificationQueueStats {
+  total: number;
+  queued: number;
+  paused: number;
+  sent: number;
+  failed: number;
+  deadLetter: number;
+  optedOut: number;
+}
+
+export interface AdminNotificationDeliveryRecord {
+  id: number;
+  alert_id: number;
+  alert_title?: string | null;
+  user_id: number | null;
+  recipient_key: string;
+  email: string | null;
+  channel: "in_app" | "email";
+  match_reasons_json: string;
+  status: "queued" | "paused" | "sending" | "sent" | "failed" | "dead_letter" | "skipped_opt_out";
+  attempts: number;
+  max_attempts: number;
+  next_retry_at: string | null;
+  last_error: string | null;
+  detail: string | null;
+  provider_message_id: string | null;
+  sent_at: string | null;
+  dead_lettered_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminTelegramQueueStats {
+  draft: number;
+  approved: number;
+  sent: number;
+  failed: number;
+  cancelled: number;
+}
+
+export interface AdminTelegramQueueRecord {
+  id: number;
+  alert_id: number;
+  alert_title?: string | null;
+  cover_image_url?: string | null;
+  idempotency_key: string;
+  channel_handle: string;
+  message_text: string;
+  target_url: string;
+  status: "draft" | "approved" | "sending" | "sent" | "failed" | "cancelled";
+  attempts: number;
+  max_attempts: number;
+  next_retry_at: string | null;
+  telegram_message_id: number | null;
+  last_error: string | null;
+  created_by: string | null;
+  approved_by: string | null;
+  approved_at: string | null;
+  sent_by: string | null;
+  sent_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminSocialDraftStats {
+  draft: number;
+  approved: number;
+  posted: number;
+  rejected: number;
+}
+
+export interface AdminSocialDraftRecord {
+  id: number;
+  alert_id: number;
+  alert_title?: string | null;
+  agency_name?: string | null;
+  platform: "facebook" | "linkedin" | "x";
+  copy_text: string;
+  target_url: string;
+  status: "draft" | "approved" | "posted" | "rejected" | "archived";
+  verified_snapshot_json: string;
+  created_by: string | null;
+  approved_by: string | null;
+  approved_at: string | null;
+  rejection_reason: string | null;
+  posted_url: string | null;
+  posted_by: string | null;
+  posted_at: string | null;
+  created_at: string;
+  updated_at: string;
 }

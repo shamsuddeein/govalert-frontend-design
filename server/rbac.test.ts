@@ -253,4 +253,38 @@ describe("admin RBAC roles & permissions", () => {
     expect(hasAdminPermission("content_manager", "alerts:export")).toBe(false);
     expect(hasAdminPermission("read_only", "alerts:export")).toBe(false);
   });
+
+  it("enforces Gate 3 RBAC: editor can draft Telegram/Social, admin-only approves/sends/manages", () => {
+    expect(resolveAdminRoutePermission("/api/v1/admin/notifications/queue", "GET")).toBe("notifications:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/notifications/queue/drain", "POST")).toBe("notifications:manage");
+    expect(resolveAdminRoutePermission("/api/v1/admin/notifications/queue/5/retry", "POST")).toBe("notifications:manage");
+
+    expect(resolveAdminRoutePermission("/api/v1/admin/telegram-queue", "GET")).toBe("telegram_queue:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/telegram-queue", "POST")).toBe("telegram_queue:draft");
+    expect(resolveAdminRoutePermission("/api/v1/admin/telegram-queue/5", "PATCH")).toBe("telegram_queue:draft");
+    expect(resolveAdminRoutePermission("/api/v1/admin/telegram-queue/5/approve", "POST")).toBe("telegram_queue:approve");
+    expect(resolveAdminRoutePermission("/api/v1/admin/telegram-queue/5/send", "POST")).toBe("telegram_queue:approve");
+    expect(resolveAdminRoutePermission("/api/v1/admin/telegram-queue/5/retry", "POST")).toBe("telegram_queue:approve");
+
+    expect(resolveAdminRoutePermission("/api/v1/admin/social-drafts", "GET")).toBe("social_drafts:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/social-drafts/generate", "POST")).toBe("social_drafts:draft");
+    expect(resolveAdminRoutePermission("/api/v1/admin/social-drafts/5", "PATCH")).toBe("social_drafts:draft");
+    expect(resolveAdminRoutePermission("/api/v1/admin/social-drafts/5/approve", "POST")).toBe("social_drafts:approve");
+    expect(resolveAdminRoutePermission("/api/v1/admin/social-drafts/5/mark-posted", "POST")).toBe("social_drafts:approve");
+
+    expect(hasAdminPermission("editor", "telegram_queue:draft")).toBe(true);
+    expect(hasAdminPermission("editor", "telegram_queue:approve")).toBe(false);
+    expect(hasAdminPermission("editor", "social_drafts:draft")).toBe(true);
+    expect(hasAdminPermission("editor", "social_drafts:approve")).toBe(false);
+    expect(hasAdminPermission("editor", "notifications:manage")).toBe(false);
+
+    expect(hasAdminPermission("administrator", "telegram_queue:approve")).toBe(true);
+    expect(hasAdminPermission("administrator", "social_drafts:approve")).toBe(true);
+    expect(hasAdminPermission("administrator", "notifications:manage")).toBe(true);
+    expect(hasAdminPermission("administrator", "notifications:read")).toBe(true);
+    expect(hasAdminPermission("read_only", "notifications:read")).toBe(false);
+    expect(hasAdminPermission("read_only", "notifications:manage")).toBe(false);
+    expect(hasAdminPermission("read_only", "telegram_queue:draft")).toBe(false);
+    expect(hasAdminPermission("read_only", "social_drafts:draft")).toBe(false);
+  });
 });
