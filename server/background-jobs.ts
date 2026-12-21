@@ -408,8 +408,12 @@ export async function ensureScheduledTasksSeeded(
   const nowIso = now.toISOString();
   await withClientWriteRetry(dbClient, async () => {
     for (const spec of DEFAULT_SCHEDULED_TASKS) {
+      // Backup snapshot is due on first seed so a snapshot exists from
+      // day one instead of 24h after deploy; others keep interval delay.
       const nextRunIso = new Date(
-        now.getTime() + spec.intervalMinutes * 60_000,
+        spec.taskKey === "daily-backup-snapshot"
+          ? now.getTime()
+          : now.getTime() + spec.intervalMinutes * 60_000,
       ).toISOString();
       await dbClient.execute({
         sql: `INSERT OR IGNORE INTO scheduled_tasks (

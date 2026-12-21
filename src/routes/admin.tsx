@@ -40,6 +40,7 @@ function AdminLayout() {
   const navigate = useNavigate();
   const isLoginPage =
     location.pathname === "/admin/login" ||
+    location.pathname === "/admin/sign-in" ||
     location.pathname === "/admin/accept-invite";
 
   const [pendingCount, setPendingCount] = useState<number>(0);
@@ -58,7 +59,11 @@ function AdminLayout() {
     let cancelled = false;
     const cached = getAdminUser();
     if (cached) {
+      // Show shell immediately for returning staff; server still
+      // enforces every API call and verifySession below redirects
+      // to login if the session is actually gone.
       setUser(cached);
+      setAuthReady(true);
     }
 
     const verifySession = async () => {

@@ -182,6 +182,10 @@ function JobsPage() {
       if (trimmed.length >= 2) {
         trackSearchTerm(trimmed, "job_search", searchParams.category || undefined);
       }
+      // Fetch directly: URL/loader navigation alone left the old list
+      // on screen until Search was clicked.
+      hasInteractedRef.current = true;
+      void fetchJobs({ ...searchParams, q: trimmed, page: 1 });
       updateUrlParams({ q: trimmed, page: 1 });
     }, 300);
     return () => clearTimeout(id);

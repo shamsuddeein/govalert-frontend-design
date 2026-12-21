@@ -2706,8 +2706,12 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
 
   // Admin System: schema additions + one-time content migration run
   // lazily on first request (idempotent; see server/content-system.ts).
-  await ensureContentMigrated();
-  await ensureStartupDataPatches();
+  // Session check must not wait on content migration/startup patches
+  // (cold-start Turso round trips made admin sit on "Checking staff
+  // session" for 35s+). Auth tables already exist in production.
+  if (pathname !== "/api/v1/admin/auth/me") {
+    await Promise.all([ensureContentMigrated(), ensureStartupDataPatches()]);
+  }
 
   // Admin routes require a signed-in staff account + server-enforced RBAC permission.
   let currentStaffAuth: StaffAuthContext | null = null;
@@ -3799,10 +3803,14 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         closing_soon: rows.filter((r) => publicJobStatus(r) === "verified" && withinDays(isoClosingDate(r.closingDate), closingSoonDays)).length,
         new_opening: rows.filter((r) => publicJobStatus(r) === "verified" && r.createdAt && (Date.now() - Date.parse(r.createdAt)) / 86400000 <= 7).length,
       };
+      // Facets must match the public list: unconfirmed (likely/updating)
+      // listings are excluded from the default list, so counting them in
+      // filter facets inflated sums past the public total (FPE case).
+      const publicRows = rows.filter((r) => ["verified", "closed"].includes(publicJobStatus(r)));
       const facets = {
-        categories: facetCounts(rows.map((r) => r.agencyCategory)),
-        locations: facetCounts(rows.map((r) => normalizeLocationLabel(r.locationState || r.portalLocationState))),
-        agencies: facetCounts(rows.map((r) => r.agencyAcronym)),
+        categories: facetCounts(publicRows.map((r) => r.agencyCategory)),
+        locations: facetCounts(publicRows.map((r) => normalizeLocationLabel(r.locationState || r.portalLocationState))),
+        agencies: facetCounts(publicRows.map((r) => r.agencyAcronym)),
       };
       const pageRows = filtered.slice((page - 1) * pageSize, page * pageSize);
 
@@ -4021,18 +4029,23 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       for (const a of all.filter((x: any) => x.status === "APPROVED")) {
         const ref = formatRef(a.id);
         const agency: any = a.agencyId ? agencyById.get(a.agencyId) : null;
+        const closed = isClosedAlert(a.eventType, a.closingDate, today);
+        // Unconfirmed listings are excluded from the public list; say so
+        // plainly instead of counting them as published. Never invent a
+        // missing date/source to clear an issue.
+        if (!closed && !isPubliclyVerified(a)) issues.push({ ref, risk: "medium", issue: "Unconfirmed listing: excluded from public open jobs until verification evidence is complete" });
         if (agencyLogoIsInitialsFallback(agency?.acronym, agency?.logoUrl)) issues.push({ ref, risk: "medium", issue: "Agency has no official logo (initials fallback)" });
         const missing = missingEssentials(a);
-        if (missing.length) issues.push({ ref, risk: "high", issue: `Missing essential: ${missing.join(", ")}` });
-        try { const u = new URL(a.sourceUrl); if (u.pathname === "/" || u.pathname === "") issues.push({ ref, risk: "high", issue: "Source URL is an agency homepage, not the exact announcement" }); } catch { issues.push({ ref, risk: "high", issue: "Source URL is not a valid URL" }); }
+        if (missing.length) issues.push({ ref, risk: closed ? "medium" : "high", issue: `Missing essential: ${missing.join(", ")}` });
+        try { const u = new URL(a.sourceUrl); if (u.pathname === "/" || u.pathname === "") issues.push({ ref, risk: closed ? "medium" : "high", issue: "Source URL is an agency homepage, not the exact announcement" }); } catch { issues.push({ ref, risk: "high", issue: "Source URL is not a valid URL" }); }
         const isoClose = isoClosingDate(a.closingDate);
         if (isoClose && isoClose < today && a.eventType !== "RECRUITMENT_CLOSED") issues.push({ ref, risk: "medium", issue: "Closing date passed (shown closed automatically; confirm event type)" });
         if ((a.trustScore ?? 0) >= 90 && !isPubliclyVerified(a) && !isClosedAlert(a.eventType, a.closingDate, today)) issues.push({ ref, risk: "high", issue: "Trust score 90+ but verification evidence incomplete, public label downgraded to likely" });
-        const src = String(a.sourceUrl || "").trim();
+        const src = String(a.sourceUrl || "").trim().toLowerCase().replace(/\/+$/, "");
         if (src && seenSource.has(src)) issues.push({ ref, risk: "medium", issue: `Duplicate source URL with ${formatRef(seenSource.get(src)!)}` });
         if (src) seenSource.set(src, a.id);
       }
-      return jsonResponse({ checked_at: new Date().toISOString(), published: all.filter((x: any) => x.status === "APPROVED").length, issues, note: "Internal evidence audit. External source reachability is checked in hunt runs; some official sites block automated checks (403) while working in a browser." });
+      return jsonResponse({ checked_at: new Date().toISOString(), published: all.filter((x: any) => x.status === "APPROVED" && ["verified", "closed"].includes(publicJobStatus(x))).length, approved_total: all.filter((x: any) => x.status === "APPROVED").length, issues, note: "Internal evidence audit. External source reachability is checked in hunt runs; some official sites block automated checks (403) while working in a browser." });
     } catch (err: any) { return serverError(err); }
   }
 

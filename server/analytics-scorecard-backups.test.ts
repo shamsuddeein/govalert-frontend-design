@@ -123,10 +123,11 @@ describe("Phase 4 Gate 1 — Analytics, CEO Scorecard & Admin Backups", () => {
       const agencyId = Number((await db.execute("SELECT id FROM agencies WHERE slug = 'ncs'")).rows[0].id);
 
       await db.execute({
-        sql: `INSERT INTO alerts (title, source_url, status, event_type, closing_date, agency_id, created_at)
-              VALUES ('NCS Open 2027', 'https://customs.gov.ng/1', 'APPROVED', 'RECRUITMENT_OPEN', '2099-01-10', ?, datetime('now', '-2 days')),
-                     ('NCS Closed 2025', 'https://customs.gov.ng/2', 'APPROVED', 'RECRUITMENT_CLOSED', '2025-01-10', ?, datetime('now', '-10 days'))`,
-        args: [agencyId, agencyId],
+        sql: `INSERT INTO alerts (title, source_url, status, event_type, closing_date, agency_id, created_at, trust_score, is_verified, verified_at)
+              VALUES ('NCS Open 2027', 'https://customs.gov.ng/1', 'APPROVED', 'RECRUITMENT_OPEN', '2099-01-10', ?, datetime('now', '-2 days'), 97, 1, datetime('now', '-2 days')),
+                     ('NCS Closed 2025', 'https://customs.gov.ng/2', 'APPROVED', 'RECRUITMENT_CLOSED', '2025-01-10', ?, datetime('now', '-10 days'), 97, 1, datetime('now', '-10 days')),
+                     ('NCS Unconfirmed', 'https://customs.gov.ng/3', 'APPROVED', 'RECRUITMENT_OPEN', '2099-01-10', ?, datetime('now', '-1 days'), 70, 0, NULL)`,
+        args: [agencyId, agencyId, agencyId],
       });
 
       await db.execute({
@@ -179,6 +180,7 @@ describe("Phase 4 Gate 1 — Analytics, CEO Scorecard & Admin Backups", () => {
       const scorecard = await getCeoScorecard(db);
       expect(scorecard.listings.open).toBe(1);
       expect(scorecard.listings.closed).toBe(1);
+      expect(scorecard.listings.unconfirmed).toBe(1);
       expect(scorecard.clicks.apply_clicks_weekly.current).toBe(2);
       expect(scorecard.clicks.apply_clicks_weekly.previous).toBe(1);
       expect(scorecard.clicks.apply_clicks_weekly.delta).toBe(1);

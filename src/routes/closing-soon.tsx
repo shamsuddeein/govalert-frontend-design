@@ -14,6 +14,19 @@ import { jobSlug } from "../lib/jobSlug";
 import { fetchJobsListForSsr } from "../lib/ssr-data";
 
 export const Route = createFileRoute("/closing-soon")({
+  // Never show the previous page (e.g. Closed-filtered /jobs) under the
+  // /closing-soon URL while the loader runs.
+  staleTime: 0,
+  pendingMs: 0,
+  pendingComponent: () => (
+    <div className="min-h-screen bg-background text-foreground font-sans">
+      <Nav />
+      <main className="mx-auto w-full max-w-[1184px] px-4 py-10 sm:px-6">
+        <p className="text-sm text-muted-foreground">Loading jobs closing soon…</p>
+      </main>
+      <Footer />
+    </div>
+  ),
   loader: async () => {
     const data = await fetchJobsListForSsr({
       data: { status: "closing_soon", ordering: "deadline", pageSize: 100 },

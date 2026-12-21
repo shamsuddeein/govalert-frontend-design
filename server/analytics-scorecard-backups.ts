@@ -397,17 +397,28 @@ export async function getCeoScorecard(
   ] = await Promise.all([
     safeRow(
       `SELECT
-         SUM(CASE WHEN status = 'APPROVED' AND LOWER(event_type) != 'recruitment_closed'
+         -- Open must match the public list: verified evidence only
+         -- (approved + trust 90+ + is_verified + verified_at + source).
+         -- Unconfirmed likely/updating rows are not public open jobs.
+         SUM(CASE WHEN status = 'APPROVED' AND trust_score >= 90 AND is_verified = 1
+                   AND verified_at IS NOT NULL AND TRIM(verified_at) != ''
+                   AND source_url IS NOT NULL AND TRIM(source_url) != ''
+                   AND LOWER(event_type) != 'recruitment_closed'
                    AND (closing_date IS NULL OR TRIM(closing_date) = '' OR substr(TRIM(closing_date), 1, 10) >= ?)
               THEN 1 ELSE 0 END) AS open_listings,
-         SUM(CASE WHEN LOWER(event_type) = 'recruitment_closed'
-                   OR (status = 'APPROVED' AND closing_date IS NOT NULL AND TRIM(closing_date) != '' AND substr(TRIM(closing_date), 1, 10) < ?)
-                   OR workflow_status IN ('expired', 'archived')
+         SUM(CASE WHEN status = 'APPROVED' AND (LOWER(event_type) = 'recruitment_closed'
+                   OR (closing_date IS NOT NULL AND TRIM(closing_date) != '' AND substr(TRIM(closing_date), 1, 10) < ?))
               THEN 1 ELSE 0 END) AS closed_listings,
+         SUM(CASE WHEN status = 'APPROVED' AND LOWER(event_type) != 'recruitment_closed'
+                   AND (closing_date IS NULL OR TRIM(closing_date) = '' OR substr(TRIM(closing_date), 1, 10) >= ?)
+                   AND NOT (trust_score >= 90 AND is_verified = 1
+                     AND verified_at IS NOT NULL AND TRIM(verified_at) != ''
+                     AND source_url IS NOT NULL AND TRIM(source_url) != '')
+              THEN 1 ELSE 0 END) AS unconfirmed_listings,
          SUM(CASE WHEN created_at >= datetime('now', '-7 days') THEN 1 ELSE 0 END) AS new_cur,
          SUM(CASE WHEN created_at >= datetime('now', '-14 days') AND created_at < datetime('now', '-7 days') THEN 1 ELSE 0 END) AS new_prev
        FROM alerts`,
-      [todayLagos, todayLagos],
+      [todayLagos, todayLagos, todayLagos],
     ),
     safeRow(
       `SELECT
@@ -480,6 +491,7 @@ export async function getCeoScorecard(
     listings: {
       open: Number(listingsRow.open_listings || 0),
       closed: Number(listingsRow.closed_listings || 0),
+      unconfirmed: Number(listingsRow.unconfirmed_listings || 0),
       new_weekly: buildWeeklyDelta(Number(listingsRow.new_cur || 0), Number(listingsRow.new_prev || 0)),
     },
     clicks: {
