@@ -18,6 +18,7 @@ import type { BlogPost } from "../lib/blogData";
 import { BLOG_SLUG_REDIRECTS } from "../lib/blogSlugRedirects";
 import { SITE_SELF_DESCRIPTION } from "../lib/siteCopy";
 import { searchAgencyHubs, searchGuides } from "../lib/siteSearch";
+import { trackSearchTerm } from "../lib/analytics";
 
 function mapSearchGuides(results: Array<Record<string, unknown>>): BlogPost[] {
   const seen = new Set<string>();
@@ -214,13 +215,17 @@ function SearchPage() {
     searchParams.sort,
   ]);
 
-  // Debounce keyword input
+  // Debounce keyword input & track sanitized first-party search terms
   useEffect(() => {
     const id = setTimeout(() => {
-      setDebouncedKeyword(keyword.trim());
+      const next = keyword.trim();
+      setDebouncedKeyword(next);
+      if (next.length >= 2) {
+        trackSearchTerm(next, "job_search", category || undefined);
+      }
     }, 300);
     return () => clearTimeout(id);
-  }, [keyword]);
+  }, [keyword, category]);
 
   useEffect(() => {
     if (initialAgencies.length === 0) {

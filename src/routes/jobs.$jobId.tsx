@@ -899,8 +899,9 @@ function JobDetailPage() {
           <img
             src={cover.url}
             alt={`${job.title}${job.agency_acronym ? ` (${job.agency_acronym})` : ""} recruitment cover`}
-            width={712}
-            height={239}
+            width={cover.width || 712}
+            height={cover.height || 239}
+            sizes="(max-width: 640px) 100vw, 712px"
             className="mt-6 aspect-[712/239] max-h-[239px] w-full rounded-[16px] border border-border bg-muted/60 dark:bg-card object-cover object-center"
             loading="eager"
             fetchPriority="high"

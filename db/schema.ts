@@ -525,9 +525,13 @@ export const analyticsEvents = sqliteTable(
     utmCampaign: text("utm_campaign"),
     jobSlug: text("job_slug"),
     category: text("category"),
+    searchTerm: text("search_term"),
     createdAt: text("created_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
   },
-  (t) => [index("analytics_events_created_idx").on(t.createdAt, t.event)],
+  (t) => [
+    index("analytics_events_created_idx").on(t.createdAt, t.event),
+    index("idx_analytics_events_search_term").on(t.searchTerm, t.createdAt),
+  ],
 );
 
 export const contentMigrations = sqliteTable("content_migrations", {
@@ -903,5 +907,45 @@ export const socialDrafts = sqliteTable(
     index("idx_social_drafts_platform_status").on(t.platform, t.status, t.createdAt),
     index("idx_social_drafts_alert").on(t.alertId, t.platform, t.status),
   ],
+);
+
+export const ceoRevenueEntries = sqliteTable(
+  "ceo_revenue_entries",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    periodDate: text("period_date").notNull(),
+    sourceLabel: text("source_label").notNull(),
+    amountNgn: real("amount_ngn").notNull().default(0),
+    notes: text("notes").notNull().default(""),
+    createdBy: text("created_by").notNull(),
+    createdById: integer("created_by_id"),
+    createdAt: text("created_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+    updatedAt: text("updated_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (t) => [index("idx_ceo_revenue_period").on(t.periodDate, t.id)],
+);
+
+export const backupSnapshots = sqliteTable(
+  "backup_snapshots",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    snapshotKey: text("snapshot_key").notNull().unique(),
+    triggerMode: text("trigger_mode").notNull(),
+    status: text("status").notNull().default("recorded"),
+    format: text("format").notNull().default("json_redacted_v1"),
+    tableCount: integer("table_count").notNull().default(0),
+    totalRows: integer("total_rows").notNull().default(0),
+    byteSize: integer("byte_size").notNull().default(0),
+    sha256: text("sha256").notNull(),
+    rowCountsJson: text("row_counts_json").notNull().default("{}"),
+    excludedTablesJson: text("excluded_tables_json").notNull().default("[]"),
+    redactedColumnsJson: text("redacted_columns_json").notNull().default("[]"),
+    lastDryRunAt: text("last_dry_run_at"),
+    lastDryRunOk: integer("last_dry_run_ok"),
+    lastDryRunDetail: text("last_dry_run_detail"),
+    createdBy: text("created_by").notNull().default("System"),
+    createdAt: text("created_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (t) => [index("idx_backup_snapshots_created").on(t.createdAt, t.id)],
 );
 

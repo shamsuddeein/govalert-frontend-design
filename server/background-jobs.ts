@@ -12,6 +12,7 @@ export const SUPPORTED_JOB_TYPES = [
   "job_auto_expire",
   "job_deadline_reminders",
   "notification_queue_drain",
+  "backup_snapshot_record",
 ] as const;
 
 export type BackgroundJobType = (typeof SUPPORTED_JOB_TYPES)[number];
@@ -189,6 +190,16 @@ export const DEFAULT_SCHEDULED_TASKS: readonly DefaultScheduledTaskSpec[] = [
     intervalMinutes: 15,
     enabled: true,
     payload: { limit: 50 },
+  },
+  {
+    taskKey: "daily-backup-snapshot",
+    name: "Record Daily Database Backup Snapshot",
+    description:
+      "Computes redacted table counts and SHA-256 backup verification digest into backup_snapshots without exposing secrets.",
+    jobType: "backup_snapshot_record",
+    intervalMinutes: 1440,
+    enabled: true,
+    payload: {},
   },
 ];
 

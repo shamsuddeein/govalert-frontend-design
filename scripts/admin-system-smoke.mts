@@ -3027,6 +3027,128 @@ check(
   `nq=${g3NotifQueueRes.status} drainEd=${g3NotifDrainEdBlk.status} drainOk=${g3NotifDrainOk.status}:sent=${g3NotifDrainOk.json?.sent} tgNoCov=${g3TgNoCoverBlk.status} tgDraft=${g3TgDraftOk.status} tgEdApp=${g3TgEdApproveBlk.status} tgAdmApp=${g3TgAdminApproveOk.status} tgSend=${g3TgMissingSecretFail.status} socGen=${g3SocialGenOk.status} xDom=${g3XDomainBlk.status} socEdApp=${g3SocialEdApproveBlk.status} socAdmApp=${g3SocialAdminApproveOk.status} socPost=${g3SocialPostedOk.status}`,
 );
 
+// 49. Phase 4 Gate 1: Privacy-safe search term tracking (incl. spaced phone block & path query strip), CEO scorecard/revenue RBAC, admin-only IP-redacted/secret-free backup export, snapshot & restore dry-run
+const p4PageWithQuery = await api("/api/v1/analytics/collect", {
+  method: "POST",
+  headers: { "content-type": "application/json", "user-agent": "Mozilla/5.0" },
+  body: JSON.stringify({
+    event: "page_view",
+    path: "/jobs?token=smoke_secret_123#frag",
+    visitor_id: "smoke-visitor-1234",
+    session_id: "smoke-session-1234",
+  }),
+});
+const p4SearchGood = await api("/api/v1/analytics/collect", {
+  method: "POST",
+  headers: { "content-type": "application/json", "user-agent": "Mozilla/5.0" },
+  body: JSON.stringify({
+    event: "job_search",
+    path: "/jobs?q=customs",
+    visitor_id: "smoke-visitor-1234",
+    session_id: "smoke-session-1234",
+    search_term: "Customs Service",
+  }),
+});
+const p4SearchPii = await api("/api/v1/analytics/collect", {
+  method: "POST",
+  headers: { "content-type": "application/json", "user-agent": "Mozilla/5.0" },
+  body: JSON.stringify({
+    event: "job_search",
+    path: "/jobs",
+    visitor_id: "smoke-visitor-1234",
+    session_id: "smoke-session-1234",
+    search_term: "private@email.test",
+  }),
+});
+const p4SearchSpacedPhone = await api("/api/v1/analytics/collect", {
+  method: "POST",
+  headers: { "content-type": "application/json", "user-agent": "Mozilla/5.0" },
+  body: JSON.stringify({
+    event: "job_search",
+    path: "/jobs",
+    visitor_id: "smoke-visitor-1234",
+    session_id: "smoke-session-1234",
+    search_term: "0803 123 4567",
+  }),
+});
+const p4StoredPathsRes = await db.execute("SELECT path, search_term FROM analytics_events WHERE visitor_hash IS NOT NULL");
+const p4HasQueryInPath = p4StoredPathsRes.rows.some((r: any) => String(r.path || "").includes("?") || String(r.path || "").includes("smoke_secret_123"));
+const p4HasPhoneTerm = p4StoredPathsRes.rows.some((r: any) => String(r.search_term || "").includes("0803"));
+
+const p4AnalyticsRes = await api("/api/v1/admin/analytics?range=7d", { headers: { cookie: phaseBCookies } });
+const p4ScorecardEdBlk = await api("/api/v1/admin/scorecard", { headers: { cookie: editorCookies } });
+const p4RevReadEdBlk = await api("/api/v1/admin/scorecard/revenue", { headers: { cookie: editorCookies } });
+const p4RevEditorBlk = await api("/api/v1/admin/scorecard/revenue", {
+  method: "POST",
+  headers: { cookie: editorCookies, "content-type": "application/json" },
+  body: JSON.stringify({ period_date: "2026-12-21", source_label: "Blocked", amount_ngn: 5000 }),
+});
+const p4RevCreateOk = await api("/api/v1/admin/scorecard/revenue", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ period_date: "2026-12-21", source_label: "AdSense Smoke", amount_ngn: 12500 }),
+});
+const p4ScorecardRes = await api("/api/v1/admin/scorecard", { headers: { cookie: phaseBCookies } });
+const p4RevReadOk = await api("/api/v1/admin/scorecard/revenue", { headers: { cookie: phaseBCookies } });
+const p4RevDelOk = await api(`/api/v1/admin/scorecard/revenue/${p4RevCreateOk.json?.entry?.id}`, {
+  method: "DELETE",
+  headers: { cookie: phaseBCookies },
+});
+
+await db.execute({
+  sql: "INSERT INTO audit_logs (action, details, actor, ip_address) VALUES ('SMOKE_IP_MARKER', 'client 198.51.100.77', 'smoke', '198.51.100.77')",
+  args: [],
+});
+const p4BackupEdBlk = await api("/api/v1/admin/backups", { headers: { cookie: editorCookies } });
+const p4BackupExportEdBlk = await api("/api/v1/admin/backups/export", { headers: { cookie: editorCookies } });
+const p4BackupExportRes = await api("/api/v1/admin/backups/export", { headers: { cookie: phaseBCookies } });
+const p4BackupExportText = p4BackupExportRes.text || JSON.stringify(p4BackupExportRes.json || {});
+const p4BackupSnapOk = await api("/api/v1/admin/backups/snapshot", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({}),
+});
+const p4DryRunOk = await api("/api/v1/admin/backups/dry-run", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ snapshot_id: p4BackupSnapOk.json?.snapshot?.id }),
+});
+
+check(
+  "Phase 4 Gate 1: Analytics search terms (no PII/spaced phone/IP, path query stripped), CEO scorecard & revenue read/write admin-only, admin-only IP-redacted/secret-free backup export, snapshot & restore dry-run",
+  p4PageWithQuery.status === 200 &&
+  p4SearchGood.status === 200 &&
+  p4SearchPii.status === 200 &&
+  p4SearchSpacedPhone.status === 200 &&
+  !p4HasQueryInPath &&
+  !p4HasPhoneTerm &&
+  p4AnalyticsRes.status === 200 &&
+  Array.isArray(p4AnalyticsRes.json?.search_terms) &&
+  p4AnalyticsRes.json.search_terms.some((r: any) => r.term === "customs service") &&
+  !p4AnalyticsRes.json.search_terms.some((r: any) => String(r.term).includes("@")) &&
+  p4ScorecardEdBlk.status === 403 &&
+  p4RevReadEdBlk.status === 403 &&
+  p4RevEditorBlk.status === 403 &&
+  p4RevCreateOk.status === 201 &&
+  p4ScorecardRes.status === 200 &&
+  p4RevReadOk.status === 200 &&
+  Number(p4ScorecardRes.json?.revenue?.total_ngn || 0) >= 12500 &&
+  p4RevDelOk.status === 200 &&
+  p4BackupEdBlk.status === 403 &&
+  p4BackupExportEdBlk.status === 403 &&
+  p4BackupExportRes.status === 200 &&
+  Array.isArray(p4BackupExportRes.json?.redacted_columns) &&
+  p4BackupExportRes.json.redacted_columns.includes("audit_logs.ip_address") &&
+  !p4BackupExportText.includes("198.51.100.77") &&
+  !p4BackupExportText.includes("pbkdf2_sha256") &&
+  !(p4BackupExportRes.json?.tables && "auth_user" in p4BackupExportRes.json.tables) &&
+  !(p4BackupExportRes.json?.tables && "staff_mfa" in p4BackupExportRes.json.tables) &&
+  p4BackupSnapOk.status === 201 &&
+  p4DryRunOk.status === 200 &&
+  p4DryRunOk.json?.ok === true,
+  `qStrip=${!p4HasQueryInPath} noPhone=${!p4HasPhoneTerm} scEd=${p4ScorecardEdBlk.status} revReadEd=${p4RevReadEdBlk.status} revOk=${p4RevCreateOk.status} sc=${p4ScorecardRes.status} bExp=${p4BackupExportRes.status} ipRedacted=${!p4BackupExportText.includes("198.51.100.77")} dry=${p4DryRunOk.status}:${p4DryRunOk.json?.ok}`,
+);
+
 db.close();
 staticServer.close();
 try {

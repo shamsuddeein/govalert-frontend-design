@@ -18,6 +18,7 @@ import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 import { SITE_SELF_DESCRIPTION } from "../lib/siteCopy";
 import { jobSlug } from "../lib/jobSlug";
+import { trackSearchTerm } from "../lib/analytics";
 
 type SortKey = "deadline" | "recent" | "oldest" | "alpha";
 
@@ -178,6 +179,9 @@ function JobsPage() {
     if (trimmed === searchParams.q) return;
     const id = setTimeout(() => {
       setDebouncedSearch(trimmed);
+      if (trimmed.length >= 2) {
+        trackSearchTerm(trimmed, "job_search", searchParams.category || undefined);
+      }
       updateUrlParams({ q: trimmed, page: 1 });
     }, 300);
     return () => clearTimeout(id);

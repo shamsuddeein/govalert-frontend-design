@@ -33,6 +33,21 @@ import {
 import { sendJobEmail, sendContactEmail, sendPasswordResetEmail } from "./email";
 import { reconcileAdditiveSchemaColumns } from "./schema-migrations";
 import {
+  BACKUP_EXPORT_TABLES,
+  EXCLUDED_BACKUP_TABLES,
+  ScorecardBackupError,
+  buildRedactedBackupExport,
+  createRevenueEntry,
+  deleteRevenueEntry,
+  dryRunBackupRestore,
+  getAdminAnalyticsReport,
+  getCeoScorecard,
+  listBackupSnapshots,
+  listRevenueEntries,
+  recordBackupSnapshot,
+  recordFirstPartyAnalyticsEvent,
+} from "./analytics-scorecard-backups";
+import {
   ADMIN_ACCESS_COOKIE,
   ADMIN_ACCESS_TTL_SECONDS,
   ADMIN_REFRESH_COOKIE,
@@ -2386,12 +2401,57 @@ function ensureRuntimeTablesOnce(): Promise<void> {
             utm_campaign text,
             job_slug text,
             category text,
+            search_term text,
             created_at text NOT NULL DEFAULT CURRENT_TIMESTAMP
           )`,
           args: [],
         },
         {
           sql: "CREATE INDEX IF NOT EXISTS analytics_events_created_idx ON analytics_events(created_at, event)",
+          args: [],
+        },
+        {
+          sql: `CREATE TABLE IF NOT EXISTS ceo_revenue_entries (
+            id integer PRIMARY KEY AUTOINCREMENT,
+            period_date text NOT NULL,
+            source_label text NOT NULL,
+            amount_ngn real NOT NULL DEFAULT 0 CHECK (amount_ngn >= 0),
+            notes text NOT NULL DEFAULT '',
+            created_by text NOT NULL,
+            created_by_id integer,
+            created_at text NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at text NOT NULL DEFAULT CURRENT_TIMESTAMP
+          )`,
+          args: [],
+        },
+        {
+          sql: "CREATE INDEX IF NOT EXISTS idx_ceo_revenue_period ON ceo_revenue_entries(period_date DESC, id DESC)",
+          args: [],
+        },
+        {
+          sql: `CREATE TABLE IF NOT EXISTS backup_snapshots (
+            id integer PRIMARY KEY AUTOINCREMENT,
+            snapshot_key text NOT NULL UNIQUE,
+            trigger_mode text NOT NULL CHECK (trigger_mode IN ('manual', 'scheduled')),
+            status text NOT NULL DEFAULT 'recorded' CHECK (status IN ('recorded', 'verified', 'failed')),
+            format text NOT NULL DEFAULT 'json_redacted_v1',
+            table_count integer NOT NULL DEFAULT 0,
+            total_rows integer NOT NULL DEFAULT 0,
+            byte_size integer NOT NULL DEFAULT 0,
+            sha256 text NOT NULL,
+            row_counts_json text NOT NULL DEFAULT '{}',
+            excluded_tables_json text NOT NULL DEFAULT '[]',
+            redacted_columns_json text NOT NULL DEFAULT '[]',
+            last_dry_run_at text,
+            last_dry_run_ok integer,
+            last_dry_run_detail text,
+            created_by text NOT NULL DEFAULT 'System',
+            created_at text NOT NULL DEFAULT CURRENT_TIMESTAMP
+          )`,
+          args: [],
+        },
+        {
+          sql: "CREATE INDEX IF NOT EXISTS idx_backup_snapshots_created ON backup_snapshots(created_at DESC, id DESC)",
           args: [],
         },
         {
@@ -2686,35 +2746,234 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
   }
 
 
-  // First-party analytics collector (privacy safe, no raw IP or PII; schema initialized once at startup)
+  // First-party analytics collector (privacy safe, no raw IP or PII; schema reconciled once per cold start)
+  let phase4SchemaPromiseLocal: Promise<void> | null = null;
+  const ensurePhase4Schema = (): Promise<void> => {
+    if (!phase4SchemaPromiseLocal) {
+      phase4SchemaPromiseLocal = reconcileAdditiveSchemaColumns(client)
+        .then(() => undefined)
+        .catch(() => {
+          phase4SchemaPromiseLocal = null;
+        });
+    }
+    return phase4SchemaPromiseLocal;
+  };
+
   if (pathname === "/api/v1/analytics/collect" && method === "POST") {
-    const ua=request.headers.get("user-agent")||"";
-    if(/bot|crawler|spider|headless|lighthouse|pingdom|uptimerobot/i.test(ua)) return jsonResponse({ok:true,ignored:"bot"});
-    if(rateLimited(`analytics:${clientIp(request)}`,120,60000)) return jsonResponse({error:"Too many events"},429);
-    const body=await request.json().catch(()=>({}));
-    const allowed=["page_view","job_view","apply_click","signup_complete","alert_created","telegram_click","institution_search","institution_filter"];
-    const event=allowed.includes(body.event)?body.event:null;
-    const path=typeof body.path==="string"&&body.path.startsWith("/")?body.path.slice(0,200):null;
-    if(!event||!path||path.startsWith("/admin")||path==="/__analytics_test__") return jsonResponse({error:"Invalid event"},400);
-    const clean=(v:any,n=80)=>typeof v==="string"?v.replace(/[^a-zA-Z0-9._\- /]/g,"").slice(0,n):null;
-    const hash=(v:any)=>typeof v==="string"&&v.length>=8&&v.length<=100?crypto.createHash("sha256").update(v).digest("hex"):null;
-    let refHost=null; try{ if(body.referrer) refHost=new URL(String(body.referrer)).hostname.slice(0,100); }catch{}
-    const source=clean(body.utm_source)||refHost||"direct";
-    await client.execute({sql:`INSERT INTO analytics_events(event,path,session_hash,visitor_hash,source,referrer_host,utm_source,utm_medium,utm_campaign,job_slug,category) VALUES(?,?,?,?,?,?,?,?,?,?,?)`,args:[event,path,hash(body.session_id),hash(body.visitor_id),source,refHost,clean(body.utm_source),clean(body.utm_medium),clean(body.utm_campaign),clean(body.job_slug,160),clean(body.category)]});
-    if(Math.random()<0.01) { await client.execute(`DELETE FROM analytics_events WHERE created_at < datetime('now','-180 days')`).catch(()=>{}); await client.execute(`DELETE FROM auth_sessions WHERE expires_at < datetime('now','-30 days')`).catch(()=>{}); await client.execute("DELETE FROM rate_limits WHERE reset_at < (unixepoch() * 1000)").catch(()=>{}); }
-    return jsonResponse({ok:true});
+    const ua = request.headers.get("user-agent") || "";
+    if (/bot|crawler|spider|headless|lighthouse|pingdom|uptimerobot/i.test(ua)) {
+      return jsonResponse({ ok: true, ignored: "bot" });
+    }
+    if (rateLimited(`analytics:${clientIp(request)}`, 120, 60000)) {
+      return jsonResponse({ error: "Too many events" }, 429);
+    }
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    try {
+      await ensurePhase4Schema();
+      return jsonResponse(await recordFirstPartyAnalyticsEvent(client, body));
+    } catch (err: any) {
+      if (err instanceof ScorecardBackupError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
   }
   if (pathname === "/api/v1/admin/analytics" && method === "GET") {
-    const range=url.searchParams.get("range")==="24h"?1:url.searchParams.get("range")==="30d"?30:7;
-    const since=`-${range} days`;
-    const q=async(sql:string,args:any[]=[since])=>(await client.execute({sql,args}).catch(()=>({rows:[]}))).rows as any[];
-    const totals=(await q(`SELECT COUNT(DISTINCT visitor_hash) visitors,COUNT(DISTINCT session_hash) sessions,SUM(event='page_view') pageviews,SUM(event='job_view') job_views,SUM(event='apply_click') apply_clicks,SUM(event='signup_complete') signups,SUM(event='alert_created') alerts,SUM(event='telegram_click') telegram_clicks FROM analytics_events WHERE created_at>=datetime('now',?)`))[0]||{};
-    const daily=await q(`SELECT date(created_at) day,COUNT(DISTINCT visitor_hash) visitors,COUNT(DISTINCT session_hash) sessions,SUM(event='page_view') pageviews FROM analytics_events WHERE created_at>=datetime('now',?) GROUP BY day ORDER BY day`);
-    const sources=await q(`SELECT COALESCE(source,'direct') source,COUNT(DISTINCT session_hash) sessions,COUNT(*) events FROM analytics_events WHERE created_at>=datetime('now',?) GROUP BY source ORDER BY sessions DESC LIMIT 10`);
-    const pages=await q(`SELECT path,COUNT(*) views,COUNT(DISTINCT visitor_hash) visitors FROM analytics_events WHERE event='page_view' AND created_at>=datetime('now',?) GROUP BY path ORDER BY views DESC LIMIT 15`);
-    const jobs=await q(`SELECT job_slug, SUM(event='job_view') views,SUM(event='apply_click') apply_clicks FROM analytics_events WHERE job_slug IS NOT NULL AND created_at>=datetime('now',?) GROUP BY job_slug ORDER BY views DESC LIMIT 15`);
-    const returning=(await q(`SELECT COUNT(*) returning_visitors FROM (SELECT visitor_hash FROM analytics_events WHERE visitor_hash IS NOT NULL AND created_at>=datetime('now',?) GROUP BY visitor_hash HAVING COUNT(DISTINCT date(created_at))>1)`))[0]||{};
-    return jsonResponse({range_days:range,totals:{...totals,...returning},daily,sources,pages,jobs,ga4:{measurement_id:"G-CG5KWP5BHB",api_configured:Boolean(process.env.GA_PROPERTY_ID&&process.env.GA_SERVICE_ACCOUNT_JSON),realtime_url:"https://analytics.google.com/analytics/web/#/a421223262p570562438/realtime/overview"},retention_days:180});
+    try {
+      await ensurePhase4Schema();
+      const report = await getAdminAnalyticsReport(client, url.searchParams.get("range"));
+      return jsonResponse(report);
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  // CEO Scorecard & Manual Revenue Ledger (Phase 4 Gate 1 — revenue read/write admin-only)
+  if (pathname === "/api/v1/admin/scorecard" && method === "GET") {
+    try {
+      await ensurePhase4Schema();
+      const scorecard = await getCeoScorecard(client);
+      return jsonResponse(scorecard);
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+  if (pathname === "/api/v1/admin/scorecard/revenue" && method === "GET") {
+    try {
+      await ensurePhase4Schema();
+      const entries = await listRevenueEntries(client, 30);
+      return jsonResponse({ currency: "NGN", entries });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+  if (pathname === "/api/v1/admin/scorecard/revenue" && method === "POST") {
+    const staffAuth = currentStaffAuth;
+    if (!staffAuth) return jsonResponse({ detail: "Authentication required" }, 401);
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    try {
+      await ensurePhase4Schema();
+      const entry = await createRevenueEntry(client, {
+        periodDate: body.period_date,
+        sourceLabel: body.source_label,
+        amountNgn: body.amount_ngn,
+        notes: body.notes,
+        actor: staffAuth.username,
+        actorId: staffAuth.id,
+      });
+      await recordAdminAudit(
+        "CEO_REVENUE_ADDED",
+        `${entry.period_date} ${entry.source_label} NGN ${entry.amount_ngn}`,
+        staffAuth.username,
+        clientIp(request),
+        { entityType: "ceo_revenue_entry", entityId: String(entry.id), after: entry },
+      );
+      return jsonResponse({ ok: true, entry }, 201);
+    } catch (err: any) {
+      if (err instanceof ScorecardBackupError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+  if (/^\/api\/v1\/admin\/scorecard\/revenue\/\d+$/.test(pathname) && method === "DELETE") {
+    const staffAuth = currentStaffAuth;
+    if (!staffAuth) return jsonResponse({ detail: "Authentication required" }, 401);
+    const id = Number(pathname.split("/").pop());
+    try {
+      await ensurePhase4Schema();
+      const removed = await deleteRevenueEntry(client, id);
+      await recordAdminAudit(
+        "CEO_REVENUE_DELETED",
+        `id:${id} ${String(removed.source_label || "")} NGN ${String(removed.amount_ngn || 0)}`,
+        staffAuth.username,
+        clientIp(request),
+        { entityType: "ceo_revenue_entry", entityId: String(id), before: removed },
+      );
+      return jsonResponse({ ok: true, deleted_id: id });
+    } catch (err: any) {
+      if (err instanceof ScorecardBackupError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+
+  // Admin-Only Redacted DB Backups, Snapshots & Restore Dry-Run (Phase 4 Gate 1)
+  if (pathname === "/api/v1/admin/backups" && method === "GET") {
+    try {
+      await ensurePhase4Schema();
+      const snapshotsList = await listBackupSnapshots(client, 30);
+      return jsonResponse({
+        snapshots: snapshotsList,
+        export_tables: BACKUP_EXPORT_TABLES,
+        excluded_tables: EXCLUDED_BACKUP_TABLES,
+        format: "json_redacted_v1",
+      });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+  if (pathname === "/api/v1/admin/backups/export" && method === "GET") {
+    const staffAuth = currentStaffAuth;
+    if (!staffAuth) return jsonResponse({ detail: "Authentication required" }, 401);
+    try {
+      await ensurePhase4Schema();
+      const payload = await buildRedactedBackupExport(client);
+      const serialized = JSON.stringify(payload, null, 2);
+      const stamp = new Date().toISOString().slice(0, 10);
+      await recordAdminAudit(
+        "BACKUP_EXPORTED",
+        `tables=${payload.table_count} rows=${payload.total_rows} sha256=${payload.sha256.slice(0, 16)}`,
+        staffAuth.username,
+        clientIp(request),
+        {
+          entityType: "backup",
+          entityId: stamp,
+          after: {
+            table_count: payload.table_count,
+            total_rows: payload.total_rows,
+            sha256: payload.sha256,
+            excluded_tables: payload.excluded_tables,
+          },
+        },
+      );
+      return new Response(serialized, {
+        status: 200,
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          "Content-Disposition": `attachment; filename="recruitmentalert-backup-${stamp}.json"`,
+          "Cache-Control": "no-store, private",
+          "X-Backup-Sha256": payload.sha256,
+        },
+      });
+    } catch (err: any) {
+      if (err instanceof ScorecardBackupError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+  if (pathname === "/api/v1/admin/backups/snapshot" && method === "POST") {
+    const staffAuth = currentStaffAuth;
+    if (!staffAuth) return jsonResponse({ detail: "Authentication required" }, 401);
+    try {
+      await ensurePhase4Schema();
+      const snapshot = await recordBackupSnapshot(client, {
+        triggerMode: "manual",
+        actor: staffAuth.username,
+      });
+      await recordAdminAudit(
+        "BACKUP_SNAPSHOT_RECORDED",
+        `key=${snapshot.snapshot_key} rows=${snapshot.total_rows} sha256=${snapshot.sha256.slice(0, 16)}`,
+        staffAuth.username,
+        clientIp(request),
+        { entityType: "backup_snapshot", entityId: String(snapshot.id), after: snapshot },
+      );
+      return jsonResponse({ ok: true, snapshot }, 201);
+    } catch (err: any) {
+      if (err instanceof ScorecardBackupError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+  if (pathname === "/api/v1/admin/backups/dry-run" && method === "POST") {
+    const staffAuth = currentStaffAuth;
+    if (!staffAuth) return jsonResponse({ detail: "Authentication required" }, 401);
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const snapshotId =
+      body.snapshot_id !== undefined && body.snapshot_id !== null
+        ? Number(body.snapshot_id)
+        : null;
+    const backupPayload =
+      body.backup_payload && typeof body.backup_payload === "object"
+        ? (body.backup_payload as Record<string, unknown>)
+        : null;
+    try {
+      await ensurePhase4Schema();
+      const result = await dryRunBackupRestore(client, {
+        snapshotId: Number.isFinite(snapshotId) ? snapshotId : null,
+        backupPayload,
+      });
+      await recordAdminAudit(
+        "BACKUP_RESTORE_DRY_RUN",
+        `ok=${result.ok} tables=${result.restored_tables} rows=${result.restored_rows} sha256=${result.sha256.slice(0, 16)}`,
+        staffAuth.username,
+        clientIp(request),
+        {
+          entityType: "backup_dry_run",
+          entityId: snapshotId ? String(snapshotId) : result.sha256.slice(0, 16),
+          after: result,
+        },
+      );
+      return jsonResponse(result, result.ok ? 200 : 422);
+    } catch (err: any) {
+      if (err instanceof ScorecardBackupError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
   }
 
   // Institutions database (read-only paginated GETs; schema & seed initialized once at startup)
@@ -12078,7 +12337,9 @@ if (
         },
         200,
         {
-          "Cache-Control": isStaff ? "private, no-store" : "public, max-age=15",
+          "Cache-Control": isStaff
+            ? "private, no-store"
+            : "public, max-age=60, s-maxage=300, stale-while-revalidate=600",
         },
       );
     } catch (err: any) {
@@ -13178,6 +13439,21 @@ if (
         emailDigestEnabled,
       });
     },
+    backup_snapshot_record: async () => {
+      await reconcileAdditiveSchemaColumns(client).catch(() => {});
+      const snap = await recordBackupSnapshot(client, {
+        triggerMode: "scheduled",
+        actor: "ScheduledSnapshotWorker",
+      });
+      await recordAdminAudit(
+        "BACKUP_SNAPSHOT_SCHEDULED",
+        `key=${snap.snapshot_key} rows=${snap.total_rows} sha256=${snap.sha256.slice(0, 16)}`,
+        "ScheduledSnapshotWorker",
+        "127.0.0.1",
+        { entityType: "backup_snapshot", entityId: String(snap.id), after: snap },
+      );
+      return snap as unknown as Record<string, unknown>;
+    },
   });
 
   if (pathname === "/api/v1/internal/cron/tick" && method === "POST") {
@@ -13491,7 +13767,9 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
       response.status === 200 &&
       (pathname.startsWith("/api/v1/jobs") ||
         pathname.startsWith("/api/v1/agencies") ||
-        pathname.startsWith("/api/v1/blog") || pathname.startsWith("/api/v1/institutions"))
+        pathname.startsWith("/api/v1/blog") ||
+        pathname.startsWith("/api/v1/institutions") ||
+        pathname.startsWith("/api/v1/cms"))
     ) {
       headers.set("cache-control", "public, max-age=30, s-maxage=60, stale-while-revalidate=300");
     }

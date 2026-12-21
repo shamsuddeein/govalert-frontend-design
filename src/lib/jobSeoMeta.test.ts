@@ -129,3 +129,13 @@ describe("formatRequirementsQuickAnswer", () => {
     ).toMatch(/^Applications have closed.*\.$/);
   });
 });
+
+describe("WCAG AA homepage & deadline contrast helpers", () => {
+  it("uses accessible dark-amber and dark-red urgency classes instead of low-contrast amber-600/red-600", async () => {
+    const { urgencyClass } = await import("./formatDate");
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date());
+    const inTwoDays = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
+    expect(urgencyClass(today)).toContain("text-red-700");
+    expect(urgencyClass(inTwoDays)).toContain("text-[#92400e]");
+  });
+});

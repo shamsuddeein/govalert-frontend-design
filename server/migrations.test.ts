@@ -781,4 +781,37 @@ describe("database SQL migrations", () => {
       ]);
     }
   }, 20000);
+
+  it("applies 0017 Phase 4 migration cleanly and adds analytics_events.search_term idempotently on legacy tables", async () => {
+    const legacy = createClient({ url: ":memory:" });
+    await legacy.execute(`CREATE TABLE analytics_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      event TEXT NOT NULL,
+      path TEXT NOT NULL,
+      session_hash TEXT,
+      visitor_hash TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`);
+    await legacy.execute(
+      "INSERT INTO analytics_events (event, path, session_hash, visitor_hash) VALUES ('page_view', '/', 's1', 'v1')",
+    );
+
+    const first = await applySqlMigrations(legacy);
+    expect(first.filesApplied).toContain("0017_phase4_analytics_scorecard_backups.sql");
+    expect(first.reconciliation.addedColumns).toContain("analytics_events.search_term");
+    expect(first.reconciliation.ensuredIndexes).toEqual(
+      expect.arrayContaining([
+        "idx_analytics_events_search_term",
+        "idx_ceo_revenue_period",
+        "idx_backup_snapshots_created",
+      ]),
+    );
+
+    const existingRows = await legacy.execute("SELECT event, path FROM analytics_events");
+    expect(existingRows.rows.length).toBe(1);
+
+    const second = await applySqlMigrations(legacy);
+    expect(second.reconciliation.addedColumns).toEqual([]);
+    legacy.close();
+  });
 });

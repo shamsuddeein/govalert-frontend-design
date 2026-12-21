@@ -77,6 +77,7 @@ function AdminOperationsPage() {
     "job_auto_expire",
     "job_deadline_reminders",
     "notification_queue_drain",
+    "backup_snapshot_record",
   ]);
   const [statusFilter, setStatusFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");

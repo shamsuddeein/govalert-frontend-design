@@ -1,5 +1,5 @@
 import { track } from "@vercel/analytics";
-export type AnalyticsEvent = "page_view"| "apply_click"|"signup_complete"|"alert_created"|"telegram_click"|"institution_search"|"institution_filter"|"job_view";
+export type AnalyticsEvent = "page_view"| "apply_click"|"signup_complete"|"alert_created"|"telegram_click"|"institution_search"|"institution_filter"|"job_view"|"job_search";
 
 // Analytics must never run on admin/auth pages, and must never carry query
 // strings: reset/unsubscribe/Google tokens arrive in URLs, and a page_view
@@ -120,9 +120,59 @@ function safeUtm(value: string | null): string {
   return value && /^[A-Za-z0-9._-]{1,64}$/.test(value) ? value : "";
 }
 
-export function collectFirstParty(event: AnalyticsEvent, props: Record<string, unknown> = {}) {
+export function sanitizeClientSearchTerm(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim().replace(/\s+/g, " ");
+  if (trimmed.length < 2) return null;
+  if (
+    /@/.test(trimmed) ||
+    /https?:\/\//i.test(trimmed) ||
+    /(?:\+?\d[\s().-]*){7,}/.test(trimmed) ||
+    trimmed.replace(/[^0-9]/g, "").length >= 9 ||
+    /\beyJ[A-Za-z0-9_-]{8,}\b/.test(trimmed) ||
+    /\b[0-9a-f]{24,}\b/i.test(trimmed) ||
+    /[<>]/.test(trimmed)
+  ) {
+    return null;
+  }
+  const clean = trimmed
+    .replace(/[^a-zA-Z0-9 ._\-&/()+]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase()
+    .slice(0, 80);
+  return clean.length >= 2 ? clean : null;
+}
+
+const RECENT_SEARCH_TERMS = new Map<string, number>();
+
+export function trackSearchTerm(
+  rawQuery: string,
+  event: "job_search" | "institution_search" = "job_search",
+  category?: string,
+) {
+  if (typeof window === "undefined") return;
+  if (isAnalyticsBlockedPath(location.pathname)) return;
+  const cleanTerm = sanitizeClientSearchTerm(rawQuery);
+  if (!cleanTerm) return;
+  const dedupeKey = `${event}:${cleanTerm}`;
+  const now = Date.now();
+  if (now - (RECENT_SEARCH_TERMS.get(dedupeKey) || 0) < 30_000) return;
+  RECENT_SEARCH_TERMS.set(dedupeKey, now);
+  collectFirstParty(event, category ? { category } : {}, cleanTerm);
+}
+
+export function collectFirstParty(
+  event: AnalyticsEvent,
+  props: Record<string, unknown> = {},
+  safeSearchTerm?: string,
+) {
   if (typeof window==="undefined" || isAnalyticsBlockedPath(location.pathname)) return;
   const clean=sanitizeAnalyticsProps(props); const q=new URLSearchParams(location.search);
-  const payload={event,path:scrubAnalyticsPath(location.pathname),visitor_id:anonId(localStorage,"ra_visitor"),session_id:anonId(sessionStorage,"ra_session"),referrer:scrubAnalyticsUrl(document.referrer),utm_source:safeUtm(q.get("utm_source")),utm_medium:safeUtm(q.get("utm_medium")),utm_campaign:safeUtm(q.get("utm_campaign")),job_slug:clean.job_slug||"",category:clean.category||""};
+  const scrubbedSearch =
+    (event === "job_search" || event === "institution_search") && safeSearchTerm
+      ? sanitizeClientSearchTerm(safeSearchTerm) || undefined
+      : undefined;
+  const payload={event,path:scrubAnalyticsPath(location.pathname),visitor_id:anonId(localStorage,"ra_visitor"),session_id:anonId(sessionStorage,"ra_session"),referrer:scrubAnalyticsUrl(document.referrer),utm_source:safeUtm(q.get("utm_source")),utm_medium:safeUtm(q.get("utm_medium")),utm_campaign:safeUtm(q.get("utm_campaign")),job_slug:clean.job_slug||"",category:clean.category||"",...(scrubbedSearch?{search_term:scrubbedSearch}:{})};
   try { fetch("/api/v1/analytics/collect",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload),keepalive:true}).catch(()=>{}); } catch {}
 }
