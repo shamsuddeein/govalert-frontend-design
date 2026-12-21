@@ -1412,6 +1412,52 @@ export async function runCmsPagesBackfill(
   };
 }
 
+export const BACKFILL_V8_JAMB_MOCK_CLOSED_MARKER = "admin-system-v8-jamb-mock-closed-2026-12-21";
+
+// JAMB mock selection closed 20 Dec 2026. The status hub row in the
+// database wins over the code fallback, so refresh that one row from
+// the checked code entry, but only while it still carries the stale
+// 19 Dec 2026 check. A later Admin edit (newer checked_date) is
+// never overwritten.
+export async function runJambMockClosedBackfill(
+  dbClient: Pick<Client, "execute"> = client,
+): Promise<{ updated: number }> {
+  const hub = AGENCY_STATUS_UPDATE_ENTRIES.jamb;
+  if (!hub) return { updated: 0 };
+  const stamp = nowIso();
+  const res = await dbClient.execute({
+    sql: `UPDATE agency_status_hubs SET
+            checked_date = ?, checked_label = ?, headline = ?, summary = ?,
+            last_exercise = ?, official_portal_label = ?, official_portal_url = ?,
+            how_to_check = ?, warning = ?, next_step = ?, applications_open = ?,
+            fee_answer = ?, status_heading = ?, candidate_hub = ?,
+            candidate_alert_heading = ?, candidate_alert_text = ?,
+            portal_safety_text = ?, closing_safety_text = ?, seo_title = ?,
+            seo_description = ?, guide_links_json = ?, key_dates_json = ?,
+            fees_json = ?, official_links_json = ?, steps_json = ?,
+            cover_image = COALESCE(NULLIF(TRIM(cover_image), ''), ?),
+            cover_alt = COALESCE(NULLIF(TRIM(cover_alt), ''), ?),
+            faqs_json = ?, related_slugs_json = ?,
+            updated_by = 'migration:v8-jamb-mock-closed', updated_at = ?
+          WHERE LOWER(agency_slug) = 'jamb' AND checked_date = '2026-12-19'`,
+    args: [
+      hub.checkedDate, hub.checkedLabel, hub.headline, hub.summary,
+      hub.lastExercise, hub.officialPortalLabel, hub.officialPortalUrl,
+      hub.howToCheck, hub.warning, hub.nextStep, hub.applicationsOpen ? 1 : 0,
+      hub.feeAnswer ?? null, hub.statusHeading ?? null, hub.candidateHub ? 1 : 0,
+      hub.candidateAlertHeading ?? null, hub.candidateAlertText ?? null,
+      hub.portalSafetyText ?? null, hub.closingSafetyText ?? null,
+      hub.seoTitle ?? null, hub.seoDescription ?? null,
+      JSON.stringify(hub.guideLinks ?? []), JSON.stringify(hub.keyDates ?? []),
+      JSON.stringify(hub.fees ?? []), JSON.stringify(hub.officialLinks ?? []),
+      JSON.stringify(hub.steps ?? []), hub.coverImage ?? null,
+      hub.coverAlt ?? null, JSON.stringify(hub.faqs ?? []),
+      JSON.stringify(RELATED_AGENCY_STATUS_SLUGS.jamb ?? []), stamp,
+    ],
+  }).catch(() => ({ rowsAffected: 0 }));
+  return { updated: Number(res.rowsAffected || 0) };
+}
+
 export function ensureContentMigrated(_origin?: string): Promise<{ migrated: boolean; detail: string }> {
   if (!migrationPromise) {
     migrationPromise = (async () => {
@@ -1506,13 +1552,27 @@ export function ensureContentMigrated(_origin?: string): Promise<{ migrated: boo
         v6Ran = true;
       }
 
+      const v8Done = await client.execute({
+        sql: "SELECT name FROM content_migrations WHERE name = ? LIMIT 1",
+        args: [BACKFILL_V8_JAMB_MOCK_CLOSED_MARKER],
+      }).catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
+      let v8Ran = false;
+      if (v8Done.rows.length === 0) {
+        const v8Counts = await runJambMockClosedBackfill();
+        await client.execute({
+          sql: "INSERT INTO content_migrations (name, detail, applied_at) VALUES (?, ?, ?) ON CONFLICT(name) DO NOTHING",
+          args: [BACKFILL_V8_JAMB_MOCK_CLOSED_MARKER, JSON.stringify(v8Counts), nowIso()],
+        });
+        v8Ran = true;
+      }
+
       if (migrated || v2Ran || !(await mediaStorage.isReconciled())) {
         await mediaStorage.reconcileUsages();
       }
       if (migrated) {
         await redirectManager.ensureLegacySeeded("system:content-migration").catch(() => undefined);
       }
-      return { migrated: migrated || v2Ran || v3Ran || v4Ran || v5Ran || v6Ran, detail };
+      return { migrated: migrated || v2Ran || v3Ran || v4Ran || v5Ran || v6Ran || v8Ran, detail };
     })().catch((err) => {
       // Never let a migration failure take the site down; the legacy
       // code fallbacks keep serving, and the next request retries.
