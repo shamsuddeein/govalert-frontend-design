@@ -446,6 +446,85 @@ export async function evaluateAlertPublishChecklist(
 }
 
 /**
+ * Blog editorial publication checklist:
+ * - Blocks em dashes (\u2014) in visible fields (`title`, `excerpt`, `meta_description`, `content`, `category`).
+ * - Enforces `editorial.require_cover_for_publish` unless `super_admin` logs a cover exception >= 10 chars.
+ */
+export interface BlogPublishChecklist {
+  canPublish: boolean;
+  blockers: string[];
+  emDashFields: string[];
+  coverMissingWithExceptionAllowed: boolean;
+}
+
+export function evaluateBlogPublishChecklist(params: {
+  title?: unknown;
+  excerpt?: unknown;
+  metaDescription?: unknown;
+  content?: unknown;
+  category?: unknown;
+  coverImageUrl?: unknown;
+  requireCoverForPublish: boolean;
+  actorRole?: AdminRole;
+  coverExceptionRequested?: boolean;
+  exceptionReason?: string;
+}): BlogPublishChecklist {
+  const emDashFields = detectEmDashFields({
+    title: params.title,
+    excerpt: params.excerpt,
+    meta_description: params.metaDescription,
+    content: params.content,
+    category: params.category,
+  });
+  const hasCover = Boolean(String(params.coverImageUrl || "").trim());
+  const reasonText = String(params.exceptionReason || "").trim();
+  const coverExceptionValid =
+    params.coverExceptionRequested === true &&
+    params.actorRole === "super_admin" &&
+    reasonText.length >= 10;
+
+  const blockers: string[] = [];
+  if (emDashFields.length > 0) {
+    blockers.push(`Remove em dashes (\u2014) from: ${emDashFields.join(", ")}.`);
+  }
+  if (params.requireCoverForPublish && !hasCover && !coverExceptionValid) {
+    blockers.push(
+      "Blog cover image is required before publication (only Super Admin can log a cover exception with reason >= 10 chars).",
+    );
+  }
+  return {
+    canPublish: blockers.length === 0,
+    blockers,
+    emDashFields,
+    coverMissingWithExceptionAllowed:
+      params.requireCoverForPublish && !hasCover && params.actorRole === "super_admin",
+  };
+}
+
+/**
+ * Redacts signed `preview_token` query parameters or JSON fields before server logging
+ * so expiring draft preview links are never persisted to stdout/error/audit logs.
+ */
+export function redactPreviewToken(input: unknown): string {
+  const raw =
+    input instanceof Error
+      ? input.stack || input.message
+      : typeof input === "string"
+        ? input
+        : (() => {
+            try {
+              return JSON.stringify(input);
+            } catch {
+              return String(input);
+            }
+          })();
+  return String(raw || "")
+    .replace(/([?&]preview_token=)[^&\s"'`]+/gi, "$1[REDACTED]")
+    .replace(/(%3Fpreview_token%3D|%26preview_token%3D)[^%\s"'`&]+/gi, "$1[REDACTED]")
+    .replace(/("preview_token"\s*:\s*")[^"]+(")/gi, "$1[REDACTED]$2");
+}
+
+/**
  * D1 Independent Reviewer Gate:
  * - Always forbids self-approval when `requireIndependentReviewer` is enabled.
  * - Always forbids non-admin authors (`editor` / `content_manager`) from approving their own submissions.

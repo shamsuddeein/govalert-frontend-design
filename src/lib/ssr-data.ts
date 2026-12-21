@@ -12,6 +12,18 @@ import { cleanVisibleValue } from "./cleanCopy";
 // before first render: no extra network hop, no duplicated query logic,
 // and the exact same response shape the client fetch receives.
 
+export function redactPreviewTokenFromLog(input: unknown): string {
+  const text =
+    input instanceof Error
+      ? input.stack || input.message
+      : typeof input === "string"
+        ? input
+        : String(input ?? "");
+  return text
+    .replace(/([?&]preview_token=)[^&\s"'`]+/gi, "$1[REDACTED]")
+    .replace(/(%3Fpreview_token%3D|%26preview_token%3D)[^%\s"'`&]+/gi, "$1[REDACTED]");
+}
+
 async function callApi(path: string): Promise<Record<string, any> | null> {
   try {
     const { handleApiRequest } = await import("../../server/api");
@@ -22,7 +34,7 @@ async function callApi(path: string): Promise<Record<string, any> | null> {
     const data = (await response.json()) as Record<string, any>;
     return data && typeof data === "object" ? cleanVisibleValue(data) : null;
   } catch (error) {
-    console.warn(`SSR data load failed for ${path}:`, error);
+    console.warn(`SSR data load failed for ${redactPreviewTokenFromLog(path)}:`, redactPreviewTokenFromLog(error));
     return null;
   }
 }

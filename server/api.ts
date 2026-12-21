@@ -193,8 +193,10 @@ import {
   checkIndependentReviewerGate,
   computeTrustScoreBreakdown,
   evaluateAlertPublishChecklist,
+  evaluateBlogPublishChecklist,
   issuePreviewToken,
   listPreviewTokens,
+  redactPreviewToken,
   revokePreviewToken,
   verifyPreviewToken,
   type WorkflowStatus,
@@ -406,7 +408,7 @@ async function recordAdminAudit(
 
     await db.insert(auditLogs).values({
       action,
-      details,
+      details: redactPreviewToken(details),
       actor,
       ipAddress: ip,
       entityType,
@@ -427,7 +429,7 @@ function isMediaInactiveTriggerError(err: unknown): boolean {
 }
 // Never leak internal error detail to clients; log server-side only.
 function serverError(err: unknown): Response {
-  console.error("API error:", err);
+  console.error("API error:", redactPreviewToken(err));
   return jsonResponse({ error: "Something went wrong. Please try again." }, 500);
 }
 // closing_date is an ISO calendar date or null — never prose. FPE's
@@ -3933,23 +3935,56 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       const actor = currentStaffAuth?.username || "admin";
       const actorId = currentStaffAuth?.id ?? null;
       const ip = clientIp(request);
-      const workflowStatus: WorkflowStatus = isPublished
+      const rawWorkflowStatus = String(body.workflow_status || "").trim();
+      const publishingBlogOnCreate =
+        Boolean(isPublished) || rawWorkflowStatus === "published" || rawWorkflowStatus === "approved";
+      const workflowStatus: WorkflowStatus = publishingBlogOnCreate
         ? "published"
-        : String(body.workflow_status || "").trim() === "in_review"
+        : rawWorkflowStatus === "in_review"
           ? "in_review"
           : "draft";
-      if (isPublished && currentStaffAuth && (await getRequireIndependentReviewer())) {
-        const reviewerGate = checkIndependentReviewerGate({
-          entityType: "blog_post",
-          createdById: actorId,
-          actingUserId: actorId,
-          actingRole: currentStaffAuth.role,
-          requireIndependentReviewer: true,
+      const [requireCoverBlog, requireIndependentBlog] = await Promise.all([
+        isCoverRequiredForPublish(),
+        getRequireIndependentReviewer(),
+      ]);
+      const blogCoverExceptionReq = body.cover_exception === true;
+      const blogExceptionReason = String(body.exception_reason || "").trim();
+      if (blogCoverExceptionReq && currentStaffAuth?.role !== "super_admin") {
+        return jsonResponse({ error: "Only Super Admin can log a cover-image exception.", code: "SUPER_ADMIN_REQUIRED" }, 403);
+      }
+      if (blogCoverExceptionReq && blogExceptionReason.length < 10) {
+        return jsonResponse({ error: "Cover exception requires a documented reason (at least 10 characters)." }, 400);
+      }
+      if (publishingBlogOnCreate) {
+        if (currentStaffAuth) {
+          const reviewerGate = checkIndependentReviewerGate({
+            entityType: "blog_post",
+            createdById: actorId,
+            actingUserId: actorId,
+            actingRole: currentStaffAuth.role,
+            requireIndependentReviewer: requireIndependentBlog,
+          });
+          if (!reviewerGate.allowed) {
+            await recordAdminAudit("ADMIN_ACCESS_DENIED", `POST /api/v1/admin/blog self_publish_blocked role:${currentStaffAuth.role}`, actor, ip);
+            return jsonResponse({ error: reviewerGate.reason, code: reviewerGate.code }, 403);
+          }
+        }
+        const blogChecklist = evaluateBlogPublishChecklist({
+          title,
+          excerpt,
+          metaDescription,
+          content,
+          category,
+          coverImageUrl: parsedCover ? "pending-upload" : coverImageUrl,
+          requireCoverForPublish: requireCoverBlog,
+          actorRole: currentStaffAuth?.role,
+          coverExceptionRequested: blogCoverExceptionReq,
+          exceptionReason: blogExceptionReason,
         });
-        if (!reviewerGate.allowed) {
+        if (!blogChecklist.canPublish) {
           return jsonResponse(
-            { error: reviewerGate.reason, code: reviewerGate.code },
-            403,
+            { error: blogChecklist.blockers[0] || "Cannot publish blog post: editorial gates failed.", checklist: blogChecklist },
+            400,
           );
         }
       }
@@ -4024,6 +4059,9 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
 
       if (uploadedCoverKey) {
         await recordAdminAudit("MEDIA_UPLOADED", `kind:blog-cover key:${uploadedCoverKey} entity:blog:${created.id}`, actor, ip);
+      }
+      if (publishingBlogOnCreate && blogCoverExceptionReq && created.id) {
+        await recordAdminAudit("SUPER_ADMIN_COVER_EXCEPTION", `blog:${created.id} reason:${blogExceptionReason}`, actor, ip);
       }
       if (created.id) {
         const createdSnap = snapshotBlogRecord(created);
@@ -4117,25 +4155,42 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         (updateData.isPublished === true && !existingPost.isPublished) ||
         (updateData.workflowStatus === "published" && existingPost.workflowStatus !== "published") ||
         (updateData.workflowStatus === "approved" && existingPost.workflowStatus !== "approved");
+      const nextIsPublishedBlog =
+        updateData.isPublished !== undefined
+          ? Boolean(updateData.isPublished)
+          : updateData.workflowStatus === "published" || updateData.workflowStatus === "approved"
+            ? true
+            : Boolean(existingPost.isPublished);
+      const [requireCoverBlog, requireIndependentBlog] = await Promise.all([
+        isCoverRequiredForPublish(),
+        getRequireIndependentReviewer(),
+      ]);
+      const blogCoverExceptionReq = body.cover_exception === true;
+      const blogExceptionReason = String(body.exception_reason || "").trim();
+      if (blogCoverExceptionReq && currentStaffAuth?.role !== "super_admin") {
+        return jsonResponse({ error: "Only Super Admin can log a cover-image exception.", code: "SUPER_ADMIN_REQUIRED" }, 403);
+      }
+      if (blogCoverExceptionReq && blogExceptionReason.length < 10) {
+        return jsonResponse({ error: "Cover exception requires a documented reason (at least 10 characters)." }, 400);
+      }
+
       if (publishingBlogNow && currentStaffAuth) {
-        const requireIndependent = await getRequireIndependentReviewer();
-        if (existingPost.workflowStatus === "in_review" || requireIndependent) {
-          const blogGate = checkIndependentReviewerGate({
-            entityType: "blog_post",
-            createdById: existingPost.createdById ?? null,
-            actingUserId: actorId,
-            actingRole: currentStaffAuth.role,
-            requireIndependentReviewer: requireIndependent || existingPost.workflowStatus === "in_review",
-          });
-          if (!blogGate.allowed) {
-            await recordAdminAudit(
-              "ADMIN_ACCESS_DENIED",
-              `PATCH /api/v1/admin/blog/${id} self_approve_blocked role:${currentStaffAuth.role}`,
-              actor,
-              ip,
-            );
-            return jsonResponse({ error: blogGate.reason, code: blogGate.code }, 403);
-          }
+        const effectiveCreatedById = existingPost.createdById ?? (currentStaffAuth.role === "editor" || currentStaffAuth.role === "content_manager" ? actorId : null);
+        const blogGate = checkIndependentReviewerGate({
+          entityType: "blog_post",
+          createdById: effectiveCreatedById,
+          actingUserId: actorId,
+          actingRole: currentStaffAuth.role,
+          requireIndependentReviewer: requireIndependentBlog || existingPost.workflowStatus === "in_review",
+        });
+        if (!blogGate.allowed) {
+          await recordAdminAudit(
+            "ADMIN_ACCESS_DENIED",
+            `PATCH /api/v1/admin/blog/${id} self_approve_blocked role:${currentStaffAuth.role}`,
+            actor,
+            ip,
+          );
+          return jsonResponse({ error: blogGate.reason, code: blogGate.code }, 403);
         }
         updateData.reviewedById = actorId;
         updateData.reviewedBy = actor;
@@ -4148,6 +4203,32 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         }
       } else if (updateData.isPublished === false && updateData.workflowStatus === undefined) {
         updateData.workflowStatus = "draft";
+      }
+
+      if (nextIsPublishedBlog) {
+        const nextBlogCover = body.cover_data_url
+          ? "pending-upload"
+          : updateData.coverImageUrl !== undefined
+            ? updateData.coverImageUrl
+            : existingPost.coverImageUrl;
+        const blogChecklist = evaluateBlogPublishChecklist({
+          title: updateData.title !== undefined ? updateData.title : existingPost.title,
+          excerpt: updateData.excerpt !== undefined ? updateData.excerpt : existingPost.excerpt,
+          metaDescription: updateData.metaDescription !== undefined ? updateData.metaDescription : existingPost.metaDescription,
+          content: updateData.content !== undefined ? updateData.content : (existingPost.content || existingPost.body),
+          category: updateData.category !== undefined ? updateData.category : existingPost.category,
+          coverImageUrl: nextBlogCover,
+          requireCoverForPublish: requireCoverBlog,
+          actorRole: currentStaffAuth?.role,
+          coverExceptionRequested: blogCoverExceptionReq,
+          exceptionReason: blogExceptionReason,
+        });
+        if (!blogChecklist.canPublish) {
+          return jsonResponse(
+            { error: blogChecklist.blockers[0] || "Cannot publish blog post: editorial gates failed.", checklist: blogChecklist },
+            400,
+          );
+        }
       }
       const canDeleteMedia = Boolean(currentStaffAuth && hasAdminPermission(currentStaffAuth.role, "media:delete"));
       const oldCoverRef = parseMediaUrl(existingPost.coverImageUrl);
@@ -4295,6 +4376,9 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           actor,
           ip,
         );
+      }
+      if (nextIsPublishedBlog && blogCoverExceptionReq) {
+        await recordAdminAudit("SUPER_ADMIN_COVER_EXCEPTION", `blog:${id} reason:${blogExceptionReason}`, actor, ip);
       }
 
       if (updateData.coverImageUrl !== undefined) {

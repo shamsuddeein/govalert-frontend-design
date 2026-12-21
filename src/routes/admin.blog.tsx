@@ -606,6 +606,11 @@ function AdminBlogManagementComponent() {
                   className="w-full p-2.5 bg-background border border-border rounded-[6px] text-xs font-mono text-foreground focus:outline-none focus:border-primary"
                   required
                 />
+                {[formTitle, formExcerpt, formMetaDescription, formContent, formCategory].some((v) => v.includes("\u2014")) ? (
+                  <p className="text-[11px] text-destructive font-medium">
+                    Remove em dashes (—) before publishing. Editorial rules forbid em dashes in public articles.
+                  </p>
+                ) : null}
               </div>
 
               <ImageUpload

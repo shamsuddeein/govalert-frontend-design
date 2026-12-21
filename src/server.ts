@@ -5,6 +5,18 @@ import { renderErrorPage } from "./lib/error-page";
 import { BLOG_SLUG_REDIRECTS, PATH_REDIRECTS } from "./lib/permanent-redirects";
 import { applySecurityHeaders } from "./lib/securityHeaders";
 
+function redactPreviewTokenInLog(input: unknown): string {
+  const text =
+    input instanceof Error
+      ? input.stack || input.message
+      : typeof input === "string"
+        ? input
+        : String(input ?? "");
+  return text
+    .replace(/([?&]preview_token=)[^&\s"'`]+/gi, "$1[REDACTED]")
+    .replace(/(%3Fpreview_token%3D|%26preview_token%3D)[^%\s"'`&]+/gi, "$1[REDACTED]");
+}
+
 // Resolve a retired URL to its permanent target, or null. Only the
 // duplicate blog slugs live here; agency case variants are handled in
 // the agency route loader, which needs the agency record to know the
@@ -74,7 +86,7 @@ async function normalizeCatastrophicSsrResponse(response: Response): Promise<Res
   const body = await response.clone().text();
   if (!isH3SwallowedErrorBody(body)) return response;
 
-  console.error(consumeLastCapturedError() ?? new Error(`h3 swallowed SSR error: ${body}`));
+  console.error(redactPreviewTokenInLog(consumeLastCapturedError() ?? new Error(`h3 swallowed SSR error: ${body}`)));
   return new Response(renderErrorPage(), {
     status: 500,
     headers: { "content-type": "text/html; charset=utf-8" },
@@ -135,7 +147,7 @@ export default {
           }),
         );
       } catch (apiError: unknown) {
-        console.error("API Error in handleApiRequest:", apiError);
+        console.error("API Error in handleApiRequest:", redactPreviewTokenInLog(apiError));
         return secure(
           new Response(
             // Never leak internal error detail/stack to clients.
@@ -154,7 +166,7 @@ export default {
         const { handleSitemapRequest } = await import("../server/sitemap");
         return secure(await handleSitemapRequest());
       } catch (sitemapError) {
-        console.error("Sitemap generation failed:", sitemapError);
+        console.error("Sitemap generation failed:", redactPreviewTokenInLog(sitemapError));
         return secure(
           new Response("Sitemap temporarily unavailable", {
             status: 500,
@@ -169,7 +181,7 @@ export default {
       const response = await handler.fetch(request, env, ctx);
       return secure(await normalizeCatastrophicSsrResponse(response));
     } catch (error: unknown) {
-      console.error("Critical SSR Error:", error);
+      console.error("Critical SSR Error:", redactPreviewTokenInLog(error));
       return secure(
         new Response(renderErrorPage(), {
           status: 500,

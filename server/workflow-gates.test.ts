@@ -6,12 +6,15 @@ import {
   computeTrustScoreBreakdown,
   detectEmDashFields,
   evaluateAlertPublishChecklist,
+  evaluateBlogPublishChecklist,
   hasLeadingSourceSection,
   issuePreviewToken,
   listPreviewTokens,
+  redactPreviewToken,
   revokePreviewToken,
   verifyPreviewToken,
 } from "./workflow-gates";
+import { redactPreviewTokenFromLog } from "../src/lib/ssr-data";
 
 describe("Phase 3 Gate 1: Verification Evidence, Reviewer Separation & Signed Previews", () => {
   it("computes deterministic trust-score breakdown and verified eligibility", () => {
@@ -254,5 +257,49 @@ describe("Phase 3 Gate 1: Verification Evidence, Reviewer Separation & Signed Pr
     expect(afterThird.workflow_status).toBe("in_review");
 
     db.close();
+  });
+
+  it("enforces blog em-dash + cover gates and redacts preview_token from logs", () => {
+    const emFail = evaluateBlogPublishChecklist({
+      title: "NNPC Alert \u2014 Update",
+      excerpt: "Clean summary",
+      content: "Body copy \u2014 more text",
+      requireCoverForPublish: true,
+      actorRole: "administrator",
+      coverExceptionRequested: true,
+      exceptionReason: "Administrator trying exception",
+    });
+    expect(emFail.canPublish).toBe(false);
+    expect(emFail.emDashFields).toEqual(["title", "content"]);
+    expect(emFail.coverMissingWithExceptionAllowed).toBe(false);
+    expect(emFail.blockers.some((b) => /cover image/i.test(b))).toBe(true);
+
+    const superOverrideOk = evaluateBlogPublishChecklist({
+      title: "Clean Article Title",
+      excerpt: "Clean summary",
+      content: "Clean Markdown body content.",
+      requireCoverForPublish: true,
+      actorRole: "super_admin",
+      coverExceptionRequested: true,
+      exceptionReason: "Emergency editorial note before artwork is uploaded.",
+    });
+    expect(superOverrideOk.canPublish).toBe(true);
+
+    const rawSecret = "eyJ2IjoxfQ.abcdef123456_sig";
+    const redactedServer = redactPreviewToken(
+      new Error(`SSR failed on /api/v1/jobs/0039-GA?preview_token=${rawSecret}&foo=bar`),
+    );
+    expect(redactedServer).toContain("preview_token=[REDACTED]");
+    expect(redactedServer).not.toContain(rawSecret);
+
+    const redactedEncoded = redactPreviewTokenFromLog(
+      `/jobs/0039-GA%3Fpreview_token%3D${rawSecret}`,
+    );
+    expect(redactedEncoded).toContain("[REDACTED]");
+    expect(redactedEncoded).not.toContain(rawSecret);
+
+    const redactedJson = redactPreviewToken({ preview_token: rawSecret, id: 12 });
+    expect(redactedJson).toContain('"preview_token":"[REDACTED]"');
+    expect(redactedJson).not.toContain(rawSecret);
   });
 });
