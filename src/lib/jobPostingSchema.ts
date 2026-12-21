@@ -64,34 +64,31 @@ export function normalizeDatePosted(value: string | null | undefined): string | 
 export interface JobAddress {
   "@type": "PostalAddress";
   addressCountry: "NG";
-  addressRegion: string;
-  addressLocality: string;
+  addressRegion?: string;
+  addressLocality?: string;
 }
 
-// Region + locality are always present (Search Console warned about
-// both missing). "Federal"/"Nationwide" are scopes, not regions, so
-// the region falls back to the country the advert is actually in —
-// never to an invented state. Locality is the first segment of the
-// advert's own location text.
+// Only advert-stated place names are emitted. A country, state or
+// descriptive scope ("Nigeria", "Kaduna State", "Public schools
+// across Ogun State") is not a city locality, and inventing a capital
+// would be false. Omit locality/region rather than mislabel them.
 export function jobPostalAddress(
   locationState: string | null | undefined,
   location: string | null | undefined,
 ): JobAddress {
   const state = String(locationState || "").trim();
-  const region = state && !/^(federal|nationwide|nigeria)$/i.test(state) ? state : "Nigeria";
-
-  let locality = String(location || "")
-    .split(",")[0]
-    .replace(/\s*\([^)]*\)\s*$/, "")
-    .trim();
-  if (!locality || locality.length > 80 || /^nigeria\b/i.test(locality)) {
-    locality = region;
-  }
+  const region = state && !/^(federal|nationwide|nigeria)$/i.test(state) ? state : undefined;
+  let locality = String(location || "").split(",")[0].replace(/\s*\([^)]*\)\s*$/, "").trim();
+  if (
+    !locality || locality.length > 40 || locality.split(/\s+/).length > 3 ||
+    /^(nigeria|federal|nationwide)\b/i.test(locality) ||
+    /\b(state|across|public schools|schools|various|multiple locations?)\b/i.test(locality)
+  ) locality = "";
   return {
     "@type": "PostalAddress",
     addressCountry: "NG",
-    addressRegion: region,
-    addressLocality: locality,
+    ...(region ? { addressRegion: region } : {}),
+    ...(locality ? { addressLocality: locality } : {}),
   };
 }
 

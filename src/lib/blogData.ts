@@ -1402,7 +1402,7 @@ As long as the required sections need, complete and clear beats short and missin
 
 ### Sources
 
-- Federal University of Health Sciences, Otukpo (FUHSO) recruitment advert (example official CV format), see our [FUHSO job page](/jobs/0037-GA) for the official link.
+- Federal University of Health Sciences, Otukpo (FUHSO) recruitment advert (example official CV format), see our [FUHSO job page](/jobs/fuhso-otukpo-recruitment-2026-0037-ga) for the official link.
 - Official adverts linked from each job on RecruitmentAlert.
 
 Last checked: 15 December 2026.`

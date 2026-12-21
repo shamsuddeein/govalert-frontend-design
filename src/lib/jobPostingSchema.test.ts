@@ -43,22 +43,21 @@ describe("jobPostalAddress", () => {
     });
   });
 
-  it("falls back to Nigeria for nationwide scope, never an invented state", () => {
+  it("omits country/state/descriptive scopes instead of mislabelling locality", () => {
     expect(
       jobPostalAddress("Nationwide", "Nigeria (geographical mobility within and outside Nigeria)"),
-    ).toEqual({
-      "@type": "PostalAddress",
-      addressCountry: "NG",
-      addressRegion: "Nigeria",
-      addressLocality: "Nigeria",
+    ).toEqual({ "@type": "PostalAddress", addressCountry: "NG" });
+    expect(jobPostalAddress("Kaduna", "Kaduna State")).toEqual({
+      "@type": "PostalAddress", addressCountry: "NG", addressRegion: "Kaduna",
+    });
+    expect(jobPostalAddress("Ogun", "Public schools across Ogun State")).toEqual({
+      "@type": "PostalAddress", addressCountry: "NG", addressRegion: "Ogun",
     });
     expect(isNationwideScope("Federal")).toBe(true);
     expect(isNationwideScope("Lagos")).toBe(false);
   });
 
-  it("always carries region and locality", () => {
-    const address = jobPostalAddress(null, null);
-    expect(address.addressRegion).toBe("Nigeria");
-    expect(address.addressLocality).toBe("Nigeria");
+  it("never invents region or locality when advert states none", () => {
+    expect(jobPostalAddress(null, null)).toEqual({ "@type": "PostalAddress", addressCountry: "NG" });
   });
 });

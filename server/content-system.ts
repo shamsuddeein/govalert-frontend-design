@@ -1492,6 +1492,16 @@ export async function runPageAuditFixesBackfill(
   return { subeb: subeb.updated, cmsSeo };
 }
 
+export const BACKFILL_V10_GSC_LINK_MARKER = "admin-system-v10-gsc-link-2026-12-21";
+export async function runGscLinkFixBackfill(dbClient: Pick<Client, "execute"> = client) {
+  const res = await dbClient.execute({
+    sql: `UPDATE blog_posts SET content = REPLACE(content, '(/jobs/0037-GA)', '(/jobs/fuhso-otukpo-recruitment-2026-0037-ga)'), body = REPLACE(body, '(/jobs/0037-GA)', '(/jobs/fuhso-otukpo-recruitment-2026-0037-ga)'), updated_at = ?
+          WHERE content LIKE '%(/jobs/0037-GA)%'`,
+    args: [nowIso()],
+  }).catch(() => ({ rowsAffected: 0 }));
+  return { blogLinks: Number(res.rowsAffected || 0) };
+}
+
 export function ensureContentMigrated(_origin?: string): Promise<{ migrated: boolean; detail: string }> {
   if (!migrationPromise) {
     migrationPromise = (async () => {
@@ -1614,13 +1624,27 @@ export function ensureContentMigrated(_origin?: string): Promise<{ migrated: boo
         v9Ran = true;
       }
 
+      const v10Done = await client.execute({
+        sql: "SELECT name FROM content_migrations WHERE name = ? LIMIT 1",
+        args: [BACKFILL_V10_GSC_LINK_MARKER],
+      }).catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
+      let v10Ran = false;
+      if (v10Done.rows.length === 0) {
+        const v10Counts = await runGscLinkFixBackfill();
+        await client.execute({
+          sql: "INSERT INTO content_migrations (name, detail, applied_at) VALUES (?, ?, ?) ON CONFLICT(name) DO NOTHING",
+          args: [BACKFILL_V10_GSC_LINK_MARKER, JSON.stringify(v10Counts), nowIso()],
+        });
+        v10Ran = true;
+      }
+
       if (migrated || v2Ran || !(await mediaStorage.isReconciled())) {
         await mediaStorage.reconcileUsages();
       }
       if (migrated) {
         await redirectManager.ensureLegacySeeded("system:content-migration").catch(() => undefined);
       }
-      return { migrated: migrated || v2Ran || v3Ran || v4Ran || v5Ran || v6Ran || v8Ran || v9Ran, detail };
+      return { migrated: migrated || v2Ran || v3Ran || v4Ran || v5Ran || v6Ran || v8Ran || v9Ran || v10Ran, detail };
     })().catch((err) => {
       // Never let a migration failure take the site down; the legacy
       // code fallbacks keep serving, and the next request retries.

@@ -1,19 +1,23 @@
 User-agent: *
+Allow: /api/v1/media/
 Allow: /
 Disallow: /api/
 
 # ChatGPT search discovery (OpenAI)
 User-agent: OAI-SearchBot
+Allow: /api/v1/media/
 Allow: /
 Disallow: /api/
 
 # User-initiated ChatGPT browsing
 User-agent: ChatGPT-User
+Allow: /api/v1/media/
 Allow: /
 Disallow: /api/
 
 # Bing / Copilot discovery
 User-agent: Bingbot
+Allow: /api/v1/media/
 Allow: /
 Disallow: /api/
 
