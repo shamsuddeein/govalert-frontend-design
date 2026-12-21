@@ -16,17 +16,23 @@ import {
   Radio,
   PlusCircle,
   History,
+  Link2,
+  ClipboardCheck,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
   adminApi,
+  getAdminUser,
   AdminAlert,
   AdminAlertStats,
+  type AdminPublishChecklist,
+  type AdminReviewerGateResult,
 } from "../lib/adminApi";
 import { safeExternalUrl } from "../lib/api";
 import { parseDateValue } from "../lib/formatDate";
 import { cn } from "../lib/utils";
 import { AccessibleModal } from "../components/AccessibleModal";
+import { ConfirmDialog } from "../components/admin/ConfirmDialog";
 import {
   AdminTableScrollContainer,
   STICKY_ACTIONS_TD_CLASS,
@@ -34,6 +40,7 @@ import {
 } from "../components/admin/AdminTableWrapper";
 import { ImageUpload } from "../components/admin/ImageUpload";
 import { ContentHistoryModal } from "../components/admin/ContentHistoryModal";
+import { SharePreviewModal } from "../components/admin/SharePreviewModal";
 
 export const Route = createFileRoute("/admin/alerts")({
   component: AdminAlertsComponent,
@@ -65,6 +72,7 @@ function AdminAlertsComponent() {
   const [editingAlert, setEditingAlert] = useState<AdminAlert | null>(null);
   const [deletingAlert, setDeletingAlert] = useState<AdminAlert | null>(null);
   const [historyAlert, setHistoryAlert] = useState<AdminAlert | null>(null);
+  const [previewAlert, setPreviewAlert] = useState<AdminAlert | null>(null);
   const [showBroadcastModal, setShowBroadcastModal] = useState<boolean>(false);
 
   // Load stats & queue alerts
@@ -233,6 +241,7 @@ function AdminAlertsComponent() {
                 onEdit={(a) => setEditingAlert(a)}
                 onDelete={(a) => setDeletingAlert(a)}
                 onHistory={(a) => setHistoryAlert(a)}
+                onPreview={(a) => setPreviewAlert(a)}
               />
             ))}
           </div>
@@ -245,6 +254,7 @@ function AdminAlertsComponent() {
           onEdit={(a) => setEditingAlert(a)}
           onDelete={(a) => setDeletingAlert(a)}
           onHistory={(a) => setHistoryAlert(a)}
+          onPreview={(a) => setPreviewAlert(a)}
         />
       )}
 
@@ -281,6 +291,16 @@ function AdminAlertsComponent() {
           onRestored={() => void handleRefresh()}
         />
       )}
+
+      {previewAlert && (
+        <SharePreviewModal
+          isOpen={Boolean(previewAlert)}
+          entityType="alert"
+          entityId={previewAlert.id}
+          entityLabel={previewAlert.title}
+          onClose={() => setPreviewAlert(null)}
+        />
+      )}
     </div>
   );
 }
@@ -293,12 +313,14 @@ function PendingAlertCard({
   onEdit,
   onDelete,
   onHistory,
+  onPreview,
 }: {
   alert: AdminAlert;
   onActionSuccess: (action: "approve" | "reject" | "hold", id: number) => void;
   onEdit: (alert: AdminAlert) => void;
   onDelete: (alert: AdminAlert) => void;
   onHistory: (alert: AdminAlert) => void;
+  onPreview: (alert: AdminAlert) => void;
 }) {
   const [notes, setNotes] = useState(alert.admin_notes || "");
   const [showMoreExcerpt, setShowMoreExcerpt] = useState(false);
@@ -374,8 +396,13 @@ function PendingAlertCard({
             <span className="font-mono text-xs font-bold text-[#0e311d] dark:text-[#d3ab56] bg-[#0e311d]/10 border border-[#0e311d]/20 px-2 py-0.5 rounded-[4px]">
               {alert.agency_acronym || alert.agency?.acronym || "GOV"}
             </span>
+            {alert.workflow_status ? (
+              <span className="font-mono text-[11px] uppercase font-semibold px-2 py-0.5 rounded-[4px] bg-muted text-foreground border border-border">
+                {alert.workflow_status.replace("_", " ")}
+              </span>
+            ) : null}
             <span className="text-xs text-muted-foreground font-sans">
-              Detected {timeAgo(alert.created_at)}
+              Detected {timeAgo(alert.created_at)}{alert.created_by ? ` · By ${alert.created_by}` : ""}
             </span>
           </div>
 
@@ -501,6 +528,14 @@ function PendingAlertCard({
               <span>History</span>
             </button>
             <button
+              type="button"
+              onClick={() => onPreview(alert)}
+              className="px-3 py-1.5 border border-border text-foreground hover:bg-muted text-xs font-sans font-semibold rounded-[6px] transition-all flex items-center gap-1.5 cursor-pointer"
+            >
+              <Link2 className="h-3.5 w-3.5 text-primary" />
+              <span>Preview Link</span>
+            </button>
+            <button
               onClick={() => onDelete(alert)}
               className="px-3 py-1.5 border border-destructive/30 text-destructive hover:bg-destructive/10 text-xs font-sans font-semibold rounded-[6px] transition-all flex items-center gap-1.5 cursor-pointer"
             >
@@ -568,12 +603,14 @@ function CompactAlertsTable({
   onEdit,
   onDelete,
   onHistory,
+  onPreview,
 }: {
   alerts: AdminAlert[];
   status: TabStatus;
   onEdit: (alert: AdminAlert) => void;
   onDelete: (alert: AdminAlert) => void;
   onHistory: (alert: AdminAlert) => void;
+  onPreview: (alert: AdminAlert) => void;
 }) {
   const [expandedId, setExpandedId] = useState<number | null>(null);
 
@@ -631,6 +668,15 @@ function CompactAlertsTable({
                         className="p-1.5 text-muted-foreground hover:text-[#0e311d] dark:hover:text-[#d3ab56] rounded bg-background border border-border cursor-pointer transition-colors"
                       >
                         <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onPreview(alert)}
+                        title="Signed Expiring Preview Link"
+                        aria-label={`Share preview link for alert ${alert.id}`}
+                        className="p-1.5 text-muted-foreground hover:text-primary rounded bg-background border border-border cursor-pointer transition-colors"
+                      >
+                        <Link2 className="h-3.5 w-3.5" />
                       </button>
                       <button
                         type="button"
@@ -713,6 +759,8 @@ function EditAlertModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const currentUser = getAdminUser();
+  const isSuperAdmin = currentUser?.role === "super_admin";
   const [formData, setFormData] = useState({
     title: alert.title || "",
     positions: alert.positions || "",
@@ -726,6 +774,8 @@ function EditAlertModal({
     event_type: alert.event_type || "RECRUITMENT_OPEN",
     trust_score: alert.trust_score ?? 70,
     admin_notes: alert.admin_notes || "",
+    evidence_notes: alert.evidence_notes || "",
+    evidence_snapshot: alert.evidence_snapshot || "",
     intro: alert.intro || "",
     positions_summary: alert.positions_summary || "",
     apply_url: alert.apply_url || "",
@@ -735,21 +785,108 @@ function EditAlertModal({
   const [coverDataUrl, setCoverDataUrl] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [submittingReview, setSubmittingReview] = useState(false);
+  const [checklist, setChecklist] = useState<AdminPublishChecklist | null>(null);
+  const [reviewerGate, setReviewerGate] = useState<AdminReviewerGateResult | null>(null);
+  const [loadingChecklist, setLoadingChecklist] = useState(false);
+  const [confirmPublishOpen, setConfirmPublishOpen] = useState(false);
+  const [coverExceptionChecked, setCoverExceptionChecked] = useState(false);
+  const [exceptionReason, setExceptionReason] = useState(alert.exception_reason || "");
+
+  const loadChecklist = async () => {
+    setLoadingChecklist(true);
+    try {
+      const res = await adminApi.getAlertChecklist(alert.id);
+      setChecklist(res.checklist);
+      setReviewerGate(res.reviewer_gate);
+    } catch {
+      // Non-fatal in edit modal
+    } finally {
+      setLoadingChecklist(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadChecklist();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [alert.id]);
+
+  const handleSubmitForReview = async () => {
+    setSubmittingReview(true);
+    try {
+      await adminApi.updateAlert(alert.id, { ...formData, cover_data_url: coverDataUrl || undefined });
+      await adminApi.submitAlertForReview(alert.id, {
+        evidence_notes: formData.evidence_notes,
+        evidence_snapshot: formData.evidence_snapshot,
+      });
+      toast.success(`Alert #${alert.id} submitted for review.`);
+      onSaved();
+      await loadChecklist();
+    } catch (err: unknown) {
+      const msg =
+        err && typeof err === "object" && "message" in err
+          ? String((err as { message: unknown }).message)
+          : "Failed to submit for review.";
+      toast.error(msg);
+    } finally {
+      setSubmittingReview(false);
+    }
+  };
+
+  const handleDryRunPublish = async () => {
+    setPublishing(true);
+    try {
+      await adminApi.updateAlert(alert.id, { ...formData, cover_data_url: coverDataUrl || undefined });
+      const res = await adminApi.publishAlert(alert.id, {
+        broadcast: true,
+        dry_run: true,
+        cover_exception: coverExceptionChecked,
+        exception_reason: coverExceptionChecked ? exceptionReason : undefined,
+      });
+      if (res.checklist) setChecklist(res.checklist);
+      if (res.reviewer_gate) setReviewerGate(res.reviewer_gate);
+      toast.success(
+        res.would_publish
+          ? "Dry-run check PASSED. Ready for confirmation."
+          : "Dry-run finished with publish blockers — review checklist.",
+      );
+    } catch (err: unknown) {
+      const msg =
+        err && typeof err === "object" && "message" in err
+          ? String((err as { message: unknown }).message)
+          : "Dry-run check failed.";
+      toast.error(msg);
+    } finally {
+      setPublishing(false);
+    }
+  };
 
   const handlePublish = async () => {
     setPublishing(true);
     try {
-      await adminApi.updateAlert(alert.id, { ...formData, cover_data_url: coverDataUrl || undefined });
-      const res = await adminApi.publishAlert(alert.id, { broadcast: true });
+      await adminApi.updateAlert(alert.id, {
+        ...formData,
+        cover_data_url: coverDataUrl || undefined,
+      });
+      const res = await adminApi.publishAlert(alert.id, {
+        broadcast: true,
+        cover_exception: coverExceptionChecked,
+        exception_reason: coverExceptionChecked ? exceptionReason : undefined,
+      });
       toast.success(
         res.telegram.sent
           ? `Published live. Telegram broadcast sent. ${res.url}`
           : `Published live. Telegram: ${res.telegram.detail}`,
       );
+      setConfirmPublishOpen(false);
       onSaved();
       onClose();
-    } catch (err: any) {
-      toast.error(err?.message || "Failed to publish alert.");
+    } catch (err: unknown) {
+      const msg =
+        err && typeof err === "object" && "message" in err
+          ? String((err as { message: unknown }).message)
+          : "Failed to publish alert.";
+      toast.error(msg);
     } finally {
       setPublishing(false);
     }
@@ -995,7 +1132,7 @@ function EditAlertModal({
           <div className="space-y-1">
             <label className="font-semibold text-muted-foreground block">Admin Audit Notes</label>
             <textarea
-              rows={3}
+              rows={2}
               value={formData.admin_notes}
               onChange={(e) => setFormData({ ...formData, admin_notes: e.target.value })}
               className="w-full bg-background border border-border rounded-[6px] p-2.5 text-foreground font-sans text-xs focus:outline-none focus:border-[#0e311d] font-mono"
@@ -1003,19 +1140,140 @@ function EditAlertModal({
             />
           </div>
 
-          <div className="flex items-center justify-end gap-3 pt-3 border-t border-border">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label className="font-semibold text-muted-foreground block">Verification Evidence Notes</label>
+              <textarea
+                rows={2}
+                value={formData.evidence_notes}
+                onChange={(e) => setFormData({ ...formData, evidence_notes: e.target.value })}
+                className="w-full bg-background border border-border rounded-[6px] p-2.5 text-foreground font-sans text-xs focus:outline-none focus:border-[#0e311d]"
+                placeholder="Official gazette reference, portal link check..."
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="font-semibold text-muted-foreground block">Source Evidence Snapshot / Reference</label>
+              <textarea
+                rows={2}
+                value={formData.evidence_snapshot}
+                onChange={(e) => setFormData({ ...formData, evidence_snapshot: e.target.value })}
+                className="w-full bg-background border border-border rounded-[6px] p-2.5 text-foreground font-mono text-[11px] focus:outline-none focus:border-[#0e311d]"
+                placeholder="Verbatim notice quote or archive snapshot..."
+              />
+            </div>
+          </div>
+
+          {/* Trust Score Breakdown & Publication Checklist */}
+          <div className="rounded-[8px] border border-border bg-muted/20 p-3 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-bold text-foreground flex items-center gap-1.5">
+                <ClipboardCheck className="size-4 text-primary" />
+                Trust Breakdown &amp; Publication Checklist
+              </span>
+              {loadingChecklist ? (
+                <span className="text-[11px] text-muted-foreground flex items-center gap-1">
+                  <Loader2 className="size-3 animate-spin" /> Checking…
+                </span>
+              ) : checklist ? (
+                <span
+                  className={cn(
+                    "px-2 py-0.5 rounded-full text-[10px] font-bold border",
+                    checklist.canPublish
+                      ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20"
+                      : "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20",
+                  )}
+                >
+                  {checklist.canPublish ? "Ready to Publish" : `${checklist.blockers.length} Blocker(s)`}
+                </span>
+              ) : null}
+            </div>
+
+            {reviewerGate && !reviewerGate.allowed ? (
+              <div className="rounded bg-destructive/10 border border-destructive/30 px-2.5 py-2 text-[11px] text-destructive">
+                {reviewerGate.reason}
+              </div>
+            ) : null}
+
+            {checklist ? (
+              <div className="space-y-2">
+                <div className="text-[11px] text-muted-foreground">
+                  Trust Breakdown: <strong className="text-foreground">{checklist.trustBreakdown.computedScore}/100</strong> computed vs{" "}
+                  <strong className="text-foreground">{checklist.trustBreakdown.storedScore}/100</strong> stored (Verified badge floor: {checklist.trustBreakdown.verifiedThreshold}).
+                </div>
+                <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1 text-[11px]">
+                  {checklist.items.map((item) => (
+                    <li
+                      key={item.key}
+                      title={item.detail}
+                      className={cn(
+                        "flex items-start gap-1.5 px-2 py-1 rounded border",
+                        item.passed
+                          ? "bg-emerald-500/5 border-emerald-500/20 text-foreground"
+                          : item.severity === "blocker"
+                            ? "bg-destructive/5 border-destructive/20 text-destructive"
+                            : "bg-amber-500/5 border-amber-500/20 text-amber-800 dark:text-amber-300",
+                      )}
+                    >
+                      <span>{item.passed ? "✓" : item.severity === "blocker" ? "✕" : "!"}</span>
+                      <span className="truncate">{item.label}</span>
+                    </li>
+                  ))}
+                </ul>
+                {isSuperAdmin && checklist.coverMissingWithExceptionAllowed && (
+                  <div className="rounded border border-amber-500/30 bg-amber-500/5 p-2.5 space-y-2">
+                    <label className="flex items-center gap-2 font-semibold text-foreground cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={coverExceptionChecked}
+                        onChange={(e) => setCoverExceptionChecked(e.target.checked)}
+                        className="rounded accent-[#0a5c38]"
+                      />
+                      <span>Log Super Admin Cover Exception (requires reason &ge; 10 chars)</span>
+                    </label>
+                    {coverExceptionChecked && (
+                      <input
+                        type="text"
+                        value={exceptionReason}
+                        onChange={(e) => setExceptionReason(e.target.value)}
+                        placeholder="Why a cover image exception is permitted for this emergency notice..."
+                        className="w-full bg-background border border-border rounded px-2.5 py-1.5 text-xs text-foreground"
+                      />
+                    )}
+                  </div>
+                )}
+              </div>
+            ) : null}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-border">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 border border-border rounded-[6px] hover:bg-muted text-muted-foreground text-xs font-semibold cursor-pointer"
+              className="px-3.5 py-2 border border-border rounded-[6px] hover:bg-muted text-muted-foreground text-xs font-semibold cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="button"
-              onClick={handlePublish}
+              onClick={() => void handleSubmitForReview()}
+              disabled={submittingReview || saving || publishing}
+              className="px-3.5 py-2 border border-border rounded-[6px] hover:bg-muted text-foreground text-xs font-semibold cursor-pointer disabled:opacity-50"
+            >
+              {submittingReview ? "Submitting…" : "Submit for Review"}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleDryRunPublish()}
               disabled={publishing || saving}
-              className="px-5 py-2 bg-[#0a5c38] hover:opacity-90 text-white dark:bg-[#3fb68e] dark:text-[#0c1015] font-semibold rounded-[6px] text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="px-3.5 py-2 border border-border rounded-[6px] hover:bg-muted text-foreground text-xs font-semibold cursor-pointer disabled:opacity-50"
+            >
+              Dry Run
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmPublishOpen(true)}
+              disabled={publishing || saving || Boolean(reviewerGate && !reviewerGate.allowed)}
+              className="px-4 py-2 bg-[#0a5c38] hover:opacity-90 text-white dark:bg-[#3fb68e] dark:text-[#0c1015] font-semibold rounded-[6px] text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               {publishing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
               Publish + Telegram
@@ -1023,12 +1281,27 @@ function EditAlertModal({
             <button
               type="submit"
               disabled={saving}
-              className="px-5 py-2 bg-[#0e311d] hover:bg-[#0e311d]/90 text-white dark:bg-[#d3ab56] dark:hover:bg-[#d3ab56]/90 dark:text-[#0c1015] font-semibold rounded-[6px] text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="px-4 py-2 bg-[#0e311d] hover:bg-[#0e311d]/90 text-white dark:bg-[#d3ab56] dark:hover:bg-[#d3ab56]/90 dark:text-[#0c1015] font-semibold rounded-[6px] text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save Changes"}
             </button>
           </div>
         </form>
+        {confirmPublishOpen && (
+          <ConfirmDialog
+            title={`Publish Alert #${alert.id} Live?`}
+            variant="primary"
+            confirmLabel="Confirm Publish + Telegram"
+            subtitle="Saves edits, verifies publication gates, notifies matching subscribers, and sends @RecruitmentAlertch broadcast"
+            description={
+              checklist && !checklist.canPublish
+                ? `Warning: ${checklist.blockers.length} publish blocker(s) currently reported (${checklist.blockers[0]}). Saving changes before confirming may be required.`
+                : "All required publication gates passed. Proceed to publish live and broadcast to @RecruitmentAlertch?"
+            }
+            onConfirm={handlePublish}
+            onClose={() => setConfirmPublishOpen(false)}
+          />
+        )}
     </AccessibleModal>
   );
 }

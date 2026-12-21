@@ -146,10 +146,14 @@ function AdminJobsCreate() {
   const [applyUrl, setApplyUrl] = useState<string>("");
   const [locationState, setLocationState] = useState<string>("");
   const [location, setLocation] = useState<string>("");
+  const [evidenceNotes, setEvidenceNotes] = useState<string>("");
+  const [submitForReview, setSubmitForReview] = useState<boolean>(false);
   const [coverDataUrl, setCoverDataUrl] = useState<string | null>(null);
   const composedDescription = composeJobDescription({
     intro, positions, whoCanApply, howToApply, whatToSubmit, deadlineNote, important,
   });
+  const hasEmDashInCopy = [title, intro, composedDescription, positions, positionsSummary, requirements, deadline]
+    .some((v) => v.includes("\u2014"));
 
   // Load Agencies
   useEffect(() => {
@@ -268,6 +272,8 @@ function AdminJobsCreate() {
         content_excerpt: contentExcerpt.trim() || intro.trim(),
         trust_score: trustScore,
         status: status,
+        workflow_status: status === "PENDING" && submitForReview ? "in_review" : undefined,
+        evidence_notes: evidenceNotes.trim() || undefined,
         notify_subscribers: notifySubscribers && status === "APPROVED",
       });
 
@@ -722,6 +728,35 @@ function AdminJobsCreate() {
               </div>
             </div>
 
+            {/* Submission & Trust Controls */}
+            {status === "PENDING" && (
+              <div className="space-y-2 rounded-[8px] border border-border bg-muted/20 p-3">
+                <label className="flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={submitForReview}
+                    onChange={(e) => setSubmitForReview(e.target.checked)}
+                    className="rounded accent-[#0a5c38]"
+                  />
+                  <span>Mark as <strong>In Review</strong> immediately for independent approval</span>
+                </label>
+              </div>
+            )}
+
+            <div className="space-y-1">
+              <label htmlFor="job-evidence-notes" className="text-xs font-semibold text-foreground block">
+                Verification Evidence Notes (Internal Audit)
+              </label>
+              <textarea
+                id="job-evidence-notes"
+                rows={2}
+                value={evidenceNotes}
+                onChange={(e) => setEvidenceNotes(e.target.value)}
+                placeholder="Official gazette page, press release ref, portal check notes..."
+                className="w-full p-2.5 bg-background border border-border rounded-[6px] text-xs text-foreground focus:outline-none focus:border-primary"
+              />
+            </div>
+
             {/* Subscriber Notification Checkbox */}
             {status === "APPROVED" && (
               <div className="pt-2 border-t border-border">
@@ -757,6 +792,7 @@ function AdminJobsCreate() {
                 ["Agency selected", Boolean(isCustomAgency ? customAgencyName.trim() : selectedAgencyId)],
                 ["Official logo (not initials)", Boolean(!isCustomAgency && selectedAgency && !agencyLogoIsInitialsFallback(selectedAgency.acronym, selectedAgency.logo_url))],
                 ["Headline", Boolean(title.trim())],
+                ["No em dashes (—) in visible copy", !hasEmDashInCopy],
                 ["Exact official announcement URL (not homepage)", Boolean(sourceUrl.trim())],
                 ["Advert published date", Boolean(advertDate)],
                 ["Real closing date / deadline", Boolean(closingDate || deadline.trim())],

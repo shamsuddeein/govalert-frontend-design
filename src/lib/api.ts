@@ -533,9 +533,13 @@ export const api = {
     };
   },
 
-  getJob: async (ref: string): Promise<ApiJob | null> => {
+  getJob: async (ref: string, opts?: { preview?: boolean; previewToken?: string }): Promise<ApiJob | null> => {
     try {
-      const res = await request<any>(`/jobs/${ref}/`);
+      const qs = new URLSearchParams();
+      if (opts?.previewToken) qs.set("preview_token", opts.previewToken);
+      else if (opts?.preview) qs.set("preview", "1");
+      const query = qs.toString() ? `?${qs.toString()}` : "";
+      const res = await request<any>(`/jobs/${ref}/${query}`);
       if (res) {
         const sanitized = validateAndSanitizeJob(res);
         if (sanitized) return sanitized;
@@ -543,6 +547,7 @@ export const api = {
     } catch (e) {
       console.warn(`Direct fetch for job ref ${ref} failed, checking list fallback...`, e);
     }
+    if (opts?.preview || opts?.previewToken) return null;
     // Fallback: search active jobs list if direct detail fetch fails
     try {
       const listRes = await api.getJobs({ page_size: 100 });
@@ -578,8 +583,8 @@ export const api = {
     });
   },
 
-  getJobDetail: async (ref: string): Promise<ApiJob | null> => {
-    return api.getJob(ref);
+  getJobDetail: async (ref: string, opts?: { preview?: boolean; previewToken?: string }): Promise<ApiJob | null> => {
+    return api.getJob(ref, opts);
   },
 
   getJobVerification: async (ref: string): Promise<ApiJobVerification | null> => {
@@ -640,8 +645,11 @@ export const api = {
     return { results: cleanVisibleValue(res.results), count: res.count || res.results.length };
   },
 
-  getBlogPostDetail: async (slug: string, opts?: { preview?: boolean }): Promise<any | null> => {
-    const query = opts?.preview ? "?preview=1" : "";
+  getBlogPostDetail: async (slug: string, opts?: { preview?: boolean; previewToken?: string }): Promise<any | null> => {
+    const qs = new URLSearchParams();
+    if (opts?.previewToken) qs.set("preview_token", opts.previewToken);
+    else if (opts?.preview) qs.set("preview", "1");
+    const query = qs.toString() ? `?${qs.toString()}` : "";
     const post = await request<any>(`/blog/${slug}/${query}`);
     return post ? cleanVisibleValue(post) : post;
   },

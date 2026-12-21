@@ -28,11 +28,15 @@ async function callApi(path: string): Promise<Record<string, any> | null> {
 }
 
 export const fetchJobDetailForSsr = createServerFn({ method: "GET" })
-  .validator((data: { ref: string }) => ({ ref: String(data?.ref ?? "") }))
+  .validator((data: { ref: string; previewToken?: string }) => ({
+    ref: String(data?.ref ?? ""),
+    previewToken: data?.previewToken ? String(data.previewToken) : "",
+  }))
   .handler(async ({ data }) => {
     const ref = data.ref;
     if (!ref) return null;
-    return callApi(`/api/v1/jobs/${encodeURIComponent(ref)}`);
+    const qs = data.previewToken ? `?preview_token=${encodeURIComponent(data.previewToken)}` : "";
+    return callApi(`/api/v1/jobs/${encodeURIComponent(ref)}${qs}`);
   });
 
 export const fetchJobVerificationForSsr = createServerFn({ method: "GET" })
@@ -44,11 +48,15 @@ export const fetchJobVerificationForSsr = createServerFn({ method: "GET" })
   });
 
 export const fetchBlogPostForSsr = createServerFn({ method: "GET" })
-  .validator((data: { slug: string }) => ({ slug: String(data?.slug ?? "") }))
+  .validator((data: { slug: string; previewToken?: string }) => ({
+    slug: String(data?.slug ?? ""),
+    previewToken: data?.previewToken ? String(data.previewToken) : "",
+  }))
   .handler(async ({ data }) => {
     const slug = data.slug;
     if (!slug) return null;
-    return callApi(`/api/v1/blog/${encodeURIComponent(slug)}`);
+    const qs = data.previewToken ? `?preview_token=${encodeURIComponent(data.previewToken)}` : "";
+    return callApi(`/api/v1/blog/${encodeURIComponent(slug)}${qs}`);
   });
 
 export const fetchAgencyDetailForSsr = createServerFn({ method: "GET" })

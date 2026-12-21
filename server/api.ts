@@ -189,6 +189,16 @@ import {
   verifyCronAuthorization,
   type JobHandlerMap,
 } from "./background-jobs";
+import {
+  checkIndependentReviewerGate,
+  computeTrustScoreBreakdown,
+  evaluateAlertPublishChecklist,
+  issuePreviewToken,
+  listPreviewTokens,
+  revokePreviewToken,
+  verifyPreviewToken,
+  type WorkflowStatus,
+} from "./workflow-gates";
 
 const settingsFlagsStore = new SettingsFlagsStore(client);
 
@@ -206,6 +216,15 @@ async function getVerifiedTrustThreshold(): Promise<number> {
 async function isCoverRequiredForPublish(): Promise<boolean> {
   try {
     const rec = await settingsFlagsStore.getSetting("editorial.require_cover_for_publish");
+    return rec.value === true;
+  } catch {
+    return false;
+  }
+}
+
+async function getRequireIndependentReviewer(): Promise<boolean> {
+  try {
+    const rec = await settingsFlagsStore.getSetting("editorial.require_independent_reviewer");
     return rec.value === true;
   } catch {
     return false;
@@ -3597,8 +3616,49 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         .limit(1);
 
       // Pending/held/rejected/superseded listings are never public,
-      // not even by direct ID link.
-      if (!row || row.status !== "APPROVED") return jsonResponse({ detail: "Job not found" }, 404);
+      // unless a valid staff preview (?preview=1) or signed preview token (?preview_token=...) is presented.
+      const previewRequested = url.searchParams.get("preview") === "1";
+      const previewTokenRaw = String(url.searchParams.get("preview_token") || "").trim();
+      const previewHeaders: Record<string, string> = {
+        "Cache-Control": "no-store, private",
+        "X-Robots-Tag": "noindex, nofollow",
+        Vary: "Cookie",
+      };
+      let isDraftPreview = false;
+      let previewMode: "staff_session" | "signed_token" | null = null;
+      if (!row) {
+        return jsonResponse(
+          { detail: "Job not found" },
+          404,
+          previewRequested || previewTokenRaw ? previewHeaders : undefined,
+        );
+      }
+      if (row.status !== "APPROVED") {
+        if (previewTokenRaw) {
+          const tokenCheck = await verifyPreviewToken(client, previewTokenRaw, "alert", id);
+          if (!tokenCheck.valid) {
+            return jsonResponse({ detail: "Job not found" }, 404, previewHeaders);
+          }
+          isDraftPreview = true;
+          previewMode = "signed_token";
+        } else if (previewRequested) {
+          const staffAuth = await getAuthUser(request, "admin");
+          if (!staffAuth || !staffAuth.isStaff) {
+            return jsonResponse({ detail: "Job not found" }, 404, previewHeaders);
+          }
+          const role = await getEffectiveRoleForStaff(staffAuth.id, staffAuth.isSuperuser);
+          if (!hasAdminPermission(role, "alerts:read")) {
+            return jsonResponse({ detail: "Job not found" }, 404, previewHeaders);
+          }
+          isDraftPreview = true;
+          previewMode = "staff_session";
+        } else {
+          return jsonResponse({ detail: "Job not found" }, 404);
+        }
+      } else if (previewTokenRaw || previewRequested) {
+        // Explicit preview parameters on an already-published job still emit no-store/noindex.
+        previewMode = previewTokenRaw ? "signed_token" : "staff_session";
+      }
 
       if (isVerification) {
         // Evidence only: every field below is a real stored value; unknown
@@ -3618,7 +3678,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           published_at: row.createdAt || null,
           original_published_date: row.originalPublishedDate || null,
           last_checked_at: row.lastCheckedAt || null,
-        });
+        }, 200, previewMode ? previewHeaders : undefined);
       }
 
       // Standard Job Detail
@@ -3653,7 +3713,8 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         registration_paused: isRegistrationPaused(row.description),
         official_url: row.sourceUrl,
         requirements: row.requirements ? row.requirements.split("\n").map((s) => s.trim()).filter(Boolean) : [],
-      });
+        ...(previewMode ? { _draft_preview: isDraftPreview, _preview_mode: previewMode } : {}),
+      }, 200, previewMode ? previewHeaders : undefined);
     } catch (err: any) {
       return serverError(err);
     }
@@ -3702,9 +3763,27 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
   if (pathname.startsWith("/api/v1/blog/") && method === "GET") {
     const slug = pathname.replace("/api/v1/blog/", "").split("/")[0];
     const previewRequested = url.searchParams.get("preview") === "1";
+    const previewTokenRaw = String(url.searchParams.get("preview_token") || "").trim();
+    const previewHeaders = {
+      "Cache-Control": "no-store, private",
+      "X-Robots-Tag": "noindex, nofollow",
+      Vary: "Cookie",
+    };
     try {
+      if (previewTokenRaw) {
+        const [post] = await db.select().from(blogPosts).where(eq(blogPosts.slug, slug)).limit(1);
+        if (!post) return jsonResponse({ detail: "Blog post not found" }, 404, previewHeaders);
+        const tokenCheck = await verifyPreviewToken(client, previewTokenRaw, "blog_post", post.id);
+        if (!tokenCheck.valid) {
+          return jsonResponse({ detail: "Blog post not found" }, 404, previewHeaders);
+        }
+        return jsonResponse(
+          { ...post, _draft_preview: !post.isPublished, _preview_mode: "signed_token" },
+          200,
+          previewHeaders,
+        );
+      }
       if (previewRequested) {
-        const previewHeaders = { "Cache-Control": "no-store, private", Vary: "Cookie" };
         const staffAuth = await getAuthUser(request, "admin");
         if (!staffAuth || !staffAuth.isStaff) {
           return jsonResponse({ detail: "Blog post not found" }, 404, previewHeaders);
@@ -3715,7 +3794,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         }
         const [post] = await db.select().from(blogPosts).where(eq(blogPosts.slug, slug)).limit(1);
         if (!post) return jsonResponse({ detail: "Blog post not found" }, 404, previewHeaders);
-        return jsonResponse({ ...post, _draft_preview: !post.isPublished }, 200, previewHeaders);
+        return jsonResponse({ ...post, _draft_preview: !post.isPublished, _preview_mode: "staff_session" }, 200, previewHeaders);
       }
       const [post] = await db.select().from(blogPosts).where(and(eq(blogPosts.slug, slug), eq(blogPosts.isPublished, true))).limit(1);
       if (!post) return jsonResponse({ detail: "Blog post not found" }, 404);
@@ -3745,6 +3824,10 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         published_date: p.publishedDate || p.createdAt || new Date().toISOString(),
         cover_image: p.coverImageUrl || null,
         is_published: p.isPublished ?? true,
+        workflow_status: p.workflowStatus || (p.isPublished ? "published" : "draft"),
+        created_by: p.createdBy || null,
+        reviewed_by: p.reviewedBy || null,
+        reviewed_at: p.reviewedAt || null,
         created_at: p.createdAt || new Date().toISOString(),
         updated_at: p.updatedAt || p.createdAt || new Date().toISOString(),
       }));
@@ -3848,7 +3931,28 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         parsedCover = parsed;
       }
       const actor = currentStaffAuth?.username || "admin";
+      const actorId = currentStaffAuth?.id ?? null;
       const ip = clientIp(request);
+      const workflowStatus: WorkflowStatus = isPublished
+        ? "published"
+        : String(body.workflow_status || "").trim() === "in_review"
+          ? "in_review"
+          : "draft";
+      if (isPublished && currentStaffAuth && (await getRequireIndependentReviewer())) {
+        const reviewerGate = checkIndependentReviewerGate({
+          entityType: "blog_post",
+          createdById: actorId,
+          actingUserId: actorId,
+          actingRole: currentStaffAuth.role,
+          requireIndependentReviewer: true,
+        });
+        if (!reviewerGate.allowed) {
+          return jsonResponse(
+            { error: reviewerGate.reason, code: reviewerGate.code },
+            403,
+          );
+        }
+      }
       let uploadedCoverKey: string | null = null;
       if (parsedCover) {
         uploadedCoverKey = await mediaStorage.allocateUniqueOwnerKey("blog-cover", slug, parsedCover.sha256);
@@ -3864,8 +3968,9 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           sql: `INSERT INTO blog_posts (
             title, slug, excerpt, category, author, read_time, is_published,
             created_at, updated_at, body, meta_description, published_date,
-            reading_time, content, cover_image_url
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
+            reading_time, content, cover_image_url,
+            workflow_status, created_by_id, created_by, reviewed_by_id, reviewed_by, reviewed_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
           args: [
             title,
             slug,
@@ -3882,6 +3987,12 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
             4,
             content,
             coverImageUrl,
+            workflowStatus,
+            actorId,
+            actor,
+            isPublished ? actorId : null,
+            isPublished ? actor : null,
+            isPublished ? now : null,
           ],
         });
         created = (insertRes.rows[0] as any) || {};
@@ -3946,6 +4057,10 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         published_date: created.published_date || publishedDate,
         cover_image: created.cover_image_url || coverImageUrl,
         is_published: Boolean(created.is_published),
+        workflow_status: created.workflow_status || workflowStatus,
+        created_by: created.created_by || actor,
+        reviewed_by: created.reviewed_by || null,
+        reviewed_at: created.reviewed_at || null,
         created_at: created.created_at || now,
         updated_at: created.updated_at || now,
       }, 201);
@@ -3984,13 +4099,56 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       if (body.is_published !== undefined && body.is_published !== null) {
         updateData.isPublished = Boolean(body.is_published);
       }
+      if (body.workflow_status !== undefined) {
+        const ws = String(body.workflow_status || "").trim();
+        if (["draft", "in_review", "approved", "scheduled", "published", "archived"].includes(ws)) {
+          updateData.workflowStatus = ws;
+        }
+      }
       if (body.cover_image !== undefined) {
         const img = String(body.cover_image || "").trim() || null;
         if (img && !isSafeImageRef(img)) return jsonResponse({ error: "Invalid cover_image URL." }, 400);
         updateData.coverImageUrl = img;
       }
       const actor = currentStaffAuth?.username || "admin";
+      const actorId = currentStaffAuth?.id ?? null;
       const ip = clientIp(request);
+      const publishingBlogNow =
+        (updateData.isPublished === true && !existingPost.isPublished) ||
+        (updateData.workflowStatus === "published" && existingPost.workflowStatus !== "published") ||
+        (updateData.workflowStatus === "approved" && existingPost.workflowStatus !== "approved");
+      if (publishingBlogNow && currentStaffAuth) {
+        const requireIndependent = await getRequireIndependentReviewer();
+        if (existingPost.workflowStatus === "in_review" || requireIndependent) {
+          const blogGate = checkIndependentReviewerGate({
+            entityType: "blog_post",
+            createdById: existingPost.createdById ?? null,
+            actingUserId: actorId,
+            actingRole: currentStaffAuth.role,
+            requireIndependentReviewer: requireIndependent || existingPost.workflowStatus === "in_review",
+          });
+          if (!blogGate.allowed) {
+            await recordAdminAudit(
+              "ADMIN_ACCESS_DENIED",
+              `PATCH /api/v1/admin/blog/${id} self_approve_blocked role:${currentStaffAuth.role}`,
+              actor,
+              ip,
+            );
+            return jsonResponse({ error: blogGate.reason, code: blogGate.code }, 403);
+          }
+        }
+        updateData.reviewedById = actorId;
+        updateData.reviewedBy = actor;
+        updateData.reviewedAt = new Date().toISOString();
+        if (updateData.isPublished === undefined && updateData.workflowStatus === "published") {
+          updateData.isPublished = true;
+        }
+        if (updateData.workflowStatus === undefined && updateData.isPublished === true) {
+          updateData.workflowStatus = "published";
+        }
+      } else if (updateData.isPublished === false && updateData.workflowStatus === undefined) {
+        updateData.workflowStatus = "draft";
+      }
       const canDeleteMedia = Boolean(currentStaffAuth && hasAdminPermission(currentStaffAuth.role, "media:delete"));
       const oldCoverRef = parseMediaUrl(existingPost.coverImageUrl);
       const nextContent = updateData.content !== undefined ? String(updateData.content) : String(existingPost.content || existingPost.body || "");
@@ -4085,6 +4243,10 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           publishedDate: "published_date",
           isPublished: "is_published",
           coverImageUrl: "cover_image_url",
+          workflowStatus: "workflow_status",
+          reviewedById: "reviewed_by_id",
+          reviewedBy: "reviewed_by",
+          reviewedAt: "reviewed_at",
           updatedAt: "updated_at",
         };
         const setParts: string[] = [];
@@ -4192,11 +4354,39 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         published_date: updated.publishedDate || updated.createdAt || new Date().toISOString(),
         cover_image: updated.coverImageUrl || null,
         is_published: Boolean(updated.isPublished),
+        workflow_status: updated.workflowStatus || (updated.isPublished ? "published" : "draft"),
+        created_by: updated.createdBy || null,
+        reviewed_by: updated.reviewedBy || null,
+        reviewed_at: updated.reviewedAt || null,
         created_at: updated.createdAt || new Date().toISOString(),
         updated_at: updated.updatedAt || updated.createdAt || new Date().toISOString(),
         redirect_created: createdRedirect,
       });
     } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/blog\/(\d+)\/submit-review$/) && method === "POST") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/blog\/(\d+)\/submit-review$/)![1], 10);
+    try {
+      const [existingPost] = await db.select().from(blogPosts).where(eq(blogPosts.id, id)).limit(1);
+      if (!existingPost) return jsonResponse({ error: "Post not found" }, 404);
+      const actor = currentStaffAuth?.username || "admin";
+      const actorId = currentStaffAuth?.id ?? null;
+      const nowStamp = new Date().toISOString();
+      await client.execute({
+        sql: `UPDATE blog_posts
+              SET workflow_status = 'in_review',
+                  created_by_id = COALESCE(created_by_id, ?),
+                  created_by = COALESCE(created_by, ?),
+                  updated_at = ?
+              WHERE id = ?`,
+        args: [actorId, actor, nowStamp, id],
+      });
+      await recordAdminAudit("BLOG_SUBMITTED_FOR_REVIEW", `blog:${id}`, actor, clientIp(request));
+      return jsonResponse({ detail: "Blog post submitted for editorial review.", workflow_status: "in_review" });
+    } catch (err: unknown) {
       return serverError(err);
     }
   }
@@ -6672,6 +6862,18 @@ if (
           aiRedFlags: alerts.aiRedFlags,
           isVerified: alerts.isVerified,
           verifiedAt: alerts.verifiedAt,
+          verifiedById: alerts.verifiedById,
+          workflowStatus: alerts.workflowStatus,
+          createdById: alerts.createdById,
+          createdBy: alerts.createdBy,
+          reviewedById: alerts.reviewedById,
+          reviewedBy: alerts.reviewedBy,
+          reviewedAt: alerts.reviewedAt,
+          publishedById: alerts.publishedById,
+          publishedBy: alerts.publishedBy,
+          evidenceNotes: alerts.evidenceNotes,
+          evidenceSnapshot: alerts.evidenceSnapshot,
+          exceptionReason: alerts.exceptionReason,
           adminNotes: alerts.adminNotes,
           coverImageUrl: alerts.coverImageUrl,
           applyUrl: alerts.applyUrl,
@@ -6723,10 +6925,19 @@ if (
         ai_confidence: a.aiConfidence ?? null,
         ai_red_flags: parseJsonStringArray(a.aiRedFlags),
         status: a.status,
+        workflow_status: a.workflowStatus || (a.status === "APPROVED" ? "published" : a.status === "REJECTED" ? "archived" : a.status === "HELD" ? "in_review" : "draft"),
         event_type: a.eventType,
         is_verified: a.isVerified,
-        verified_by: null, // verifier identity is not recorded per alert yet
+        verified_by: a.verifiedById ? (a.publishedBy || a.reviewedBy || null) : null,
+        verified_by_id: a.verifiedById || null,
         verified_at: a.verifiedAt || null,
+        created_by: a.createdBy || null,
+        reviewed_by: a.reviewedBy || null,
+        reviewed_at: a.reviewedAt || null,
+        published_by: a.publishedBy || null,
+        evidence_notes: a.evidenceNotes || "",
+        evidence_snapshot: a.evidenceSnapshot || "",
+        exception_reason: a.exceptionReason || "",
         admin_notes: a.adminNotes || "",
         cover_image: a.coverImageUrl || null,
         apply_url: a.applyUrl || null,
@@ -6746,14 +6957,117 @@ if (
     }
   }
 
+  if (pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)\/checklist$/) && method === "GET") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)\/checklist$/)![1], 10);
+    try {
+      const [row] = await db.select().from(alerts).where(eq(alerts.id, id)).limit(1);
+      if (!row) return jsonResponse({ detail: "Alert not found." }, 404);
+      let domains: string[] = [];
+      if (row.agencyId) {
+        const [ag] = await db.select().from(agencies).where(eq(agencies.id, row.agencyId)).limit(1);
+        if (ag) domains = parseOfficialDomains(ag.officialDomains);
+      }
+      const srcCheck = validateOfficialSourceUrl(row.sourceUrl, domains);
+      const [requireCover, verifiedThreshold, requireIndependentReviewer] = await Promise.all([
+        isCoverRequiredForPublish(),
+        getVerifiedTrustThreshold(),
+        getRequireIndependentReviewer(),
+      ]);
+      const checklist = await evaluateAlertPublishChecklist(client, {
+        alert: {
+          id: row.id,
+          agencyId: row.agencyId,
+          title: row.title,
+          positions: row.positions,
+          positionsSummary: row.positionsSummary,
+          requirements: row.requirements,
+          intro: row.intro,
+          description: row.description,
+          deadline: row.deadline,
+          closingDate: row.closingDate,
+          originalPublishedDate: row.originalPublishedDate,
+          sourceUrl: row.sourceUrl,
+          applyUrl: row.applyUrl,
+          coverImageUrl: row.coverImageUrl,
+          eventType: row.eventType,
+          trustScore: row.trustScore ?? 0,
+          exceptionReason: row.exceptionReason,
+        },
+        domainMatched: srcCheck.ok && srcCheck.domainMatched,
+        domainError: srcCheck.ok ? undefined : srcCheck.error,
+        requireCoverForPublish: requireCover,
+        verifiedThreshold,
+        actorRole: currentStaffAuth?.role,
+      });
+      const reviewerGate = currentStaffAuth
+        ? checkIndependentReviewerGate({
+            entityType: "alert",
+            createdById: row.createdById ?? null,
+            actingUserId: currentStaffAuth.id,
+            actingRole: currentStaffAuth.role,
+            requireIndependentReviewer,
+          })
+        : { allowed: true, soloOwnerPublish: false };
+      return jsonResponse({ checklist, reviewer_gate: reviewerGate });
+    } catch (err: unknown) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)\/submit-review$/) && method === "POST") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)\/submit-review$/)![1], 10);
+    try {
+      const body = await request.json().catch(() => ({}));
+      const [existing] = await db.select().from(alerts).where(eq(alerts.id, id)).limit(1);
+      if (!existing) return jsonResponse({ detail: "Alert not found." }, 404);
+      const actor = currentStaffAuth?.username || "admin";
+      const actorId = currentStaffAuth?.id ?? null;
+      const nowStamp = new Date().toISOString();
+      const evNotes = body.evidence_notes !== undefined ? String(body.evidence_notes || "").trim() : existing.evidenceNotes;
+      const evSnap = body.evidence_snapshot !== undefined ? String(body.evidence_snapshot || "").trim() : existing.evidenceSnapshot;
+      await client.execute({
+        sql: `UPDATE alerts
+              SET workflow_status = 'in_review',
+                  created_by_id = COALESCE(created_by_id, ?),
+                  created_by = COALESCE(created_by, ?),
+                  evidence_notes = ?,
+                  evidence_snapshot = ?,
+                  updated_at = ?
+              WHERE id = ?`,
+        args: [actorId, actor, evNotes ?? null, evSnap ?? null, nowStamp, id],
+      });
+      await recordAdminAudit("ALERT_SUBMITTED_FOR_REVIEW", `alert:${id}`, actor, clientIp(request));
+      return jsonResponse({ detail: "Job notice submitted for independent review.", workflow_status: "in_review" });
+    } catch (err: unknown) {
+      return serverError(err);
+    }
+  }
+
   if (pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)\/approve$/) && method === "POST") {
     const id = parseInt(pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)\/approve$/)![1], 10);
     try {
       const body = await request.json().catch(() => ({}));
       const [toApprove] = await db.select().from(alerts).where(eq(alerts.id, id)).limit(1);
       if (!toApprove) return jsonResponse({ detail: "Alert not found." }, 404);
-      const missingApprove = missingEssentials(toApprove);
-      if (missingApprove.length) return jsonResponse({ error: `Cannot publish: missing essential information: ${missingApprove.join(", ")}.` }, 400);
+      const actor = currentStaffAuth?.username || "admin";
+      const actorId = currentStaffAuth?.id ?? null;
+      const ip = clientIp(request);
+
+      const requireIndependentReviewer = await getRequireIndependentReviewer();
+      if (currentStaffAuth) {
+        const reviewerGate = checkIndependentReviewerGate({
+          entityType: "alert",
+          createdById: toApprove.createdById ?? null,
+          actingUserId: actorId,
+          actingRole: currentStaffAuth.role,
+          requireIndependentReviewer,
+        });
+        if (!reviewerGate.allowed) {
+          await recordAdminAudit("ADMIN_ACCESS_DENIED", `POST /api/v1/admin/alerts/${id}/approve self_approve_blocked`, actor, ip);
+          return jsonResponse({ error: reviewerGate.reason, code: reviewerGate.code }, 403);
+        }
+      }
+
       let approveDomains: string[] = [];
       let agencyName = "Federal Agency";
       if (toApprove.agencyId) {
@@ -6765,26 +7079,77 @@ if (
       }
       const approveCheck = validateOfficialSourceUrl(toApprove.sourceUrl, approveDomains);
       if (!approveCheck.ok) return jsonResponse({ error: approveCheck.error }, 400);
-      if ((await isCoverRequiredForPublish()) && !String(toApprove.coverImageUrl || "").trim()) {
-        return jsonResponse({ error: "Cannot publish: editorial policy requires a cover image before publishing." }, 400);
+      const coverExceptionReq = body.cover_exception === true;
+      const exceptionReasonStr = String(body.exception_reason || toApprove.exceptionReason || "").trim();
+      if (coverExceptionReq && currentStaffAuth?.role !== "super_admin") {
+        return jsonResponse({ error: "Only Super Admin can log a cover-image exception.", code: "SUPER_ADMIN_REQUIRED" }, 403);
       }
-      const trustThreshold = await getVerifiedTrustThreshold();
+      if (coverExceptionReq && exceptionReasonStr.length < 10) {
+        return jsonResponse({ error: "Cover exception requires a documented reason (at least 10 characters)." }, 400);
+      }
+      const [requireCover, trustThreshold] = await Promise.all([
+        isCoverRequiredForPublish(),
+        getVerifiedTrustThreshold(),
+      ]);
+      const checklist = await evaluateAlertPublishChecklist(client, {
+        alert: {
+          id: toApprove.id,
+          agencyId: toApprove.agencyId,
+          title: toApprove.title,
+          positions: toApprove.positions,
+          positionsSummary: toApprove.positionsSummary,
+          requirements: toApprove.requirements,
+          intro: toApprove.intro,
+          description: toApprove.description,
+          deadline: toApprove.deadline,
+          closingDate: toApprove.closingDate,
+          originalPublishedDate: toApprove.originalPublishedDate,
+          sourceUrl: toApprove.sourceUrl,
+          applyUrl: toApprove.applyUrl,
+          coverImageUrl: toApprove.coverImageUrl,
+          eventType: toApprove.eventType,
+          trustScore: toApprove.trustScore ?? 0,
+          exceptionReason: exceptionReasonStr || null,
+        },
+        domainMatched: approveCheck.domainMatched,
+        requireCoverForPublish: requireCover,
+        verifiedThreshold: trustThreshold,
+        actorRole: currentStaffAuth?.role,
+        coverExceptionRequested: coverExceptionReq,
+        exceptionReason: exceptionReasonStr,
+      });
+      if (!checklist.canPublish) {
+        return jsonResponse({ error: checklist.blockers[0] || "Cannot publish: checklist failed.", checklist }, 400);
+      }
+
       const trustOk = (toApprove?.trustScore ?? 0) >= trustThreshold;
       const now = new Date().toISOString();
       const approvePatch: Record<string, any> = {
         status: "APPROVED",
+        workflowStatus: "published",
         isVerified: trustOk,
         verifiedAt: trustOk ? (toApprove.verifiedAt || now) : null,
+        verifiedById: trustOk ? actorId : null,
+        reviewedById: actorId,
+        reviewedBy: actor,
+        reviewedAt: now,
+        publishedById: actorId,
+        publishedBy: actor,
+        verificationChecklistJson: JSON.stringify(checklist),
         updatedAt: now,
       };
+      if (coverExceptionReq && exceptionReasonStr) {
+        approvePatch.exceptionReason = exceptionReasonStr;
+      }
       if (body.admin_notes !== undefined && String(body.admin_notes).trim() !== "") {
         approvePatch.adminNotes = String(body.admin_notes).trim();
       }
       await db.update(alerts).set(approvePatch).where(eq(alerts.id, id));
+      if (coverExceptionReq) {
+        await recordAdminAudit("SUPER_ADMIN_COVER_EXCEPTION", `alert:${id} reason:${exceptionReasonStr}`, actor, ip);
+      }
 
       const [alertRow] = await db.select().from(alerts).where(eq(alerts.id, id)).limit(1);
-      const actor = currentStaffAuth?.username || "admin";
-      const ip = clientIp(request);
       let telegram: Awaited<ReturnType<typeof broadcastAlert>> | null = null;
       let notifications: NotificationDispatchResult | null = null;
       if (alertRow) {
@@ -6814,7 +7179,7 @@ if (
         await recordAdminAudit("ALERT_APPROVED", `alert:${id}`, actor, ip);
       }
 
-      return jsonResponse({ detail: "Alert approved and published.", telegram, notifications });
+      return jsonResponse({ detail: "Alert approved and published.", telegram, notifications, checklist });
     } catch (err: any) {
       return serverError(err);
     }
@@ -6829,6 +7194,10 @@ if (
       const body = await request.json().catch(() => ({}));
       const [existing] = await db.select().from(alerts).where(eq(alerts.id, id)).limit(1);
       if (!existing) return jsonResponse({ detail: "Alert not found." }, 404);
+      const actor = currentStaffAuth?.username || "admin";
+      const actorId = currentStaffAuth?.id ?? null;
+      const ip = clientIp(request);
+
       let domains: string[] = [];
       let agencyName = "Federal Agency";
       if (existing.agencyId) {
@@ -6840,13 +7209,56 @@ if (
       }
       const check = validateOfficialSourceUrl(existing.sourceUrl, domains);
       if (!check.ok) return jsonResponse({ error: check.error }, 400);
-      const missingPublish = missingEssentials(existing);
-      if (missingPublish.length) return jsonResponse({ error: `Cannot publish: missing essential information: ${missingPublish.join(", ")}.` }, 400);
-      if ((await isCoverRequiredForPublish()) && !String(existing.coverImageUrl || "").trim()) {
-        return jsonResponse({ error: "Cannot publish: editorial policy requires a cover image before publishing." }, 400);
+      const [requireCover, trustThreshold, requireIndependentReviewer] = await Promise.all([
+        isCoverRequiredForPublish(),
+        getVerifiedTrustThreshold(),
+        getRequireIndependentReviewer(),
+      ]);
+      const coverExceptionReq = body.cover_exception === true;
+      const exceptionReasonStr = String(body.exception_reason || existing.exceptionReason || "").trim();
+      if (coverExceptionReq && currentStaffAuth?.role !== "super_admin") {
+        return jsonResponse({ error: "Only Super Admin can log a cover-image exception.", code: "SUPER_ADMIN_REQUIRED" }, 403);
       }
-      const actor = currentStaffAuth?.username || "admin";
-      const ip = clientIp(request);
+      if (coverExceptionReq && exceptionReasonStr.length < 10) {
+        return jsonResponse({ error: "Cover exception requires a documented reason (at least 10 characters)." }, 400);
+      }
+      const checklist = await evaluateAlertPublishChecklist(client, {
+        alert: {
+          id: existing.id,
+          agencyId: existing.agencyId,
+          title: existing.title,
+          positions: existing.positions,
+          positionsSummary: existing.positionsSummary,
+          requirements: existing.requirements,
+          intro: existing.intro,
+          description: existing.description,
+          deadline: existing.deadline,
+          closingDate: existing.closingDate,
+          originalPublishedDate: existing.originalPublishedDate,
+          sourceUrl: existing.sourceUrl,
+          applyUrl: existing.applyUrl,
+          coverImageUrl: existing.coverImageUrl,
+          eventType: existing.eventType,
+          trustScore: existing.trustScore ?? 0,
+          exceptionReason: exceptionReasonStr || null,
+        },
+        domainMatched: check.domainMatched,
+        requireCoverForPublish: requireCover,
+        verifiedThreshold: trustThreshold,
+        actorRole: currentStaffAuth?.role,
+        coverExceptionRequested: coverExceptionReq,
+        exceptionReason: exceptionReasonStr,
+      });
+
+      const reviewerGate = currentStaffAuth
+        ? checkIndependentReviewerGate({
+            entityType: "alert",
+            createdById: existing.createdById ?? null,
+            actingUserId: actorId,
+            actingRole: currentStaffAuth.role,
+            requireIndependentReviewer,
+          })
+        : { allowed: true, soloOwnerPublish: false };
 
       // Dry-run guarantee: NEVER modify database status, NEVER broadcast, NEVER notify subscribers.
       if (Boolean(body.dry_run)) {
@@ -6857,25 +7269,46 @@ if (
         return jsonResponse({
           detail: "Dry run completed. No database changes or broadcasts were made.",
           dry_run: true,
-          would_publish: true,
+          would_publish: checklist.canPublish && reviewerGate.allowed,
           ref: formatRef(id),
           url: jobPageUrl(id, existing.title),
           domain_review_needed: !check.domainMatched,
+          checklist,
+          reviewer_gate: reviewerGate,
           telegram: previewTelegram,
           notifications: null,
         });
       }
 
-      const trustThreshold = await getVerifiedTrustThreshold();
+      if (!reviewerGate.allowed) {
+        await recordAdminAudit("ADMIN_ACCESS_DENIED", `POST /api/v1/admin/alerts/${id}/publish self_approve_blocked`, actor, ip);
+        return jsonResponse({ error: reviewerGate.reason, code: reviewerGate.code }, 403);
+      }
+      if (!checklist.canPublish) {
+        return jsonResponse({ error: checklist.blockers[0] || "Cannot publish: checklist validation failed.", checklist }, 400);
+      }
+
       const trustOk = (existing.trustScore ?? 0) >= trustThreshold;
       const now = new Date().toISOString();
       await db.update(alerts).set({
         status: "APPROVED",
+        workflowStatus: "published",
         isVerified: trustOk,
         verifiedAt: trustOk ? (existing.verifiedAt || now) : null,
+        verifiedById: trustOk ? actorId : null,
+        reviewedById: actorId,
+        reviewedBy: actor,
+        reviewedAt: now,
+        publishedById: actorId,
+        publishedBy: actor,
+        verificationChecklistJson: JSON.stringify(checklist),
+        ...(coverExceptionReq && exceptionReasonStr ? { exceptionReason: exceptionReasonStr } : {}),
         lastCheckedAt: now,
         updatedAt: now,
       }).where(eq(alerts.id, id));
+      if (coverExceptionReq) {
+        await recordAdminAudit("SUPER_ADMIN_COVER_EXCEPTION", `alert:${id} reason:${exceptionReasonStr}`, actor, ip);
+      }
       const telegram = body.broadcast === false
         ? { sent: false, dryRun: false, messageId: null, detail: "Broadcast skipped by request." }
         : await broadcastOnce(id, existing.title, agencyName, jobPageUrl(id, existing.title), existing.trustScore, existing.deadline, Boolean(body.force_broadcast), actor, ip);
@@ -6910,6 +7343,8 @@ if (
         ref: formatRef(id),
         url: jobPageUrl(id, existing.title),
         domain_review_needed: !check.domainMatched,
+        checklist,
+        reviewer_gate: reviewerGate,
         telegram,
         notifications,
       });
@@ -7008,6 +7443,18 @@ if (
           aiRedFlags: alerts.aiRedFlags,
           isVerified: alerts.isVerified,
           verifiedAt: alerts.verifiedAt,
+          verifiedById: alerts.verifiedById,
+          workflowStatus: alerts.workflowStatus,
+          createdById: alerts.createdById,
+          createdBy: alerts.createdBy,
+          reviewedById: alerts.reviewedById,
+          reviewedBy: alerts.reviewedBy,
+          reviewedAt: alerts.reviewedAt,
+          publishedById: alerts.publishedById,
+          publishedBy: alerts.publishedBy,
+          evidenceNotes: alerts.evidenceNotes,
+          evidenceSnapshot: alerts.evidenceSnapshot,
+          exceptionReason: alerts.exceptionReason,
           adminNotes: alerts.adminNotes,
           coverImageUrl: alerts.coverImageUrl,
           applyUrl: alerts.applyUrl,
@@ -7019,6 +7466,7 @@ if (
           createdAt: alerts.createdAt,
           agencyName: agencies.name,
           agencyAcronym: agencies.acronym,
+          agencyOfficialDomains: agencies.officialDomains,
           portalName: portals.name,
           portalUrl: portals.url,
         })
@@ -7028,6 +7476,17 @@ if (
         .where(eq(alerts.id, id))
         .limit(1);
       if (!a) return jsonResponse({ detail: "Alert not found." }, 404);
+      const srcMatched = validateOfficialSourceUrl(a.sourceUrl, parseOfficialDomains(a.agencyOfficialDomains));
+      const trustBreakdown = computeTrustScoreBreakdown({
+        sourceUrl: a.sourceUrl,
+        domainMatched: srcMatched.ok && srcMatched.domainMatched,
+        originalPublishedDate: a.originalPublishedDate,
+        closingDate: a.closingDate,
+        coverImageUrl: a.coverImageUrl,
+        description: a.description,
+        storedTrustScore: a.trustScore ?? 0,
+        verifiedThreshold: await getVerifiedTrustThreshold(),
+      });
       return jsonResponse({
         id: a.id,
         title: a.title,
@@ -7054,10 +7513,20 @@ if (
         ai_confidence: a.aiConfidence ?? null,
         ai_red_flags: parseJsonStringArray(a.aiRedFlags),
         status: a.status,
+        workflow_status: a.workflowStatus || (a.status === "APPROVED" ? "published" : a.status === "REJECTED" ? "archived" : a.status === "HELD" ? "in_review" : "draft"),
         event_type: a.eventType,
         is_verified: a.isVerified,
-        verified_by: null, // verifier identity is not recorded per alert yet
+        verified_by: a.verifiedById ? (a.publishedBy || a.reviewedBy || null) : null,
+        verified_by_id: a.verifiedById || null,
         verified_at: a.verifiedAt || null,
+        created_by: a.createdBy || null,
+        reviewed_by: a.reviewedBy || null,
+        reviewed_at: a.reviewedAt || null,
+        published_by: a.publishedBy || null,
+        evidence_notes: a.evidenceNotes || "",
+        evidence_snapshot: a.evidenceSnapshot || "",
+        exception_reason: a.exceptionReason || "",
+        trust_breakdown: trustBreakdown,
         admin_notes: a.adminNotes || "",
         cover_image: a.coverImageUrl || null,
         apply_url: a.applyUrl || null,
@@ -7116,6 +7585,14 @@ if (
       if (body.event_type !== undefined) updateData.eventType = body.event_type;
       if (body.trust_score !== undefined) updateData.trustScore = body.trust_score;
       if (body.admin_notes !== undefined) updateData.adminNotes = body.admin_notes;
+      if (body.evidence_notes !== undefined) updateData.evidenceNotes = String(body.evidence_notes || "").trim() || null;
+      if (body.evidence_snapshot !== undefined) updateData.evidenceSnapshot = String(body.evidence_snapshot || "").trim() || null;
+      if (body.workflow_status !== undefined) {
+        const ws = String(body.workflow_status || "").trim();
+        if (["draft", "in_review", "approved", "scheduled", "published", "archived", "expired"].includes(ws)) {
+          updateData.workflowStatus = ws;
+        }
+      }
       if (body.intro !== undefined) updateData.intro = String(body.intro || "").trim() || null;
       if (body.apply_url !== undefined) {
         const apply = String(body.apply_url || "").trim() || null;
@@ -7172,7 +7649,21 @@ if (
       const nextStatus = updateData.status ?? existing.status;
       const nextTrust = Number(updateData.trustScore ?? existing.trustScore ?? 0);
       const nextSource = updateData.sourceUrl ?? existing.sourceUrl;
+      let patchCoverExceptionAudit: string | null = null;
       if (nextStatus === "APPROVED") {
+        if (currentStaffAuth) {
+          const patchGate = checkIndependentReviewerGate({
+            entityType: "alert",
+            createdById: existing.createdById ?? null,
+            actingUserId: currentStaffAuth.id,
+            actingRole: currentStaffAuth.role,
+            requireIndependentReviewer: await getRequireIndependentReviewer(),
+          });
+          if (!patchGate.allowed) {
+            await recordAdminAudit("ADMIN_ACCESS_DENIED", `PATCH /api/v1/admin/alerts/${id} self_approve_blocked`, currentStaffAuth.username, clientIp(request));
+            return jsonResponse({ error: patchGate.reason, code: patchGate.code }, 403);
+          }
+        }
         let domains: string[] = [];
         const domainAgencyId = updateData.agencyId ?? existing.agencyId;
         if (domainAgencyId) {
@@ -7183,14 +7674,72 @@ if (
         if (!check.ok) return jsonResponse({ error: check.error }, 400);
         updateData.sourceUrl = check.url;
         const nextCover = updateData.coverImageUrl !== undefined ? updateData.coverImageUrl : existing.coverImageUrl;
-        if ((await isCoverRequiredForPublish()) && !parsedPatchCover && !String(nextCover || "").trim()) {
-          return jsonResponse({ error: "Cannot publish: editorial policy requires a cover image before publishing." }, 400);
+        const requireCover = await isCoverRequiredForPublish();
+        const coverExceptionReq = body.cover_exception === true;
+        const exceptionReasonStr = String(body.exception_reason || existing.exceptionReason || "").trim();
+        if (coverExceptionReq && currentStaffAuth?.role !== "super_admin") {
+          return jsonResponse({ error: "Only Super Admin can log a cover-image exception.", code: "SUPER_ADMIN_REQUIRED" }, 403);
         }
+        if (coverExceptionReq && exceptionReasonStr.length < 10) {
+          return jsonResponse({ error: "Cover exception requires a documented reason (at least 10 characters)." }, 400);
+        }
+        const patchChecklist = await evaluateAlertPublishChecklist(client, {
+          alert: {
+            id,
+            agencyId: domainAgencyId,
+            title: updateData.title ?? existing.title,
+            positions: updateData.positions ?? existing.positions,
+            positionsSummary: updateData.positionsSummary !== undefined ? updateData.positionsSummary : existing.positionsSummary,
+            requirements: updateData.requirements !== undefined ? updateData.requirements : existing.requirements,
+            intro: updateData.intro !== undefined ? updateData.intro : existing.intro,
+            description: updateData.description !== undefined ? updateData.description : existing.description,
+            deadline: updateData.deadline !== undefined ? updateData.deadline : existing.deadline,
+            closingDate: updateData.closingDate !== undefined ? updateData.closingDate : existing.closingDate,
+            originalPublishedDate: updateData.originalPublishedDate !== undefined ? updateData.originalPublishedDate : existing.originalPublishedDate,
+            sourceUrl: check.url,
+            applyUrl: updateData.applyUrl !== undefined ? updateData.applyUrl : existing.applyUrl,
+            coverImageUrl: parsedPatchCover ? "pending-upload" : nextCover,
+            eventType: updateData.eventType ?? existing.eventType,
+            trustScore: nextTrust,
+            exceptionReason: exceptionReasonStr || null,
+          },
+          domainMatched: check.domainMatched,
+          requireCoverForPublish: requireCover,
+          verifiedThreshold: await getVerifiedTrustThreshold(),
+          actorRole: currentStaffAuth?.role,
+          coverExceptionRequested: coverExceptionReq,
+          exceptionReason: exceptionReasonStr,
+        });
+        if (!patchChecklist.canPublish) {
+          return jsonResponse({ error: patchChecklist.blockers[0] || "Cannot publish: checklist validation failed.", checklist: patchChecklist }, 400);
+        }
+        if (coverExceptionReq) {
+          updateData.exceptionReason = exceptionReasonStr;
+          patchCoverExceptionAudit = exceptionReasonStr;
+        }
+        updateData.verificationChecklistJson = JSON.stringify(patchChecklist);
+        if (existing.status !== "APPROVED") {
+          updateData.workflowStatus = "published";
+          updateData.reviewedById = currentStaffAuth?.id ?? null;
+          updateData.reviewedBy = currentStaffAuth?.username || "admin";
+          updateData.reviewedAt = new Date().toISOString();
+          updateData.publishedById = currentStaffAuth?.id ?? null;
+          updateData.publishedBy = currentStaffAuth?.username || "admin";
+        }
+      } else if (nextStatus === "REJECTED" && updateData.workflowStatus === undefined) {
+        updateData.workflowStatus = "archived";
+      } else if (nextStatus === "HELD" && updateData.workflowStatus === undefined) {
+        updateData.workflowStatus = "in_review";
       }
       const trustThreshold = await getVerifiedTrustThreshold();
       updateData.isVerified = nextStatus === "APPROVED" && nextTrust >= trustThreshold;
       if (updateData.isVerified && !existing.verifiedAt) updateData.verifiedAt = new Date().toISOString();
-      if (!updateData.isVerified) updateData.verifiedAt = null;
+      if (updateData.isVerified) {
+        updateData.verifiedById = existing.verifiedById ?? (currentStaffAuth?.id ?? null);
+      } else {
+        updateData.verifiedAt = null;
+        updateData.verifiedById = null;
+      }
       updateData.updatedAt = new Date().toISOString();
       const actor = currentStaffAuth?.username || "admin";
       const ip = clientIp(request);
@@ -7246,6 +7795,17 @@ if (
           agencyId: "agency_id",
           isVerified: "is_verified",
           verifiedAt: "verified_at",
+          verifiedById: "verified_by_id",
+          workflowStatus: "workflow_status",
+          reviewedById: "reviewed_by_id",
+          reviewedBy: "reviewed_by",
+          reviewedAt: "reviewed_at",
+          publishedById: "published_by_id",
+          publishedBy: "published_by",
+          evidenceNotes: "evidence_notes",
+          evidenceSnapshot: "evidence_snapshot",
+          verificationChecklistJson: "verification_checklist_json",
+          exceptionReason: "exception_reason",
           updatedAt: "updated_at",
         };
         const setParts: string[] = [];
@@ -7310,6 +7870,9 @@ if (
         }
       }
       const [updatedAlertFull] = await db.select().from(alerts).where(eq(alerts.id, id)).limit(1);
+      if (patchCoverExceptionAudit) {
+        await recordAdminAudit("SUPER_ADMIN_COVER_EXCEPTION", `alert:${id} reason:${patchCoverExceptionAudit}`, actor, ip);
+      }
       const beforeAlertSnap = snapshotAlertRecord(existing as unknown as Record<string, unknown>);
       const afterAlertSnap = updatedAlertFull
         ? snapshotAlertRecord(updatedAlertFull as unknown as Record<string, unknown>)
@@ -7369,6 +7932,18 @@ if (
           aiRedFlags: alerts.aiRedFlags,
           isVerified: alerts.isVerified,
           verifiedAt: alerts.verifiedAt,
+          verifiedById: alerts.verifiedById,
+          workflowStatus: alerts.workflowStatus,
+          createdById: alerts.createdById,
+          createdBy: alerts.createdBy,
+          reviewedById: alerts.reviewedById,
+          reviewedBy: alerts.reviewedBy,
+          reviewedAt: alerts.reviewedAt,
+          publishedById: alerts.publishedById,
+          publishedBy: alerts.publishedBy,
+          evidenceNotes: alerts.evidenceNotes,
+          evidenceSnapshot: alerts.evidenceSnapshot,
+          exceptionReason: alerts.exceptionReason,
           adminNotes: alerts.adminNotes,
           coverImageUrl: alerts.coverImageUrl,
           applyUrl: alerts.applyUrl,
@@ -7380,6 +7955,7 @@ if (
           createdAt: alerts.createdAt,
           agencyName: agencies.name,
           agencyAcronym: agencies.acronym,
+          agencyOfficialDomains: agencies.officialDomains,
           portalName: portals.name,
           portalUrl: portals.url,
         })
@@ -7389,6 +7965,17 @@ if (
         .where(eq(alerts.id, id))
         .limit(1);
       if (!a) return jsonResponse({ detail: "Alert not found." }, 404);
+      const srcMatched = validateOfficialSourceUrl(a.sourceUrl, parseOfficialDomains(a.agencyOfficialDomains));
+      const trustBreakdown = computeTrustScoreBreakdown({
+        sourceUrl: a.sourceUrl,
+        domainMatched: srcMatched.ok && srcMatched.domainMatched,
+        originalPublishedDate: a.originalPublishedDate,
+        closingDate: a.closingDate,
+        coverImageUrl: a.coverImageUrl,
+        description: a.description,
+        storedTrustScore: a.trustScore ?? 0,
+        verifiedThreshold: await getVerifiedTrustThreshold(),
+      });
       return jsonResponse({
         id: a.id,
         title: a.title,
@@ -7415,10 +8002,20 @@ if (
         ai_confidence: a.aiConfidence ?? null,
         ai_red_flags: parseJsonStringArray(a.aiRedFlags),
         status: a.status,
+        workflow_status: a.workflowStatus || (a.status === "APPROVED" ? "published" : a.status === "REJECTED" ? "archived" : a.status === "HELD" ? "in_review" : "draft"),
         event_type: a.eventType,
         is_verified: a.isVerified,
-        verified_by: null, // verifier identity is not recorded per alert yet
+        verified_by: a.verifiedById ? (a.publishedBy || a.reviewedBy || null) : null,
+        verified_by_id: a.verifiedById || null,
         verified_at: a.verifiedAt || null,
+        created_by: a.createdBy || null,
+        reviewed_by: a.reviewedBy || null,
+        reviewed_at: a.reviewedAt || null,
+        published_by: a.publishedBy || null,
+        evidence_notes: a.evidenceNotes || "",
+        evidence_snapshot: a.evidenceSnapshot || "",
+        exception_reason: a.exceptionReason || "",
+        trust_breakdown: trustBreakdown,
         admin_notes: a.adminNotes || "",
         cover_image: a.coverImageUrl || null,
         apply_url: a.applyUrl || null,
@@ -7609,9 +8206,16 @@ if (
       }
 
       const now = new Date().toISOString();
+      const actor = currentStaffAuth?.username || "admin";
+      const actorId = currentStaffAuth?.id ?? null;
+      const ip = clientIp(request);
       // Editorial approval is not verification: is_verified requires
       // APPROVED status AND trust >= configured threshold (default 90).
-      const trustThreshold = await getVerifiedTrustThreshold();
+      const [trustThreshold, requireCover, requireIndependentReviewer] = await Promise.all([
+        getVerifiedTrustThreshold(),
+        isCoverRequiredForPublish(),
+        getRequireIndependentReviewer(),
+      ]);
       const isVerified = status === "APPROVED" && trustScore >= trustThreshold;
 
       // Published (APPROVED) alerts must carry their exact official source
@@ -7626,12 +8230,64 @@ if (
         return jsonResponse({ error: sourceCheck.error }, 400);
       }
       const sourceUrl = sourceCheck.ok ? sourceCheck.url : rawSource;
+      const coverExceptionReq = body.cover_exception === true;
+      const exceptionReasonStr = String(body.exception_reason || "").trim();
+      if (coverExceptionReq && currentStaffAuth?.role !== "super_admin") {
+        return jsonResponse({ error: "Only Super Admin can log a cover-image exception.", code: "SUPER_ADMIN_REQUIRED" }, 403);
+      }
+      if (coverExceptionReq && exceptionReasonStr.length < 10) {
+        return jsonResponse({ error: "Cover exception requires a documented reason (at least 10 characters)." }, 400);
+      }
+      let createChecklistJson: string | null = null;
       if (status === "APPROVED") {
-        const missingCreate = missingEssentials({ title, sourceUrl, closingDate: closingDateRaw, deadline: body.deadline, originalPublishedDate: origPubRaw, description: body.description, intro: body.intro });
-        if (missingCreate.length) return jsonResponse({ error: `Cannot publish: missing essential information: ${missingCreate.join(", ")}. Save as PENDING/HELD draft instead.` }, 400);
-        if ((await isCoverRequiredForPublish()) && !parsedCover && !coverImageRaw) {
-          return jsonResponse({ error: "Cannot publish: editorial policy requires a cover image before publishing. Attach a cover or save as a PENDING draft." }, 400);
+        if (currentStaffAuth) {
+          const createGate = checkIndependentReviewerGate({
+            entityType: "alert",
+            createdById: actorId,
+            actingUserId: actorId,
+            actingRole: currentStaffAuth.role,
+            requireIndependentReviewer,
+          });
+          if (!createGate.allowed) {
+            return jsonResponse({ error: createGate.reason, code: createGate.code }, 403);
+          }
         }
+        const createChecklist = await evaluateAlertPublishChecklist(client, {
+          alert: {
+            agencyId,
+            title,
+            positions: body.positions,
+            positionsSummary: body.positions_summary,
+            requirements: body.requirements,
+            intro: body.intro,
+            description: body.description,
+            deadline: body.deadline,
+            closingDate: closingDateRaw,
+            originalPublishedDate: origPubRaw,
+            sourceUrl,
+            applyUrl: applyUrlRaw,
+            coverImageUrl: parsedCover ? "pending-upload" : coverImageRaw,
+            eventType: body.event_type || "RECRUITMENT_OPEN",
+            trustScore,
+            exceptionReason: exceptionReasonStr || null,
+          },
+          domainMatched: sourceCheck.ok && sourceCheck.domainMatched,
+          requireCoverForPublish: requireCover,
+          verifiedThreshold: trustThreshold,
+          actorRole: currentStaffAuth?.role,
+          coverExceptionRequested: coverExceptionReq,
+          exceptionReason: exceptionReasonStr,
+        });
+        if (!createChecklist.canPublish) {
+          return jsonResponse(
+            {
+              error: `${createChecklist.blockers[0] || "Cannot publish: checklist failed."} Save as PENDING/HELD draft instead.`,
+              checklist: createChecklist,
+            },
+            400,
+          );
+        }
+        createChecklistJson = JSON.stringify(createChecklist);
       }
       // Duplicate prevention: same official source, or same agency +
       // same normalised title, already in the system.
@@ -7652,10 +8308,19 @@ if (
       }
       const domainReviewNeeded = status === "APPROVED" && sourceCheck.ok && !sourceCheck.domainMatched;
       const adminNotesValue = String(body.admin_notes || "").trim();
+      const evidenceNotesValue = String(body.evidence_notes || "").trim() || null;
+      const evidenceSnapshotValue = String(body.evidence_snapshot || "").trim() || null;
+      const requestedWorkflowStatus = String(body.workflow_status || "").trim();
+      const createWorkflowStatus: WorkflowStatus =
+        status === "APPROVED"
+          ? "published"
+          : status === "REJECTED"
+            ? "archived"
+            : status === "HELD" || requestedWorkflowStatus === "in_review"
+              ? "in_review"
+              : "draft";
 
       await mediaStorage.ensureSchema();
-      const actor = currentStaffAuth?.username || "admin";
-      const ip = clientIp(request);
 
       let created: any = {};
       let coverImageUrl: string | null = null;
@@ -7667,11 +8332,14 @@ if (
             event_type, title, positions, deadline, location_state, location,
             description, closing_date, requirements, source_url,
             content_excerpt, trust_score, ai_classification, ai_confidence,
-            ai_red_flags, status, is_verified, verified_at, recipients_count,
-            sent_at, report_count, created_at, updated_at, agency_id, portal_id,
-            decision_source, admin_notes, intro, apply_url,
-            original_published_date, last_checked_at, positions_summary, cover_image_url
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
+            ai_red_flags, status, is_verified, verified_at, verified_by_id,
+            recipients_count, sent_at, report_count, created_at, updated_at,
+            agency_id, portal_id, decision_source, admin_notes, intro, apply_url,
+            original_published_date, last_checked_at, positions_summary, cover_image_url,
+            workflow_status, created_by_id, created_by, reviewed_by_id, reviewed_by, reviewed_at,
+            published_by_id, published_by, evidence_notes, evidence_snapshot,
+            verification_checklist_json, exception_reason
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
           args: [
             body.event_type || "RECRUITMENT_OPEN",
             title,
@@ -7691,6 +8359,7 @@ if (
             status,
             isVerified ? 1 : 0,
             isVerified ? now : null,
+            isVerified ? actorId : null,
             0,
             isVerified ? now : null,
             0,
@@ -7706,6 +8375,18 @@ if (
             String(body.last_checked_at || "").trim() || now,
             String(body.positions_summary || "").trim() || null,
             parsedCover ? null : coverImageRaw,
+            createWorkflowStatus,
+            actorId,
+            actor,
+            status === "APPROVED" ? actorId : null,
+            status === "APPROVED" ? actor : null,
+            status === "APPROVED" ? now : null,
+            status === "APPROVED" ? actorId : null,
+            status === "APPROVED" ? actor : null,
+            evidenceNotesValue,
+            evidenceSnapshotValue,
+            createChecklistJson,
+            status === "APPROVED" && coverExceptionReq ? exceptionReasonStr : null,
           ],
         });
         created = (insertRes.rows[0] as any) || {};
@@ -7797,6 +8478,9 @@ if (
       } else {
         await recordAdminAudit("ALERT_CREATED", `alert:${created.id} status:${status}`, actor, ip);
       }
+      if (status === "APPROVED" && coverExceptionReq && created.id) {
+        await recordAdminAudit("SUPER_ADMIN_COVER_EXCEPTION", `alert:${created.id} reason:${exceptionReasonStr}`, actor, ip);
+      }
 
       return jsonResponse({
         detail: isVerified ? "Job post created and verified." : "Job post created. It is not labelled verified until approved with a trust score of 90 or more.",
@@ -7827,10 +8511,16 @@ if (
           ai_confidence: created.ai_confidence,
           ai_red_flags: [],
           status: created.status,
+          workflow_status: created.workflow_status || createWorkflowStatus,
           event_type: created.event_type,
           is_verified: Boolean(created.is_verified),
-          verified_by: null,
+          verified_by: created.verified_by_id ? (created.published_by || created.reviewed_by || actor) : null,
+          verified_by_id: created.verified_by_id || null,
           verified_at: created.verified_at,
+          created_by: created.created_by || actor,
+          evidence_notes: created.evidence_notes || "",
+          evidence_snapshot: created.evidence_snapshot || "",
+          exception_reason: created.exception_reason || "",
           admin_notes: created.admin_notes || "",
           cover_image: coverImageUrl,
           apply_url: created.apply_url || null,
@@ -10558,6 +11248,104 @@ if (
           : "Phase 2 parity reconciliation completed cleanly.",
         ...result,
       });
+    } catch (err: unknown) {
+      return serverError(err);
+    }
+  }
+
+  // Phase 3 Gate 1: Signed, Expiring, Revocable Preview Tokens
+  if (pathname === "/api/v1/admin/preview-tokens" && method === "GET") {
+    try {
+      const entityType = String(url.searchParams.get("entity_type") || "").trim();
+      const entityId = parseInt(String(url.searchParams.get("entity_id") || "0"), 10);
+      if ((entityType !== "alert" && entityType !== "blog_post") || !Number.isFinite(entityId) || entityId <= 0) {
+        return jsonResponse({ error: "entity_type (alert|blog_post) and positive entity_id are required." }, 400);
+      }
+      const readPerm = entityType === "alert" ? "alerts:read" : "blog:read";
+      if (currentStaffAuth && !hasAdminPermission(currentStaffAuth.role, readPerm)) {
+        return jsonResponse({ error: `Forbidden: requires ${readPerm}.` }, 403);
+      }
+      const results = await listPreviewTokens(client, entityType, entityId);
+      return jsonResponse({ results, count: results.length });
+    } catch (err: unknown) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/preview-tokens" && method === "POST") {
+    try {
+      const body = await request.json().catch(() => ({}));
+      const entityType = String(body.entity_type || "").trim();
+      const entityId = Number(body.entity_id || 0);
+      if ((entityType !== "alert" && entityType !== "blog_post") || !Number.isInteger(entityId) || entityId <= 0) {
+        return jsonResponse({ error: "entity_type (alert|blog_post) and positive integer entity_id are required." }, 400);
+      }
+      const writePerm = entityType === "alert" ? "alerts:edit" : "blog:write";
+      if (currentStaffAuth && !hasAdminPermission(currentStaffAuth.role, writePerm)) {
+        return jsonResponse({ error: `Forbidden: creating preview links requires ${writePerm}.` }, 403);
+      }
+
+      let previewUrlPath = "";
+      if (entityType === "alert") {
+        const [a] = await db.select({ id: alerts.id, title: alerts.title }).from(alerts).where(eq(alerts.id, entityId)).limit(1);
+        if (!a) return jsonResponse({ error: "Alert not found." }, 404);
+        previewUrlPath = `/jobs/${jobSlug(a.title, formatRef(a.id))}`;
+      } else {
+        const [p] = await db.select({ id: blogPosts.id, slug: blogPosts.slug }).from(blogPosts).where(eq(blogPosts.id, entityId)).limit(1);
+        if (!p) return jsonResponse({ error: "Blog post not found." }, 404);
+        previewUrlPath = `/blog/${p.slug}`;
+      }
+
+      const actor = currentStaffAuth?.username || "admin";
+      const actorId = currentStaffAuth?.id ?? null;
+      const ttlHours = body.ttl_hours !== undefined ? Number(body.ttl_hours) : 24;
+      const issued = await issuePreviewToken(client, {
+        entityType,
+        entityId,
+        actorId,
+        actorName: actor,
+        ttlHours,
+      });
+      const previewUrl = `${previewUrlPath}?preview_token=${encodeURIComponent(issued.token)}`;
+      await recordAdminAudit(
+        "PREVIEW_TOKEN_ISSUED",
+        `entity:${entityType}:${entityId} tokenId:${issued.id} ttlHours:${issued.ttlHours}`,
+        actor,
+        clientIp(request),
+      );
+      return jsonResponse({
+        ...issued,
+        previewPath: previewUrl,
+        previewUrl: `${SITE_ORIGIN}${previewUrl}`,
+      }, 201);
+    } catch (err: unknown) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname.match(/^\/api\/v1\/admin\/preview-tokens\/(\d+)\/revoke$/) && method === "POST") {
+    const tokenId = parseInt(pathname.match(/^\/api\/v1\/admin\/preview-tokens\/(\d+)\/revoke$/)![1], 10);
+    try {
+      const lookup = await client.execute({
+        sql: "SELECT id, entity_type, entity_id FROM preview_tokens WHERE id = ? LIMIT 1",
+        args: [tokenId],
+      });
+      const row = lookup.rows[0] as { id?: unknown; entity_type?: unknown; entity_id?: unknown } | undefined;
+      if (!row) return jsonResponse({ error: "Preview token not found." }, 404);
+      const entityType = String(row.entity_type || "");
+      const writePerm = entityType === "alert" ? "alerts:edit" : "blog:write";
+      if (currentStaffAuth && !hasAdminPermission(currentStaffAuth.role, writePerm)) {
+        return jsonResponse({ error: `Forbidden: revoking preview links requires ${writePerm}.` }, 403);
+      }
+      await revokePreviewToken(client, tokenId);
+      const actor = currentStaffAuth?.username || "admin";
+      await recordAdminAudit(
+        "PREVIEW_TOKEN_REVOKED",
+        `tokenId:${tokenId} entity:${entityType}:${row.entity_id}`,
+        actor,
+        clientIp(request),
+      );
+      return jsonResponse({ detail: "Preview token revoked.", revoked: true, id: tokenId });
     } catch (err: unknown) {
       return serverError(err);
     }

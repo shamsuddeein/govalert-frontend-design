@@ -194,7 +194,7 @@ export async function reconcileAdditiveSchemaColumns(
   const ensuredIndexes: string[] = [];
 
   const tablesRes = await dbClient.execute(
-    "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('email_deliveries', 'staff_mfa', 'media_assets', 'media_usages', 'audit_logs', 'redirects', 'agencies', 'agency_status_hubs', 'cms_pages', 'content_versions')",
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('alerts', 'blog_posts', 'email_deliveries', 'staff_mfa', 'media_assets', 'media_usages', 'audit_logs', 'redirects', 'agencies', 'agency_status_hubs', 'cms_pages', 'content_versions')",
   );
   const existingTables = new Set((tablesRes.rows as Array<{ name?: unknown }>).map((r) => String(r.name || "")));
 
@@ -735,6 +735,108 @@ export async function reconcileAdditiveSchemaColumns(
       await dbClient.execute(ddl);
       if (!ensuredIndexes.includes(idxName)) ensuredIndexes.push(idxName);
     }
+  }
+
+  // Phase 3 Gate 1: additive workflow, attribution, verification evidence & signed preview tokens
+  if (existingTables.has("alerts")) {
+    const alertsColRes = await dbClient.execute("PRAGMA table_info(alerts)");
+    const alertCols = new Set((alertsColRes.rows as Array<{ name?: unknown }>).map((r) => String(r.name || "")));
+    const alertAdditions: Array<{ name: string; ddl: string }> = [
+      { name: "workflow_status", ddl: "ALTER TABLE alerts ADD COLUMN workflow_status TEXT NOT NULL DEFAULT 'draft'" },
+      { name: "created_by_id", ddl: "ALTER TABLE alerts ADD COLUMN created_by_id INTEGER" },
+      { name: "created_by", ddl: "ALTER TABLE alerts ADD COLUMN created_by TEXT" },
+      { name: "reviewed_by_id", ddl: "ALTER TABLE alerts ADD COLUMN reviewed_by_id INTEGER" },
+      { name: "reviewed_by", ddl: "ALTER TABLE alerts ADD COLUMN reviewed_by TEXT" },
+      { name: "reviewed_at", ddl: "ALTER TABLE alerts ADD COLUMN reviewed_at TEXT" },
+      { name: "published_by_id", ddl: "ALTER TABLE alerts ADD COLUMN published_by_id INTEGER" },
+      { name: "published_by", ddl: "ALTER TABLE alerts ADD COLUMN published_by TEXT" },
+      { name: "scheduled_publish_at", ddl: "ALTER TABLE alerts ADD COLUMN scheduled_publish_at TEXT" },
+      { name: "evidence_notes", ddl: "ALTER TABLE alerts ADD COLUMN evidence_notes TEXT" },
+      { name: "evidence_snapshot", ddl: "ALTER TABLE alerts ADD COLUMN evidence_snapshot TEXT" },
+      { name: "verification_checklist_json", ddl: "ALTER TABLE alerts ADD COLUMN verification_checklist_json TEXT" },
+      { name: "exception_reason", ddl: "ALTER TABLE alerts ADD COLUMN exception_reason TEXT" },
+    ];
+    let addedAlertWorkflowStatus = false;
+    for (const col of alertAdditions) {
+      if (!alertCols.has(col.name)) {
+        if (await addColumnIdempotent(dbClient, col.ddl)) {
+          addedColumns.push(`alerts.${col.name}`);
+          if (col.name === "workflow_status") addedAlertWorkflowStatus = true;
+        }
+      }
+    }
+    if (addedAlertWorkflowStatus) {
+      await dbClient.execute(`
+        UPDATE alerts
+        SET workflow_status = CASE
+          WHEN status = 'APPROVED' THEN 'published'
+          WHEN status = 'REJECTED' THEN 'archived'
+          WHEN status = 'HELD' THEN 'in_review'
+          ELSE 'draft'
+        END
+      `);
+    }
+    await dbClient.execute(
+      "CREATE INDEX IF NOT EXISTS idx_alerts_workflow_status ON alerts(workflow_status, status)",
+    );
+    if (!ensuredIndexes.includes("idx_alerts_workflow_status")) {
+      ensuredIndexes.push("idx_alerts_workflow_status");
+    }
+  }
+
+  if (existingTables.has("blog_posts")) {
+    const blogColRes = await dbClient.execute("PRAGMA table_info(blog_posts)");
+    const blogCols = new Set((blogColRes.rows as Array<{ name?: unknown }>).map((r) => String(r.name || "")));
+    const blogAdditions: Array<{ name: string; ddl: string }> = [
+      { name: "workflow_status", ddl: "ALTER TABLE blog_posts ADD COLUMN workflow_status TEXT NOT NULL DEFAULT 'draft'" },
+      { name: "created_by_id", ddl: "ALTER TABLE blog_posts ADD COLUMN created_by_id INTEGER" },
+      { name: "created_by", ddl: "ALTER TABLE blog_posts ADD COLUMN created_by TEXT" },
+      { name: "reviewed_by_id", ddl: "ALTER TABLE blog_posts ADD COLUMN reviewed_by_id INTEGER" },
+      { name: "reviewed_by", ddl: "ALTER TABLE blog_posts ADD COLUMN reviewed_by TEXT" },
+      { name: "reviewed_at", ddl: "ALTER TABLE blog_posts ADD COLUMN reviewed_at TEXT" },
+      { name: "scheduled_publish_at", ddl: "ALTER TABLE blog_posts ADD COLUMN scheduled_publish_at TEXT" },
+    ];
+    let addedBlogWorkflowStatus = false;
+    for (const col of blogAdditions) {
+      if (!blogCols.has(col.name)) {
+        if (await addColumnIdempotent(dbClient, col.ddl)) {
+          addedColumns.push(`blog_posts.${col.name}`);
+          if (col.name === "workflow_status") addedBlogWorkflowStatus = true;
+        }
+      }
+    }
+    if (addedBlogWorkflowStatus) {
+      await dbClient.execute(`
+        UPDATE blog_posts
+        SET workflow_status = CASE
+          WHEN is_published = 1 THEN 'published'
+          ELSE 'draft'
+        END
+      `);
+    }
+  }
+
+  await dbClient.execute(`CREATE TABLE IF NOT EXISTS preview_tokens (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    token_hash TEXT NOT NULL UNIQUE,
+    entity_type TEXT NOT NULL CHECK (entity_type IN ('alert', 'blog_post')),
+    entity_id INTEGER NOT NULL,
+    created_by_id INTEGER,
+    created_by TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    revoked_at TEXT,
+    last_accessed_at TEXT,
+    access_count INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP)
+  )`);
+  const previewIndexes: Array<[string, string]> = [
+    ["idx_preview_tokens_hash", "CREATE UNIQUE INDEX IF NOT EXISTS idx_preview_tokens_hash ON preview_tokens(token_hash)"],
+    ["idx_preview_tokens_entity", "CREATE INDEX IF NOT EXISTS idx_preview_tokens_entity ON preview_tokens(entity_type, entity_id, created_at DESC)"],
+    ["idx_preview_tokens_expires", "CREATE INDEX IF NOT EXISTS idx_preview_tokens_expires ON preview_tokens(expires_at, revoked_at)"],
+  ];
+  for (const [idxName, ddl] of previewIndexes) {
+    await dbClient.execute(ddl);
+    if (!ensuredIndexes.includes(idxName)) ensuredIndexes.push(idxName);
   }
 
   // Clean up any legacy template/placeholder junk redirects from redirects table
