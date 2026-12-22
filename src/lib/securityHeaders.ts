@@ -14,7 +14,7 @@
 
 export const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client https://www.googletagmanager.com https://va.vercel-scripts.com https://pagead2.googlesyndication.com",
+  "script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client https://www.googletagmanager.com https://va.vercel-scripts.com https://pagead2.googlesyndication.com https://*.adtrafficquality.google",
   "script-src-attr 'none'",
   "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
   "style-src-attr 'unsafe-inline'",
@@ -24,7 +24,7 @@ export const CONTENT_SECURITY_POLICY = [
   "worker-src 'self' blob:",
   "manifest-src 'self'",
   "media-src 'self' blob: data:",
-  "frame-src 'self' https://accounts.google.com/gsi/ https://googleads.g.doubleclick.net https://tpc.googlesyndication.com",
+  "frame-src 'self' https://accounts.google.com/gsi/ https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://*.adtrafficquality.google",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
