@@ -291,11 +291,10 @@ function AgencyProfilePage() {
   const effectivePortalUrl = statusUpdate?.officialPortalUrl || safePortalUrl;
   const effectivePortalHostname = statusUpdate?.officialPortalLabel || portalHostname;
   const applicationsOpen = Boolean(statusUpdate?.applicationsOpen);
-  const relatedStatusLinks = statusUpdate
-    ? agency.related_status_links !== undefined
+  const relatedStatusLinks =
+    agency.related_status_links !== undefined
       ? agency.related_status_links
-      : fallbackHub.relatedLinks
-    : [];
+      : fallbackHub.relatedLinks;
 
   const statusAnswer = statusUpdate
     ? statusUpdate.summary
