@@ -377,4 +377,23 @@ describe("admin RBAC roles & permissions", () => {
       expect(hasAdminPermission(adminRole, "taxonomies:delete")).toBe(true);
     }
   });
+
+  it("enforces admin-only permissions for Gate 3 API keys, webhooks, OpenAPI, templates & user operations", () => {
+    expect(resolveAdminRoutePermission("/api/v1/admin/openapi.json", "GET")).toBe("automation:manage");
+    expect(resolveAdminRoutePermission("/api/v1/admin/api-keys", "POST")).toBe("automation:manage");
+    expect(resolveAdminRoutePermission("/api/v1/admin/webhooks", "POST")).toBe("automation:manage");
+    expect(resolveAdminRoutePermission("/api/v1/admin/notifications/templates", "GET")).toBe("notifications:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/notifications/templates/job_published_email", "PATCH")).toBe("notifications:manage");
+    expect(resolveAdminRoutePermission("/api/v1/admin/notifications/templates/test-send", "POST")).toBe("notifications:manage");
+    expect(resolveAdminRoutePermission("/api/v1/admin/users/web/42/detail", "GET")).toBe("users:manage");
+    expect(resolveAdminRoutePermission("/api/v1/admin/users/web/42/export", "GET")).toBe("users:manage");
+    expect(resolveAdminRoutePermission("/api/v1/admin/users/keywords/export", "GET")).toBe("users:manage");
+
+    expect(hasAdminPermission("editor", "automation:manage")).toBe(false);
+    expect(hasAdminPermission("editor", "notifications:manage")).toBe(false);
+    expect(hasAdminPermission("editor", "users:manage")).toBe(false);
+    expect(hasAdminPermission("read_only", "automation:manage")).toBe(false);
+    expect(hasAdminPermission("administrator", "automation:manage")).toBe(true);
+    expect(hasAdminPermission("super_admin", "automation:manage")).toBe(true);
+  });
 });

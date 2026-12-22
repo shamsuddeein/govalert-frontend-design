@@ -290,22 +290,74 @@ export const DEFAULT_TAXONOMY_SEEDS: readonly TaxonomySeedEntry[] = [
 
 // ─── Safety Helpers ──────────────────────────────────────────────────────────
 
+function isPrivateOrReservedIpv4Numbers(a: number, b: number, c: number, d: number): boolean {
+  if ([a, b, c, d].some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return true;
+  if (a === 0 || a === 10 || a === 127) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true;
+  if (a === 198 && (b === 18 || b === 19)) return true;
+  if (a >= 224) return true;
+  return false;
+}
+
+export function isPrivateOrReservedIpAddress(rawIp: string): boolean {
+  const ip = String(rawIp || "").trim().toLowerCase().replace(/^\[|\]$/g, "");
+  if (!ip) return true;
+
+  // Handle IPv4 dotted quad (also rejects octal/hex/leading-zero ambiguity)
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(ip)) {
+    const parts = ip.split(".");
+    if (parts.some((p) => p.length > 1 && p.startsWith("0"))) return true;
+    const [a, b, c, d] = parts.map(Number);
+    return isPrivateOrReservedIpv4Numbers(a, b, c, d);
+  }
+
+  // Handle IPv4-mapped IPv6 addresses (dotted ::ffff:127.0.0.1 or hex ::ffff:7f00:1)
+  const v4MappedDotted = ip.match(/^(?:0{1,4}:)*ffff:(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (v4MappedDotted) {
+    return isPrivateOrReservedIpv4Numbers(
+      Number(v4MappedDotted[1]),
+      Number(v4MappedDotted[2]),
+      Number(v4MappedDotted[3]),
+      Number(v4MappedDotted[4]),
+    );
+  }
+  const v4MappedHex = ip.match(/^(?:::)?(?:0{1,4}:)*ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+  if (v4MappedHex) {
+    const hi = parseInt(v4MappedHex[1], 16);
+    const lo = parseInt(v4MappedHex[2], 16);
+    return isPrivateOrReservedIpv4Numbers((hi >> 8) & 0xff, hi & 0xff, (lo >> 8) & 0xff, lo & 0xff);
+  }
+
+  // Loopback, unspecified, link-local (fe80::/10), unique local (fc00::/7), multicast (ff00::/8)
+  if (ip === "::" || ip === "::1" || ip === "0:0:0:0:0:0:0:1" || ip === "0:0:0:0:0:0:0:0") {
+    return true;
+  }
+  if (/^::ffff:/i.test(ip)) return true;
+  if (/^(fe[89ab][0-9a-f]|f[cd][0-9a-f]{2}|ff[0-9a-f]{2}):/i.test(ip)) return true;
+
+  return false;
+}
+
 function isPrivateOrReservedHost(hostname: string): boolean {
   const h = hostname.trim().toLowerCase().replace(/^\[|\]$/g, "");
   if (!h) return true;
-  if (h === "localhost" || h.endsWith(".localhost") || h.endsWith(".local") || h.endsWith(".internal")) {
+  if (
+    h === "localhost" ||
+    h.endsWith(".localhost") ||
+    h.endsWith(".local") ||
+    h.endsWith(".internal") ||
+    h.endsWith(".home") ||
+    h.endsWith(".lan")
+  ) {
     return true;
   }
-  if (h === "::1" || h === "0:0:0:0:0:0:0:1" || h === "::") return true;
-  if (/^(fe80|fc00|fd[0-9a-f]{2}):/i.test(h)) return true;
-  const ipv4 = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (ipv4) {
-    const [, a, b] = ipv4.map(Number);
-    if (a === 10 || a === 127 || a === 0) return true;
-    if (a === 169 && b === 254) return true;
-    if (a === 172 && b >= 16 && b <= 31) return true;
-    if (a === 192 && b === 168) return true;
-    if (a === 100 && b >= 64 && b <= 127) return true;
+  if (isPrivateOrReservedIpAddress(h)) return true;
+  // Block single-label hosts and integer/hex IP encodings (e.g., 2130706433, 0x7f000001)
+  if (!h.includes(":") && (/^(0x[0-9a-f]+|0[0-7]*\d+|\d+)$/i.test(h) || !h.includes("."))) {
+    return true;
   }
   return false;
 }

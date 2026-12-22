@@ -23,6 +23,7 @@ import {
   Send,
   Globe,
   Tags,
+  KeyRound,
 } from "lucide-react";
 import {
   adminApi,
@@ -263,6 +264,12 @@ function AdminLayout() {
       to: "/admin/settings",
       icon: SlidersHorizontal,
       permission: "settings:read",
+    },
+    {
+      label: "API & Webhooks",
+      to: "/admin/automation",
+      icon: KeyRound,
+      permission: "automation:manage",
     },
     {
       label: "Security",

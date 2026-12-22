@@ -56,6 +56,27 @@ export async function sendJobEmail(to: string, job: JobEmailInput): Promise<Emai
   return sendResendEmail(payload);
 }
 
+/** Controlled single-recipient email test-send helper (fails cleanly when RESEND_API_KEY unset). */
+export async function sendPlainTestEmail(input: {
+  to: string;
+  subject: string;
+  text: string;
+}): Promise<{ ok: boolean; id?: string; error?: string }> {
+  const from = process.env.EMAIL_FROM || "RecruitmentAlert <alerts@recruitmentalert.com.ng>";
+  const res = await sendResendEmail({
+    from,
+    to: [input.to],
+    reply_to: process.env.EMAIL_REPLY_TO || "contact@recruitmentalert.com.ng",
+    subject: input.subject,
+    text: input.text,
+  });
+  return {
+    ok: res.sent,
+    id: res.id,
+    error: res.sent ? undefined : res.detail,
+  };
+}
+
 /** Sends contact / scam-desk reports to the RecruitmentAlert support inbox. */
 export async function sendContactEmail(input: {
   name: string;

@@ -75,6 +75,7 @@ export type AdminPermission =
   | "taxonomies:read"
   | "taxonomies:write"
   | "taxonomies:delete"
+  | "automation:manage"
   | "users:read"
   | "users:manage"
   | "users:delete"
@@ -141,6 +142,7 @@ const ALL_PERMISSIONS: readonly AdminPermission[] = [
   "taxonomies:read",
   "taxonomies:write",
   "taxonomies:delete",
+  "automation:manage",
   "users:read",
   "users:manage",
   "users:delete",
@@ -210,6 +212,7 @@ const ROLE_PERMISSION_MATRIX: Record<AdminRole, ReadonlySet<AdminPermission>> = 
     "taxonomies:read",
     "taxonomies:write",
     "taxonomies:delete",
+    "automation:manage",
     "users:read",
     "users:manage",
     "settings:read",
@@ -488,6 +491,16 @@ export function resolveAdminRoutePermission(
   if (/^\/api\/v1\/admin\/notifications\/queue\/\d+\/retry$/.test(pathname) && m === "POST") {
     return "notifications:manage";
   }
+  if (pathname === "/api/v1/admin/notifications/templates" && m === "GET") {
+    return "notifications:read";
+  }
+  if (
+    (/^\/api\/v1\/admin\/notifications\/templates\/[^/]+$/.test(pathname) && m === "PATCH") ||
+    (pathname === "/api/v1/admin/notifications/templates/preview" && m === "POST") ||
+    (pathname === "/api/v1/admin/notifications/templates/test-send" && m === "POST")
+  ) {
+    return "notifications:manage";
+  }
 
   if (pathname === "/api/v1/admin/telegram-queue" && m === "GET") return "telegram_queue:read";
   if (pathname === "/api/v1/admin/telegram-queue" && m === "POST") return "telegram_queue:draft";
@@ -585,14 +598,35 @@ export function resolveAdminRoutePermission(
   if (/^\/api\/v1\/admin\/taxonomies\/\d+$/.test(pathname) && m === "PATCH") return "taxonomies:write";
   if (/^\/api\/v1\/admin\/taxonomies\/\d+$/.test(pathname) && m === "DELETE") return "taxonomies:delete";
 
-  // Users
+  // Users & Keyword Subscriptions / NDPA Admin Operations
   if ((pathname === "/api/v1/admin/users" || pathname === "/api/v1/admin/users/stats") && m === "GET") {
     return "users:read";
+  }
+  if (
+    (/^\/api\/v1\/admin\/users\/web\/\d+\/detail$/.test(pathname) && m === "GET") ||
+    (/^\/api\/v1\/admin\/users\/web\/\d+\/export$/.test(pathname) && m === "GET") ||
+    (pathname === "/api/v1/admin/users/keywords/export" && m === "GET") ||
+    (/^\/api\/v1\/admin\/users\/keywords\/\d+\/toggle$/.test(pathname) && m === "PATCH")
+  ) {
+    return "users:manage";
   }
   if (/^\/api\/v1\/admin\/users\/[a-zA-Z_]+\/\d+\/toggle-active$/.test(pathname) && m === "PATCH") {
     return "users:manage";
   }
   if (/^\/api\/v1\/admin\/users\/\d+$/.test(pathname) && m === "DELETE") return "users:delete";
+
+  // Automation API Keys, Outbound Webhooks & OpenAPI (Admin-only)
+  if (
+    pathname === "/api/v1/admin/openapi.json" ||
+    pathname === "/api/v1/admin/api-keys" ||
+    /^\/api\/v1\/admin\/api-keys\/\d+\/revoke$/.test(pathname) ||
+    pathname === "/api/v1/admin/webhooks" ||
+    /^\/api\/v1\/admin\/webhooks\/\d+$/.test(pathname) ||
+    pathname === "/api/v1/admin/webhooks/deliveries" ||
+    /^\/api\/v1\/admin\/webhooks\/deliveries\/\d+\/retry$/.test(pathname)
+  ) {
+    return "automation:manage";
+  }
 
   // Typed Settings, Feature Flags & Read-Only Integration Status (Gate 3)
   if (pathname === "/api/v1/admin/integrations/status" && m === "GET") return "settings:read";

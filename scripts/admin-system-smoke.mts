@@ -3468,6 +3468,151 @@ check(
   `edRead=${g2aEdInstReadOk.status}/${g2aEdTaxReadOk.status} edBlk=${g2aEdInstWriteBlk.status}/${g2aEdInstPatchBlk.status}/${g2aEdTaxWriteBlk.status} thin=${g2aThinCreateBlk.status}:${g2aThinCreateBlk.json?.code} dup=${g2aHasGusauDup} merge=${g2aMergeOk.status}:${g2aMergeOk.json?.keeper?.abbreviation}:${g2aMergeOk.json?.keeper?.lga} batch=${g2aBatchPublish.status}:${g2aBatchPublish.json?.published_count} csv=${g2aExportCsv.status}:${g2aExportCsvText.includes("Smoke Federal University Gusau")} json=${g2aExportJson.status}:${g2aExportJson.json?.count} del=${g2aKeeperDeleteOk.status} pubTax=${g2aPublicTax.status}:${(g2aPublicTax.json?.results || []).some((t: { id: number }) => t.id === g2aTaxId)} tax=${g2aTaxBadLga.status}/${g2aTaxCreateOk.status}/${g2aTaxPatchOk.status}/${g2aTaxDelOk.status}`,
 );
 
+// 52. Phase 4 Gate 3: Scoped Draft-Only API Keys, Outbound Signed Webhooks, OpenAPI, Notification Templates & User/Keyword Operations
+const g3NoStepUpCookies = p3OwnerStepUpCookies
+  .split("; ")
+  .filter((c) => !c.startsWith("ra_admin_stepup="))
+  .join("; ");
+const g3StepUpReauth = await api("/api/v1/admin/auth/reauth", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ code: generateTotpCode(g5Secret, Date.now() + 120_000) }),
+});
+const g3StepUpCookies = g3StepUpReauth.status === 200
+  ? mergeCookies(phaseBCookies, extractCookies(g3StepUpReauth.headers))
+  : p3OwnerStepUpCookies;
+const g3EdKeyBlk = await api("/api/v1/admin/api-keys", { headers: { cookie: editorCookies } });
+const g3EdKwExpBlk = await api("/api/v1/admin/users/keywords/export", { headers: { cookie: editorCookies } });
+const g3KeyNoStepUpBlk = await api("/api/v1/admin/api-keys", {
+  method: "POST",
+  headers: { cookie: g3NoStepUpCookies, "content-type": "application/json" },
+  body: JSON.stringify({ name: "No StepUp Key", scopes: ["jobs:write"] }),
+});
+const g3BadScopeBlk = await api("/api/v1/admin/api-keys", {
+  method: "POST",
+  headers: { cookie: g3StepUpCookies, "content-type": "application/json" },
+  body: JSON.stringify({ name: "Bad Key", scopes: ["alerts:publish"] }),
+});
+const g3KeyCreateOk = await api("/api/v1/admin/api-keys", {
+  method: "POST",
+  headers: { cookie: g3StepUpCookies, "content-type": "application/json" },
+  body: JSON.stringify({ name: "Smoke Draft Bot", scopes: ["jobs:write", "settings:read"] }),
+});
+const g3PlainKey = String(g3KeyCreateOk.json?.plaintext_key || "");
+const g3KeyId = Number(g3KeyCreateOk.json?.key?.id || 0);
+const g3AutoSettingsOk = await api("/api/v1/automation/settings", {
+  headers: { authorization: `Bearer ${g3PlainKey}` },
+});
+const g3AutoPublishBlk = await api("/api/v1/automation/jobs", {
+  method: "POST",
+  headers: { authorization: `Bearer ${g3PlainKey}`, "content-type": "application/json" },
+  body: JSON.stringify({
+    agency_id: 1,
+    title: "Customs Recruitment 2027",
+    status: "APPROVED",
+    source_url: "https://customs.gov.ng/vacancies",
+  }),
+});
+const g3AutoDraftOk = await api("/api/v1/automation/jobs", {
+  method: "POST",
+  headers: { authorization: `Bearer ${g3PlainKey}`, "content-type": "application/json" },
+  body: JSON.stringify({
+    agency_id: 1,
+    title: "Smoke Automation Draft 2027",
+    source_url: "https://customs.gov.ng/vacancies",
+  }),
+});
+const g3RevokeOk = await api(`/api/v1/admin/api-keys/${g3KeyId}/revoke`, {
+  method: "POST",
+  headers: { cookie: g3StepUpCookies, "content-type": "application/json" },
+  body: JSON.stringify({}),
+});
+const g3RevokedBlocked = await api("/api/v1/automation/settings", {
+  headers: { authorization: `Bearer ${g3PlainKey}` },
+});
+
+const g3HookNoStepUpBlk = await api("/api/v1/admin/webhooks", {
+  method: "POST",
+  headers: { cookie: g3NoStepUpCookies, "content-type": "application/json" },
+  body: JSON.stringify({ name: "No StepUp Hook", target_url: "https://hooks.example.org/ra", events: ["job.published"] }),
+});
+const g3SsrfHookBlk = await api("/api/v1/admin/webhooks", {
+  method: "POST",
+  headers: { cookie: g3StepUpCookies, "content-type": "application/json" },
+  body: JSON.stringify({ name: "Unsafe Hook", target_url: "https://[::ffff:127.0.0.1]/x", events: ["job.published"] }),
+});
+const g3HookOk = await api("/api/v1/admin/webhooks", {
+  method: "POST",
+  headers: { cookie: g3StepUpCookies, "content-type": "application/json" },
+  body: JSON.stringify({ name: "Smoke Hook", target_url: "https://hooks.example.org/ra", events: ["job.published"] }),
+});
+const g3HookDelOk = await api(`/api/v1/admin/webhooks/${g3HookOk.json?.webhook?.id}`, {
+  method: "DELETE",
+  headers: { cookie: g3StepUpCookies },
+});
+
+const g3StaffNdpaBlk = await api("/api/v1/admin/users/web/1/detail", { headers: { cookie: g3StepUpCookies } });
+const ndpaTestEmail = "ndpa-smoke-user@example.ng";
+await db.execute({
+  sql: `INSERT OR IGNORE INTO auth_user (username, email, password, first_name, last_name, is_active, is_staff, is_superuser)
+        VALUES ('ndpasmoke', ?, 'pbkdf2$hash', 'NDPA', 'Smoke', 1, 0, 0)`,
+  args: [ndpaTestEmail],
+});
+const ndpaSmokeUserRes = await db.execute("SELECT id FROM auth_user WHERE username = 'ndpasmoke' LIMIT 1");
+const ndpaSmokeUid = Number((ndpaSmokeUserRes.rows[0] as { id: number }).id);
+const g3NdpaExport = await api(`/api/v1/admin/users/web/${ndpaSmokeUid}/export`, { headers: { cookie: g3StepUpCookies } });
+const g3NdpaAuditRes = await db.execute(
+  "SELECT details FROM audit_logs WHERE action = 'ADMIN_USER_NDPA_EXPORTED' ORDER BY id DESC LIMIT 1",
+);
+const g3NdpaAuditRow = g3NdpaAuditRes.rows[0] as { details?: string } | undefined;
+
+const g3OpenApi = await api("/api/v1/admin/openapi.json", { headers: { cookie: g3StepUpCookies } });
+const g3TplList = await api("/api/v1/admin/notifications/templates", { headers: { cookie: editorCookies } });
+const g3TplDrySend = await api("/api/v1/admin/notifications/templates/test-send", {
+  method: "POST",
+  headers: { cookie: g3StepUpCookies, "content-type": "application/json" },
+  body: JSON.stringify({ template_key: "job_published_email", dry_run: true }),
+});
+const g3KwCsv = await handleApiRequest(
+  new Request(`${ORIGIN}/api/v1/admin/users/keywords/export`, {
+    method: "GET",
+    headers: { cookie: g3StepUpCookies },
+  }),
+);
+
+check(
+  "Phase 4 Gate 3: Draft-only API keys, SSRF-guarded webhooks, step-up auth, NDPA staff guard & PII-free audit, OpenAPI, Notification templates & keyword export",
+  g3EdKeyBlk.status === 403 &&
+  g3EdKwExpBlk.status === 403 &&
+  g3KeyNoStepUpBlk.status === 403 &&
+  g3KeyNoStepUpBlk.json?.code === "STEP_UP_REQUIRED" &&
+  g3BadScopeBlk.status === 400 &&
+  g3KeyCreateOk.status === 201 &&
+  g3PlainKey.startsWith("ra_live_") &&
+  g3AutoSettingsOk.status === 200 &&
+  g3AutoPublishBlk.status === 403 &&
+  g3AutoDraftOk.status === 201 &&
+  g3AutoDraftOk.json?.draft_only === true &&
+  g3RevokeOk.status === 200 &&
+  g3RevokedBlocked.status === 401 &&
+  g3HookNoStepUpBlk.status === 403 &&
+  g3HookNoStepUpBlk.json?.code === "STEP_UP_REQUIRED" &&
+  g3SsrfHookBlk.status === 400 &&
+  g3HookOk.status === 201 &&
+  g3HookDelOk.status === 200 &&
+  g3StaffNdpaBlk.status === 403 &&
+  g3NdpaExport.status === 200 &&
+  !String(g3NdpaAuditRow?.details || "").includes(ndpaTestEmail) &&
+  g3OpenApi.status === 200 &&
+  g3OpenApi.json?.openapi === "3.1.0" &&
+  g3TplList.status === 200 &&
+  (g3TplList.json?.templates?.length ?? 0) >= 6 &&
+  g3TplDrySend.status === 200 &&
+  g3TplDrySend.json?.mode === "dry_run" &&
+  g3KwCsv.status === 200,
+  `edBlk=${g3EdKeyBlk.status}/${g3EdKwExpBlk.status} stepUp=${g3KeyNoStepUpBlk.status}/${g3HookNoStepUpBlk.status} scope=${g3BadScopeBlk.status} auto=${g3AutoSettingsOk.status}/${g3AutoPublishBlk.status}/${g3AutoDraftOk.status} rev=${g3RevokeOk.status}->${g3RevokedBlocked.status} hook=${g3SsrfHookBlk.status}/${g3HookOk.status}/${g3HookDelOk.status} ndpa=${g3StaffNdpaBlk.status}/${g3NdpaExport.status} piiLeak=${String(g3NdpaAuditRow?.details || "").includes(ndpaTestEmail)} oa=${g3OpenApi.status} tpl=${g3TplList.status}/${g3TplDrySend.status} kw=${g3KwCsv.status}`,
+);
+
 db.close();
 staticServer.close();
 try {

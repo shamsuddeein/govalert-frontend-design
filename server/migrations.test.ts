@@ -883,4 +883,23 @@ describe("database SQL migrations", () => {
     expect(second.reconciliation.addedColumns).toEqual([]);
     legacy.close();
   });
+
+  it("applies 0020 Phase 4 Gate 3 API keys, webhooks, deliveries, and notification_templates idempotently", async () => {
+    const db = createClient({ url: ":memory:" });
+    const first = await applySqlMigrations(db);
+    expect(first.filesApplied).toContain("0020_phase4_gate3_automation_comms_ops.sql");
+    expect(first.reconciliation.ensuredIndexes).toEqual(
+      expect.arrayContaining([
+        "idx_admin_api_keys_prefix",
+        "idx_outbound_webhooks_active",
+        "idx_webhook_deliveries_idem",
+        "idx_webhook_deliveries_status",
+        "idx_notification_templates_channel",
+      ]),
+    );
+
+    const second = await applySqlMigrations(db);
+    expect(second.reconciliation.addedColumns).toEqual([]);
+    db.close();
+  });
 });

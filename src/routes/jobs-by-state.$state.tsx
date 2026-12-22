@@ -11,7 +11,7 @@ import {
 import { validateAndSanitizeJob, type ApiJob } from "../lib/api";
 import { isJobClosed } from "../lib/formatDate";
 import { jobSlug } from "../lib/jobSlug";
-import { fetchJobsListForSsr } from "../lib/ssr-data";
+import { fetchJobsListForSsr, fetchTaxonomiesForSsr } from "../lib/ssr-data";
 import { jobMatchesState, stateFromSlug } from "../lib/stateHubs";
 
 export const Route = createFileRoute("/jobs-by-state/$state")({
@@ -26,9 +26,10 @@ export const Route = createFileRoute("/jobs-by-state/$state")({
       });
     }
 
-    const data = await fetchJobsListForSsr({
-      data: { ordering: "deadline", pageSize: 100 },
-    }).catch(() => null);
+    const [data, stateTaxonomies] = await Promise.all([
+      fetchJobsListForSsr({ data: { ordering: "deadline", pageSize: 100 } }).catch(() => null),
+      fetchTaxonomiesForSsr({ data: { type: "state" } }).catch(() => []),
+    ]);
     const jobs = Array.isArray(data?.results)
       ? data.results
           .map((raw: unknown) => validateAndSanitizeJob(raw))
@@ -39,17 +40,33 @@ export const Route = createFileRoute("/jobs-by-state/$state")({
     // Do not serve empty/thin 0-job state pages.
     if (jobs.length === 0) throw notFound();
 
+    const matchedTaxonomy = Array.isArray(stateTaxonomies)
+      ? stateTaxonomies.find(
+          (t: { slug?: string }) => String(t?.slug || "").toLowerCase() === canonical.slug,
+        )
+      : null;
+
     return {
       stateName: canonical.name,
       stateSlugValue: canonical.slug,
       jobs,
+      taxonomySeoTitle: matchedTaxonomy?.seo_title ? String(matchedTaxonomy.seo_title) : "",
+      taxonomySeoDescription: matchedTaxonomy?.seo_description ? String(matchedTaxonomy.seo_description) : "",
+      taxonomyHubIntro: matchedTaxonomy?.hub_intro ? String(matchedTaxonomy.hub_intro) : "",
     };
   },
   component: JobsByStateDetailPage,
 });
 
 function JobsByStateDetailPage() {
-  const { stateName, stateSlugValue, jobs } = Route.useLoaderData();
+  const {
+    stateName,
+    stateSlugValue,
+    jobs,
+    taxonomySeoTitle,
+    taxonomySeoDescription,
+    taxonomyHubIntro,
+  } = Route.useLoaderData();
   const displayState = stateName === "FCT" ? "FCT (Abuja)" : `${stateName} State`;
   const openJobs = jobs
     .filter((job) => !isJobClosed(job.status, job.closing_date))
@@ -91,8 +108,11 @@ function JobsByStateDetailPage() {
   return (
     <div className="min-h-screen bg-background text-foreground font-sans">
       <SeoHead
-        title={`Jobs in ${displayState} 2026 | RecruitmentAlert`}
-        description={`Open verified government, university and healthcare jobs in ${displayState} with official closing dates and application instructions.`}
+        title={taxonomySeoTitle || `Jobs in ${displayState} 2026 | RecruitmentAlert`}
+        description={
+          taxonomySeoDescription ||
+          `Open verified government, university and healthcare jobs in ${displayState} with official closing dates and application instructions.`
+        }
         canonicalUrl={canonicalPath}
         noindex={openJobs.length === 0}
         jsonLd={openJobs.length > 0 ? [itemListSchema, breadcrumbSchema] : [breadcrumbSchema]}
@@ -114,7 +134,8 @@ function JobsByStateDetailPage() {
             Jobs in {displayState}
           </h1>
           <p className="mt-3 max-w-2xl text-base leading-relaxed text-muted-foreground">
-            Verified recruitment notices located in {displayState}, with confirmed closing dates and direct official links at the end of each listing.
+            {taxonomyHubIntro ||
+              `Verified recruitment notices located in ${displayState}, with confirmed closing dates and direct official links at the end of each listing.`}
           </p>
           <p className="mt-3 text-sm font-semibold text-foreground">
             {openJobs.length} open {openJobs.length === 1 ? "advert" : "adverts"} right now

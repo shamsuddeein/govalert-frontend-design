@@ -22,6 +22,7 @@ import {
   type AdminAlert,
   type AdminNotificationDeliveryRecord,
   type AdminNotificationQueueStats,
+  type AdminNotificationTemplateRecord,
   type AdminSocialDraftRecord,
   type AdminSocialDraftStats,
   type AdminTelegramQueueRecord,
@@ -41,7 +42,7 @@ export const Route = createFileRoute("/admin/notifications")({
   component: AdminNotificationsSocialPage,
 });
 
-type ActiveTab = "notifications" | "telegram" | "social";
+type ActiveTab = "notifications" | "telegram" | "social" | "templates";
 
 const STATUS_BADGE: Record<string, string> = {
   queued: "bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/20",
@@ -135,6 +136,13 @@ function AdminNotificationsSocialPage() {
   const [markingPosted, setMarkingPosted] = useState<AdminSocialDraftRecord | null>(null);
   const [postedUrlInput, setPostedUrlInput] = useState("");
 
+  // Notification Templates state
+  const [templates, setTemplates] = useState<AdminNotificationTemplateRecord[]>([]);
+  const [editingTpl, setEditingTpl] = useState<AdminNotificationTemplateRecord | null>(null);
+  const [tplSubject, setTplSubject] = useState("");
+  const [tplBody, setTplBody] = useState("");
+  const [tplPreviewOut, setTplPreviewOut] = useState<{ subject: string; body: string } | null>(null);
+
   // Approved alerts selector helper
   const [approvedAlerts, setApprovedAlerts] = useState<AdminAlert[]>([]);
 
@@ -148,7 +156,7 @@ function AdminNotificationsSocialPage() {
     setLoading(true);
     setError("");
     try {
-      const [notifRes, tgRes, socialRes, alertsRes] = await Promise.all([
+      const [notifRes, tgRes, socialRes, alertsRes, tplRes] = await Promise.all([
         canReadNotifs
           ? adminApi.getNotificationQueue({
               status: notifStatusFilter,
@@ -182,6 +190,9 @@ function AdminNotificationsSocialPage() {
               drafts: [] as AdminSocialDraftRecord[],
             }),
         adminApi.getAlerts({ status: "APPROVED", page: 1 }).catch(() => ({ results: [] as AdminAlert[] })),
+        canReadNotifs
+          ? adminApi.getNotificationTemplates().catch(() => null)
+          : Promise.resolve(null),
       ]);
       setNotifStats(notifRes.stats);
       setDeliveries(notifRes.deliveries);
@@ -191,6 +202,7 @@ function AdminNotificationsSocialPage() {
       setSocialStats(socialRes.stats);
       setSocialDrafts(socialRes.drafts);
       setApprovedAlerts(alertsRes.results || []);
+      if (tplRes) setTemplates(tplRes.templates);
     } catch (err) {
       setError((err as { message?: string })?.message || "Failed to load notifications & social queues.");
     } finally {
@@ -374,6 +386,19 @@ function AdminNotificationsSocialPage() {
           >
             <Bell className="h-3.5 w-3.5" />
             Notification Queue ({notifStats.total})
+          </button>
+        )}
+        {canReadNotifs && (
+          <button
+            type="button"
+            onClick={() => setTab("templates")}
+            className={cn(
+              "px-4 py-2 rounded-[6px] text-xs font-semibold flex items-center gap-1.5 cursor-pointer",
+              tab === "templates" ? "bg-[#0e311d] text-white" : "text-muted-foreground hover:bg-muted",
+            )}
+          >
+            <Edit3 className="h-3.5 w-3.5" />
+            Templates ({templates.length})
           </button>
         )}
         {canReadTelegram && (
@@ -1015,6 +1040,133 @@ function AdminNotificationsSocialPage() {
             >
               Save Posted URL
             </button>
+          </div>
+        </form>
+      </AccessibleModal>
+
+      {tab === "templates" && canReadNotifs && (
+        <div className="grid gap-4 md:grid-cols-2">
+          {templates.map((tpl) => (
+            <div key={tpl.template_key} className="rounded-xl border border-border bg-card p-4 space-y-2 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="font-semibold text-sm">{tpl.name}</div>
+                  <div className="font-mono text-[11px] text-muted-foreground">
+                    {tpl.channel} · {tpl.template_key}
+                  </div>
+                </div>
+                {canManageNotifs && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingTpl(tpl);
+                      setTplSubject(tpl.subject_template);
+                      setTplBody(tpl.body_template);
+                      setTplPreviewOut(null);
+                    }}
+                    className="px-2.5 py-1 rounded border border-border hover:bg-muted font-semibold cursor-pointer"
+                  >
+                    Edit &amp; Preview
+                  </button>
+                )}
+              </div>
+              {tpl.subject_template && (
+                <div className="font-medium text-foreground">Subject: {tpl.subject_template}</div>
+              )}
+              <pre className="whitespace-pre-wrap rounded-lg bg-muted/60 p-2.5 font-sans text-[11px] text-muted-foreground">
+                {tpl.body_template}
+              </pre>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Edit Notification Template Modal */}
+      <AccessibleModal
+        isOpen={Boolean(editingTpl)}
+        onClose={() => setEditingTpl(null)}
+        title={`Edit Template: ${editingTpl?.name || ""}`}
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!editingTpl) return;
+            try {
+              await adminApi.updateNotificationTemplate(editingTpl.template_key, {
+                subject_template: tplSubject,
+                body_template: tplBody,
+              });
+              toast.success("Notification template saved.");
+              setEditingTpl(null);
+              await loadAll();
+            } catch (err) {
+              toast.error((err as { message?: string })?.message || "Save failed.");
+            }
+          }}
+          className="space-y-3 text-xs"
+        >
+          <p className="text-muted-foreground">
+            Available variables: <code>{"{{job_title}}"}</code>, <code>{"{{agency_name}}"}</code>, <code>{"{{closing_date}}"}</code>, <code>{"{{job_url}}"}</code>
+          </p>
+          <div>
+            <label className="block font-semibold mb-1">Subject Template</label>
+            <input
+              type="text"
+              value={tplSubject}
+              onChange={(e) => setTplSubject(e.target.value)}
+              className="w-full px-3 py-2 bg-background border border-border rounded-[6px]"
+            />
+          </div>
+          <div>
+            <label className="block font-semibold mb-1">Body Template</label>
+            <textarea
+              rows={5}
+              value={tplBody}
+              onChange={(e) => setTplBody(e.target.value)}
+              className="w-full px-3 py-2 bg-background border border-border rounded-[6px]"
+            />
+          </div>
+          {tplPreviewOut && (
+            <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 space-y-1">
+              <div className="font-semibold">Dry-Run Rendered Preview</div>
+              {tplPreviewOut.subject && <div><strong>Subject:</strong> {tplPreviewOut.subject}</div>}
+              <pre className="whitespace-pre-wrap font-sans">{tplPreviewOut.body}</pre>
+            </div>
+          )}
+          <div className="flex flex-wrap justify-between gap-2 pt-2">
+            <button
+              type="button"
+              onClick={async () => {
+                if (!editingTpl) return;
+                try {
+                  const p = await adminApi.testSendNotificationTemplate({
+                    template_key: editingTpl.template_key,
+                    dry_run: true,
+                  });
+                  if (p) setTplPreviewOut({ subject: p.subject, body: p.body });
+                } catch (err) {
+                  toast.error((err as { message?: string })?.message || "Preview failed.");
+                }
+              }}
+              className="px-3 py-1.5 border border-border rounded-[6px] font-semibold cursor-pointer"
+            >
+              Dry-Run Test Preview
+            </button>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setEditingTpl(null)}
+                className="px-3 py-1.5 border border-border rounded-[6px] font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-1.5 bg-[#0e311d] text-white rounded-[6px] font-semibold cursor-pointer"
+              >
+                Save Template
+              </button>
+            </div>
           </div>
         </form>
       </AccessibleModal>

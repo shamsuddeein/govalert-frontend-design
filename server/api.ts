@@ -30,7 +30,7 @@ import {
   normalizeInstitutionStates,
   institutionStateQueryVariants,
 } from "../src/lib/institutions";
-import { sendJobEmail, sendContactEmail, sendPasswordResetEmail } from "./email";
+import { sendJobEmail, sendContactEmail, sendPasswordResetEmail, sendPlainTestEmail } from "./email";
 import { reconcileAdditiveSchemaColumns } from "./schema-migrations";
 import {
   BACKUP_EXPORT_TABLES,
@@ -74,12 +74,38 @@ import {
   exportInstitutions,
   getInstitutionDataQualityReport,
   getPublicTaxonomiesReadOnly,
+  hasDisallowedHtmlOrEmDash,
   listAdminTaxonomies,
   mapInstitutionRow,
   mergeInstitutions,
   updateInstitution,
   updateTaxonomy,
 } from "./institutions-taxonomies-service";
+import {
+  AutomationCommsError,
+  ALLOWED_AUTOMATION_SCOPES,
+  TEMPLATE_CHANNELS,
+  VALID_WEBHOOK_EVENTS,
+  authenticateAutomationApiKey,
+  buildOpenApiSpecJson,
+  createAdminApiKey,
+  createOutboundWebhook,
+  deleteOutboundWebhook,
+  dispatchOutboundWebhookEvent,
+  exportKeywordSubscriptionsCsv,
+  getAdminUserDetail,
+  listAdminApiKeys,
+  listNotificationTemplates,
+  listOutboundWebhooks,
+  listWebhookDeliveries,
+  renderNotificationTemplate,
+  retryWebhookDelivery,
+  revokeAdminApiKey,
+  testSendNotificationTemplate,
+  toggleKeywordSubscriptionAdmin,
+  updateNotificationTemplate,
+  updateOutboundWebhook,
+} from "./automation-comms-service";
 import {
   ADMIN_ACCESS_COOKIE,
   ADMIN_ACCESS_TTL_SECONDS,
@@ -168,6 +194,7 @@ import {
   isMediaKind,
   isValidMediaOwnerKey,
   parseMediaUrl,
+  validateMediaUpload,
   type MediaVerificationStatus,
   type ValidatedImageUpload,
 } from "./media-storage";
@@ -1757,7 +1784,8 @@ function getBodySizeLimitBytes(pathname: string): number {
     pathname.startsWith("/api/v1/admin/agencies") ||
     pathname.startsWith("/api/v1/admin/status-hubs") ||
     pathname.startsWith("/api/v1/admin/blog") ||
-    pathname.startsWith("/api/v1/admin/media")
+    pathname.startsWith("/api/v1/admin/media") ||
+    pathname === "/api/v1/automation/media"
   ) {
     return 2.5 * 1024 * 1024; // 2.5 MB media-bearing JSON
   }
@@ -2665,7 +2693,8 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
     pathname.startsWith("/api/") &&
     pathname !== "/api/telegram/webhook" &&
     pathname !== "/api/v1/keyword-subscriptions/unsubscribe" &&
-    pathname !== "/api/v1/internal/cron/tick"
+    pathname !== "/api/v1/internal/cron/tick" &&
+    !pathname.startsWith("/api/v1/automation/")
   ) {
     const csrfCheck = validateMutationOrigin(request, ALLOWED_CORS_ORIGINS);
     if (!csrfCheck.ok) {
@@ -2744,6 +2773,256 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
   // session" for 35s+). Auth tables already exist in production.
   if (pathname !== "/api/v1/admin/auth/me") {
     await Promise.all([ensureContentMigrated(), ensureStartupDataPatches()]);
+  }
+
+  // Scoped Draft-Only Automation API (Owner Decision #8: Bearer API key auth only, NEVER cookie auth)
+  if (pathname.startsWith("/api/v1/automation/")) {
+    const authHdr = request.headers.get("authorization");
+    const keyHdr = request.headers.get("x-api-key");
+    const ip = clientIp(request);
+
+    try {
+      if (pathname === "/api/v1/automation/settings" && method === "GET") {
+        await authenticateAutomationApiKey(client, {
+          authorizationHeader: authHdr,
+          xApiKeyHeader: keyHdr,
+          requiredScope: "settings:read",
+          clientIp: ip,
+        });
+        const [cfg, taxonomies] = await Promise.all([
+          settingsFlagsStore.getPublicSiteConfig({ isStaff: false }),
+          getPublicTaxonomiesReadOnly(client),
+        ]);
+        return jsonResponse({ ...cfg, taxonomies });
+      }
+
+      if (pathname === "/api/v1/automation/jobs" && method === "POST") {
+        const keyAuth = await authenticateAutomationApiKey(client, {
+          authorizationHeader: authHdr,
+          xApiKeyHeader: keyHdr,
+          requiredScope: "jobs:write",
+          clientIp: ip,
+        });
+        const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+        if (
+          body.status !== undefined &&
+          String(body.status).toUpperCase().trim() === "APPROVED"
+        ) {
+          return jsonResponse(
+            {
+              error: "Automation API keys are draft-only and cannot publish or approve jobs.",
+              code: "DRAFT_ONLY_KEY",
+            },
+            403,
+          );
+        }
+        const rawTitle = String(body.title || "").replace(/\s+/g, " ").trim();
+        const agencyId = Number(body.agency_id || 0);
+        const descriptionText = String(body.description || body.intro || "").trim();
+        const requirementsText = String(body.requirements || "").trim();
+        if (
+          rawTitle.length < 4 ||
+          hasDisallowedHtmlOrEmDash(rawTitle) ||
+          hasDisallowedHtmlOrEmDash(descriptionText) ||
+          hasDisallowedHtmlOrEmDash(requirementsText)
+        ) {
+          return jsonResponse(
+            { error: "Valid title (4+ chars) and copy without em dashes or unsafe HTML required." },
+            400,
+          );
+        }
+        if (!Number.isInteger(agencyId) || agencyId <= 0) {
+          return jsonResponse({ error: "Valid agency_id required." }, 400);
+        }
+        const agencyRows = await db.select().from(agencies).where(eq(agencies.id, agencyId)).limit(1);
+        if (agencyRows.length === 0) {
+          return jsonResponse({ error: "Target agency not found." }, 404);
+        }
+        const sourceUrl = String(body.source_url || "").trim();
+        if (!isSafeExternalHttpUrl(sourceUrl) || !sourceUrl) {
+          return jsonResponse({ error: "Valid HTTPS source_url required." }, 400);
+        }
+        const applyUrl = body.apply_url ? String(body.apply_url).trim() : sourceUrl;
+        if (!isSafeExternalHttpUrl(applyUrl)) {
+          return jsonResponse({ error: "Valid HTTPS apply_url required." }, 400);
+        }
+        const actorLabel = `api_key:${keyAuth.name}`;
+        const [inserted] = await db
+          .insert(alerts)
+          .values({
+            agencyId,
+            title: rawTitle,
+            eventType: String(body.event_type || "RECRUITMENT_OPEN").trim(),
+            positions: String(body.positions || "Various Positions").trim(),
+            deadline: String(body.deadline || "").trim() || null,
+            closingDate: body.closing_date ? String(body.closing_date).trim() : null,
+            originalPublishedDate: body.original_published_date
+              ? String(body.original_published_date).trim()
+              : null,
+            locationState: String(body.location_state || "Federal").trim(),
+            location: String(body.location || "Nigeria").trim(),
+            description: String(body.description || body.intro || "").trim() || null,
+            requirements: String(body.requirements || "").trim() || null,
+            applyUrl,
+            sourceUrl,
+            status: "PENDING",
+            workflowStatus: "draft",
+            trustScore: 0,
+            isVerified: false,
+            createdBy: actorLabel,
+            adminNotes: `Draft submitted via API key (${keyAuth.key_prefix})`,
+          })
+          .returning();
+        await recordAdminAudit(
+          "AUTOMATION_JOB_DRAFT_CREATED",
+          `id=${inserted.id} key=${keyAuth.key_prefix}`,
+          actorLabel,
+          ip,
+          { entityType: "alert", entityId: String(inserted.id) },
+        );
+        return jsonResponse(
+          {
+            ok: true,
+            id: inserted.id,
+            status: "PENDING",
+            workflow_status: "draft",
+            draft_only: true,
+          },
+          201,
+        );
+      }
+
+      if (pathname === "/api/v1/automation/blog" && method === "POST") {
+        const keyAuth = await authenticateAutomationApiKey(client, {
+          authorizationHeader: authHdr,
+          xApiKeyHeader: keyHdr,
+          requiredScope: "blog:write",
+          clientIp: ip,
+        });
+        const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+        if (body.is_published === true || String(body.workflow_status || "").toLowerCase() === "published") {
+          return jsonResponse(
+            {
+              error: "Automation API keys are draft-only and cannot publish blog posts.",
+              code: "DRAFT_ONLY_KEY",
+            },
+            403,
+          );
+        }
+        const title = String(body.title || "").replace(/\s+/g, " ").trim();
+        const content = String(body.content || body.body || "").trim();
+        if (title.length < 4 || title.includes("—") || content.includes("—") || content.length < 20) {
+          return jsonResponse(
+            { error: "Valid blog title and content (20+ chars, no em dashes) required." },
+            400,
+          );
+        }
+        const slugBase = String(body.slug || title)
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "")
+          .slice(0, 90);
+        const uniqueSlug = `${slugBase}-${Date.now().toString(36).slice(-4)}`;
+        const actorLabel = `api_key:${keyAuth.name}`;
+        const [created] = await db
+          .insert(blogPosts)
+          .values({
+            title,
+            slug: uniqueSlug,
+            excerpt: String(body.excerpt || "").trim().slice(0, 300),
+            metaDescription: String(body.meta_description || "").trim().slice(0, 160),
+            body: content,
+            content,
+            category: String(body.category || "Recruitment Updates").trim(),
+            author: String(body.author || "RecruitmentAlert Editorial").trim(),
+            isPublished: false,
+            workflowStatus: "draft",
+            createdBy: actorLabel,
+          })
+          .returning();
+        await recordAdminAudit(
+          "AUTOMATION_BLOG_DRAFT_CREATED",
+          `id=${created.id} slug=${uniqueSlug} key=${keyAuth.key_prefix}`,
+          actorLabel,
+          ip,
+          { entityType: "blog_post", entityId: String(created.id) },
+        );
+        return jsonResponse(
+          {
+            ok: true,
+            id: created.id,
+            slug: uniqueSlug,
+            is_published: false,
+            workflow_status: "draft",
+            draft_only: true,
+          },
+          201,
+        );
+      }
+
+      if (pathname === "/api/v1/automation/media" && method === "POST") {
+        const keyAuth = await authenticateAutomationApiKey(client, {
+          authorizationHeader: authHdr,
+          xApiKeyHeader: keyHdr,
+          requiredScope: "media:upload",
+          clientIp: ip,
+        });
+        const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+        const kind = String(body.kind || "").trim();
+        if (kind !== "job-cover" && kind !== "blog-cover") {
+          return jsonResponse(
+            {
+              error: "Automation uploads support 'job-cover' or 'blog-cover' only.",
+              code: "FORBIDDEN_MEDIA_KIND",
+            },
+            400,
+          );
+        }
+        const ownerKey = String(body.owner_key || "")
+          .trim()
+          .replace(/[^A-Za-z0-9._-]/g, "-")
+          .slice(0, 80);
+        const dataUrl = String(body.data_url || "").trim();
+        const validated = validateMediaUpload(dataUrl, kind);
+        if (!validated.ok || ownerKey.length < 2) {
+          return jsonResponse(
+            { error: validated.ok ? "owner_key required" : validated.error },
+            400,
+          );
+        }
+        const stored = await mediaStorage.put({
+          kind,
+          ownerKey,
+          mimeType: validated.mimeType,
+          dataBase64: validated.dataBase64,
+          altText: body.alt_text ? String(body.alt_text).trim().slice(0, 200) : null,
+          verificationStatus: "unverified",
+          uploadedBy: `api_key:${keyAuth.name}`,
+        });
+        const mediaUrl = `/api/v1/media/${kind}/${encodeURIComponent(stored.ownerKey)}?v=${encodeURIComponent(stored.updatedAt)}`;
+        await recordAdminAudit(
+          "AUTOMATION_MEDIA_UPLOADED",
+          `kind=${kind} key=${stored.ownerKey} api_key=${keyAuth.key_prefix}`,
+          `api_key:${keyAuth.name}`,
+          ip,
+          { entityType: "media_asset", entityId: String(stored.id) },
+        );
+        return jsonResponse({ ok: true, id: stored.id, url: mediaUrl, verification_status: "unverified" }, 201);
+      }
+
+      return jsonResponse({ error: "Automation endpoint not found" }, 404);
+    } catch (err: any) {
+      if (err instanceof AutomationCommsError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      if (err instanceof MediaValidationError) {
+        return jsonResponse({ error: err.message, code: err.code }, 400);
+      }
+      if (err instanceof MediaKeyConflictError) {
+        return jsonResponse({ error: err.message, code: err.code }, 409);
+      }
+      return serverError(err);
+    }
   }
 
   // Admin routes require a signed-in staff account + server-enforced RBAC permission.
@@ -4901,6 +5180,20 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         await recordAdminAudit("BLOG_CREATED", `blog:${created.id} slug:${slug}`, actor, ip);
       }
 
+      if (created.isPublished) {
+        await dispatchOutboundWebhookEvent(client, {
+          eventType: "blog.published",
+          idempotencyKey: `blog.published:${created.id}:${created.updatedAt || created.createdAt || "1"}`,
+          payload: {
+            id: created.id,
+            title: created.title,
+            slug,
+            url: `${SITE_ORIGIN}/blog/${slug}`,
+          },
+          encryptionSecret: getMfaEncryptionKey(),
+        }).catch(() => {});
+      }
+
       return jsonResponse({
         id: created.id,
         title: created.title || title,
@@ -5245,6 +5538,19 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         before: beforeBlogSnap,
         after: afterBlogSnap,
       });
+      if (updated.isPublished && !existingPost.isPublished) {
+        await dispatchOutboundWebhookEvent(client, {
+          eventType: "blog.published",
+          idempotencyKey: `blog.published:${updated.id}:${updated.updatedAt || Date.now()}`,
+          payload: {
+            id: updated.id,
+            title: updated.title,
+            slug: updated.slug,
+            url: `${SITE_ORIGIN}/blog/${updated.slug}`,
+          },
+          encryptionSecret: getMfaEncryptionKey(),
+        }).catch(() => {});
+      }
       return jsonResponse({
         id: updated.id,
         title: updated.title,
@@ -7926,6 +8232,103 @@ if (
     }
   }
 
+  // Notification Templates, Preview & Controlled Test-Send (Phase 4 Gate 3)
+  if (pathname === "/api/v1/admin/notifications/templates" && method === "GET") {
+    try {
+      await ensurePhase4Schema();
+      const templates = await listNotificationTemplates(client);
+      return jsonResponse({
+        templates,
+        channels: TEMPLATE_CHANNELS,
+        resend_configured: Boolean(String(process.env.RESEND_API_KEY || "").trim()),
+      });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/notifications/templates/preview" && method === "POST") {
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    try {
+      const channelRaw = String(body.channel || "in_app").trim();
+      if (!(TEMPLATE_CHANNELS as readonly string[]).includes(channelRaw)) {
+        return jsonResponse({ error: "Invalid template channel." }, 400);
+      }
+      const rendered = renderNotificationTemplate(
+        {
+          channel: channelRaw as (typeof TEMPLATE_CHANNELS)[number],
+          subject_template: String(body.subject_template || ""),
+          body_template: String(body.body_template || ""),
+        },
+        (body.vars as Record<string, string>) || {},
+      );
+      return jsonResponse({ ok: true, rendered });
+    } catch (err: any) {
+      if (err instanceof AutomationCommsError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/notifications/templates/test-send" && method === "POST") {
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const actor = currentStaffAuth?.username || "admin";
+    try {
+      await ensurePhase4Schema();
+      const dryRun = body.dry_run !== false;
+      const resendReady = Boolean(String(process.env.RESEND_API_KEY || "").trim());
+      const res = await testSendNotificationTemplate(client, {
+        templateKey: String(body.template_key || "").trim(),
+        recipientEmail: body.recipient_email ? String(body.recipient_email) : undefined,
+        sampleVars: (body.vars as Record<string, string>) || {},
+        dryRun,
+        sendEmailImpl: resendReady ? sendPlainTestEmail : undefined,
+      });
+      await recordAdminAudit(
+        "NOTIFICATION_TEMPLATE_TEST_SEND",
+        `key=${body.template_key} mode=${res.mode}`,
+        actor,
+        clientIp(request),
+        { entityType: "notification_template", entityId: String(body.template_key || "") },
+      );
+      return jsonResponse(res);
+    } catch (err: any) {
+      if (err instanceof AutomationCommsError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+
+  if (/^\/api\/v1\/admin\/notifications\/templates\/[^/]+$/.test(pathname) && method === "PATCH") {
+    const tplKey = decodeURIComponent(pathname.split("/").pop() || "");
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const actor = currentStaffAuth?.username || "admin";
+    try {
+      await ensurePhase4Schema();
+      const { before, after } = await updateNotificationTemplate(client, tplKey, body, actor);
+      await recordAdminAudit(
+        "NOTIFICATION_TEMPLATE_UPDATED",
+        `key=${tplKey}`,
+        actor,
+        clientIp(request),
+        {
+          entityType: "notification_template",
+          entityId: tplKey,
+          before: before as unknown as Record<string, unknown>,
+          after: after as unknown as Record<string, unknown>,
+        },
+      );
+      return jsonResponse({ ok: true, template: after });
+    } catch (err: any) {
+      if (err instanceof AutomationCommsError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+
   if (pathname === "/api/v1/admin/telegram-queue" && method === "GET") {
     try {
       await ensureNotificationTables();
@@ -8788,6 +9191,17 @@ if (
         before: beforePubSnap,
         after: afterPubSnap,
       });
+      await dispatchOutboundWebhookEvent(client, {
+        eventType: "job.published",
+        idempotencyKey: `job.published:${id}:${String(publishedRow?.updatedAt || Date.now())}`,
+        payload: {
+          id,
+          ref: formatRef(id),
+          title: existing.title,
+          url: jobPageUrl(id, existing.title),
+        },
+        encryptionSecret: getMfaEncryptionKey(),
+      }).catch(() => {});
       return jsonResponse({
         detail: "Alert published.",
         dry_run: false,
@@ -11436,6 +11850,8 @@ if (
         entityType: "agency_status_hub",
         entityId: id,
         action: "UPDATED",
+        actor,
+        beforeSnapshot: beforeSnap,
         afterSnapshot: afterSnap,
       }).catch(() => {});
       await recordAdminAudit("STATUS_HUB_UPDATED", `status_hub:${id} slug:${nextSlug}`, actor, ip, {
@@ -11444,6 +11860,17 @@ if (
         before: beforeSnap,
         after: afterSnap,
       });
+      await dispatchOutboundWebhookEvent(client, {
+        eventType: "agency.status_changed",
+        idempotencyKey: `agency.status_changed:${id}:${String(afterRow?.updated_at || Date.now())}`,
+        payload: {
+          id,
+          agency_slug: nextSlug,
+          applications_open: Boolean(Number(afterRow?.applications_open ?? 0)),
+          headline: String(afterRow?.headline || ""),
+        },
+        encryptionSecret: getMfaEncryptionKey(),
+      }).catch(() => {});
 
       return jsonResponse(mapDbStatusHubRowToAdmin(afterRow));
     } catch (err: any) {
@@ -12223,6 +12650,302 @@ if (
       await recordAdminAudit("USER_DELETED", `web_user:${userId}`, currentStaffAuth?.username || "admin", clientIp(request));
       return jsonResponse({ ok: true, id: userId, user_type: "WEB" });
     } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  // Admin User Detail, NDPA Export & Keyword Watcher Controls (Phase 4 Gate 3)
+  if (/^\/api\/v1\/admin\/users\/web\/(\d+)\/detail$/.test(pathname) && method === "GET") {
+    const userId = parseInt(pathname.match(/^\/api\/v1\/admin\/users\/web\/(\d+)\/detail$/)![1], 10);
+    try {
+      const detail = await getAdminUserDetail(client, userId);
+      await recordAdminAudit(
+        "ADMIN_USER_DETAIL_VIEWED",
+        `web_user:${userId}`,
+        currentStaffAuth?.username || "admin",
+        clientIp(request),
+        { entityType: "auth_user", entityId: String(userId) },
+      );
+      return jsonResponse(detail);
+    } catch (err: any) {
+      if (err instanceof AutomationCommsError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+
+  if (/^\/api\/v1\/admin\/users\/web\/(\d+)\/export$/.test(pathname) && method === "GET") {
+    const userId = parseInt(pathname.match(/^\/api\/v1\/admin\/users\/web\/(\d+)\/export$/)![1], 10);
+    try {
+      const detail = await getAdminUserDetail(client, userId);
+      await recordAdminAudit(
+        "ADMIN_USER_NDPA_EXPORTED",
+        `web_user:${userId}`,
+        currentStaffAuth?.username || "admin",
+        clientIp(request),
+        { entityType: "auth_user", entityId: String(userId) },
+      );
+      const body = JSON.stringify({ exported_at: new Date().toISOString(), ndpa_article: "NDPA 2023 s.25", ...detail }, null, 2);
+      return new Response(body, {
+        status: 200,
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          "Content-Disposition": `attachment; filename="recruitmentalert-user-${userId}-ndpa-export.json"`,
+          "Cache-Control": "private, no-store",
+        },
+      });
+    } catch (err: any) {
+      if (err instanceof AutomationCommsError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/users/keywords/export" && method === "GET") {
+    try {
+      const exp = await exportKeywordSubscriptionsCsv(client);
+      await recordAdminAudit(
+        "KEYWORD_WATCHERS_EXPORTED",
+        `count=${exp.count}`,
+        currentStaffAuth?.username || "admin",
+        clientIp(request),
+      );
+      return new Response(exp.body, {
+        status: 200,
+        headers: {
+          "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition": `attachment; filename="${exp.filename}"`,
+          "Cache-Control": "private, no-store",
+          "X-Export-Count": String(exp.count),
+        },
+      });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (/^\/api\/v1\/admin\/users\/keywords\/(\d+)\/toggle$/.test(pathname) && method === "PATCH") {
+    const subId = parseInt(pathname.match(/^\/api\/v1\/admin\/users\/keywords\/(\d+)\/toggle$/)![1], 10);
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    try {
+      const nextActive = body.is_active === true || Number(body.is_active) === 1;
+      const updated = await toggleKeywordSubscriptionAdmin(client, subId, nextActive);
+      await recordAdminAudit(
+        "KEYWORD_SUBSCRIPTION_TOGGLED",
+        `id=${subId} is_active=${updated.is_active}`,
+        currentStaffAuth?.username || "admin",
+        clientIp(request),
+        { entityType: "keyword_subscription", entityId: String(subId), after: updated },
+      );
+      return jsonResponse({ ok: true, subscription: updated });
+    } catch (err: any) {
+      if (err instanceof AutomationCommsError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+
+  // Scoped Automation API Keys, Signed Outbound Webhooks & OpenAPI Docs (Admin-only)
+  if (pathname === "/api/v1/admin/openapi.json" && method === "GET") {
+    return jsonResponse(buildOpenApiSpecJson(), 200, { "Cache-Control": "private, no-store" });
+  }
+
+  if (pathname === "/api/v1/admin/api-keys" && method === "GET") {
+    try {
+      await ensurePhase4Schema();
+      const keys = await listAdminApiKeys(client);
+      return jsonResponse({
+        keys,
+        allowed_scopes: ALLOWED_AUTOMATION_SCOPES,
+      });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/api-keys" && method === "POST") {
+    const actor = currentStaffAuth?.username || "admin";
+    const stepUpBlock = await requireStepUpAuth(request, currentStaffAuth!, "api_key_create");
+    if (stepUpBlock) return stepUpBlock;
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    try {
+      await ensurePhase4Schema();
+      const { keyRecord, plaintextKey } = await createAdminApiKey(client, body, actor);
+      await recordAdminAudit(
+        "ADMIN_API_KEY_CREATED",
+        `prefix=${keyRecord.key_prefix} scopes=${keyRecord.scopes.join(",")}`,
+        actor,
+        clientIp(request),
+        { entityType: "admin_api_key", entityId: String(keyRecord.id), after: keyRecord as unknown as Record<string, unknown> },
+      );
+      return jsonResponse({ ok: true, key: keyRecord, plaintext_key: plaintextKey }, 201, {
+        "Cache-Control": "private, no-store",
+      });
+    } catch (err: any) {
+      if (err instanceof AutomationCommsError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+
+  if (/^\/api\/v1\/admin\/api-keys\/(\d+)\/revoke$/.test(pathname) && method === "POST") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/api-keys\/(\d+)\/revoke$/)![1], 10);
+    const actor = currentStaffAuth?.username || "admin";
+    const stepUpBlock = await requireStepUpAuth(request, currentStaffAuth!, `api_key_revoke:${id}`);
+    if (stepUpBlock) return stepUpBlock;
+    try {
+      await ensurePhase4Schema();
+      const revoked = await revokeAdminApiKey(client, id, actor);
+      await recordAdminAudit(
+        "ADMIN_API_KEY_REVOKED",
+        `id=${id} prefix=${revoked.key_prefix}`,
+        actor,
+        clientIp(request),
+        { entityType: "admin_api_key", entityId: String(id), after: revoked as unknown as Record<string, unknown> },
+      );
+      return jsonResponse({ ok: true, key: revoked });
+    } catch (err: any) {
+      if (err instanceof AutomationCommsError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/webhooks" && method === "GET") {
+    try {
+      await ensurePhase4Schema();
+      const [webhooks, deliveries] = await Promise.all([
+        listOutboundWebhooks(client),
+        listWebhookDeliveries(client, 50),
+      ]);
+      return jsonResponse({
+        webhooks,
+        deliveries,
+        valid_events: VALID_WEBHOOK_EVENTS,
+      });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/webhooks" && method === "POST") {
+    const actor = currentStaffAuth?.username || "admin";
+    const stepUpBlock = await requireStepUpAuth(request, currentStaffAuth!, "webhook_create");
+    if (stepUpBlock) return stepUpBlock;
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    try {
+      await ensurePhase4Schema();
+      const { webhook, plaintextSecret } = await createOutboundWebhook(
+        client,
+        body,
+        actor,
+        getMfaEncryptionKey(),
+      );
+      await recordAdminAudit(
+        "OUTBOUND_WEBHOOK_CREATED",
+        `id=${webhook.id} events=${webhook.events.join(",")}`,
+        actor,
+        clientIp(request),
+        { entityType: "outbound_webhook", entityId: String(webhook.id), after: webhook as unknown as Record<string, unknown> },
+      );
+      return jsonResponse({ ok: true, webhook, signing_secret: plaintextSecret }, 201, {
+        "Cache-Control": "private, no-store",
+      });
+    } catch (err: any) {
+      if (err instanceof AutomationCommsError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+
+  if (/^\/api\/v1\/admin\/webhooks\/(\d+)$/.test(pathname) && method === "PATCH") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/webhooks\/(\d+)$/)![1], 10);
+    const actor = currentStaffAuth?.username || "admin";
+    const stepUpBlock = await requireStepUpAuth(request, currentStaffAuth!, `webhook_update:${id}`);
+    if (stepUpBlock) return stepUpBlock;
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    try {
+      await ensurePhase4Schema();
+      const { before, after } = await updateOutboundWebhook(client, id, body, actor);
+      await recordAdminAudit(
+        "OUTBOUND_WEBHOOK_UPDATED",
+        `id=${id}`,
+        actor,
+        clientIp(request),
+        {
+          entityType: "outbound_webhook",
+          entityId: String(id),
+          before: before as unknown as Record<string, unknown>,
+          after: after as unknown as Record<string, unknown>,
+        },
+      );
+      return jsonResponse({ ok: true, webhook: after });
+    } catch (err: any) {
+      if (err instanceof AutomationCommsError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+
+  if (/^\/api\/v1\/admin\/webhooks\/(\d+)$/.test(pathname) && method === "DELETE") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/webhooks\/(\d+)$/)![1], 10);
+    const actor = currentStaffAuth?.username || "admin";
+    const stepUpBlock = await requireStepUpAuth(request, currentStaffAuth!, `webhook_delete:${id}`);
+    if (stepUpBlock) return stepUpBlock;
+    try {
+      await ensurePhase4Schema();
+      const removed = await deleteOutboundWebhook(client, id);
+      await recordAdminAudit(
+        "OUTBOUND_WEBHOOK_DELETED",
+        `id=${id} name=${removed.name}`,
+        actor,
+        clientIp(request),
+        { entityType: "outbound_webhook", entityId: String(id), before: removed as unknown as Record<string, unknown> },
+      );
+      return jsonResponse({ ok: true, deleted_id: id });
+    } catch (err: any) {
+      if (err instanceof AutomationCommsError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/webhooks/deliveries" && method === "GET") {
+    try {
+      await ensurePhase4Schema();
+      const deliveries = await listWebhookDeliveries(client, 100);
+      return jsonResponse({ deliveries });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  if (/^\/api\/v1\/admin\/webhooks\/deliveries\/(\d+)\/retry$/.test(pathname) && method === "POST") {
+    const deliveryId = parseInt(pathname.match(/^\/api\/v1\/admin\/webhooks\/deliveries\/(\d+)\/retry$/)![1], 10);
+    const actor = currentStaffAuth?.username || "admin";
+    try {
+      await ensurePhase4Schema();
+      const delivery = await retryWebhookDelivery(client, deliveryId, getMfaEncryptionKey());
+      await recordAdminAudit(
+        "WEBHOOK_DELIVERY_RETRIED",
+        `delivery=${deliveryId} status=${delivery.status}`,
+        actor,
+        clientIp(request),
+        { entityType: "webhook_delivery", entityId: String(deliveryId) },
+      );
+      return jsonResponse({ ok: true, delivery });
+    } catch (err: any) {
+      if (err instanceof AutomationCommsError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
       return serverError(err);
     }
   }
