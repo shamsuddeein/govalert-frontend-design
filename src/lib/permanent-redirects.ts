@@ -55,4 +55,5 @@ export const PATH_REDIRECTS: Record<string, string> = {
   "/jobs/federal-college-of-education-abeokuta-recruitment-2026-0010-fq": "/university-jobs",
   "/jobs/inec-recruitment-2026-0034-km": "/agencies/inec",
   "/jobs/lagos-state-university-teaching-hospital-recruitment-2026-0014-cf": "/healthcare-jobs",
+  "/blog/free-ai-course-dubai-s-one-million-prompters-is-open-certificate-2026": "/blog/free-ai-course-dubai-s-one-million-prompters-is-open-certificate-included",
 };
