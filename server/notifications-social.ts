@@ -517,6 +517,15 @@ export async function queueAlertNotifications(
   return result;
 }
 
+function lagosTodayDate(now: Date): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Lagos",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}
+
 export async function drainNotificationQueue(
   client: Client,
   opts: {
@@ -529,6 +538,8 @@ export async function drainNotificationQueue(
     actor?: string;
     ipAddress?: string | null;
     now?: Date;
+    maxQueueAgeDays?: number;
+    maxReminderAgeHours?: number;
   } = {},
 ): Promise<{
   emailConfigured: boolean;
@@ -538,12 +549,22 @@ export async function drainNotificationQueue(
   failed: number;
   deadLettered: number;
   paused: number;
+  staleSkipped: number;
 }> {
   const apiKey = opts.resendApiKey !== undefined ? opts.resendApiKey : process.env.RESEND_API_KEY;
   const emailConfigured = Boolean(String(apiKey || "").trim());
   const emailDigestEnabled = opts.emailDigestEnabled !== false;
   const nowDate = opts.now ?? new Date();
   const nowIso = nowDate.toISOString();
+  const todayLagos = lagosTodayDate(nowDate);
+  const maxQueueAgeDays = Math.max(1, Math.trunc(opts.maxQueueAgeDays ?? 7));
+  const maxReminderAgeHours = Math.max(1, Math.trunc(opts.maxReminderAgeHours ?? 24));
+  const staleQueueCutoffIso = new Date(
+    nowDate.getTime() - maxQueueAgeDays * 86400 * 1000,
+  ).toISOString();
+  const staleReminderCutoffIso = new Date(
+    nowDate.getTime() - maxReminderAgeHours * 3600 * 1000,
+  ).toISOString();
   const limit = Math.max(1, Math.min(200, Math.trunc(opts.limit ?? 50)));
   const actor = opts.actor || "NotificationQueue";
 
@@ -571,13 +592,60 @@ export async function drainNotificationQueue(
       failed: 0,
       deadLettered: 0,
       paused: Number(pauseRes.rowsAffected || 0),
+      staleSkipped: 0,
     };
   }
 
+  // Stale & closed-alert guard: expire queued/paused/failed deliveries before
+  // claiming anything so historical paused backlogs, closed/expired/held jobs,
+  // and >24h-old deadline reminders never blast users when cron runs.
+  const staleClosedRes = await client.execute({
+    sql: `UPDATE notification_deliveries
+          SET status = 'skipped_opt_out',
+              detail = 'Skipped stale delivery: alert closed, expired, or no longer approved.',
+              updated_at = ?
+          WHERE channel = 'email'
+            AND status IN ('queued', 'paused', 'failed')
+            ${opts.alertId ? "AND alert_id = ?" : ""}
+            AND alert_id IN (
+              SELECT id FROM alerts
+              WHERE status != 'APPROVED'
+                 OR event_type = 'RECRUITMENT_CLOSED'
+                 OR workflow_status IN ('expired', 'archived')
+                 OR (
+                   closing_date IS NOT NULL
+                   AND LENGTH(TRIM(closing_date)) >= 10
+                   AND substr(TRIM(closing_date), 1, 10) < ?
+                 )
+            )`,
+    args: opts.alertId ? [nowIso, opts.alertId, todayLagos] : [nowIso, todayLagos],
+  });
+  const staleAgeRes = await client.execute({
+    sql: `UPDATE notification_deliveries
+          SET status = 'skipped_opt_out',
+              detail = 'Skipped stale delivery: queued item expired prior to dispatch window.',
+              updated_at = ?
+          WHERE channel = 'email'
+            AND status IN ('queued', 'paused', 'failed')
+            ${opts.alertId ? "AND alert_id = ?" : ""}
+            AND (
+              created_at < ?
+              OR (recipient_key LIKE 'reminder:%' AND created_at < ?)
+            )`,
+    args: opts.alertId
+      ? [nowIso, opts.alertId, staleQueueCutoffIso, staleReminderCutoffIso]
+      : [nowIso, staleQueueCutoffIso, staleReminderCutoffIso],
+  });
+  let staleSkipped =
+    Number(staleClosedRes.rowsAffected || 0) + Number(staleAgeRes.rowsAffected || 0);
+
   const sender = opts.sendEmailFn ?? sendJobEmail;
   const dueRes = await client.execute({
-    sql: `SELECT nd.id, nd.alert_id, nd.user_id, nd.email, nd.attempts, nd.max_attempts,
-                 nd.match_reasons_json, a.title, a.deadline, ag.name AS agency_name,
+    sql: `SELECT nd.id, nd.alert_id, nd.user_id, nd.recipient_key, nd.email, nd.attempts, nd.max_attempts,
+                 nd.match_reasons_json, nd.created_at AS queued_at,
+                 a.title, a.deadline, a.status AS alert_status, a.event_type AS alert_event_type,
+                 a.workflow_status AS alert_workflow_status, a.closing_date AS alert_closing_date,
+                 ag.name AS agency_name,
                  COALESCE(wu.email_alerts_enabled, 1) AS email_alerts_enabled
           FROM notification_deliveries nd
           JOIN alerts a ON a.id = nd.alert_id
@@ -604,6 +672,35 @@ export async function drainNotificationQueue(
     const alertId = Number(row.alert_id);
     const emailAddr = String(row.email || "").trim().toLowerCase();
     if (!emailAddr) continue;
+
+    // Defense-in-depth per-row check against closed/past-closing/stale queue entries
+    const alertClosingDay = String(row.alert_closing_date || "").trim().slice(0, 10);
+    const queuedAtStr = String(row.queued_at || "");
+    const queuedAtMs = queuedAtStr ? Date.parse(queuedAtStr.includes("T") ? queuedAtStr : `${queuedAtStr.replace(" ", "T")}Z`) : NaN;
+    const isReminderRow = String(row.recipient_key || "").startsWith("reminder:");
+    const maxAgeMs = (isReminderRow ? maxReminderAgeHours * 3600 : maxQueueAgeDays * 86400) * 1000;
+    const isAlertClosedOrUnapproved =
+      String(row.alert_status || "") !== "APPROVED" ||
+      String(row.alert_event_type || "") === "RECRUITMENT_CLOSED" ||
+      ["expired", "archived"].includes(String(row.alert_workflow_status || "")) ||
+      (/^\d{4}-\d{2}-\d{2}$/.test(alertClosingDay) && alertClosingDay < todayLagos);
+    const isTooOld = Number.isFinite(queuedAtMs) && nowDate.getTime() - queuedAtMs > maxAgeMs;
+    if (isAlertClosedOrUnapproved || isTooOld) {
+      staleSkipped += 1;
+      await client.execute({
+        sql: `UPDATE notification_deliveries
+              SET status = 'skipped_opt_out', detail = ?, updated_at = ?
+              WHERE id = ?`,
+        args: [
+          isAlertClosedOrUnapproved
+            ? "Skipped stale delivery: alert closed, expired, or no longer approved."
+            : "Skipped stale delivery: queued item expired prior to dispatch window.",
+          nowIso,
+          deliveryId,
+        ],
+      });
+      continue;
+    }
 
     // Re-check both web_users email_alerts_enabled and keyword_subscriptions opt-out before sending
     if (row.user_id != null && Number(row.email_alerts_enabled ?? 1) === 0) {
@@ -793,13 +890,13 @@ export async function drainNotificationQueue(
     }
   }
 
-  if (attempted > 0) {
+  if (attempted > 0 || staleSkipped > 0) {
     await client
       .execute({
         sql: `INSERT INTO audit_logs (action, details, actor, ip_address, entity_type, created_at)
               VALUES ('NOTIFICATION_QUEUE_DRAINED', ?, ?, ?, 'notification_delivery', ?)`,
         args: [
-          `attempted:${attempted} sent:${sent} failed:${failed} dead_lettered:${deadLettered} paused:${paused}`,
+          `attempted:${attempted} sent:${sent} failed:${failed} dead_lettered:${deadLettered} paused:${paused} stale_skipped:${staleSkipped}`,
           actor,
           opts.ipAddress ?? null,
           nowIso,
@@ -816,6 +913,7 @@ export async function drainNotificationQueue(
     failed,
     deadLettered,
     paused,
+    staleSkipped,
   };
 }
 

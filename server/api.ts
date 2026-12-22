@@ -14755,8 +14755,8 @@ if (
     }
     try {
       const body = method === "POST" ? await request.json().catch(() => ({})) : {};
-      const maxJobsRaw = Number((body as Record<string, unknown>)?.max_jobs ?? url.searchParams.get("max_jobs") ?? 10);
-      const maxJobs = Math.max(1, Math.min(25, Number.isFinite(maxJobsRaw) ? Math.trunc(maxJobsRaw) : 10));
+      const maxJobsRaw = Number((body as Record<string, unknown>)?.max_jobs ?? url.searchParams.get("max_jobs") ?? 20);
+      const maxJobs = Math.max(1, Math.min(25, Number.isFinite(maxJobsRaw) ? Math.trunc(maxJobsRaw) : 20));
       const summary = await runWorkerBatch(client, {
         maxJobs,
         includeDueSchedules: true,

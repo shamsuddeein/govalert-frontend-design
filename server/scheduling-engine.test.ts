@@ -281,6 +281,68 @@ describe("Phase 3 Gate 2 Scheduling, Expiry, Reminders & Bulk Ops", () => {
     }
   });
 
+  it("delivers deadline reminders to saved-job users without keyword subscriptions while respecting email_alerts_enabled = 0", async () => {
+    const db = await setupDb();
+    try {
+      const now = new Date("2026-12-21T08:00:00Z");
+      await db.execute({
+        sql: `INSERT INTO agencies (id, name, acronym, slug, official_domains) VALUES (1, 'Nigeria Customs Service', 'NCS', 'ncs', '["customs.gov.ng"]')`,
+        args: [],
+      });
+      await db.execute({
+        sql: `INSERT INTO auth_user (id, username, email, password, is_active, is_staff, is_superuser) VALUES
+              (51, 'savedonly', 'savedonly@test.ng', 'x', 1, 0, 0),
+              (52, 'optedout', 'optedout@test.ng', 'x', 1, 0, 0)`,
+        args: [],
+      });
+      await db.execute({
+        sql: `INSERT INTO web_users (id, user_id, email_alerts_enabled) VALUES (10, 51, 1), (11, 52, 0)`,
+        args: [],
+      });
+      await db.execute({
+        sql: `INSERT INTO alerts (id, title, agency_id, event_type, source_url, closing_date, status, workflow_status)
+              VALUES (22, 'NCS Saved Only Reminder 2026', 1, 'RECRUITMENT_OPEN', 'https://customs.gov.ng/3d', '2026-12-24', 'APPROVED', 'published')`,
+        args: [],
+      });
+      await db.execute({
+        sql: `INSERT INTO web_users_saved_jobs (webuser_id, alert_id) VALUES (10, 22), (11, 22)`,
+        args: [],
+      });
+
+      const sweep = await runDeadlineReminders(db, {
+        now,
+        windows: [3],
+        emailDigestEnabled: true,
+      });
+      expect(sweep.inAppSent).toBe(2);
+      expect(sweep.emailsQueued).toBe(1);
+
+      const ndRow = (
+        await db.execute("SELECT user_id, email, match_reasons_json, status FROM notification_deliveries WHERE alert_id = 22")
+      ).rows[0];
+      expect(Number(ndRow.user_id)).toBe(51);
+      expect(ndRow.email).toBe("savedonly@test.ng");
+      expect(JSON.parse(String(ndRow.match_reasons_json))).toContain("saved");
+      expect(ndRow.status).toBe("queued");
+
+      const { drainNotificationQueue } = await import("./notifications-social");
+      const sentTo: string[] = [];
+      const drain = await drainNotificationQueue(db, {
+        resendApiKey: "test-key",
+        emailDigestEnabled: true,
+        now,
+        sendEmailFn: async (to) => {
+          sentTo.push(to);
+          return { sent: true, configured: true, detail: "sent", id: "msg_saved_1" };
+        },
+      });
+      expect(drain.sent).toBe(1);
+      expect(sentTo).toEqual(["savedonly@test.ng"]);
+    } finally {
+      db.close();
+    }
+  });
+
   it("validates application tracks, bulk CSV drafts, and CSV formula sanitization", () => {
     expect(
       normalizeApplicationTracks([
