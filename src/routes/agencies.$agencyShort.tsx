@@ -56,13 +56,13 @@ export const Route = createFileRoute("/agencies/$agencyShort")({
     } catch {
       // Jobs retry on client
     }
-    if ((agency.status_hub === undefined || agency.related_status_links === undefined) && !agency.status_hub_disabled) {
+    if (!agency.status_hub_disabled) {
       try {
         const mod = await import("../lib/agencyStatusUpdates");
-        if (agency.status_hub === undefined) {
-          agency.status_hub = mod.getAgencyStatusUpdate(agency.slug);
-        }
-        if (agency.related_status_links === undefined && agency.status_hub) {
+        // Checked static hub wins over stale DB copy so SEO FAQs and
+        // power-page internal links deploy with code.
+        agency.status_hub = mod.getAgencyStatusUpdate(agency.slug) ?? agency.status_hub;
+        if (agency.status_hub) {
           agency.related_status_links = mod.getRelatedAgencyStatusLinks(agency.slug);
         }
       } catch {
@@ -99,13 +99,11 @@ function AgencyProfilePage() {
     try {
       const agencyData = await api.getAgency(targetKey);
       if (agencyData) {
-        if ((agencyData.status_hub === undefined || agencyData.related_status_links === undefined) && !agencyData.status_hub_disabled) {
+        if (!agencyData.status_hub_disabled) {
           try {
             const mod = await import("../lib/agencyStatusUpdates");
-            if (agencyData.status_hub === undefined) {
-              agencyData.status_hub = mod.getAgencyStatusUpdate(agencyData.slug);
-            }
-            if (agencyData.related_status_links === undefined && agencyData.status_hub) {
+            agencyData.status_hub = mod.getAgencyStatusUpdate(agencyData.slug) ?? agencyData.status_hub;
+            if (agencyData.status_hub) {
               agencyData.related_status_links = mod.getRelatedAgencyStatusLinks(agencyData.slug);
             }
           } catch {
