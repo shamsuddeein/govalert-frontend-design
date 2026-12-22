@@ -217,6 +217,8 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
         answer:
           "Sign in to recruitment.efcc.gov.ng with the email and password you used to apply, then check your dashboard. Also watch your registered email.",
       },
+      { question: "How do I apply for EFCC recruitment 2026?", answer: "You cannot apply now. Applications closed on 1 Nov 2026. When a new exercise opens, apply only on recruitment.efcc.gov.ng." },
+      { question: "What is the EFCC recruitment closing date?", answer: "The last exercise closed on 1 Nov 2026. No new closing date has been announced." },
     ],
   },
   ncs: {
@@ -280,6 +282,9 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
       { question: "Is Nigerian Army recruiting now?", answer: "The checked official notice was for SSCC Course 50/2027 selection board from 23 Nov to 11 Dec 2026, not a new application window. Checked 15 Dec 2026." },
       { question: "Has the Army SSCC shortlist come out?", answer: "Yes. Shortlisted SSCC Course 50/2027 candidates were directed to report to NDA Ribadu Campus, Kaduna, from 23 Nov 2026." },
       { question: "How do I check my Army status?", answer: "Check nashortservice.army.mil.ng for the list and official instructions." },
+      { question: "How do I apply for Nigeria Army recruitment 2026?", answer: "No new Army application window was shown in the official notice checked. SSCC Course 50/2027 was at selection board stage from 23 Nov to 11 Dec 2026. Apply only through official Nigerian Army channels when a new advert opens." },
+      { question: "When is Nigeria Army recruitment 2026?", answer: "No new recruitment opening date has been announced in the official notice checked. Watch official Nigerian Army channels." },
+      { question: "How do I check Nigeria Army shortlisted candidates 2026?", answer: "Check nashortservice.army.mil.ng for SSCC Course 50/2027 shortlist and instructions." },
     ],
   },
   naf: {
@@ -343,6 +348,8 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
       { question: "Is Nigeria Police recruiting now?", answer: "The 50,000 constables application closed on 8 Feb 2026 after extension. Checked 15 Dec 2026." },
       { question: "How do I check my police application status?", answer: "Log in to npfapplication.psc.gov.ng and check your dashboard. Shortlisted candidates are notified by email, SMS and dashboard." },
       { question: "Is police recruitment free?", answer: "Yes. PSC said no payment is required at any stage." },
+      { question: "How do I apply for Nigeria Police recruitment 2026?", answer: "You cannot apply now. The 50,000 constables application closed on 8 Feb 2026. When a new exercise opens, apply only on npfapplication.psc.gov.ng." },
+      { question: "What is the Nigeria Police recruitment closing date?", answer: "The last constables exercise closed on 8 Feb 2026 after extension. No new closing date has been announced." },
     ],
   },
   nimc: {
@@ -409,6 +416,8 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
       { question: "Is FCSC recruiting now?", answer: "No. The last FCSC exercise closed on 17 Mar 2025. The shortlist came out in July 2025 and the CBT date is still not announced. Checked 15 Dec 2026." },
       { question: "Has the FCSC shortlist come out?", answer: "Yes, in July 2025. The computer-based test for shortlisted candidates had not held and no date was announced in updates checked." },
       { question: "How do I check my FCSC status?", answer: "Sign in on recruitment.fedcivilservice.gov.ng and watch your registered email for the CBT announcement." },
+      { question: "Is Federal Civil Service Commission recruitment out?", answer: "No new FCSC recruitment is out. The last exercise closed on 17 Mar 2025 and the CBT date is still not announced. Checked 15 Dec 2026." },
+      { question: "How do I apply for FCSC recruitment?", answer: "You cannot apply now. Wait for a new official advert, then apply only on recruitment.fedcivilservice.gov.ng." },
     ],
   },
 
@@ -565,6 +574,8 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
       { question: "Is NNPC recruiting now?", answer: "No. The official careers portal says application submission is closed and no new intake was announced. Checked 15 Dec 2026." },
       { question: "When was the last NNPC recruitment?", answer: "It opened in July 2024, closed in August 2024 and concluded in February 2025." },
       { question: "Where will real NNPC recruitment appear?", answer: "On nnpcgroup.com, careers.nnpcgroup.com and NNPC verified channels only." },
+      { question: "Is NNPC recruitment form out?", answer: "No. The official careers portal says application submission is closed and no new intake was announced. Checked 15 Dec 2026." },
+      { question: "How do I apply for NNPC recruitment?", answer: "You cannot apply now. When a new intake opens, apply only on careers.nnpcgroup.com." },
     ],
   },
   cbn: {
@@ -852,6 +863,24 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
       { question: "Has the FUEK shortlist come out?", answer: "No shortlist date is stated in the checked advert. Watch RecruitmentAlert alerts and official notices." },
     ],
   },
+  nasims: {
+    checkedDate: "2026-12-22",
+    checkedLabel: "Checked 22 Dec 2026",
+    headline: "NASIMS N-Power registration is not open. No Batch D announced.",
+    summary: "No new N-Power application window is open. NSIPA has not announced a Batch D intake or a closing date. NASIMS was the portal used by earlier N-Power beneficiaries. Any Batch D form circulating without a dated NSIPA notice is not official.",
+    lastExercise: "Batch C was the last large intake. No new batch announced, checked 22 Dec 2026.",
+    officialPortalLabel: "nsipa.gov.ng",
+    officialPortalUrl: "https://nsipa.gov.ng",
+    howToCheck: "Check nsipa.gov.ng for a dated application notice before you apply for anything. Earlier beneficiaries should use only official government addresses for their records.",
+    warning: "Do not pay anybody for N-Power registration, reactivation or Batch D form. Do not enter your password or BVN on unofficial sites.",
+    nextStep: "Next step: wait for a dated NSIPA notice on nsipa.gov.ng. There is no deadline because no application window is open.",
+    faqs: [
+      { question: "Is NASIMS N-Power registration open now?", answer: "No. No new N-Power application window is open and NSIPA has not announced Batch D. Checked 22 Dec 2026." },
+      { question: "How do I apply for N-Power Batch D?", answer: "You cannot apply yet because Batch D has not been announced by NSIPA. Wait for a dated notice on nsipa.gov.ng, then follow only the official link in that notice." },
+      { question: "What is the NASIMS closing date?", answer: "There is no closing date because no application window is open. Any deadline shared without an NSIPA notice is not official." },
+      { question: "When will NASIMS open the portal for 2026?", answer: "No opening date has been announced. Check nsipa.gov.ng for official news." },
+    ],
+  },
   "kaduna-subeb": {
     checkedDate: "2026-12-21",
     checkedLabel: "Checked 21 Dec 2026",
@@ -876,7 +905,7 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
     fees: [
       { label: "Application form", value: "Free" },
       { label: "TRCN certificate", value: "Advantage only" },
-      { label: "Agent / paid slot", value: "Scam — do not pay" },
+      { label: "Agent / paid slot", value: "Scam. Do not pay" },
     ],
     officialLinks: [
       { label: "portal.subeb.kdsg.gov.ng", url: "https://portal.subeb.kdsg.gov.ng", note: "Official Kaduna SUBEB recruitment portal" },
@@ -935,13 +964,14 @@ const RELATED_STATUS_SLUGS: Record<string, string[]> = {
   nafdac: ["nimc", "fcsc", "ndlea"],
   nnpc: ["cbn", "ncs", "fcsc"],
   cbn: ["nnpc", "fcsc", "nimc"],
-  unizik: ["mouau", "ogunteach", "adsphcda", "kaduna-subeb", "fuek"],
-  mouau: ["unizik", "ogunteach", "adsphcda", "kaduna-subeb", "fuek"],
+  unizik: ["mouau", "ogunteach", "adsphcda", "kaduna-subeb", "fuek", "npf", "nasims", "efcc", "nnpc", "fcsc"],
+  mouau: ["unizik", "ogunteach", "adsphcda", "kaduna-subeb", "fuek", "npf", "nasims", "efcc", "nnpc", "fcsc"],
   ogunteach: ["kaduna-subeb", "unizik", "mouau", "fuek", "asceta"],
   "kaduna-subeb": ["ogunteach", "unizik", "mouau", "fuek"],
   asceta: ["unizik", "mouau", "fuek", "ogunteach"],
   fuek: ["unizik", "mouau", "ogunteach", "kaduna-subeb"],
   adsphcda: ["kaduna-subeb", "unizik", "mouau", "ogunteach", "fuek"],
+  nasims: ["fcsc", "npf", "efcc", "nnpc"],
 };
 
 const STATUS_LINK_LABELS: Record<string, string> = {
@@ -981,6 +1011,7 @@ const STATUS_LINK_LABELS: Record<string, string> = {
   asceta: "Abia State College of Education (Technical), Arochukwu (ASCETA)",
   fuek: "Federal University of Education, Kontagora (FUEK)",
   adsphcda: "ADSPHCDA shortlist 2026, interview dates and how to check",
+  nasims: "NASIMS N-Power registration status, Batch D and official portal",
   "kaduna-subeb": "Kaduna SUBEB recruitment 2026 portal, age limit and how to apply",
 };
 
@@ -1005,3 +1036,15 @@ export function getRelatedAgencyStatusLinks(
       label: `${STATUS_LINK_LABELS[related] ?? related.toUpperCase()} recruitment status`,
     }));
 }
+
+// Checked status hubs with no agency record in the database yet.
+// The agency route uses this to render the hub instead of a 404.
+export const STATIC_AGENCY_FALLBACKS: Record<string, { name: string; acronym: string; description: string; category: string; portalUrl: string }> = {
+  nasims: {
+    name: "National Social Investment Management System (NASIMS)",
+    acronym: "NASIMS",
+    description: "NASIMS was the portal used by earlier N-Power beneficiaries. No new N-Power application window is open and NSIPA has not announced Batch D.",
+    category: "Federal Government",
+    portalUrl: "https://nsipa.gov.ng",
+  },
+};

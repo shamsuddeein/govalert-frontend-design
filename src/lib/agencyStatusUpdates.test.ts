@@ -135,7 +135,14 @@ describe("getAgencyStatusUpdate", () => {
       "adsphcda",
       "kaduna-subeb",
       "fuek",
+      "npf",
+      "nasims",
+      "efcc",
+      "nnpc",
+      "fcsc",
     ]);
+    expect(getAgencyStatusUpdate("nasims")?.headline).toContain("not open");
+    expect(getAgencyStatusUpdate("nasims")?.applicationsOpen).toBeFalsy();
   });
 
   it("links related checked status pages without self-links", () => {

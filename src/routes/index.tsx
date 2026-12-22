@@ -152,10 +152,23 @@ function Hero({
     Array.isArray(cms.secondaryLinks) && cms.secondaryLinks.length > 0
       ? cms.secondaryLinks.filter((l) => l.label && isSafeCmsLinkUrl(l.to, false))
       : DEFAULT_HOME_PAGE.content.secondaryLinks;
-  const popularPortals =
+  const cmsPortals =
     Array.isArray(cms.popularAgencyPortals) && cms.popularAgencyPortals.length > 0
       ? cms.popularAgencyPortals.filter((p) => p.label && p.slug)
       : DEFAULT_HOME_PAGE.content.popularAgencyPortals;
+  // Almost pages from Search Console must stay linked from the
+  // homepage even when CMS portal settings are older.
+  const requiredPortals = [
+    { label: "Police", slug: "npf" },
+    { label: "NASIMS", slug: "nasims" },
+    { label: "EFCC", slug: "efcc" },
+    { label: "NNPC", slug: "nnpc" },
+    { label: "FCSC", slug: "fcsc" },
+  ];
+  const popularPortals = [
+    ...cmsPortals,
+    ...requiredPortals.filter((r) => !cmsPortals.some((p) => p.slug === r.slug)),
+  ];
   const agencyBoxItems =
     Array.isArray(cms.agenciesBoxItems) && cms.agenciesBoxItems.length > 0
       ? cms.agenciesBoxItems.filter((a) => a.short && a.label && a.slug)
