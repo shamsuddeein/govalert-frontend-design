@@ -152,10 +152,23 @@ function Hero({
     Array.isArray(cms.secondaryLinks) && cms.secondaryLinks.length > 0
       ? cms.secondaryLinks.filter((l) => l.label && isSafeCmsLinkUrl(l.to, false))
       : DEFAULT_HOME_PAGE.content.secondaryLinks;
-  const popularPortals =
+  const cmsPortals =
     Array.isArray(cms.popularAgencyPortals) && cms.popularAgencyPortals.length > 0
       ? cms.popularAgencyPortals.filter((p) => p.label && p.slug)
       : DEFAULT_HOME_PAGE.content.popularAgencyPortals;
+  // Almost pages from Search Console must stay linked from the
+  // homepage even when CMS portal settings are older.
+  const requiredPortals = [
+    { label: "Police", slug: "npf" },
+    { label: "NASIMS", slug: "nasims" },
+    { label: "EFCC", slug: "efcc" },
+    { label: "NNPC", slug: "nnpc" },
+    { label: "FCSC", slug: "fcsc" },
+  ];
+  const popularPortals = [
+    ...cmsPortals,
+    ...requiredPortals.filter((r) => !cmsPortals.some((p) => p.slug === r.slug)),
+  ];
   const agencyBoxItems =
     Array.isArray(cms.agenciesBoxItems) && cms.agenciesBoxItems.length > 0
       ? cms.agenciesBoxItems.filter((a) => a.short && a.label && a.slug)
@@ -638,6 +651,12 @@ function HomeIntroAndFaq({
             {introBody}
           </p>
           <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1">
+            <Link
+              to="/latest-recruitment-in-nigeria"
+              className="inline-flex min-h-[44px] items-center text-sm font-semibold text-primary hover:underline underline-offset-4"
+            >
+              Latest recruitment in Nigeria <span aria-hidden="true" className="ml-1">›</span>
+            </Link>
             <Link
               to="/closing-soon"
               className="inline-flex min-h-[44px] items-center text-sm font-semibold text-primary hover:underline underline-offset-4"

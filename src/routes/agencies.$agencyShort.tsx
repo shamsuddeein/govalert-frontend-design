@@ -38,8 +38,25 @@ function mapAgencyJob(j: any) {
 export const Route = createFileRoute("/agencies/$agencyShort")({
   loader: async ({ params }) => {
     const raw = await fetchAgencyDetailForSsr({ data: { key: params.agencyShort } });
-    const agency = raw ? validateAndSanitizeAgency(raw) : null;
-    if (!agency) throw notFound();
+    let agency = raw ? validateAndSanitizeAgency(raw) : null;
+    if (!agency) {
+      const mod = await import("../lib/agencyStatusUpdates");
+      const fallback = mod.STATIC_AGENCY_FALLBACKS[params.agencyShort.toLowerCase()];
+      const hub = mod.getAgencyStatusUpdate(params.agencyShort);
+      if (!fallback || !hub) throw notFound();
+      agency = {
+        id: 0,
+        name: fallback.name,
+        acronym: fallback.acronym,
+        slug: params.agencyShort.toLowerCase(),
+        description: fallback.description,
+        category: fallback.category,
+        portal_url: fallback.portalUrl,
+        jobs_available: 0,
+        status_hub: hub,
+        related_status_links: mod.getRelatedAgencyStatusLinks(params.agencyShort),
+      };
+    }
     if (params.agencyShort !== agency.slug) {
       throw redirect({
         to: "/agencies/$agencyShort",
@@ -56,13 +73,13 @@ export const Route = createFileRoute("/agencies/$agencyShort")({
     } catch {
       // Jobs retry on client
     }
-    if ((agency.status_hub === undefined || agency.related_status_links === undefined) && !agency.status_hub_disabled) {
+    if (!agency.status_hub_disabled) {
       try {
         const mod = await import("../lib/agencyStatusUpdates");
-        if (agency.status_hub === undefined) {
-          agency.status_hub = mod.getAgencyStatusUpdate(agency.slug);
-        }
-        if (agency.related_status_links === undefined && agency.status_hub) {
+        // Checked static hub wins over stale DB copy so SEO FAQs and
+        // power-page internal links deploy with code.
+        agency.status_hub = mod.getAgencyStatusUpdate(agency.slug) ?? agency.status_hub;
+        if (agency.status_hub) {
           agency.related_status_links = mod.getRelatedAgencyStatusLinks(agency.slug);
         }
       } catch {
@@ -99,13 +116,11 @@ function AgencyProfilePage() {
     try {
       const agencyData = await api.getAgency(targetKey);
       if (agencyData) {
-        if ((agencyData.status_hub === undefined || agencyData.related_status_links === undefined) && !agencyData.status_hub_disabled) {
+        if (!agencyData.status_hub_disabled) {
           try {
             const mod = await import("../lib/agencyStatusUpdates");
-            if (agencyData.status_hub === undefined) {
-              agencyData.status_hub = mod.getAgencyStatusUpdate(agencyData.slug);
-            }
-            if (agencyData.related_status_links === undefined && agencyData.status_hub) {
+            agencyData.status_hub = mod.getAgencyStatusUpdate(agencyData.slug) ?? agencyData.status_hub;
+            if (agencyData.status_hub) {
               agencyData.related_status_links = mod.getRelatedAgencyStatusLinks(agencyData.slug);
             }
           } catch {
@@ -276,11 +291,10 @@ function AgencyProfilePage() {
   const effectivePortalUrl = statusUpdate?.officialPortalUrl || safePortalUrl;
   const effectivePortalHostname = statusUpdate?.officialPortalLabel || portalHostname;
   const applicationsOpen = Boolean(statusUpdate?.applicationsOpen);
-  const relatedStatusLinks = statusUpdate
-    ? agency.related_status_links !== undefined
+  const relatedStatusLinks =
+    agency.related_status_links !== undefined
       ? agency.related_status_links
-      : fallbackHub.relatedLinks
-    : [];
+      : fallbackHub.relatedLinks;
 
   const statusAnswer = statusUpdate
     ? statusUpdate.summary
@@ -531,13 +545,21 @@ function AgencyProfilePage() {
             </div>
           ) : (
             <div className="mt-4 rounded-[16px] bg-muted/70 dark:bg-card border border-border/70 px-5 py-5 sm:px-6">
-              <p className="text-[15px] leading-relaxed text-muted-foreground">{statusAnswer}</p>
-              <p className="mt-2 text-[13px] text-muted-foreground">Checked 19 December 2026{effectivePortalHostname ? <> · Official portal: <span className="font-semibold text-foreground">{effectivePortalHostname}</span></> : null}</p>
+              {statusUpdate && <p className="text-[16px] font-bold leading-snug text-foreground">{statusUpdate.headline}</p>}
+              <p className={`${statusUpdate ? "mt-2 " : ""}text-[15px] leading-relaxed text-muted-foreground`}>{statusAnswer}</p>
+              {(statusUpdate || effectivePortalHostname) && (
+                <p className="mt-2 text-[13px] text-muted-foreground">
+                  {statusUpdate ? statusUpdate.checkedLabel : null}
+                  {statusUpdate && effectivePortalHostname ? " · " : null}
+                  {effectivePortalHostname ? <>Official portal: <span className="font-semibold text-foreground">{effectivePortalHostname}</span></> : null}
+                </p>
+              )}
               {statusUpdate && (
                 <div className="mt-4 space-y-3 text-[15px] leading-relaxed text-muted-foreground">
-                  <p><span className="font-bold text-foreground">{statusUpdate.headline}</span> <span>{statusUpdate.checkedLabel}.</span></p>
                   <p>{statusUpdate.lastExercise}</p>
-                  <p>Official portal: <a href={statusUpdate.officialPortalUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-primary hover:underline underline-offset-4">{statusUpdate.officialPortalLabel}</a></p>
+                  {applicationsOpen && (
+                    <p>Official portal: <a href={statusUpdate.officialPortalUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-primary hover:underline underline-offset-4">{statusUpdate.officialPortalLabel}</a></p>
+                  )}
                   <p>{statusUpdate.howToCheck}</p>
                   <p>{statusUpdate.nextStep}</p>
                   <p className="rounded-[12px] bg-background/70 border border-border/70 px-4 py-3"><span className="font-bold text-foreground">Warning:</span> {statusUpdate.warning}</p>
@@ -546,8 +568,8 @@ function AgencyProfilePage() {
                   )}
                 </div>
               )}
-              {whatToDoNow && <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">{whatToDoNow}</p>}
-              <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">{freeAnswer}</p>
+              {!statusUpdate && whatToDoNow && <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">{whatToDoNow}</p>}
+              {(!statusUpdate || statusUpdate.feeAnswer) && <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">{freeAnswer}</p>}
             </div>
           )}
         </section>

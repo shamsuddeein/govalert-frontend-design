@@ -46,4 +46,20 @@ export const PATH_REDIRECTS: Record<string, string> = {
   // Stale truncated slug Search Console reported under "Page with
   // redirect" (20 Dec 2026) that now 404s. Same WFP Nutritionist role.
   "/jobs/nutritionist-world-food-programme-wfp-nigeria-abuja-2026-00": "/jobs/wfp-recruitment-2026-nutritionist-nob-abuja-0061-ga",
+  // GSC 22 Dec 2026 top pages 404ing: old UNIZIK (405 clicks) and
+  // old Ogun teachers (56 clicks) URLs. Send to current listings.
+  "/jobs/unizik-recruitment-2025-0013-gh": "/jobs/unizik-awka-recruitment-2026-0038-ga",
+  "/jobs/ogun-state-teachers-recruitment-2026-0053-kw": "/jobs/ogunteach-recruitment-2026-teaching-interns-for-ogun-public-schools-0042-ga",
+  // Same audit, rest of GSC top 10 pages (22 Dec 2026): 4 more 404s.
+  "/blog/free-ai-course-dubai-s-one-million-prompters-programme-2025": "/blog/free-ai-course-dubai-s-one-million-prompters-is-open-certificate-included",
+  "/jobs/federal-college-of-education-abeokuta-recruitment-2026-0010-fq": "/university-jobs",
+  "/jobs/inec-recruitment-2026-0034-km": "/agencies/inec",
+  "/jobs/lagos-state-university-teaching-hospital-recruitment-2026-0014-cf": "/healthcare-jobs",
+  "/blog/free-ai-course-dubai-s-one-million-prompters-is-open-certificate-2026": "/blog/free-ai-course-dubai-s-one-million-prompters-is-open-certificate-included",
+  // GSC 22 Dec 2026 almost pages with old agency slugs now 404ing.
+  "/agencies/nigeria-police-force": "/agencies/npf",
+  "/agencies/federal-civil-service-commission": "/agencies/fcsc",
+  "/agencies/nigeria-army": "/agencies/army",
+  "/agencies/nigeria-navy": "/agencies/navy",
+  "/jobs/nasims-recruitment-2026-apply-n-power-batch-d": "/agencies/nasims",
 };

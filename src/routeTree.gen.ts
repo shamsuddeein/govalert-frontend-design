@@ -21,6 +21,7 @@ import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as HealthcareJobsRouteImport } from './routes/healthcare-jobs'
 import { Route as InstitutionsRouteImport } from './routes/institutions'
 import { Route as JobsRouteImport } from './routes/jobs'
+import { Route as LatestRecruitmentInNigeriaRouteImport } from './routes/latest-recruitment-in-nigeria'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as RegisterRouteImport } from './routes/register'
@@ -123,6 +124,12 @@ const JobsRoute = JobsRouteImport.update({
   path: '/jobs',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LatestRecruitmentInNigeriaRoute =
+  LatestRecruitmentInNigeriaRouteImport.update({
+    id: '/latest-recruitment-in-nigeria',
+    path: '/latest-recruitment-in-nigeria',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
@@ -342,6 +349,7 @@ export interface FileRoutesByFullPath {
   '/healthcare-jobs': typeof HealthcareJobsRoute
   '/institutions': typeof InstitutionsRoute
   '/jobs': typeof JobsRouteWithChildren
+  '/latest-recruitment-in-nigeria': typeof LatestRecruitmentInNigeriaRoute
   '/login': typeof LoginRoute
   '/privacy': typeof PrivacyRoute
   '/register': typeof RegisterRoute
@@ -394,6 +402,7 @@ export interface FileRoutesByTo {
   '/forgot-password': typeof ForgotPasswordRoute
   '/healthcare-jobs': typeof HealthcareJobsRoute
   '/institutions': typeof InstitutionsRoute
+  '/latest-recruitment-in-nigeria': typeof LatestRecruitmentInNigeriaRoute
   '/login': typeof LoginRoute
   '/privacy': typeof PrivacyRoute
   '/register': typeof RegisterRoute
@@ -450,6 +459,7 @@ export interface FileRoutesById {
   '/healthcare-jobs': typeof HealthcareJobsRoute
   '/institutions': typeof InstitutionsRoute
   '/jobs': typeof JobsRouteWithChildren
+  '/latest-recruitment-in-nigeria': typeof LatestRecruitmentInNigeriaRoute
   '/login': typeof LoginRoute
   '/privacy': typeof PrivacyRoute
   '/register': typeof RegisterRoute
@@ -507,6 +517,7 @@ export interface FileRouteTypes {
     | '/healthcare-jobs'
     | '/institutions'
     | '/jobs'
+    | '/latest-recruitment-in-nigeria'
     | '/login'
     | '/privacy'
     | '/register'
@@ -559,6 +570,7 @@ export interface FileRouteTypes {
     | '/forgot-password'
     | '/healthcare-jobs'
     | '/institutions'
+    | '/latest-recruitment-in-nigeria'
     | '/login'
     | '/privacy'
     | '/register'
@@ -614,6 +626,7 @@ export interface FileRouteTypes {
     | '/healthcare-jobs'
     | '/institutions'
     | '/jobs'
+    | '/latest-recruitment-in-nigeria'
     | '/login'
     | '/privacy'
     | '/register'
@@ -670,6 +683,7 @@ export interface RootRouteChildren {
   HealthcareJobsRoute: typeof HealthcareJobsRoute
   InstitutionsRoute: typeof InstitutionsRoute
   JobsRoute: typeof JobsRouteWithChildren
+  LatestRecruitmentInNigeriaRoute: typeof LatestRecruitmentInNigeriaRoute
   LoginRoute: typeof LoginRoute
   PrivacyRoute: typeof PrivacyRoute
   RegisterRoute: typeof RegisterRoute
@@ -771,6 +785,13 @@ declare module '@tanstack/react-router' {
       path: '/jobs'
       fullPath: '/jobs'
       preLoaderRoute: typeof JobsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/latest-recruitment-in-nigeria': {
+      id: '/latest-recruitment-in-nigeria'
+      path: '/latest-recruitment-in-nigeria'
+      fullPath: '/latest-recruitment-in-nigeria'
+      preLoaderRoute: typeof LatestRecruitmentInNigeriaRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -1154,6 +1175,7 @@ const rootRouteChildren: RootRouteChildren = {
   HealthcareJobsRoute: HealthcareJobsRoute,
   InstitutionsRoute: InstitutionsRoute,
   JobsRoute: JobsRouteWithChildren,
+  LatestRecruitmentInNigeriaRoute: LatestRecruitmentInNigeriaRoute,
   LoginRoute: LoginRoute,
   PrivacyRoute: PrivacyRoute,
   RegisterRoute: RegisterRoute,

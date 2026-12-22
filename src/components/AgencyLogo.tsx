@@ -89,13 +89,32 @@ export function AgencyLogo({
     } ${extra}`;
 
   if (!src || failed) {
+    const rawShort = (short || "").trim();
+    const fallbackLabel =
+      rawShort && rawShort.length <= 8
+        ? rawShort.toUpperCase()
+        : (name || rawShort || "?")
+            .trim()
+            .split(/\s+/)
+            .slice(0, 4)
+            .map((word) => word[0])
+            .join("")
+            .toUpperCase() || "?";
+    const fallbackFontSize = Math.max(
+      9,
+      Math.min(Math.round(size * 0.3), Math.floor((size * 1.7) / Math.max(fallbackLabel.length, 1))),
+    );
     return (
       <span
         aria-hidden="true"
         className={`inline-flex shrink-0 items-center justify-center text-center overflow-hidden bg-primary text-primary-foreground font-sans font-bold ${rounded} ${className}`}
-        style={{ width: size, height: size, fontSize: Math.max(10, Math.round(size * 0.3)) }}
+        style={{
+          width: Math.max(size, Math.ceil(fallbackLabel.length * fallbackFontSize * 0.68) + 14),
+          height: size,
+          fontSize: fallbackFontSize,
+        }}
       >
-        {(short || name || "?").trim().slice(0, 4).toUpperCase()}
+        {fallbackLabel}
       </span>
     );
   }

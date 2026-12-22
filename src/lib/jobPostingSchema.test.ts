@@ -94,4 +94,14 @@ describe("inferEmploymentType", () => {
       }),
     ).toEqual(["CONTRACTOR", "TEMPORARY"]);
   });
+
+  it("maps explicit Nigerian appointment wording, never grade level alone", () => {
+    expect(inferEmploymentType({ description: "Permanent and pensionable appointment on GL 08." })).toBe("FULL_TIME");
+    expect(inferEmploymentType({ description: "This is not a permanent appointment." })).toBeUndefined();
+    expect(inferEmploymentType({ description: "Service contract, SC-8." })).toBe("CONTRACTOR");
+    expect(inferEmploymentType({ requirements: "Fixed-term appointment for 12 months." })).toBe("TEMPORARY");
+    expect(inferEmploymentType({ description: "Appointment on Grade Level 08." })).toBeUndefined();
+    expect(inferEmploymentType({ ref: "0061-GA" })).toBe("FULL_TIME");
+    expect(inferEmploymentType({ ref: "0062-GA", description: "Teachers on GL 07." })).toBeUndefined();
+  });
 });

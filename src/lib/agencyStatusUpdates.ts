@@ -217,6 +217,8 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
         answer:
           "Sign in to recruitment.efcc.gov.ng with the email and password you used to apply, then check your dashboard. Also watch your registered email.",
       },
+      { question: "How do I apply for EFCC recruitment 2026?", answer: "You cannot apply now. Applications closed on 1 Nov 2026. When a new exercise opens, apply only on recruitment.efcc.gov.ng." },
+      { question: "What is the EFCC recruitment closing date?", answer: "The last exercise closed on 1 Nov 2026. No new closing date has been announced." },
     ],
   },
   ncs: {
@@ -280,6 +282,9 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
       { question: "Is Nigerian Army recruiting now?", answer: "The checked official notice was for SSCC Course 50/2027 selection board from 23 Nov to 11 Dec 2026, not a new application window. Checked 15 Dec 2026." },
       { question: "Has the Army SSCC shortlist come out?", answer: "Yes. Shortlisted SSCC Course 50/2027 candidates were directed to report to NDA Ribadu Campus, Kaduna, from 23 Nov 2026." },
       { question: "How do I check my Army status?", answer: "Check nashortservice.army.mil.ng for the list and official instructions." },
+      { question: "How do I apply for Nigeria Army recruitment 2026?", answer: "No new Army application window was shown in the official notice checked. SSCC Course 50/2027 was at selection board stage from 23 Nov to 11 Dec 2026. Apply only through official Nigerian Army channels when a new advert opens." },
+      { question: "When is Nigeria Army recruitment 2026?", answer: "No new recruitment opening date has been announced in the official notice checked. Watch official Nigerian Army channels." },
+      { question: "How do I check Nigeria Army shortlisted candidates 2026?", answer: "Check nashortservice.army.mil.ng for SSCC Course 50/2027 shortlist and instructions." },
     ],
   },
   naf: {
@@ -343,6 +348,8 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
       { question: "Is Nigeria Police recruiting now?", answer: "The 50,000 constables application closed on 8 Feb 2026 after extension. Checked 15 Dec 2026." },
       { question: "How do I check my police application status?", answer: "Log in to npfapplication.psc.gov.ng and check your dashboard. Shortlisted candidates are notified by email, SMS and dashboard." },
       { question: "Is police recruitment free?", answer: "Yes. PSC said no payment is required at any stage." },
+      { question: "How do I apply for Nigeria Police recruitment 2026?", answer: "You cannot apply now. The 50,000 constables application closed on 8 Feb 2026. When a new exercise opens, apply only on npfapplication.psc.gov.ng." },
+      { question: "What is the Nigeria Police recruitment closing date?", answer: "The last constables exercise closed on 8 Feb 2026 after extension. No new closing date has been announced." },
     ],
   },
   nimc: {
@@ -409,6 +416,8 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
       { question: "Is FCSC recruiting now?", answer: "No. The last FCSC exercise closed on 17 Mar 2025. The shortlist came out in July 2025 and the CBT date is still not announced. Checked 15 Dec 2026." },
       { question: "Has the FCSC shortlist come out?", answer: "Yes, in July 2025. The computer-based test for shortlisted candidates had not held and no date was announced in updates checked." },
       { question: "How do I check my FCSC status?", answer: "Sign in on recruitment.fedcivilservice.gov.ng and watch your registered email for the CBT announcement." },
+      { question: "Is Federal Civil Service Commission recruitment out?", answer: "No new FCSC recruitment is out. The last exercise closed on 17 Mar 2025 and the CBT date is still not announced. Checked 15 Dec 2026." },
+      { question: "How do I apply for FCSC recruitment?", answer: "You cannot apply now. Wait for a new official advert, then apply only on recruitment.fedcivilservice.gov.ng." },
     ],
   },
 
@@ -565,6 +574,8 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
       { question: "Is NNPC recruiting now?", answer: "No. The official careers portal says application submission is closed and no new intake was announced. Checked 15 Dec 2026." },
       { question: "When was the last NNPC recruitment?", answer: "It opened in July 2024, closed in August 2024 and concluded in February 2025." },
       { question: "Where will real NNPC recruitment appear?", answer: "On nnpcgroup.com, careers.nnpcgroup.com and NNPC verified channels only." },
+      { question: "Is NNPC recruitment form out?", answer: "No. The official careers portal says application submission is closed and no new intake was announced. Checked 15 Dec 2026." },
+      { question: "How do I apply for NNPC recruitment?", answer: "You cannot apply now. When a new intake opens, apply only on careers.nnpcgroup.com." },
     ],
   },
   cbn: {
@@ -661,6 +672,8 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
       { question: "Is UNIZIK recruiting now?", answer: "Yes. 381 roles are open on the official careers portal, closing 29 Jan 2027. Checked 20 Dec 2026." },
       { question: "How many UNIZIK roles are open?", answer: "381 open roles, academic and non-teaching." },
       { question: "When does UNIZIK recruitment close?", answer: "29 Jan 2027, as listed on the official portal." },
+      { question: "How do I apply for UNIZIK recruitment 2026?", answer: "Apply on careers.unizik.edu.ng: create your account, build your Primary CV, complete NIN verification, then submit for the exact academic or non-teaching role that matches your discipline before 29 Jan 2027." },
+      { question: "Who can apply for UNIZIK recruitment?", answer: "Candidates who meet the requirements of one of the 381 listed academic or non-teaching roles. Check the exact role on the official portal before applying." },
     ],
   },
   unicef: {
@@ -750,6 +763,7 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
       { question: "Has the ADSPHCDA shortlist come out?", answer: "Yes. The official portal lists shortlisted Application IDs by LGA, with interviews on 21, 22 and 23 Dec 2026." },
       { question: "Where are ADSPHCDA interviews holding?", answer: "ADSPHCDA Headquarters, Kofare Layout, Jimeta, Yola. Come only on your own LGA day; your slip shows your day and time." },
       { question: "What should shortlisted candidates bring?", answer: "Printed interview invitation slip, NIN slip and the originals of all documents uploaded during application." },
+      { question: "How do I check the ADSPHCDA shortlist?", answer: "Open recruitment.adsphcda.org.ng, choose your LGA of origin and find your Application ID, or log in and check your status. If shortlisted, print your interview invitation slip for your LGA day." },
     ],
   },
   ogunteach: {
@@ -775,6 +789,7 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
       { question: "When does OgunTEACh recruitment close?", answer: "28 Dec 2026. Submit before the closing date and keep your application reference." },
       { question: "Has the OgunTEACh shortlist come out?", answer: "No shortlist date is stated in the checked advert. Watch the official portal and RecruitmentAlert alerts." },
       { question: "Who can apply for OgunTEACh?", answer: "Candidates with NCE, B.Ed, or B.Sc/B.A with PGDE or equivalent teaching qualification, ready for a two-year teaching internship. Current serving OgunTEACh interns should not apply." },
+      { question: "How do I apply for OgunTEACh recruitment 2026?", answer: "Open the official OGSERA OgunTEACh portal, create a new account or sign in, complete the application before 28 Dec 2026 and keep your reference." },
     ],
   },
   mouau: {
@@ -799,6 +814,7 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
       { question: "Is MOUAU recruiting now?", answer: "Yes. Academic and non-teaching vacancies are open, closing 20 Jan 2027. Checked 20 Dec 2026." },
       { question: "When does MOUAU recruitment close?", answer: "20 Jan 2027. Keep your Application ID after submitting." },
       { question: "Has the MOUAU shortlist come out?", answer: "No shortlist date is stated in the checked advert. Watch the official university site and RecruitmentAlert alerts." },
+      { question: "How do I apply for MOUAU recruitment 2026?", answer: "Open the official MOUAU vacancies page, sign up, activate your account from your mailbox, log in, choose the exact vacancy, apply before 20 Jan 2027 and keep your Application ID." },
     ],
   },
   asceta: {
@@ -847,6 +863,26 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
       { question: "Has the FUEK shortlist come out?", answer: "No shortlist date is stated in the checked advert. Watch RecruitmentAlert alerts and official notices." },
     ],
   },
+  nasims: {
+    checkedDate: "2026-12-22",
+    checkedLabel: "Checked 22 Dec 2026",
+    headline: "NASIMS N-Power registration is not open. No Batch D announced.",
+    summary: "NSIPA has not announced a Batch D intake, an opening date or a closing date. Any Batch D form circulating without a dated NSIPA notice is not official.",
+    lastExercise: "Batch C was the last large N-Power intake.",
+    officialPortalLabel: "nsipa.gov.ng",
+    officialPortalUrl: "https://nsipa.gov.ng",
+    howToCheck: "NASIMS was the portal used by earlier N-Power beneficiaries. For a new intake, check nsipa.gov.ng, the parent agency site, for a dated notice and use only the link in that notice.",
+    warning: "Do not pay anybody for N-Power registration, reactivation or a Batch D form. Do not enter your password or BVN on unofficial sites.",
+    nextStep: "Next step: save a free NASIMS alert below and wait for a dated NSIPA notice.",
+    seoTitle: "NASIMS N-Power Registration Status, Batch D and Official Portal | RecruitmentAlert",
+    seoDescription: "NASIMS N-Power registration is not open and NSIPA has not announced Batch D. Checked 22 Dec 2026. See the official NSIPA site and how to avoid fake Batch D forms.",
+    faqs: [
+      { question: "Is NASIMS N-Power registration open now?", answer: "No. NSIPA has not announced Batch D or an opening date." },
+      { question: "How do I apply for N-Power Batch D?", answer: "You cannot apply yet. Wait for a dated notice on nsipa.gov.ng, then follow only the official link in that notice." },
+      { question: "What is the NASIMS closing date?", answer: "There is none yet, because no application window is open." },
+      { question: "When will NASIMS open the portal?", answer: "No opening date has been announced. Check nsipa.gov.ng for official news." },
+    ],
+  },
   "kaduna-subeb": {
     checkedDate: "2026-12-21",
     checkedLabel: "Checked 21 Dec 2026",
@@ -871,7 +907,7 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
     fees: [
       { label: "Application form", value: "Free" },
       { label: "TRCN certificate", value: "Advantage only" },
-      { label: "Agent / paid slot", value: "Scam — do not pay" },
+      { label: "Agent / paid slot", value: "Scam. Do not pay" },
     ],
     officialLinks: [
       { label: "portal.subeb.kdsg.gov.ng", url: "https://portal.subeb.kdsg.gov.ng", note: "Official Kaduna SUBEB recruitment portal" },
@@ -891,6 +927,7 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
       { question: "What is the Kaduna SUBEB recruitment age limit?", answer: "Applicants must be 40 years of age or below across all three grades: Assistant Education Officer (GL07), Education Officer II (GL08) and Education Officer I (GL09)." },
       { question: "What qualifications do GL07, GL08 and GL09 require?", answer: "Assistant Education Officer (GL07) requires NCE; Education Officer II (GL08) requires B.Ed. and NYSC discharge certificate; Education Officer I (GL09) requires M.Ed. and NYSC discharge certificate. All grades require computer literacy, and TRCN is an added advantage." },
       { question: "What is the official Kaduna SUBEB portal and is it free?", answer: "Apply only on https://portal.subeb.kdsg.gov.ng, open now until 3 January 2027. Application is free; never pay anybody for a form, slot or shortlist." },
+      { question: "How do I apply for Kaduna SUBEB recruitment 2026?", answer: "Confirm you are 40 or below and computer literate, prepare your NCE, B.Ed. or M.Ed. and NYSC certificate where required, then apply on portal.subeb.kdsg.gov.ng before 3 Jan 2027." },
     ],
   },
 };
@@ -929,13 +966,14 @@ const RELATED_STATUS_SLUGS: Record<string, string[]> = {
   nafdac: ["nimc", "fcsc", "ndlea"],
   nnpc: ["cbn", "ncs", "fcsc"],
   cbn: ["nnpc", "fcsc", "nimc"],
-  unizik: ["mouau", "fuek", "ogunteach", "asceta"],
-  mouau: ["unizik", "fuek", "ogunteach", "asceta"],
+  unizik: ["mouau", "ogunteach", "adsphcda", "kaduna-subeb", "fuek", "npf", "nasims", "efcc", "nnpc", "fcsc"],
+  mouau: ["unizik", "ogunteach", "adsphcda", "kaduna-subeb", "fuek", "npf", "nasims", "efcc", "nnpc", "fcsc"],
   ogunteach: ["kaduna-subeb", "unizik", "mouau", "fuek", "asceta"],
   "kaduna-subeb": ["ogunteach", "unizik", "mouau", "fuek"],
   asceta: ["unizik", "mouau", "fuek", "ogunteach"],
   fuek: ["unizik", "mouau", "ogunteach", "kaduna-subeb"],
   adsphcda: ["kaduna-subeb", "unizik", "mouau", "ogunteach", "fuek"],
+  nasims: ["fcsc", "npf", "efcc", "nnpc"],
 };
 
 const STATUS_LINK_LABELS: Record<string, string> = {
@@ -970,12 +1008,13 @@ const STATUS_LINK_LABELS: Record<string, string> = {
   unicef: "United Nations Children's Fund (UNICEF)",
   unops: "United Nations Office for Project Services (UNOPS)",
   ipa: "Innovations for Poverty Action (IPA)",
-  ogunteach: "OgunTEACh",
-  mouau: "Michael Okpara University of Agriculture, Umudike (MOUAU)",
+  ogunteach: "OgunTEACh recruitment 2026 portal, closing date and how to apply",
+  mouau: "MOUAU recruitment 2026 portal, closing date and how to apply",
   asceta: "Abia State College of Education (Technical), Arochukwu (ASCETA)",
   fuek: "Federal University of Education, Kontagora (FUEK)",
-  adsphcda: "Adamawa State Primary Health Care Development Agency (ADSPHCDA)",
-  "kaduna-subeb": "Kaduna State Universal Basic Education Board (Kaduna SUBEB)",
+  adsphcda: "ADSPHCDA shortlist 2026, interview dates and how to check",
+  nasims: "NASIMS N-Power registration status, Batch D and official portal",
+  "kaduna-subeb": "Kaduna SUBEB recruitment 2026 portal, age limit and how to apply",
 };
 
 export const AGENCY_STATUS_UPDATE_ENTRIES: Readonly<Record<string, AgencyStatusUpdate>> =
@@ -999,3 +1038,15 @@ export function getRelatedAgencyStatusLinks(
       label: `${STATUS_LINK_LABELS[related] ?? related.toUpperCase()} recruitment status`,
     }));
 }
+
+// Checked status hubs with no agency record in the database yet.
+// The agency route uses this to render the hub instead of a 404.
+export const STATIC_AGENCY_FALLBACKS: Record<string, { name: string; acronym: string; description: string; category: string; portalUrl: string }> = {
+  nasims: {
+    name: "National Social Investment Management System (NASIMS)",
+    acronym: "NASIMS",
+    description: "NASIMS was the beneficiary portal for earlier N-Power cohorts. NSIPA is the parent agency to check for any new intake notice.",
+    category: "Federal Government",
+    portalUrl: "https://nsipa.gov.ng",
+  },
+};
