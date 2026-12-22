@@ -131,9 +131,10 @@ describe("getAgencyStatusUpdate", () => {
     expect(getAgencyStatusUpdate("fuek")?.summary).toContain("paper application only");
     expect(getRelatedAgencyStatusLinks("unizik").map((l) => l.slug)).toEqual([
       "mouau",
-      "fuek",
       "ogunteach",
-      "asceta",
+      "adsphcda",
+      "kaduna-subeb",
+      "fuek",
     ]);
   });
 

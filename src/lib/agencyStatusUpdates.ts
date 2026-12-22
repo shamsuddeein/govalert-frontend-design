@@ -661,6 +661,8 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
       { question: "Is UNIZIK recruiting now?", answer: "Yes. 381 roles are open on the official careers portal, closing 29 Jan 2027. Checked 20 Dec 2026." },
       { question: "How many UNIZIK roles are open?", answer: "381 open roles, academic and non-teaching." },
       { question: "When does UNIZIK recruitment close?", answer: "29 Jan 2027, as listed on the official portal." },
+      { question: "How do I apply for UNIZIK recruitment 2026?", answer: "Apply on careers.unizik.edu.ng: create your account, build your Primary CV, complete NIN verification, then submit for the exact academic or non-teaching role that matches your discipline before 29 Jan 2027." },
+      { question: "Who can apply for UNIZIK recruitment?", answer: "Candidates who meet the requirements of one of the 381 listed academic or non-teaching roles. Check the exact role on the official portal before applying." },
     ],
   },
   unicef: {
@@ -750,6 +752,7 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
       { question: "Has the ADSPHCDA shortlist come out?", answer: "Yes. The official portal lists shortlisted Application IDs by LGA, with interviews on 21, 22 and 23 Dec 2026." },
       { question: "Where are ADSPHCDA interviews holding?", answer: "ADSPHCDA Headquarters, Kofare Layout, Jimeta, Yola. Come only on your own LGA day; your slip shows your day and time." },
       { question: "What should shortlisted candidates bring?", answer: "Printed interview invitation slip, NIN slip and the originals of all documents uploaded during application." },
+      { question: "How do I check the ADSPHCDA shortlist?", answer: "Open recruitment.adsphcda.org.ng, choose your LGA of origin and find your Application ID, or log in and check your status. If shortlisted, print your interview invitation slip for your LGA day." },
     ],
   },
   ogunteach: {
@@ -775,6 +778,7 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
       { question: "When does OgunTEACh recruitment close?", answer: "28 Dec 2026. Submit before the closing date and keep your application reference." },
       { question: "Has the OgunTEACh shortlist come out?", answer: "No shortlist date is stated in the checked advert. Watch the official portal and RecruitmentAlert alerts." },
       { question: "Who can apply for OgunTEACh?", answer: "Candidates with NCE, B.Ed, or B.Sc/B.A with PGDE or equivalent teaching qualification, ready for a two-year teaching internship. Current serving OgunTEACh interns should not apply." },
+      { question: "How do I apply for OgunTEACh recruitment 2026?", answer: "Open the official OGSERA OgunTEACh portal, create a new account or sign in, complete the application before 28 Dec 2026 and keep your reference." },
     ],
   },
   mouau: {
@@ -799,6 +803,7 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
       { question: "Is MOUAU recruiting now?", answer: "Yes. Academic and non-teaching vacancies are open, closing 20 Jan 2027. Checked 20 Dec 2026." },
       { question: "When does MOUAU recruitment close?", answer: "20 Jan 2027. Keep your Application ID after submitting." },
       { question: "Has the MOUAU shortlist come out?", answer: "No shortlist date is stated in the checked advert. Watch the official university site and RecruitmentAlert alerts." },
+      { question: "How do I apply for MOUAU recruitment 2026?", answer: "Open the official MOUAU vacancies page, sign up, activate your account from your mailbox, log in, choose the exact vacancy, apply before 20 Jan 2027 and keep your Application ID." },
     ],
   },
   asceta: {
@@ -891,6 +896,7 @@ const AGENCY_STATUS_UPDATES: Record<string, AgencyStatusUpdate> = {
       { question: "What is the Kaduna SUBEB recruitment age limit?", answer: "Applicants must be 40 years of age or below across all three grades: Assistant Education Officer (GL07), Education Officer II (GL08) and Education Officer I (GL09)." },
       { question: "What qualifications do GL07, GL08 and GL09 require?", answer: "Assistant Education Officer (GL07) requires NCE; Education Officer II (GL08) requires B.Ed. and NYSC discharge certificate; Education Officer I (GL09) requires M.Ed. and NYSC discharge certificate. All grades require computer literacy, and TRCN is an added advantage." },
       { question: "What is the official Kaduna SUBEB portal and is it free?", answer: "Apply only on https://portal.subeb.kdsg.gov.ng, open now until 3 January 2027. Application is free; never pay anybody for a form, slot or shortlist." },
+      { question: "How do I apply for Kaduna SUBEB recruitment 2026?", answer: "Confirm you are 40 or below and computer literate, prepare your NCE, B.Ed. or M.Ed. and NYSC certificate where required, then apply on portal.subeb.kdsg.gov.ng before 3 Jan 2027." },
     ],
   },
 };
@@ -929,8 +935,8 @@ const RELATED_STATUS_SLUGS: Record<string, string[]> = {
   nafdac: ["nimc", "fcsc", "ndlea"],
   nnpc: ["cbn", "ncs", "fcsc"],
   cbn: ["nnpc", "fcsc", "nimc"],
-  unizik: ["mouau", "fuek", "ogunteach", "asceta"],
-  mouau: ["unizik", "fuek", "ogunteach", "asceta"],
+  unizik: ["mouau", "ogunteach", "adsphcda", "kaduna-subeb", "fuek"],
+  mouau: ["unizik", "ogunteach", "adsphcda", "kaduna-subeb", "fuek"],
   ogunteach: ["kaduna-subeb", "unizik", "mouau", "fuek", "asceta"],
   "kaduna-subeb": ["ogunteach", "unizik", "mouau", "fuek"],
   asceta: ["unizik", "mouau", "fuek", "ogunteach"],
@@ -970,12 +976,12 @@ const STATUS_LINK_LABELS: Record<string, string> = {
   unicef: "United Nations Children's Fund (UNICEF)",
   unops: "United Nations Office for Project Services (UNOPS)",
   ipa: "Innovations for Poverty Action (IPA)",
-  ogunteach: "OgunTEACh",
-  mouau: "Michael Okpara University of Agriculture, Umudike (MOUAU)",
+  ogunteach: "OgunTEACh recruitment 2026 portal, closing date and how to apply",
+  mouau: "MOUAU recruitment 2026 portal, closing date and how to apply",
   asceta: "Abia State College of Education (Technical), Arochukwu (ASCETA)",
   fuek: "Federal University of Education, Kontagora (FUEK)",
-  adsphcda: "Adamawa State Primary Health Care Development Agency (ADSPHCDA)",
-  "kaduna-subeb": "Kaduna State Universal Basic Education Board (Kaduna SUBEB)",
+  adsphcda: "ADSPHCDA shortlist 2026, interview dates and how to check",
+  "kaduna-subeb": "Kaduna SUBEB recruitment 2026 portal, age limit and how to apply",
 };
 
 export const AGENCY_STATUS_UPDATE_ENTRIES: Readonly<Record<string, AgencyStatusUpdate>> =
