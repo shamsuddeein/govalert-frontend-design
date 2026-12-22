@@ -902,4 +902,63 @@ describe("database SQL migrations", () => {
     expect(second.reconciliation.addedColumns).toEqual([]);
     db.close();
   });
+
+  it("applies 0021 reconciliation on pre-0000 legacy web_users & fresh push_subscriptions idempotently", async () => {
+    const legacy = createClient({ url: ":memory:" });
+    await legacy.execute(`CREATE TABLE auth_user (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      username TEXT NOT NULL UNIQUE,
+      email TEXT NOT NULL UNIQUE,
+      password TEXT NOT NULL,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      is_staff INTEGER NOT NULL DEFAULT 0,
+      is_superuser INTEGER NOT NULL DEFAULT 0
+    )`);
+    await legacy.execute(`CREATE TABLE web_users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL UNIQUE,
+      phone TEXT DEFAULT '',
+      categories_of_interest TEXT DEFAULT '[]',
+      auth_provider TEXT DEFAULT 'email',
+      google_sub TEXT DEFAULT ''
+    )`);
+    await legacy.execute(`CREATE TABLE push_subscriptions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER,
+      endpoint TEXT NOT NULL UNIQUE,
+      p256dh TEXT NOT NULL,
+      auth TEXT NOT NULL,
+      created_at TEXT DEFAULT (CURRENT_TIMESTAMP)
+    )`);
+    await legacy.execute(
+      "INSERT INTO auth_user (id, username, email, password) VALUES (1, 'legacyuser', 'legacy@test.ng', 'hash')",
+    );
+    await legacy.execute("INSERT INTO web_users (id, user_id, phone) VALUES (1, 1, '0800')");
+
+    const first = await applySqlMigrations(legacy);
+    expect(first.filesApplied).toContain("0021_phase5_gate1_schema_reconcile.sql");
+    expect(first.reconciliation.addedColumns).toEqual(
+      expect.arrayContaining([
+        "web_users.email_alerts_enabled",
+        "web_users.in_app_alerts_enabled",
+        "push_subscriptions.is_active",
+        "push_subscriptions.user_agent",
+        "push_subscriptions.updated_at",
+      ]),
+    );
+
+    const wuCols = await getColumnNames(legacy, "web_users");
+    expect(wuCols.has("email_alerts_enabled")).toBe(true);
+    const psCols = await getColumnNames(legacy, "push_subscriptions");
+    expect(psCols.has("is_active")).toBe(true);
+    expect(psCols.has("user_agent")).toBe(true);
+    expect(psCols.has("updated_at")).toBe(true);
+
+    const row = (await legacy.execute("SELECT email_alerts_enabled FROM web_users WHERE id = 1")).rows[0];
+    expect(Number(row.email_alerts_enabled)).toBe(1);
+
+    const second = await applySqlMigrations(legacy);
+    expect(second.reconciliation.addedColumns).toEqual([]);
+    legacy.close();
+  });
 });

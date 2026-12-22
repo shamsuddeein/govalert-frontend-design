@@ -28,6 +28,7 @@ import {
   isStepUpRequiredError,
   type AdminStaffInvitationRecord,
   type AdminStaffRecord,
+  type AdminUser,
   type AdminUserRecord,
   type AdminUserStats,
   type AdminWebUserDetail,
@@ -81,7 +82,10 @@ function AdminUsersComponent() {
   const [userToDelete, setUserToDelete] = useState<AdminUserRecord | null>(null);
 
   // Staff RBAC, Invitations & Web-User Promotion (Super Admin only)
-  const currentAdmin = getAdminUser();
+  const [currentAdmin, setCurrentAdmin] = useState<AdminUser | null>(null);
+  useEffect(() => {
+    setCurrentAdmin(getAdminUser());
+  }, []);
   const canManageRoles = Boolean(currentAdmin?.permissions?.includes("roles:manage") || currentAdmin?.role === "super_admin");
   const canInviteStaff = Boolean(currentAdmin?.permissions?.includes("staff:invite") || canManageRoles);
   const canPromoteUsers = Boolean(currentAdmin?.permissions?.includes("staff:promote") || canManageRoles);

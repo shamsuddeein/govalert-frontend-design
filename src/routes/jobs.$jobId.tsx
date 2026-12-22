@@ -471,6 +471,15 @@ function JobDetailPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jobId, initialJob, initialRelated]);
 
+  useEffect(() => {
+    if (!job?.ref) return;
+    trackEvent("job_view", {
+      job_slug: jobSlug(job.title, job.ref),
+      category: job.category || "",
+      status: job.status || "",
+    });
+  }, [job?.ref, job?.title, job?.category, job?.status]);
+
   if (loading) {
     return (
       <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans">
@@ -533,7 +542,6 @@ function JobDetailPage() {
     );
   }
 
-  useEffect(()=>{trackEvent("job_view",{job_slug:jobSlug(job.title,job.ref),category:job.category||"",status:job.status||""});},[job.ref]);
   const isClosed = isJobClosed(job.status, job.closing_date);
   const safeApplyHref = safeExternalUrl(job.apply_url || job.official_url);
   const safeSourceHref = safeExternalUrl(job.source_url || job.official_url);

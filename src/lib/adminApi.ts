@@ -584,6 +584,20 @@ export const isAdminAuthenticated = (): boolean => Boolean(memoryAdminAccessToke
 
 // Shared in-flight refresh promise so concurrent admin 401s coalesce cleanly
 let adminRefreshPromise: Promise<boolean> | null = null;
+const ADMIN_FETCH_TIMEOUT_MS = 10_000;
+
+async function fetchWithAdminTimeout(url: string, init: RequestInit): Promise<Response> {
+  if (init.signal || typeof AbortController === "undefined") {
+    return fetch(url, init);
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ADMIN_FETCH_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 // ─── HTTP Request Helper ───────────────────────────────────────────────────────
 
@@ -604,7 +618,7 @@ async function adminRequest<T>(
 
   try {
     const url = `${ADMIN_API_BASE}${endpoint}`;
-    const res = await fetch(url, {
+    const res = await fetchWithAdminTimeout(url, {
       ...options,
       credentials: "include",
       headers,
@@ -636,10 +650,17 @@ async function adminRequest<T>(
     }
 
     return await res.json();
-  } catch (err: any) {
-    if (err?.status) throw err;
+  } catch (err: unknown) {
+    const apiErr = err as { status?: number; message?: string; name?: string } | null;
+    if (apiErr?.status) throw err;
     console.warn(`Network error calling Admin API endpoint ${endpoint}:`, err);
-    throw { status: 0, message: err?.message || "Network error. Server may be down." };
+    throw {
+      status: 0,
+      message:
+        apiErr?.name === "AbortError"
+          ? "Request timed out. Please check your connection."
+          : apiErr?.message || "Network error. Server may be down.",
+    };
   }
 }
 
@@ -716,7 +737,7 @@ export const adminApi = {
       // in the body. Legacy persisted tokens are purged, not replayed.
       clearLegacyAdminLocalStorageTokens();
       try {
-        const res = await fetch(`${ADMIN_API_BASE}/auth/refresh/`, {
+        const res = await fetchWithAdminTimeout(`${ADMIN_API_BASE}/auth/refresh/`, {
           method: "POST",
           credentials: "include",
           headers: { "Content-Type": "application/json" },
@@ -879,8 +900,8 @@ export const adminApi = {
     return res || { detail: "All admin sessions revoked." };
   },
 
-  getAnalytics: async (range: string): Promise<any> => {
-    return adminRequest(`/analytics?range=${encodeURIComponent(range)}`);
+  getAnalytics: async (range: string): Promise<Record<string, unknown> | null> => {
+    return adminRequest<Record<string, unknown>>(`/analytics?range=${encodeURIComponent(range)}`);
   },
 
   getScorecard: async (): Promise<AdminCeoScorecard | null> => {
@@ -1285,7 +1306,22 @@ export const adminApi = {
       normalized: Record<string, unknown>;
     }>;
   }> => {
-    const res = await adminRequest<any>("/alerts/import", {
+    const res = await adminRequest<{
+      dry_run: boolean;
+      total?: number;
+      valid_count?: number;
+      invalid_count?: number;
+      imported_count?: number;
+      created_ids?: number[];
+      created_refs?: string[];
+      rows?: Array<{
+        index: number;
+        valid: boolean;
+        errors: string[];
+        warnings: string[];
+        normalized: Record<string, unknown>;
+      }>;
+    }>("/alerts/import", {
       method: "POST",
       body: JSON.stringify(data),
     });

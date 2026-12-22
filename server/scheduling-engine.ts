@@ -819,7 +819,22 @@ export async function runDeadlineReminders(
             continue;
           }
           await tx.execute({
-            sql: `INSERT INTO email_deliveries
+            sql: `INSERT INTO notification_deliveries
+                  (alert_id, user_id, recipient_key, email, channel, match_reasons_json, status, detail, created_at, updated_at)
+                  VALUES (?, NULL, ?, ?, 'email', ?, 'queued', ?, ?, ?)
+                  ON CONFLICT(alert_id, recipient_key, channel) DO NOTHING`,
+            args: [
+              alertId,
+              `reminder:${diffDays}d:${email}`,
+              email,
+              JSON.stringify([`deadline_reminder_${diffDays}d`]),
+              `${title} ${daysPhrase} (${closingDay})`,
+              nowIso,
+              nowIso,
+            ],
+          });
+          await tx.execute({
+            sql: `INSERT OR IGNORE INTO email_deliveries
                   (alert_id, email, keyword, status, detail, created_at, updated_at)
                   VALUES (?, ?, ?, 'queued', ?, ?, ?)`,
             args: [

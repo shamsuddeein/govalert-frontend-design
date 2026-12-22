@@ -136,6 +136,7 @@ export async function matchJobSubscribers(
     .execute("PRAGMA table_info(web_users)")
     .catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
   const wuColSet = new Set(webUserColsRes.rows.map((r) => String(r.name || "")));
+  const hasEmailCol = wuColSet.has("email_alerts_enabled");
   const hasInAppCol = wuColSet.has("in_app_alerts_enabled");
   const hasPrefAgencies = wuColSet.has("preferred_agencies_json");
   const hasPrefStates = wuColSet.has("preferred_states_json");
@@ -144,7 +145,7 @@ export async function matchJobSubscribers(
     sql: `SELECT au.id AS auth_user_id,
                  LOWER(TRIM(au.email)) AS email,
                  wu.id AS web_user_id,
-                 COALESCE(wu.email_alerts_enabled, 1) AS email_alerts_enabled,
+                 ${hasEmailCol ? "COALESCE(wu.email_alerts_enabled, 1)" : "1"} AS email_alerts_enabled,
                  ${hasInAppCol ? "COALESCE(wu.in_app_alerts_enabled, 1)" : "1"} AS in_app_alerts_enabled,
                  wu.categories_of_interest,
                  ${hasPrefAgencies ? "wu.preferred_agencies_json" : "'[]'"} AS preferred_agencies_json,

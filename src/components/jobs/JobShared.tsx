@@ -89,7 +89,7 @@ export function KeywordSubscriptionForm({
   const initialKeyword = queryText.trim().replace(/\s+/g, " ").slice(0, 100) || "all openings";
   const [keyword, setKeyword] = useState(initialKeyword);
   const [signedInEmail, setSignedInEmail] = useState<string | null>(null);
-  const [checkingAccount, setCheckingAccount] = useState(() => isAuthenticated());
+  const [checkingAccount, setCheckingAccount] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [confirmedMessage, setConfirmedMessage] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);

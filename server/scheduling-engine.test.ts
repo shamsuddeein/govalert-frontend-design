@@ -258,8 +258,24 @@ describe("Phase 3 Gate 2 Scheduling, Expiry, Reminders & Bulk Ops", () => {
 
       const notifCount = Number((await db.execute("SELECT COUNT(*) AS c FROM web_notifications")).rows[0].c);
       const emailCount = Number((await db.execute("SELECT COUNT(*) AS c FROM email_deliveries")).rows[0].c);
+      const ndCount = Number((await db.execute("SELECT COUNT(*) AS c FROM notification_deliveries WHERE status = 'queued'")).rows[0].c);
       expect(notifCount).toBe(1);
       expect(emailCount).toBe(1);
+      expect(ndCount).toBe(1);
+
+      const { drainNotificationQueue } = await import("./notifications-social");
+      let deliveredEmailTo = "";
+      const drain = await drainNotificationQueue(db, {
+        resendApiKey: "test-key",
+        emailDigestEnabled: true,
+        sendEmailFn: async (to) => {
+          deliveredEmailTo = to;
+          return { sent: true, configured: true, detail: "sent", id: "msg_reminder_1" };
+        },
+        now,
+      });
+      expect(drain.sent).toBe(1);
+      expect(deliveredEmailTo).toBe("candidate@test.ng");
     } finally {
       db.close();
     }

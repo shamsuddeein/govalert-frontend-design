@@ -3613,6 +3613,65 @@ check(
   `edBlk=${g3EdKeyBlk.status}/${g3EdKwExpBlk.status} stepUp=${g3KeyNoStepUpBlk.status}/${g3HookNoStepUpBlk.status} scope=${g3BadScopeBlk.status} auto=${g3AutoSettingsOk.status}/${g3AutoPublishBlk.status}/${g3AutoDraftOk.status} rev=${g3RevokeOk.status}->${g3RevokedBlocked.status} hook=${g3SsrfHookBlk.status}/${g3HookOk.status}/${g3HookDelOk.status} ndpa=${g3StaffNdpaBlk.status}/${g3NdpaExport.status} piiLeak=${String(g3NdpaAuditRow?.details || "").includes(ndpaTestEmail)} oa=${g3OpenApi.status} tpl=${g3TplList.status}/${g3TplDrySend.status} kw=${g3KwCsv.status}`,
 );
 
+// 53. Phase 5 Gate 1: Schema reconciliation (web_users.email_alerts_enabled + push_subscriptions), GET Cron tick & unauth /auth/refresh fast fail
+const g51CronGetBlk = await api("/api/v1/internal/cron/tick", {
+  method: "GET",
+  headers: { authorization: "Bearer wrong-secret" },
+});
+const g51CronGetOk = await api("/api/v1/internal/cron/tick?max_jobs=3", {
+  method: "GET",
+  headers: { authorization: `Bearer ${process.env.CRON_SECRET}` },
+});
+const g51RegRes = await api("/api/v1/auth/register", {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({
+    email: "push-smoke-user@example.ng",
+    password: "StrongPushPassword123!",
+    first_name: "Push",
+    last_name: "Smoke",
+  }),
+});
+const g51WebCookies = extractCookies(g51RegRes.headers);
+const g51PushUnauth = await api("/api/v1/push/subscribe", {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({
+    endpoint: "https://fcm.googleapis.com/fcm/send/smoke-test-endpoint-53",
+    keys: { p256dh: "smoke-p256dh-key", auth: "smoke-auth-secret" },
+  }),
+});
+const g51PushSubRes = await api("/api/v1/push/subscribe", {
+  method: "POST",
+  headers: { cookie: g51WebCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    endpoint: "https://fcm.googleapis.com/fcm/send/smoke-test-endpoint-53",
+    keys: { p256dh: "smoke-p256dh-key", auth: "smoke-auth-secret" },
+  }),
+});
+const g51PrefsPatch = await api("/api/v1/auth/me", {
+  method: "PATCH",
+  headers: { cookie: g51WebCookies, "content-type": "application/json" },
+  body: JSON.stringify({ email_alerts_enabled: false }),
+});
+const g51RefreshUnauth = await api("/api/v1/admin/auth/refresh", {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: "{}",
+});
+
+check(
+  "Phase 5 Gate 1: GET Cron tick enforces CRON_SECRET (401/200), push subscribe + email_alerts_enabled work cleanly, and unauth refresh returns 401",
+  g51CronGetBlk.status === 401 &&
+  g51CronGetOk.status === 200 &&
+  g51RegRes.status === 201 &&
+  g51PushUnauth.status === 401 &&
+  g51PushSubRes.status === 200 &&
+  g51PrefsPatch.status === 200 &&
+  g51RefreshUnauth.status === 401,
+  `cronGet=${g51CronGetBlk.status}/${g51CronGetOk.status} reg=${g51RegRes.status} push=${g51PushUnauth.status}/${g51PushSubRes.status}:${g51PushSubRes.json?.detail || g51PushSubRes.json?.error || g51PushSubRes.text} prefs=${g51PrefsPatch.status} refreshUnauth=${g51RefreshUnauth.status}`,
+);
+
 db.close();
 staticServer.close();
 try {

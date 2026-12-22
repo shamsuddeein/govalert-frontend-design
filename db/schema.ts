@@ -464,14 +464,21 @@ export const webNotifications = sqliteTable(
   (t) => [index("idx_web_notif_user").on(t.userId, t.isRead)],
 );
 
-export const pushSubscriptions = sqliteTable("push_subscriptions", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  userId: integer("user_id").references(() => webUsers.id, { onDelete: "cascade" }),
-  endpoint: text("endpoint").notNull().unique(),
-  p256dh: text("p256dh").notNull(),
-  auth: text("auth").notNull(),
-  createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
-});
+export const pushSubscriptions = sqliteTable(
+  "push_subscriptions",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: integer("user_id").references(() => webUsers.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull().unique(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+    userAgent: text("user_agent").default(""),
+    createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
+    updatedAt: text("updated_at").default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (t) => [index("idx_push_subscriptions_user_active").on(t.userId, t.isActive)],
+);
 
 export const telegramUsers = sqliteTable("users", {
   id: integer("id").primaryKey({ autoIncrement: true }),
