@@ -545,13 +545,21 @@ function AgencyProfilePage() {
             </div>
           ) : (
             <div className="mt-4 rounded-[16px] bg-muted/70 dark:bg-card border border-border/70 px-5 py-5 sm:px-6">
-              <p className="text-[15px] leading-relaxed text-muted-foreground">{statusAnswer}</p>
-              <p className="mt-2 text-[13px] text-muted-foreground">Checked 19 December 2026{effectivePortalHostname ? <> · Official portal: <span className="font-semibold text-foreground">{effectivePortalHostname}</span></> : null}</p>
+              {statusUpdate && <p className="text-[16px] font-bold leading-snug text-foreground">{statusUpdate.headline}</p>}
+              <p className={`${statusUpdate ? "mt-2 " : ""}text-[15px] leading-relaxed text-muted-foreground`}>{statusAnswer}</p>
+              {(statusUpdate || effectivePortalHostname) && (
+                <p className="mt-2 text-[13px] text-muted-foreground">
+                  {statusUpdate ? statusUpdate.checkedLabel : null}
+                  {statusUpdate && effectivePortalHostname ? " · " : null}
+                  {effectivePortalHostname ? <>Official portal: <span className="font-semibold text-foreground">{effectivePortalHostname}</span></> : null}
+                </p>
+              )}
               {statusUpdate && (
                 <div className="mt-4 space-y-3 text-[15px] leading-relaxed text-muted-foreground">
-                  <p><span className="font-bold text-foreground">{statusUpdate.headline}</span> <span>{statusUpdate.checkedLabel}.</span></p>
                   <p>{statusUpdate.lastExercise}</p>
-                  <p>Official portal: <a href={statusUpdate.officialPortalUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-primary hover:underline underline-offset-4">{statusUpdate.officialPortalLabel}</a></p>
+                  {applicationsOpen && (
+                    <p>Official portal: <a href={statusUpdate.officialPortalUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-primary hover:underline underline-offset-4">{statusUpdate.officialPortalLabel}</a></p>
+                  )}
                   <p>{statusUpdate.howToCheck}</p>
                   <p>{statusUpdate.nextStep}</p>
                   <p className="rounded-[12px] bg-background/70 border border-border/70 px-4 py-3"><span className="font-bold text-foreground">Warning:</span> {statusUpdate.warning}</p>
@@ -560,8 +568,8 @@ function AgencyProfilePage() {
                   )}
                 </div>
               )}
-              {whatToDoNow && <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">{whatToDoNow}</p>}
-              <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">{freeAnswer}</p>
+              {!statusUpdate && whatToDoNow && <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">{whatToDoNow}</p>}
+              {(!statusUpdate || statusUpdate.feeAnswer) && <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">{freeAnswer}</p>}
             </div>
           )}
         </section>

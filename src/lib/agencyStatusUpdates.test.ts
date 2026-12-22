@@ -143,6 +143,12 @@ describe("getAgencyStatusUpdate", () => {
     ]);
     expect(getAgencyStatusUpdate("nasims")?.headline).toContain("not open");
     expect(getAgencyStatusUpdate("nasims")?.applicationsOpen).toBeFalsy();
+    expect(getAgencyStatusUpdate("nasims")?.seoTitle).toContain("Batch D");
+    expect(getAgencyStatusUpdate("nasims")?.seoTitle).not.toContain("Shortlist");
+    expect(getAgencyStatusUpdate("nasims")?.faqs.map((faq) => faq.question)).toContain(
+      "When will NASIMS open the portal?",
+    );
+    expect(JSON.stringify(getAgencyStatusUpdate("nasims"))).not.toContain("portal for 2026");
   });
 
   it("links related checked status pages without self-links", () => {
