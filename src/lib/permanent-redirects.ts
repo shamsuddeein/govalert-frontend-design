@@ -50,4 +50,9 @@ export const PATH_REDIRECTS: Record<string, string> = {
   // old Ogun teachers (56 clicks) URLs. Send to current listings.
   "/jobs/unizik-recruitment-2025-0013-gh": "/jobs/unizik-awka-recruitment-2026-0038-ga",
   "/jobs/ogun-state-teachers-recruitment-2026-0053-kw": "/jobs/ogunteach-recruitment-2026-teaching-interns-for-ogun-public-schools-0042-ga",
+  // Same audit, rest of GSC top 10 pages (22 Dec 2026): 4 more 404s.
+  "/blog/free-ai-course-dubai-s-one-million-prompters-programme-2025": "/blog/free-ai-course-dubai-s-one-million-prompters-is-open-certificate-included",
+  "/jobs/federal-college-of-education-abeokuta-recruitment-2026-0010-fq": "/university-jobs",
+  "/jobs/inec-recruitment-2026-0034-km": "/agencies/inec",
+  "/jobs/lagos-state-university-teaching-hospital-recruitment-2026-0014-cf": "/healthcare-jobs",
 };
