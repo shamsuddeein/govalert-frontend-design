@@ -136,4 +136,34 @@ describe("security headers", () => {
     );
     expect(preMarkedPrivate.headers.get("cache-control")).toBe("private, no-store");
   });
+
+  it("keeps offline.html CSP-compliant without inline scripts/event handlers and wires service-worker pre-cache", () => {
+    const offlineHtml = readFileSync(new URL("../../public/offline.html", import.meta.url), "utf8");
+    const offlineJs = readFileSync(new URL("../../public/offline.js", import.meta.url), "utf8");
+    const swJs = readFileSync(new URL("../../public/service-worker.js", import.meta.url), "utf8");
+
+    // Must not contain inline event handlers blocked by `script-src-attr 'none'`
+    expect(offlineHtml).not.toMatch(/\son[a-z]+\s*=/i);
+
+    // Must not contain inline <script> blocks; scripts must load from external same-origin files
+    const scriptTags = [...offlineHtml.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
+    expect(scriptTags.length).toBeGreaterThanOrEqual(2);
+    for (const [, attrs, body] of scriptTags) {
+      expect(attrs).toMatch(/\bsrc=["']\/(?:theme-init|offline)\.js["']/i);
+      expect(body.trim()).toBe("");
+    }
+
+    // offline.js must bind reload via addEventListener instead of inline onclick or innerHTML
+    expect(offlineJs).toContain("addEventListener");
+    expect(offlineJs).toContain("retry-connection-btn");
+    expect(offlineJs).not.toContain("innerHTML");
+
+    // service-worker.js must pre-cache offline.html, offline.js, and theme-init.js and skip preview URLs
+    expect(swJs).toContain('"/offline.html"');
+    expect(swJs).toContain('"/offline.js"');
+    expect(swJs).toContain('"/theme-init.js"');
+    expect(swJs).toContain("isPreviewUrl");
+    const timeoutMatch = swJs.match(/NAVIGATION_TIMEOUT_MS\s*=\s*(\d+)/);
+    expect(Number(timeoutMatch?.[1] || 0)).toBeGreaterThanOrEqual(8000);
+  });
 });

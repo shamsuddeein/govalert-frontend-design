@@ -13,6 +13,7 @@ import {
   evaluateAlertPublishChecklist,
   evaluateBlogPublishChecklist,
 } from "./workflow-gates";
+import { isSafePublicHttpsUrl } from "./institutions-taxonomies-service";
 import { jobSlug } from "../src/lib/jobSlug";
 
 export interface ApplicationTrack {
@@ -195,11 +196,11 @@ function validateHttpSourceUrl(
 ): { ok: true; url: string; domainMatched: boolean } | { ok: false; error: string } {
   const s = String(rawUrl || "").trim();
   if (!s) return { ok: false, error: "Source URL is required." };
+  if (!isSafePublicHttpsUrl(s)) {
+    return { ok: false, error: "Source URL must be a valid public https:// URL." };
+  }
   try {
     const parsed = new URL(s);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-      return { ok: false, error: "Source URL must use http:// or https://." };
-    }
     const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
     const matched = officialDomains.some((dom) => {
       const clean = String(dom || "").toLowerCase().replace(/^www\./, "");

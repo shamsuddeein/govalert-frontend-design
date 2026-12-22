@@ -363,6 +363,32 @@ describe("Phase 3 Gate 2 Scheduling, Expiry, Reminders & Bulk Ops", () => {
     expect(v1.valid).toBe(false);
     expect(v1.errors.some((e) => e.includes("apply_url"))).toBe(true);
 
+    // SSRF / non-HTTPS URLs must be rejected on bulk draft validation
+    const badHttp = validateBulkJobDraftRow(
+      {
+        title: "NCS Test 2026",
+        agency_id: 1,
+        source_url: "http://customs.gov.ng/1",
+        apply_url: "https://customs.gov.ng/apply",
+      },
+      2,
+      ["customs.gov.ng"],
+    );
+    expect(badHttp.valid).toBe(false);
+
+    const badLoopback = validateBulkJobDraftRow(
+      {
+        title: "NCS SSRF Test 2026",
+        agency_id: 1,
+        source_url: "https://127.0.0.1/internal",
+        apply_url: "https://169.254.169.254/latest/meta-data",
+      },
+      3,
+      ["customs.gov.ng"],
+    );
+    expect(badLoopback.valid).toBe(false);
+    expect(badLoopback.errors.length).toBeGreaterThanOrEqual(2);
+
     const csv = buildAlertsExportCsv([{ id: 7, title: "=CMD|' /C calc'!A0", status: "PENDING" }]);
     expect(csv).toContain("'=CMD");
   });

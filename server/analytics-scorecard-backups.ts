@@ -572,6 +572,8 @@ export const BACKUP_EXPORT_TABLES = [
   "backup_snapshots",
   "seo_config",
   "cover_prompt_templates",
+  "taxonomies",
+  "notification_templates",
 ] as const;
 
 const REDACTED_COLUMN_PATTERNS = [
@@ -590,14 +592,14 @@ const REDACTED_COLUMN_PATTERNS = [
 
 const IPV4_PATTERN =
   /\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b/g;
+const EMAIL_PATTERN = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
 
 function scrubBackupRowValue(table: string, col: string, value: unknown): unknown {
   if (value === null || value === undefined) return null;
-  if (table === "audit_logs" && typeof value === "string") {
-    return value.replace(IPV4_PATTERN, "[REDACTED_IP]");
-  }
-  if (col === "details" && typeof value === "string") {
-    return value.replace(IPV4_PATTERN, "[REDACTED_IP]");
+  if ((table === "audit_logs" || col === "details") && typeof value === "string") {
+    return value
+      .replace(IPV4_PATTERN, "[REDACTED_IP]")
+      .replace(EMAIL_PATTERN, "[REDACTED_EMAIL]");
   }
   return value;
 }

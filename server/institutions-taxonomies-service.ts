@@ -341,7 +341,7 @@ export function isPrivateOrReservedIpAddress(rawIp: string): boolean {
   return false;
 }
 
-function isPrivateOrReservedHost(hostname: string): boolean {
+export function isPrivateOrReservedHost(hostname: string): boolean {
   const h = hostname.trim().toLowerCase().replace(/^\[|\]$/g, "");
   if (!h) return true;
   if (

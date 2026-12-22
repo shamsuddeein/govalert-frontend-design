@@ -4,22 +4,35 @@
  *
  * Strategies:
  * 1. Static Assets & Immutable Media (/api/v1/media/*): Cache-First with versioned cache names.
- * 2. HTML Pages: Network-First with strict 3-second network timeout & Cache fallback.
+ * 2. HTML Pages: Network-First with 8.5-second network timeout & Cache fallback.
  * 3. Offline Fallback: Serves /offline.html when network is unavailable and page is uncached.
  * 4. Web Push API: Receives and displays instant recruitment alerts.
  */
 
-const VERSION = "v2.7.1";
+const VERSION = "v2.7.2";
 const STATIC_CACHE = `recruitmentalert-static-${VERSION}`;
 const MEDIA_CACHE = `recruitmentalert-media-${VERSION}`;
 const PAGE_CACHE = `recruitmentalert-pages-${VERSION}`;
 const OFFLINE_CACHE = `recruitmentalert-offline-${VERSION}`;
 const MAX_PAGE_CACHE_SIZE = 50;
 const MAX_MEDIA_CACHE_SIZE = 120;
-const PRIVATE_PREFIXES = ["/admin", "/login", "/dashboard", "/sign-in", "/register", "/forgot-password"];
+const NAVIGATION_TIMEOUT_MS = 8500;
+const PRIVATE_PREFIXES = ["/admin", "/login", "/dashboard", "/sign-in", "/register", "/forgot-password", "/unsubscribe"];
 
 function isPrivateRoute(pathname) {
   return PRIVATE_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+}
+
+function isPreviewUrl(url) {
+  for (const [rawKey, rawValue] of url.searchParams.entries()) {
+    const key = rawKey.toLowerCase();
+    if (key === "preview_token") return true;
+    if (key === "preview") {
+      const value = rawValue.trim().replace(/^["']+|["']+$/g, "").toLowerCase();
+      if (value === "1" || value === "true") return true;
+    }
+  }
+  return false;
 }
 
 const STATIC_ASSETS = [
@@ -31,7 +44,9 @@ const STATIC_ASSETS = [
   "/push-badge.png",
   "/apple-touch-icon.png",
   "/icon-192.png",
+  "/theme-init.js",
   "/offline.html",
+  "/offline.js",
 ];
 
 // Helper: Trim cache to max items (LRU/FIFO policy)
@@ -49,7 +64,11 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
       const offlineCache = await caches.open(OFFLINE_CACHE);
-      await offlineCache.add(new Request("/offline.html", { cache: "reload" }));
+      await Promise.all([
+        offlineCache.add(new Request("/offline.html", { cache: "reload" })),
+        offlineCache.add(new Request("/offline.js", { cache: "reload" })),
+        offlineCache.add(new Request("/theme-init.js", { cache: "reload" })),
+      ]);
 
       const staticCache = await caches.open(STATIC_CACHE);
       await staticCache.addAll(STATIC_ASSETS);
@@ -154,15 +173,15 @@ self.addEventListener("fetch", (event) => {
       request.headers.get("accept").includes("text/html"));
 
   if (isNavigation) {
-    // Never cache authenticated or admin pages on shared devices
-    if (isPrivateRoute(url.pathname)) {
+    // Never cache authenticated, admin, or draft-preview pages on shared devices
+    if (isPrivateRoute(url.pathname) || isPreviewUrl(url)) {
       return;
     }
 
     event.respondWith(
       (async () => {
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 3000);
+        const timeoutId = setTimeout(() => controller.abort(), NAVIGATION_TIMEOUT_MS);
         try {
           const response = await fetch(request, { signal: controller.signal });
           clearTimeout(timeoutId);
@@ -176,7 +195,7 @@ self.addEventListener("fetch", (event) => {
           return response;
         } catch {
           clearTimeout(timeoutId);
-          // Network failed or timed out > 3s: serve cached copy or offline page
+          // Network failed or timed out: serve cached copy or offline page
           const cachedPage = await caches.match(request);
           if (cachedPage) return cachedPage;
 
