@@ -76,6 +76,7 @@ describe("security headers", () => {
     expect(csp?.value).toMatch(/script-src [^;]*https:\/\/\*\.adtrafficquality\.google/);
     expect(csp?.value).toMatch(/connect-src [^;]*https:\/\/\*\.adtrafficquality\.google/);
     expect(csp?.value).toMatch(/frame-src [^;]*https:\/\/\*\.adtrafficquality\.google/);
+    expect(csp?.value).toMatch(/frame-src [^;]*https:\/\/www\.google\.com/);
     expect(csp?.value).toContain("object-src 'none'");
     expect(csp?.value).toContain("frame-ancestors 'none'");
 
