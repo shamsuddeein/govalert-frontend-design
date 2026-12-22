@@ -135,13 +135,19 @@ const VERIFIED_EMPLOYMENT_TYPE_BY_REF: Record<string, string> = {
 export function inferEmploymentType(input: {
   ref?: string | null;
   title?: string | null;
-  positions?: string | null;
+  positions?: string | string[] | null;
   description?: string | null;
-  requirements?: string | null;
+  requirements?: string | string[] | null;
 }): string | string[] | undefined {
   const verified = input.ref ? VERIFIED_EMPLOYMENT_TYPE_BY_REF[input.ref] : undefined;
   if (verified) return verified;
-  const combined = [input.title, input.positions, input.description, input.requirements]
+  const positionsText = Array.isArray(input.positions)
+    ? input.positions.join(" ")
+    : input.positions;
+  const requirementsText = Array.isArray(input.requirements)
+    ? input.requirements.join(" ")
+    : input.requirements;
+  const combined = [input.title, positionsText, input.description, requirementsText]
     .filter(Boolean)
     .join(" ");
   if (!combined.trim()) return undefined;
