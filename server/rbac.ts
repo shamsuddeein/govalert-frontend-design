@@ -615,6 +615,11 @@ export function resolveAdminRoutePermission(
   }
   if (/^\/api\/v1\/admin\/users\/\d+$/.test(pathname) && m === "DELETE") return "users:delete";
 
+  // Staff Role Management, Invitations, Promotion & Step-Up Re-Auth
+  if (/^\/api\/v1\/admin\/staff\/\d+\/mfa\/reset$/.test(pathname) && m === "POST") {
+    return "roles:manage";
+  }
+
   // Automation API Keys, Outbound Webhooks & OpenAPI (Admin-only)
   if (
     pathname === "/api/v1/admin/openapi.json" ||

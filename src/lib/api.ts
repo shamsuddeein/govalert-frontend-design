@@ -60,6 +60,8 @@ export interface ApiJob {
   original_published_date?: string | null;
   last_checked_at?: string | null;
   positions_summary?: string | null;
+  seo_title?: string | null;
+  seo_description?: string | null;
   application_tracks?: Array<{ label: string; url: string; steps?: string; method?: string }>;
   requirements?: string[];
   related_jobs?: Array<{
@@ -392,6 +394,8 @@ export function validateAndSanitizeJob(data: any): ApiJob | null {
     original_published_date: typeof data.original_published_date === "string" && data.original_published_date.trim() ? data.original_published_date.trim() : null,
     last_checked_at: typeof data.last_checked_at === "string" && data.last_checked_at.trim() ? data.last_checked_at.trim() : null,
     positions_summary: typeof data.positions_summary === "string" && data.positions_summary.trim() ? cleanVisibleCopy(data.positions_summary.trim()) : null,
+    seo_title: typeof data.seo_title === "string" && data.seo_title.trim() ? cleanVisibleCopy(data.seo_title.trim()) : null,
+    seo_description: typeof data.seo_description === "string" && data.seo_description.trim() ? cleanVisibleCopy(data.seo_description.trim()) : null,
     requirements: Array.isArray(data.requirements) ? cleanVisibleValue(data.requirements) : [],
     related_jobs: Array.isArray(data.related_jobs) ? cleanVisibleValue(data.related_jobs) : [],
   };

@@ -8,11 +8,11 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, useState, lazy, Suspense, type ReactNode } from "react";
+import { useEffect, useMemo, useState, lazy, Suspense, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
-import { Nav, Footer } from "../components/layout";
-import { fetchPublicSeoVerificationForSsr } from "../lib/ssr-data";
+import { Nav, Footer, SiteChromeProvider, parseSiteConfigPayload } from "../components/layout";
+import { fetchPublicSeoVerificationForSsr, fetchSiteChromeForSsr } from "../lib/ssr-data";
 
 const LazyToaster = lazy(() =>
   import("../components/ui/sonner").then((m) => ({ default: m.Toaster })),
@@ -143,15 +143,19 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   loader: async () => {
-    return fetchPublicSeoVerificationForSsr();
+    const [seoVerification, siteConfig] = await Promise.all([
+      fetchPublicSeoVerificationForSsr(),
+      fetchSiteChromeForSsr().catch(() => null),
+    ]);
+    return { seoVerification, siteConfig };
   },
   staleTime: 5 * 60_000,
   head: ({ loaderData }) => {
     const googleCode =
-      loaderData?.google !== undefined
-        ? loaderData.google
+      loaderData?.seoVerification?.google !== undefined
+        ? loaderData.seoVerification.google
         : "kR7UcDpncxOJecVqCmw0GrzlmRq77nWrG8Nd_UsTjjk";
-    const bingCode = loaderData?.bing || bingSiteVerification;
+    const bingCode = loaderData?.seoVerification?.bing || bingSiteVerification;
     return {
       // Only truly global tags live here. Per-page tags (title, description,
       // robots, canonical, og:title/description/url/type/image and
@@ -214,6 +218,11 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const loaderData = Route.useLoaderData();
+  const initialSiteChrome = useMemo(
+    () => (loaderData?.siteConfig ? parseSiteConfigPayload(loaderData.siteConfig) : null),
+    [loaderData?.siteConfig],
+  );
   const [clientMounted, setClientMounted] = useState(false);
 
   useEffect(() => {
@@ -232,8 +241,10 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <Outlet />
+      <SiteChromeProvider initialState={initialSiteChrome}>
+        {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+        <Outlet />
+      </SiteChromeProvider>
       {clientMounted ? (
         <Suspense fallback={null}>
           <LazyToaster />

@@ -757,6 +757,8 @@ export async function reconcileAdditiveSchemaColumns(
       { name: "exception_reason", ddl: "ALTER TABLE alerts ADD COLUMN exception_reason TEXT" },
       { name: "application_tracks_json", ddl: "ALTER TABLE alerts ADD COLUMN application_tracks_json TEXT" },
       { name: "cloned_from_alert_id", ddl: "ALTER TABLE alerts ADD COLUMN cloned_from_alert_id INTEGER" },
+      { name: "seo_title", ddl: "ALTER TABLE alerts ADD COLUMN seo_title TEXT" },
+      { name: "seo_description", ddl: "ALTER TABLE alerts ADD COLUMN seo_description TEXT" },
     ];
     let addedAlertWorkflowStatus = false;
     for (const col of alertAdditions) {

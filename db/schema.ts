@@ -212,6 +212,9 @@ export const alerts = sqliteTable(
     // Phase 3 Gate 2: structured application tracks and cloned source tracking.
     applicationTracksJson: text("application_tracks_json"),
     clonedFromAlertId: integer("cloned_from_alert_id"),
+    // Phase 5 Gate 4: DB-first optional Job SEO metadata.
+    seoTitle: text("seo_title"),
+    seoDescription: text("seo_description"),
   },
   (table) => [
     index("idx_alerts_agency").on(table.agencyId),

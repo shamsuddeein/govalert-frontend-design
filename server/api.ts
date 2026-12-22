@@ -4454,6 +4454,8 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           agencyLogoNeedsDarkChip: agencies.logoNeedsDarkChip,
           agencyLogoIsWide: agencies.logoIsWide,
           coverImageUrl: alerts.coverImageUrl,
+          seoTitle: alerts.seoTitle,
+          seoDescription: alerts.seoDescription,
           positionsSummary: alerts.positionsSummary,
           applicationTracksJson: alerts.applicationTracksJson,
           description: alerts.description,
@@ -4653,6 +4655,8 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         agency_logo_needs_dark_chip: Boolean(row.agencyLogoNeedsDarkChip),
         agency_logo_is_wide: Boolean(row.agencyLogoIsWide),
         positions_summary: row.positionsSummary || null,
+        seo_title: row.seoTitle || null,
+        seo_description: row.seoDescription || null,
         application_tracks: parseApplicationTracks(row.applicationTracksJson),
         registration_paused: isRegistrationPaused(row.description),
       }));
@@ -4708,6 +4712,8 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           originalPublishedDate: alerts.originalPublishedDate,
           lastCheckedAt: alerts.lastCheckedAt,
           positionsSummary: alerts.positionsSummary,
+          seoTitle: alerts.seoTitle,
+          seoDescription: alerts.seoDescription,
           applicationTracksJson: alerts.applicationTracksJson,
           intro: alerts.intro,
           portalUrl: portals.url,
@@ -4817,6 +4823,8 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         original_published_date: row.originalPublishedDate || null,
         last_checked_at: row.lastCheckedAt || null,
         positions_summary: row.positionsSummary || null,
+        seo_title: row.seoTitle || null,
+        seo_description: row.seoDescription || null,
         application_tracks: parseApplicationTracks(row.applicationTracksJson),
         registration_paused: isRegistrationPaused(row.description),
         official_url: row.sourceUrl,
@@ -8809,6 +8817,8 @@ if (
           scheduledPublishAt: alerts.scheduledPublishAt,
           applicationTracksJson: alerts.applicationTracksJson,
           clonedFromAlertId: alerts.clonedFromAlertId,
+          seoTitle: alerts.seoTitle,
+          seoDescription: alerts.seoDescription,
           agencyId: alerts.agencyId,
           createdAt: alerts.createdAt,
           agencyName: agencies.name,
@@ -8875,6 +8885,8 @@ if (
         original_published_date: a.originalPublishedDate || null,
         last_checked_at: a.lastCheckedAt || null,
         positions_summary: a.positionsSummary || null,
+        seo_title: a.seoTitle || null,
+        seo_description: a.seoDescription || null,
         intro: a.intro || null,
         agency_id: a.agencyId || null,
         report_count: 0,
@@ -9936,6 +9948,8 @@ if (
           scheduledPublishAt: alerts.scheduledPublishAt,
           applicationTracksJson: alerts.applicationTracksJson,
           clonedFromAlertId: alerts.clonedFromAlertId,
+          seoTitle: alerts.seoTitle,
+          seoDescription: alerts.seoDescription,
           agencyId: alerts.agencyId,
           createdAt: alerts.createdAt,
           agencyName: agencies.name,
@@ -10010,6 +10024,8 @@ if (
         original_published_date: a.originalPublishedDate || null,
         last_checked_at: a.lastCheckedAt || null,
         positions_summary: a.positionsSummary || null,
+        seo_title: a.seoTitle || null,
+        seo_description: a.seoDescription || null,
         intro: a.intro || null,
         agency_id: a.agencyId || null,
         report_count: 0,
@@ -10027,7 +10043,7 @@ if (
       const [existing] = await db.select().from(alerts).where(eq(alerts.id, id)).limit(1);
       if (!existing) return jsonResponse({ detail: "Alert not found." }, 404);
       const body = await request.json();
-      const materialFields = ["title","positions","deadline","location_state","location","description","closing_date","requirements","source_url","status","event_type","trust_score","intro","apply_url","positions_summary","original_published_date","cover_image","cover_data_url","agency_id"];
+      const materialFields = ["title","positions","deadline","location_state","location","description","closing_date","requirements","source_url","status","event_type","trust_score","intro","apply_url","positions_summary","seo_title","seo_description","original_published_date","cover_image","cover_data_url","agency_id"];
       const touchesMaterial = materialFields.some((f) => body[f] !== undefined);
       if (currentStaffAuth && !hasAdminPermission(currentStaffAuth.role, "alerts:publish") && ((existing.status === "APPROVED" && touchesMaterial) || body.status !== undefined || body.trust_score !== undefined || body.source_url !== undefined || body.apply_url !== undefined || body.notify_subscribers === true)) {
         await recordAdminAudit("ADMIN_ACCESS_DENIED", `PATCH /api/v1/admin/alerts/${id} approved/material role:${currentStaffAuth.role}`, currentStaffAuth.username, clientIp(request));
@@ -10079,6 +10095,26 @@ if (
         updateData.applyUrl = apply;
       }
       if (body.positions_summary !== undefined) updateData.positionsSummary = String(body.positions_summary || "").trim() || null;
+      if (body.seo_title !== undefined) {
+        const cleanSeoTitle = String(body.seo_title || "").trim();
+        if (cleanSeoTitle.includes("\u2014")) {
+          return jsonResponse({ error: "seo_title cannot contain an em dash (\u2014)." }, 400);
+        }
+        if (cleanSeoTitle.length > 180) {
+          return jsonResponse({ error: "seo_title must be 180 characters or fewer." }, 400);
+        }
+        updateData.seoTitle = cleanSeoTitle || null;
+      }
+      if (body.seo_description !== undefined) {
+        const cleanSeoDesc = String(body.seo_description || "").trim();
+        if (cleanSeoDesc.includes("\u2014")) {
+          return jsonResponse({ error: "seo_description cannot contain an em dash (\u2014)." }, 400);
+        }
+        if (cleanSeoDesc.length > 320) {
+          return jsonResponse({ error: "seo_description must be 320 characters or fewer." }, 400);
+        }
+        updateData.seoDescription = cleanSeoDesc || null;
+      }
       if (body.application_tracks !== undefined) {
         const tracksRes = normalizeApplicationTracks(body.application_tracks);
         if (!tracksRes.ok) return jsonResponse({ error: tracksRes.error }, 400);
@@ -10271,6 +10307,8 @@ if (
           intro: "intro",
           applyUrl: "apply_url",
           positionsSummary: "positions_summary",
+          seoTitle: "seo_title",
+          seoDescription: "seo_description",
           originalPublishedDate: "original_published_date",
           lastCheckedAt: "last_checked_at",
           coverImageUrl: "cover_image_url",
@@ -10437,6 +10475,8 @@ if (
           scheduledPublishAt: alerts.scheduledPublishAt,
           applicationTracksJson: alerts.applicationTracksJson,
           clonedFromAlertId: alerts.clonedFromAlertId,
+          seoTitle: alerts.seoTitle,
+          seoDescription: alerts.seoDescription,
           agencyId: alerts.agencyId,
           createdAt: alerts.createdAt,
           agencyName: agencies.name,
@@ -10511,6 +10551,8 @@ if (
         original_published_date: a.originalPublishedDate || null,
         last_checked_at: a.lastCheckedAt || null,
         positions_summary: a.positionsSummary || null,
+        seo_title: a.seoTitle || null,
+        seo_description: a.seoDescription || null,
         intro: a.intro || null,
         agency_id: a.agencyId || null,
         report_count: 0,
@@ -10799,6 +10841,17 @@ if (
       const adminNotesValue = String(body.admin_notes || "").trim();
       const evidenceNotesValue = String(body.evidence_notes || "").trim() || null;
       const evidenceSnapshotValue = String(body.evidence_snapshot || "").trim() || null;
+      const createSeoTitle = String(body.seo_title || "").trim() || null;
+      const createSeoDesc = String(body.seo_description || "").trim() || null;
+      if ((createSeoTitle && createSeoTitle.includes("\u2014")) || (createSeoDesc && createSeoDesc.includes("\u2014"))) {
+        return jsonResponse({ error: "SEO title and description cannot contain em dashes (\u2014)." }, 400);
+      }
+      if (createSeoTitle && createSeoTitle.length > 180) {
+        return jsonResponse({ error: "seo_title must be 180 characters or fewer." }, 400);
+      }
+      if (createSeoDesc && createSeoDesc.length > 320) {
+        return jsonResponse({ error: "seo_description must be 320 characters or fewer." }, 400);
+      }
       const tracksCreateRes = normalizeApplicationTracks(body.application_tracks);
       if (!tracksCreateRes.ok) {
         return jsonResponse({ error: tracksCreateRes.error }, 400);
@@ -10833,8 +10886,8 @@ if (
             original_published_date, last_checked_at, positions_summary, cover_image_url,
             workflow_status, created_by_id, created_by, reviewed_by_id, reviewed_by, reviewed_at,
             published_by_id, published_by, evidence_notes, evidence_snapshot,
-            verification_checklist_json, exception_reason, application_tracks_json
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
+            verification_checklist_json, exception_reason, application_tracks_json, seo_title, seo_description
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
           args: [
             body.event_type || "RECRUITMENT_OPEN",
             title,
@@ -10883,6 +10936,8 @@ if (
             createChecklistJson,
             status === "APPROVED" && coverExceptionReq ? exceptionReasonStr : null,
             applicationTracksJson,
+            createSeoTitle,
+            createSeoDesc,
           ],
         });
         created = (insertRes.rows[0] as any) || {};
@@ -11033,6 +11088,8 @@ if (
           original_published_date: created.original_published_date || null,
           last_checked_at: created.last_checked_at || null,
           positions_summary: created.positions_summary || null,
+          seo_title: created.seo_title || null,
+          seo_description: created.seo_description || null,
           intro: created.intro || null,
           agency_id: created.agency_id || null,
           report_count: 0,
@@ -13311,6 +13368,79 @@ if (
         role: nextRole,
         role_label: ADMIN_ROLE_LABELS[nextRole],
         permissions: getPermissionsForRole(nextRole),
+      });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  // Super-Admin MFA Reset for another staff account (requires roles:manage + step-up /reauth)
+  if (pathname.match(/^\/api\/v1\/admin\/staff\/(\d+)\/mfa\/reset$/) && method === "POST") {
+    const targetUserId = parseInt(pathname.match(/^\/api\/v1\/admin\/staff\/(\d+)\/mfa\/reset$/)![1], 10);
+    try {
+      await ensureAdminSecurityTables();
+      if (targetUserId === currentStaffAuth?.id) {
+        return jsonResponse(
+          {
+            error: "Use your self-service Security Settings to disable or manage your own MFA.",
+            code: "SELF_ACTION_FORBIDDEN",
+          },
+          400,
+        );
+      }
+      const stepUpBlock = await requireStepUpAuth(request, currentStaffAuth!, `staff_mfa_reset:${targetUserId}`);
+      if (stepUpBlock) return stepUpBlock;
+
+      const targetRes = await client.execute({
+        sql: "SELECT id, username, email, is_staff, is_superuser FROM auth_user WHERE id = ? LIMIT 1",
+        args: [targetUserId],
+      });
+      const target = targetRes.rows[0] as Record<string, unknown> | undefined;
+      if (!target || (!target.is_staff && !target.is_superuser)) {
+        return jsonResponse({ error: "Staff account not found." }, 404);
+      }
+      const mfaRes = await client.execute({
+        sql: "SELECT is_enabled FROM staff_mfa WHERE user_id = ? LIMIT 1",
+        args: [targetUserId],
+      });
+      const mfaRow = mfaRes.rows[0] as Record<string, unknown> | undefined;
+      if (!mfaRow || Number(mfaRow.is_enabled) !== 1) {
+        return jsonResponse(
+          { error: "Target staff account does not have MFA enabled.", code: "MFA_NOT_ENABLED" },
+          400,
+        );
+      }
+
+      await client.batch([
+        { sql: "DELETE FROM staff_mfa WHERE user_id = ?", args: [targetUserId] },
+        {
+          sql: "UPDATE auth_user SET token_version = COALESCE(token_version, 0) + 1 WHERE id = ?",
+          args: [targetUserId],
+        },
+        {
+          sql: "UPDATE auth_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE user_id = ? AND revoked_at IS NULL",
+          args: [targetUserId],
+        },
+      ]);
+
+      const targetUsername = String(target.username || "");
+      await recordAdminAudit(
+        "STAFF_MFA_RESET",
+        `staff:${targetUserId} (${targetUsername}) mfa reset and sessions revoked`,
+        currentStaffAuth!.username,
+        clientIp(request),
+        {
+          entityType: "staff_mfa",
+          entityId: targetUserId,
+          before: { username: targetUsername, mfa_enabled: true },
+          after: { username: targetUsername, mfa_enabled: false },
+        },
+      );
+
+      return jsonResponse({
+        detail: `MFA reset and active sessions revoked for ${targetUsername}.`,
+        user_id: targetUserId,
+        mfa_enabled: false,
       });
     } catch (err: any) {
       return serverError(err);

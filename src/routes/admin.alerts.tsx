@@ -991,6 +991,8 @@ function EditAlertModal({
     intro: alert.intro || "",
     positions_summary: alert.positions_summary || "",
     apply_url: alert.apply_url || "",
+    seo_title: alert.seo_title || "",
+    seo_description: alert.seo_description || "",
     original_published_date: (alert.original_published_date || "").slice(0, 10),
     closing_date: (alert.closing_date || "").slice(0, 10),
   });
@@ -1330,6 +1332,34 @@ function EditAlertModal({
               <p className="text-[11px] text-muted-foreground">
                 From the advert itself. Leave blank when no exact date is stated.
               </p>
+            </div>
+            <div className="space-y-1 sm:col-span-2">
+              <label htmlFor="edit-alert-seo-title" className="font-semibold text-muted-foreground block">
+                SEO Title (optional)
+              </label>
+              <input
+                id="edit-alert-seo-title"
+                type="text"
+                maxLength={180}
+                value={formData.seo_title}
+                onChange={(e) => setFormData({ ...formData, seo_title: e.target.value })}
+                placeholder="Overrides <title> / og:title on the public job page (max 180 chars)"
+                className="w-full bg-background border border-border rounded-[6px] p-2.5 text-foreground font-sans text-xs focus:outline-none focus:border-[#0e311d]"
+              />
+            </div>
+            <div className="space-y-1 sm:col-span-2">
+              <label htmlFor="edit-alert-seo-description" className="font-semibold text-muted-foreground block">
+                SEO Description (optional)
+              </label>
+              <textarea
+                id="edit-alert-seo-description"
+                rows={2}
+                maxLength={320}
+                value={formData.seo_description}
+                onChange={(e) => setFormData({ ...formData, seo_description: e.target.value })}
+                placeholder="Overrides meta description / og:description (max 320 chars; em dashes disallowed)"
+                className="w-full bg-background border border-border rounded-[6px] p-2.5 text-foreground font-sans text-xs focus:outline-none focus:border-[#0e311d]"
+              />
             </div>
           </div>
 

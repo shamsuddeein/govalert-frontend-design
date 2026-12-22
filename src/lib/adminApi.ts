@@ -248,6 +248,8 @@ export interface AdminAlert {
   original_published_date?: string | null;
   last_checked_at?: string | null;
   positions_summary?: string | null;
+  seo_title?: string | null;
+  seo_description?: string | null;
   intro?: string | null;
   agency_id?: number | null;
   report_count: number;
@@ -1227,6 +1229,8 @@ export const adminApi = {
       intro?: string;
       apply_url?: string;
       positions_summary?: string;
+      seo_title?: string | null;
+      seo_description?: string | null;
       original_published_date?: string | null;
       last_checked_at?: string | null;
       cover_image?: string;
@@ -1657,6 +1661,17 @@ export const adminApi = {
     const res = await adminRequest<{ detail: string; user_id: number; role: string; role_label: string }>(
       `/staff/${userId}/role/`,
       { method: "PATCH", body: JSON.stringify({ role }) }
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  resetStaffMfa: async (
+    userId: number
+  ): Promise<{ detail: string; user_id: number; mfa_enabled: boolean }> => {
+    const res = await adminRequest<{ detail: string; user_id: number; mfa_enabled: boolean }>(
+      `/staff/${userId}/mfa/reset`,
+      { method: "POST" }
     );
     if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
     return res;
@@ -2411,6 +2426,8 @@ export const adminApi = {
     intro?: string;
     apply_url?: string;
     positions_summary?: string;
+    seo_title?: string | null;
+    seo_description?: string | null;
     original_published_date?: string | null;
     last_checked_at?: string | null;
     cover_image?: string;

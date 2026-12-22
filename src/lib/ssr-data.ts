@@ -151,7 +151,7 @@ export const fetchCmsPageForSsr = createServerFn({ method: "GET" })
 
 export const fetchSiteChromeForSsr = createServerFn({ method: "GET" }).handler(
   async () => {
-    return callApi(`/api/v1/cms/site_chrome`);
+    return callApi(`/api/v1/site-config`);
   },
 );
 

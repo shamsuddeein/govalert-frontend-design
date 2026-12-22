@@ -98,6 +98,8 @@ function AdminUsersComponent() {
     { key: "read_only", label: "Read-only" },
   ]);
   const [updatingRoleId, setUpdatingRoleId] = useState<number | null>(null);
+  const [resetMfaTarget, setResetMfaTarget] = useState<AdminStaffRecord | null>(null);
+  const [resettingMfaId, setResettingMfaId] = useState<number | null>(null);
 
   // Invitations state
   const [invitations, setInvitations] = useState<AdminStaffInvitationRecord[]>([]);
@@ -168,6 +170,28 @@ function AdminUsersComponent() {
     } catch {
       // ignore if unauthorized
     }
+  };
+
+  const handleResetStaffMfa = async (staff: AdminStaffRecord) => {
+    setResettingMfaId(staff.id);
+    await runWithStepUp(
+      `Reset MFA for ${staff.username}`,
+      async () => {
+        const res = await adminApi.resetStaffMfa(staff.id);
+        setStaffList((prev) =>
+          prev.map((row) => (row.id === staff.id ? { ...row, mfa_enabled: res.mfa_enabled } : row)),
+        );
+        toast.success(res.detail || `MFA reset for ${staff.username}.`);
+      },
+      (err) => {
+        const msg =
+          err && typeof err === "object" && "message" in err
+            ? String((err as { message: unknown }).message)
+            : "Failed to reset staff MFA.";
+        toast.error(msg);
+      },
+    );
+    setResettingMfaId(null);
   };
 
   const handleRoleChange = async (staff: AdminStaffRecord, nextRole: string) => {
@@ -498,6 +522,16 @@ function AdminUsersComponent() {
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
+                    {canManageRoles && staff.mfa_enabled && staff.id !== currentAdmin?.id && (
+                      <button
+                        type="button"
+                        disabled={resettingMfaId === staff.id}
+                        onClick={() => setResetMfaTarget(staff)}
+                        className="rounded-[6px] border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-500/20 disabled:opacity-50 dark:text-amber-300"
+                      >
+                        {resettingMfaId === staff.id ? "Resetting MFA..." : "Reset MFA"}
+                      </button>
+                    )}
                     <select
                       aria-label={`Role for ${staff.username}`}
                       value={staff.role}
@@ -911,6 +945,20 @@ function AdminUsersComponent() {
           confirmLabel="Revoke Invitation"
           onConfirm={confirmRevokeInvite}
           onClose={() => setInviteToRevoke(null)}
+        />
+      )}
+
+      {resetMfaTarget && (
+        <ConfirmDialog
+          title={`Reset MFA for ${resetMfaTarget.username}?`}
+          description={`This clears ${resetMfaTarget.username}'s TOTP secret and revokes all active admin sessions so they must re-enroll MFA on next sign-in.`}
+          confirmLabel="Reset MFA"
+          onConfirm={async () => {
+            const target = resetMfaTarget;
+            setResetMfaTarget(null);
+            await handleResetStaffMfa(target);
+          }}
+          onClose={() => setResetMfaTarget(null)}
         />
       )}
 

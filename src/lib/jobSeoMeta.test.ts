@@ -141,3 +141,33 @@ describe("WCAG AA homepage & deadline contrast helpers", () => {
     expect(urgencyClass(inTwoDays)).toContain("text-[#92400e]");
   });
 });
+
+describe("SiteChrome SSR payload parser", () => {
+  it("extracts site_chrome and safe internal announcement banner from /api/v1/site-config", async () => {
+    const { parseSiteConfigPayload } = await import("../components/layout");
+    const parsed = parseSiteConfigPayload({
+      settings: {
+        "site.announcement_banner_enabled": true,
+        "site.announcement_banner_text": "  Portal Open Today  ",
+        "site.announcement_banner_href": "/jobs/0001-GA",
+      },
+      site_chrome: {
+        footerTagline: "Trusted Nigerian government recruitment alerts.",
+      },
+    });
+    expect(parsed.announcement).toEqual({
+      text: "Portal Open Today",
+      href: "/jobs/0001-GA",
+    });
+    expect(parsed.chrome.footerTagline).toBe("Trusted Nigerian government recruitment alerts.");
+
+    const unsafeHref = parseSiteConfigPayload({
+      settings: {
+        "site.announcement_banner_enabled": true,
+        "site.announcement_banner_text": "Notice",
+        "site.announcement_banner_href": "//evil.example/phish",
+      },
+    });
+    expect(unsafeHref.announcement).toEqual({ text: "Notice", href: "" });
+  });
+});

@@ -961,4 +961,40 @@ describe("database SQL migrations", () => {
     expect(second.reconciliation.addedColumns).toEqual([]);
     legacy.close();
   });
+
+  it("applies Gate 4 alerts.seo_title and alerts.seo_description reconciliation idempotently on legacy alerts tables", async () => {
+    const legacy = createClient({ url: ":memory:" });
+    await legacy.execute(`CREATE TABLE alerts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      ref_code TEXT NOT NULL UNIQUE,
+      title TEXT NOT NULL,
+      summary TEXT NOT NULL DEFAULT '',
+      agency_id INTEGER NOT NULL DEFAULT 1,
+      apply_url TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'APPROVED',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`);
+    await legacy.execute(
+      "INSERT INTO alerts (id, ref_code, title, summary, agency_id, apply_url, status) VALUES (1, '0999-GA', 'Legacy Job', 'Legacy Summary', 1, 'https://example.gov.ng/apply', 'APPROVED')",
+    );
+
+    const first = await applySqlMigrations(legacy);
+    expect(first.filesApplied).toContain("0022_phase5_gate4_alert_seo.sql");
+    expect(first.reconciliation.addedColumns).toEqual(
+      expect.arrayContaining(["alerts.seo_title", "alerts.seo_description"]),
+    );
+
+    const cols = await getColumnNames(legacy, "alerts");
+    expect(cols.has("seo_title")).toBe(true);
+    expect(cols.has("seo_description")).toBe(true);
+
+    const preserved = (await legacy.execute("SELECT title, seo_title, seo_description FROM alerts WHERE id = 1")).rows[0];
+    expect(String(preserved.title)).toBe("Legacy Job");
+    expect(preserved.seo_title).toBeNull();
+    expect(preserved.seo_description).toBeNull();
+
+    const second = await applySqlMigrations(legacy);
+    expect(second.reconciliation.addedColumns).toEqual([]);
+    legacy.close();
+  });
 });

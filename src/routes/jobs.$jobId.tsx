@@ -602,8 +602,10 @@ function JobDetailPage() {
   const breadcrumbText = job.agency_acronym || job.agency_name || "Agency";
   const canonicalSlug = jobSlug(job.title, job.ref);
   const daysLeft = daysLeftLabel(job.closing_date);
+  const dbSeoTitle = job.seo_title?.trim() || null;
+  const dbSeoDescription = job.seo_description?.trim() || null;
   const seoOverride = getJobSeoOverride(job.ref);
-  const pageTitle = seoOverride?.title ?? (isClosed
+  const pageTitle = dbSeoTitle ?? seoOverride?.title ?? (isClosed
     ? `${job.title} (Closed) | RecruitmentAlert`
     : registrationPaused
       ? `${job.title} | Registration Not Yet Open | RecruitmentAlert`
@@ -616,6 +618,7 @@ function JobDetailPage() {
     statesFree,
   });
   const pageDescription =
+    dbSeoDescription ??
     seoOverride?.description ??
     buildJobMetaDescription({
       title: job.title,

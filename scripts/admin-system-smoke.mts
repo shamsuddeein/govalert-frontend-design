@@ -3757,6 +3757,143 @@ check(
   `draft=${cmCreateBlogDraft.status} createPub=${cmBlogPubCreateBlk.status} editLive=${cmBlogPatchLiveBlk.status} sched=${cmBlogScheduleBlk.status} pubSelf=${cmBlogScheduleSelfDraftPubBlk.status} instCC=${g53InstCC}`,
 );
 
+// 56. Phase 5 Gate 4: Super-admin Staff MFA Reset + DB-first Job SEO overrides + SSR site-config payload
+const g54AdminSalt = crypto.randomBytes(16).toString("base64");
+const g54AdminHash = crypto.pbkdf2Sync("Gate4AdminPass#2026!", g54AdminSalt, 600000, 32, "sha256").toString("base64");
+const g54AdminInsert = await db.execute({
+  sql: "INSERT INTO auth_user (username, email, password, is_active, is_staff, is_superuser) VALUES ('gate4_admin_staff', 'gate4admin@local.test', ?, 1, 1, 0)",
+  args: [`pbkdf2_sha256$600000$${g54AdminSalt}$${g54AdminHash}`],
+});
+const g54AdminUserId = Number(g54AdminInsert.lastInsertRowid);
+await api(`/api/v1/admin/staff/${g54AdminUserId}/role/`, {
+  method: "PATCH",
+  headers: { cookie: g3StepUpCookies, "content-type": "application/json" },
+  body: JSON.stringify({ role: "administrator" }),
+});
+const g54AdminLogin1 = await api(
+  "/api/v1/admin/auth/login",
+  jsonInit("POST", { email: "gate4admin@local.test", password: "Gate4AdminPass#2026!" }),
+);
+let g54AdminCookies = extractCookies(g54AdminLogin1.headers);
+const g54MfaSetup = await api("/api/v1/admin/auth/mfa/setup/", {
+  method: "POST",
+  headers: { cookie: g54AdminCookies, "content-type": "application/json" },
+  body: JSON.stringify({ password: "Gate4AdminPass#2026!" }),
+});
+const g54Secret = g54MfaSetup.json?.secret || "";
+const g54MfaEnable = await api("/api/v1/admin/auth/mfa/enable/", {
+  method: "POST",
+  headers: { cookie: g54AdminCookies, "content-type": "application/json" },
+  body: JSON.stringify({ password: "Gate4AdminPass#2026!", code: generateTotpCode(g54Secret, Date.now()) }),
+});
+g54AdminCookies = mergeCookies(g54AdminCookies, extractCookies(g54MfaEnable.headers));
+const g54AdminLoginChallenge = await api(
+  "/api/v1/admin/auth/login",
+  jsonInit("POST", { email: "gate4admin@local.test", password: "Gate4AdminPass#2026!" }),
+);
+const g54AdminVerify = await api(
+  "/api/v1/admin/auth/mfa/verify/",
+  jsonInit("POST", {
+    mfa_challenge: g54AdminLoginChallenge.json?.mfa_challenge,
+    code: generateTotpCode(g54Secret, Date.now() + 30_000),
+  }),
+);
+const g54ActiveAdminSession = extractCookies(g54AdminVerify.headers);
+const g54AdminResetBlockedByRole = await api(`/api/v1/admin/staff/${editorUserId}/mfa/reset`, {
+  method: "POST",
+  headers: { cookie: g54ActiveAdminSession, "content-type": "application/json" },
+});
+const g54SelfResetBlocked = await api(`/api/v1/admin/staff/${superMe.json?.id}/mfa/reset`, {
+  method: "POST",
+  headers: { cookie: g3StepUpCookies, "content-type": "application/json" },
+});
+const g54NoStepUpBlocked = await api(`/api/v1/admin/staff/${g54AdminUserId}/mfa/reset`, {
+  method: "POST",
+  headers: { cookie: g3NoStepUpCookies, "content-type": "application/json" },
+});
+const g54ResetOk = await api(`/api/v1/admin/staff/${g54AdminUserId}/mfa/reset`, {
+  method: "POST",
+  headers: { cookie: g3StepUpCookies, "content-type": "application/json" },
+});
+const g54OldSessionRevoked = await api("/api/v1/admin/auth/me/", {
+  headers: { cookie: g54ActiveAdminSession },
+});
+const g54ReloginAfterReset = await api(
+  "/api/v1/admin/auth/login",
+  jsonInit("POST", { email: "gate4admin@local.test", password: "Gate4AdminPass#2026!" }),
+);
+const g54AuditRes = await api("/api/v1/admin/audit-logs?action=STAFF_MFA_RESET&page=1&page_size=5", {
+  headers: { cookie: phaseBCookies },
+});
+const g54AuditHasSecret = JSON.stringify(g54AuditRes.json || {}).includes(g54Secret);
+
+const g54SeoAlertCreate = await api("/api/v1/admin/alerts/", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    ...baseJob,
+    title: "Gate 4 SEO Override Job 2026",
+    source_url: "https://recruitment.customs.gov.ng/gate4-seo-test",
+    status: "APPROVED",
+    seo_title: "Customs Gate 4 Custom SEO Title | RecruitmentAlert",
+    seo_description: "Verified DB-first custom SEO description for Customs Gate 4 recruitment.",
+  }),
+});
+const g54SeoEmDashBlk = await api("/api/v1/admin/alerts/", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    ...baseJob,
+    title: "Gate 4 SEO Em Dash Check",
+    source_url: "https://recruitment.customs.gov.ng/gate4-seo-emdash",
+    status: "PENDING",
+    seo_title: "Invalid — Em Dash Title",
+  }),
+});
+const g54SeoAlertId = Number(g54SeoAlertCreate.json?.alert?.id || 0);
+const g54PublicJobRes = await api(`/api/v1/jobs/${g54SeoAlertId}`);
+const g54SeoPatchRes = await api(`/api/v1/admin/alerts/${g54SeoAlertId}/`, {
+  method: "PATCH",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    seo_title: "Customs Gate 4 Updated SEO Title | RecruitmentAlert",
+  }),
+});
+const g54PublicJobAfterPatch = await api(`/api/v1/jobs/${g54SeoAlertId}`);
+const g54SiteConfigRes = await api("/api/v1/site-config");
+
+check(
+  "Phase 5 Gate 4: super_admin MFA reset enforces RBAC/step-up/session-revocation & DB-first job SEO overrides persist safely",
+  g54MfaSetup.status === 200 &&
+  g54MfaEnable.status === 200 &&
+  g54AdminLoginChallenge.json?.mfa_required === true &&
+  g54AdminVerify.status === 200 &&
+  g54AdminResetBlockedByRole.status === 403 &&
+  g54SelfResetBlocked.status === 400 &&
+  g54SelfResetBlocked.json?.code === "SELF_ACTION_FORBIDDEN" &&
+  g54NoStepUpBlocked.status === 403 &&
+  g54NoStepUpBlocked.json?.code === "STEP_UP_REQUIRED" &&
+  g54ResetOk.status === 200 &&
+  g54ResetOk.json?.mfa_enabled === false &&
+  g54OldSessionRevoked.status === 401 &&
+  g54ReloginAfterReset.status === 200 &&
+  !g54ReloginAfterReset.json?.mfa_required &&
+  (g54AuditRes.json?.results || []).length >= 1 &&
+  !g54AuditHasSecret &&
+  g54SeoAlertCreate.status === 201 &&
+  g54SeoAlertId > 0 &&
+  g54SeoEmDashBlk.status === 400 &&
+  g54PublicJobRes.status === 200 &&
+  g54PublicJobRes.json?.seo_title === "Customs Gate 4 Custom SEO Title | RecruitmentAlert" &&
+  g54PublicJobRes.json?.seo_description === "Verified DB-first custom SEO description for Customs Gate 4 recruitment." &&
+  g54SeoPatchRes.status === 200 &&
+  g54PublicJobAfterPatch.status === 200 &&
+  g54PublicJobAfterPatch.json?.seo_title === "Customs Gate 4 Updated SEO Title | RecruitmentAlert" &&
+  g54SiteConfigRes.status === 200 &&
+  Boolean(g54SiteConfigRes.json?.site_chrome),
+  `mfa=${g54MfaEnable.status} verify=${g54AdminVerify.status} roleBlk=${g54AdminResetBlockedByRole.status} self=${g54SelfResetBlocked.status} stepBlk=${g54NoStepUpBlocked.status} reset=${g54ResetOk.status} oldSess=${g54OldSessionRevoked.status} relogin=${g54ReloginAfterReset.status}/${g54ReloginAfterReset.json?.mfa_required} seoCreate=${g54SeoAlertCreate.status}:${g54SeoAlertId} emBlk=${g54SeoEmDashBlk.status} pub=${g54PublicJobRes.status}/${g54PublicJobRes.json?.seo_title} patch=${g54SeoPatchRes.status}/${g54PublicJobAfterPatch.json?.seo_title}`,
+);
+
 db.close();
 staticServer.close();
 try {

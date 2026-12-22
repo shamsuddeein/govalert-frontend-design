@@ -396,4 +396,12 @@ describe("admin RBAC roles & permissions", () => {
     expect(hasAdminPermission("administrator", "automation:manage")).toBe(true);
     expect(hasAdminPermission("super_admin", "automation:manage")).toBe(true);
   });
+
+  it("enforces super_admin-only roles:manage for Gate 4 staff MFA reset", () => {
+    expect(resolveAdminRoutePermission("/api/v1/admin/staff/2/mfa/reset", "POST")).toBe("roles:manage");
+    expect(hasAdminPermission("super_admin", "roles:manage")).toBe(true);
+    for (const nonSuper of ["administrator", "editor", "content_manager", "read_only"] as const) {
+      expect(hasAdminPermission(nonSuper, "roles:manage")).toBe(false);
+    }
+  });
 });

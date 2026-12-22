@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { isAuthenticated, api } from "../lib/api";
 import {
@@ -116,7 +116,7 @@ export function ThemeToggle({ storageKey = "theme" }: ThemeToggleProps = {}) {
   );
 }
 
-type SiteChromeState = {
+export type SiteChromeState = {
   chrome: CmsSiteChromeContent;
   announcement: { text: string; href: string } | null;
 };
@@ -127,6 +127,18 @@ let cachedSiteChromeState: SiteChromeState = {
 };
 let siteChromeFetchInFlight: Promise<SiteChromeState> | null = null;
 const siteChromeListeners = new Set<(state: SiteChromeState) => void>();
+
+const SiteChromeContext = createContext<SiteChromeState | null>(null);
+
+export function SiteChromeProvider({
+  initialState,
+  children,
+}: {
+  initialState?: SiteChromeState | null;
+  children: ReactNode;
+}) {
+  return <SiteChromeContext.Provider value={initialState ?? null}>{children}</SiteChromeContext.Provider>;
+}
 
 function normalizeSiteChrome(raw: unknown): CmsSiteChromeContent {
   const base = DEFAULT_SITE_CHROME.content;
@@ -171,25 +183,41 @@ function normalizeSiteChrome(raw: unknown): CmsSiteChromeContent {
   };
 }
 
+export function parseSiteConfigPayload(
+  data: unknown,
+  fallbackChrome: CmsSiteChromeContent = DEFAULT_SITE_CHROME.content,
+): SiteChromeState {
+  if (!data || typeof data !== "object") {
+    return {
+      chrome: fallbackChrome,
+      announcement: null,
+    };
+  }
+  const payload = data as { settings?: Record<string, unknown>; site_chrome?: unknown };
+  const enabled = payload.settings?.["site.announcement_banner_enabled"] === true;
+  const text =
+    typeof payload.settings?.["site.announcement_banner_text"] === "string"
+      ? payload.settings["site.announcement_banner_text"].trim()
+      : "";
+  const href =
+    typeof payload.settings?.["site.announcement_banner_href"] === "string"
+      ? payload.settings["site.announcement_banner_href"].trim()
+      : "";
+  const announcement =
+    enabled && text
+      ? { text, href: href.startsWith("/") && !href.startsWith("//") ? href : "" }
+      : null;
+  const chrome = payload.site_chrome ? normalizeSiteChrome(payload.site_chrome) : fallbackChrome;
+  return { chrome, announcement };
+}
+
 function loadSharedSiteChrome(): Promise<SiteChromeState> {
   if (!siteChromeFetchInFlight) {
     siteChromeFetchInFlight = fetch("/api/v1/site-config", { credentials: "include" })
       .then((r) => (r.ok ? r.json() : null))
       .then((data: { settings?: Record<string, unknown>; site_chrome?: unknown } | null) => {
         if (!data) return cachedSiteChromeState;
-        const enabled = data.settings?.["site.announcement_banner_enabled"] === true;
-        const text = typeof data.settings?.["site.announcement_banner_text"] === "string"
-          ? data.settings["site.announcement_banner_text"].trim()
-          : "";
-        const href = typeof data.settings?.["site.announcement_banner_href"] === "string"
-          ? data.settings["site.announcement_banner_href"].trim()
-          : "";
-        const announcement =
-          enabled && text
-            ? { text, href: href.startsWith("/") && !href.startsWith("//") ? href : "" }
-            : null;
-        const chrome = data.site_chrome ? normalizeSiteChrome(data.site_chrome) : cachedSiteChromeState.chrome;
-        cachedSiteChromeState = { chrome, announcement };
+        cachedSiteChromeState = parseSiteConfigPayload(data, cachedSiteChromeState.chrome);
         for (const cb of siteChromeListeners) cb(cachedSiteChromeState);
         return cachedSiteChromeState;
       })
@@ -204,12 +232,20 @@ function loadSharedSiteChrome(): Promise<SiteChromeState> {
 }
 
 function useSharedSiteChrome(overrideChrome?: CmsSiteChromeContent): SiteChromeState {
+  const ssrState = useContext(SiteChromeContext);
   const [state, setState] = useState<SiteChromeState>(() => ({
-    chrome: overrideChrome || cachedSiteChromeState.chrome,
-    announcement: cachedSiteChromeState.announcement,
+    chrome: overrideChrome || ssrState?.chrome || cachedSiteChromeState.chrome,
+    announcement: ssrState ? ssrState.announcement : cachedSiteChromeState.announcement,
   }));
 
   useEffect(() => {
+    if (ssrState) {
+      cachedSiteChromeState = ssrState;
+      setState({
+        chrome: overrideChrome || ssrState.chrome,
+        announcement: ssrState.announcement,
+      });
+    }
     const onUpdate = (next: SiteChromeState) => {
       setState({
         chrome: overrideChrome || next.chrome,
@@ -217,11 +253,13 @@ function useSharedSiteChrome(overrideChrome?: CmsSiteChromeContent): SiteChromeS
       });
     };
     siteChromeListeners.add(onUpdate);
-    void loadSharedSiteChrome();
+    if (!ssrState) {
+      void loadSharedSiteChrome();
+    }
     return () => {
       siteChromeListeners.delete(onUpdate);
     };
-  }, [overrideChrome]);
+  }, [overrideChrome, ssrState]);
 
   return state;
 }
