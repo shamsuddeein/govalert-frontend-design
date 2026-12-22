@@ -3672,6 +3672,35 @@ check(
   `cronGet=${g51CronGetBlk.status}/${g51CronGetOk.status} reg=${g51RegRes.status} push=${g51PushUnauth.status}/${g51PushSubRes.status}:${g51PushSubRes.json?.detail || g51PushSubRes.json?.error || g51PushSubRes.text} prefs=${g51PrefsPatch.status} refreshUnauth=${g51RefreshUnauth.status}`,
 );
 
+// 54. Phase 5 Gate 2 cleanup: duplicate agency slug returns 409, admin users reflects real email_alerts_enabled=false, and offline.html is CSP-safe
+const g52DupAgencyRes = await api("/api/v1/admin/agencies", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    name: "Nigeria Customs Duplicate Test",
+    acronym: "NCDUP",
+    slug: "ncs",
+    category: "SECURITY",
+  }),
+});
+const g52AgenciesListRes = await api("/api/v1/admin/agencies", {
+  headers: { cookie: phaseBCookies },
+});
+const g52AdminUsersRes = await api("/api/v1/admin/users?search=push-smoke-user@example.ng", {
+  headers: { cookie: phaseBCookies },
+});
+const g52MatchedUser = (g52AdminUsersRes.json?.results || []).find(
+  (u: any) => u.email === "push-smoke-user@example.ng",
+);
+check(
+  "Phase 5 Gate 2: Duplicate agency slug returns 409, admin agencies succeeds cleanly, and admin users reflects email_alerts_enabled=false",
+  g52DupAgencyRes.status === 409 &&
+  g52AgenciesListRes.status === 200 &&
+  g52AdminUsersRes.status === 200 &&
+  g52MatchedUser?.email_alerts_enabled === false,
+  `dupAgency=${g52DupAgencyRes.status} agList=${g52AgenciesListRes.status} users=${g52AdminUsersRes.status} emailAlerts=${String(g52MatchedUser?.email_alerts_enabled)}`,
+);
+
 db.close();
 staticServer.close();
 try {

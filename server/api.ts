@@ -75,7 +75,8 @@ import {
   getInstitutionDataQualityReport,
   getPublicTaxonomiesReadOnly,
   hasDisallowedHtmlOrEmDash,
-  isPrivateOrReservedIpAddress,
+  isPrivateOrReservedHost,
+  isSafePublicHttpsUrl,
   listAdminTaxonomies,
   mapInstitutionRow,
   mergeInstitutions,
@@ -430,17 +431,9 @@ function isValidCalendarIsoDate(raw: string): boolean {
   const dt = new Date(Date.UTC(y, mo - 1, d));
   return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;
 }
-function isPrivateOrReservedHost(hostname: string): boolean {
-  const h = hostname.trim().toLowerCase().replace(/^\[|\]$/g, "");
-  if (!h) return true;
-  if (h === "localhost" || h.endsWith(".localhost") || h.endsWith(".local") || h.endsWith(".internal") || h.endsWith(".home") || h.endsWith(".lan")) return true;
-  if (isPrivateOrReservedIpAddress(h)) return true;
-  if (!h.includes(":") && (/^(0x[0-9a-f]+|0[0-7]*\d+|\d+)$/i.test(h) || !h.includes("."))) return true;
-  return false;
-}
 function isSafeExternalHttpUrl(raw: unknown): boolean {
-  const s = String(raw || "").trim(); if (!s) return true;
-  try { const u = new URL(s); return u.protocol === "https:" && !u.username && !u.password && !isPrivateOrReservedHost(u.hostname); } catch { return false; }
+  const s = String(raw || "").trim();
+  return !s || isSafePublicHttpsUrl(s);
 }
 function isSafeImageRef(raw: unknown): boolean {
   const s = String(raw || "").trim();
@@ -5169,6 +5162,10 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         if (isMediaInactiveTriggerError(insertErr)) {
           return jsonResponse({ error: "Referenced media asset does not exist or is quarantined." }, 409);
         }
+        const msg = String((insertErr as { message?: string })?.message || "");
+        if (/UNIQUE constraint failed/i.test(msg)) {
+          return jsonResponse({ error: `A blog post with slug '${slug}' already exists.` }, 409);
+        }
         throw insertErr;
       }
 
@@ -9242,7 +9239,14 @@ if (
       const body = await request.json().catch(() => ({}));
       const [existing] = await db.select().from(alerts).where(eq(alerts.id, id)).limit(1);
       if (!existing) return jsonResponse({ detail: "Alert not found." }, 404);
-      const patch: Record<string, any> = { status: "REJECTED", isVerified: false, verifiedAt: null, updatedAt: new Date().toISOString() };
+      const patch: Record<string, any> = {
+        status: "REJECTED",
+        isVerified: false,
+        verifiedAt: null,
+        workflowStatus: "archived",
+        scheduledPublishAt: null,
+        updatedAt: new Date().toISOString(),
+      };
       if (body.admin_notes !== undefined) patch.adminNotes = String(body.admin_notes || "").trim();
       await db.update(alerts).set(patch).where(eq(alerts.id, id));
       const [rejectedRow] = await db.select().from(alerts).where(eq(alerts.id, id)).limit(1);
@@ -9275,7 +9279,14 @@ if (
       const body = await request.json().catch(() => ({}));
       const [existing] = await db.select().from(alerts).where(eq(alerts.id, id)).limit(1);
       if (!existing) return jsonResponse({ detail: "Alert not found." }, 404);
-      const patch: Record<string, any> = { status: "HELD", isVerified: false, verifiedAt: null, updatedAt: new Date().toISOString() };
+      const patch: Record<string, any> = {
+        status: "HELD",
+        isVerified: false,
+        verifiedAt: null,
+        workflowStatus: "in_review",
+        scheduledPublishAt: null,
+        updatedAt: new Date().toISOString(),
+      };
       if (body.admin_notes !== undefined) patch.adminNotes = String(body.admin_notes || "").trim();
       await db.update(alerts).set(patch).where(eq(alerts.id, id));
       const [heldRow] = await db.select().from(alerts).where(eq(alerts.id, id)).limit(1);
@@ -10876,7 +10887,17 @@ if (
           : await broadcastOnce(Number(created.id), title, agencyName, jobPageUrl(Number(created.id), title), trustScore, body.deadline || null, false, actor, ip);
         if (!body.dry_run) {
           notifications = await dispatchJobNotifications(
-            { id: Number(created.id), title, deadline: body.deadline || null, positions: body.positions, location: body.location, locationState: body.location_state, description: body.description },
+            {
+              id: Number(created.id),
+              title,
+              deadline: body.deadline || null,
+              closingDate: created.closing_date ?? (closingDateRaw || null),
+              positions: body.positions,
+              location: body.location,
+              locationState: body.location_state,
+              description: body.description,
+              agencyId: created.agency_id != null ? Number(created.agency_id) : agencyId,
+            },
             agencyName,
             actor,
             ip,
@@ -10968,7 +10989,7 @@ if (
       const search = (url.searchParams.get("search") || "").toLowerCase().trim();
       const category = (url.searchParams.get("category") || "").toLowerCase().trim();
 
-      const [allAgencies, allPortals, allAlerts, subsRes] = await Promise.all([
+      const [allAgencies, allPortals, allAlerts] = await Promise.all([
         db.select().from(agencies),
         db.select({
           id: portals.id,
@@ -10979,12 +11000,8 @@ if (
           healthStatus: portals.healthStatus,
         }).from(portals),
         db.select({ agencyId: alerts.agencyId }).from(alerts),
-        client.execute("SELECT agency_id, count(*) as c FROM subscriptions WHERE is_active = 1 GROUP BY agency_id").catch(() => ({ rows: [] })),
       ]);
       const subCounts = new Map<number, number>();
-      for (const r of subsRes.rows as any[]) {
-        subCounts.set(Number(r.agency_id), Number(r.c));
-      }
 
       let filtered = allAgencies;
       if (category) {
@@ -11058,6 +11075,13 @@ if (
       const slug = slugifyClean(String(body.slug || acronym || name).trim());
       if (!name || !acronym) return jsonResponse({ error: "Agency name and acronym are required." }, 400);
       if (!slug || !VALID_SLUG_RE.test(slug)) return jsonResponse({ error: "Agency slug must use letters, numbers, and hyphens only." }, 400);
+      const existingAgencySlug = await client.execute({
+        sql: "SELECT id FROM agencies WHERE LOWER(slug) = LOWER(?) LIMIT 1",
+        args: [slug],
+      });
+      if (existingAgencySlug.rows.length > 0) {
+        return jsonResponse({ error: `An agency with slug '${slug}' already exists.` }, 409);
+      }
       const category = String(body.category || "OTHER").trim();
       const description = String(body.description || "").trim();
       const createPortalUrl = String(body.portal_url || "").trim();
@@ -11182,6 +11206,10 @@ if (
         }
         if (isMediaInactiveTriggerError(insertErr)) {
           return jsonResponse({ error: "Referenced media asset does not exist or is quarantined." }, 409);
+        }
+        const msg = String((insertErr as { message?: string })?.message || "");
+        if (/UNIQUE constraint failed/i.test(msg)) {
+          return jsonResponse({ error: `An agency with slug '${slug}' already exists.` }, 409);
         }
         throw insertErr;
       }
@@ -12434,7 +12462,19 @@ if (
       const pageSize = Number.isFinite(sizeParsed) && sizeParsed > 0 ? Math.min(100, sizeParsed) : 20;
 
       const [authUserRes, tgUserRes, kwSubRes] = await Promise.all([
-        client.execute("SELECT id, username, email, is_active, is_staff, is_superuser, date_joined, last_login FROM auth_user").catch(() => ({ rows: [] })),
+        client
+          .execute(
+            `SELECT au.id, au.username, au.email, au.is_active, au.is_staff, au.is_superuser,
+                    au.date_joined, au.last_login, wu.email_alerts_enabled
+             FROM auth_user au
+             LEFT JOIN web_users wu ON wu.user_id = au.id`,
+          )
+          .catch(() =>
+            client.execute(
+              "SELECT id, username, email, is_active, is_staff, is_superuser, date_joined, last_login FROM auth_user",
+            ),
+          )
+          .catch(() => ({ rows: [] })),
         client.execute("SELECT telegram_id, first_name, last_name, username, state, is_admin, receive_alerts, joined_at, last_active_at FROM users").catch(() => ({ rows: [] })),
         client.execute("SELECT id, email, query_text, is_active, created_at, last_matched_at FROM keyword_subscriptions").catch(() => ({ rows: [] })),
       ]);
@@ -12456,7 +12496,8 @@ if (
           is_superuser: Boolean(u.is_superuser),
           is_active: Boolean(u.is_active),
           state: Boolean(u.is_active) ? "ACTIVE" : "INACTIVE",
-          email_alerts_enabled: true,
+          email_alerts_enabled:
+            u.email_alerts_enabled == null ? true : Boolean(Number(u.email_alerts_enabled)),
           date_joined: u.date_joined,
           last_login: u.last_login,
         });

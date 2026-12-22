@@ -218,7 +218,7 @@ describe("Phase 4 Gate 1 — Analytics, CEO Scorecard & Admin Backups", () => {
       });
       await db.execute({
         sql: `INSERT INTO audit_logs (action, details, actor, ip_address)
-              VALUES ('BACKUP_IP_CHECK', 'login from 198.51.100.42 succeeded', 'super_owner', '198.51.100.42')`,
+              VALUES ('BACKUP_IP_CHECK', 'login from 198.51.100.42 succeeded for staff_invitee@example.com', 'super_owner', '198.51.100.42')`,
         args: [],
       });
 
@@ -229,9 +229,13 @@ describe("Phase 4 Gate 1 — Analytics, CEO Scorecard & Admin Backups", () => {
         expect(Object.prototype.hasOwnProperty.call(exported.tables, secretTable)).toBe(false);
       }
       expect(BACKUP_EXPORT_TABLES).toContain("agencies");
+      expect(BACKUP_EXPORT_TABLES).toContain("taxonomies");
+      expect(BACKUP_EXPORT_TABLES).toContain("notification_templates");
       expect(exported.redacted_columns).toContain("audit_logs.ip_address");
       expect((exported.tables.audit_logs?.[0] as Record<string, unknown>)?.ip_address).toBeUndefined();
       expect(rawJson).not.toContain("198.51.100.42");
+      expect(rawJson).not.toContain("staff_invitee@example.com");
+      expect(rawJson).toContain("[REDACTED_EMAIL]");
       expect(rawJson).not.toContain("pbkdf2_sha256");
       expect(rawJson).not.toContain("SECRETHASH");
       expect(rawJson).not.toContain("ShouldNotLeakAdminSettingsRaw");

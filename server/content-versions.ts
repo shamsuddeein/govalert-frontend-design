@@ -6,6 +6,7 @@ import {
   type TursoMediaStorageAdapter,
 } from "./media-storage";
 import { upgradeContentVersionsCheckIfNeeded, withSqliteBusyRetry } from "./schema-migrations";
+import { isSafePublicHttpsUrl } from "./institutions-taxonomies-service";
 
 export type VersionedEntityType = "alert" | "blog_post" | "agency" | "agency_status_hub" | "cms_page";
 
@@ -737,15 +738,8 @@ export async function restoreContentVersion(
         `Trust score (${trustScore}) is below the current verified floor (${params.verifiedTrustThreshold}). Review before approving.`,
       );
     }
-    if (applyUrl) {
-      try {
-        const u = new URL(applyUrl);
-        if (u.protocol !== "https:" && u.protocol !== "http:") {
-          gateFailures.push("apply_url must use http or https.");
-        }
-      } catch {
-        gateFailures.push("apply_url is not a valid URL.");
-      }
+    if (applyUrl && !isSafePublicHttpsUrl(applyUrl)) {
+      gateFailures.push("apply_url must be a valid public https:// URL.");
     }
 
     // Check agency official domains & genuine logo
@@ -1110,8 +1104,8 @@ export async function restoreContentVersion(
     if (!checkedLabel) gateFailures.push("checked_label is required.");
     if (!headline) gateFailures.push("headline is required.");
     if (!summary) gateFailures.push("summary is required.");
-    if (officialPortalUrl && !/^https?:\/\//i.test(officialPortalUrl)) {
-      gateFailures.push("official_portal_url must use http(s).");
+    if (officialPortalUrl && !isSafePublicHttpsUrl(officialPortalUrl)) {
+      gateFailures.push("official_portal_url must be a valid public https:// URL.");
     }
     if (coverImage) {
       const coverCheck = await params.mediaStorage.assertActiveMediaReference(coverImage);
