@@ -3,7 +3,10 @@ import { db, client, agencies, agencyStatusHubs, alerts, blogPosts, cmsPages } f
 import { BLOG_SLUG_REDIRECTS } from "../src/lib/permanent-redirects";
 import { redirectManager } from "./redirects-instance";
 import { jobSlug } from "../src/lib/jobSlug";
-import { getAgencyStatusUpdate } from "../src/lib/agencyStatusUpdates";
+import {
+  getAgencyStatusUpdate,
+  STATIC_AGENCY_FALLBACKS,
+} from "../src/lib/agencyStatusUpdates";
 import { blogPosts as staticBlogPosts } from "../src/lib/blogData";
 import { getActiveStateHubs } from "../src/lib/stateHubs";
 import {
@@ -283,6 +286,24 @@ export async function handleSitemapRequest(options?: {
       urls.push({
         loc: `/agencies/${agency.slug}`,
         lastmod: checkedDate && checkedDate > dbLastmod ? checkedDate : dbLastmod,
+        changefreq: freq.agencies,
+        priority: prio.agencies,
+      });
+    }
+    // Checked status hubs with no DB agency record yet (NASIMS)
+    // render live via STATIC_AGENCY_FALLBACKS, so they belong in
+    // the sitemap too; without this they were indexable pages the
+    // sitemap never listed.
+    for (const slug of Object.keys(STATIC_AGENCY_FALLBACKS)) {
+      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) continue;
+      if (seenLocs.has(`/agencies/${slug}`)) continue;
+      seenLocs.add(`/agencies/${slug}`);
+      urls.push({
+        loc: `/agencies/${slug}`,
+        lastmod:
+          hubCheckedDateBySlug.get(slug) ||
+          getAgencyStatusUpdate(slug)?.checkedDate ||
+          today,
         changefreq: freq.agencies,
         priority: prio.agencies,
       });

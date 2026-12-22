@@ -62,6 +62,10 @@ const LOCAL_LOGO_SLUGS = new Set([
   "kaduna-subeb",
   "naf",
   "nafdac",
+  // NASIMS — no separate NASIMS mark published; genuine official
+  // logo of parent agency NSIPA from nsipa.gov.ng
+  // (NSIPA-LOGO-MAIN.png), same pattern as OgunTEACh state logo.
+  "nasims",
   "navy",
   // Nigerian Breweries Plc — genuine logo from nbplc.com
   // (storage/2021/10/nigerian-breweries-plc.svg), self-hosted as nb.svg.
@@ -112,7 +116,7 @@ const DARK_CHIP_SLUGS = new Set(["nscdc", "fmoe", "nuc"]);
 // (1.45x height) they render only a few pixels tall and illegible
 // (FPE is 192x23, ~8.3:1; WFP and AUN are wide banners too).
 // AgencyLogo gives these a much wider tile so the mark stays readable.
-const WIDE_LOGO_SLUGS = new Set(["wfp", "fpe", "aun", "kaduna-subeb"]);
+const WIDE_LOGO_SLUGS = new Set(["wfp", "fpe", "aun", "kaduna-subeb", "nasims"]);
 
 // Legacy/alternate acronym aliases that map to a genuine logo in the
 // central library so older acronyms (e.g. FIRS -> NRS) never fall back
