@@ -38,8 +38,25 @@ function mapAgencyJob(j: any) {
 export const Route = createFileRoute("/agencies/$agencyShort")({
   loader: async ({ params }) => {
     const raw = await fetchAgencyDetailForSsr({ data: { key: params.agencyShort } });
-    const agency = raw ? validateAndSanitizeAgency(raw) : null;
-    if (!agency) throw notFound();
+    let agency = raw ? validateAndSanitizeAgency(raw) : null;
+    if (!agency) {
+      const mod = await import("../lib/agencyStatusUpdates");
+      const fallback = mod.STATIC_AGENCY_FALLBACKS[params.agencyShort.toLowerCase()];
+      const hub = mod.getAgencyStatusUpdate(params.agencyShort);
+      if (!fallback || !hub) throw notFound();
+      agency = {
+        id: 0,
+        name: fallback.name,
+        acronym: fallback.acronym,
+        slug: params.agencyShort.toLowerCase(),
+        description: fallback.description,
+        category: fallback.category,
+        portal_url: fallback.portalUrl,
+        jobs_available: 0,
+        status_hub: hub,
+        related_status_links: mod.getRelatedAgencyStatusLinks(params.agencyShort),
+      };
+    }
     if (params.agencyShort !== agency.slug) {
       throw redirect({
         to: "/agencies/$agencyShort",

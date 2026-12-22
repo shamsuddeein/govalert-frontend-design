@@ -56,4 +56,10 @@ export const PATH_REDIRECTS: Record<string, string> = {
   "/jobs/inec-recruitment-2026-0034-km": "/agencies/inec",
   "/jobs/lagos-state-university-teaching-hospital-recruitment-2026-0014-cf": "/healthcare-jobs",
   "/blog/free-ai-course-dubai-s-one-million-prompters-is-open-certificate-2026": "/blog/free-ai-course-dubai-s-one-million-prompters-is-open-certificate-included",
+  // GSC 22 Dec 2026 almost pages with old agency slugs now 404ing.
+  "/agencies/nigeria-police-force": "/agencies/npf",
+  "/agencies/federal-civil-service-commission": "/agencies/fcsc",
+  "/agencies/nigeria-army": "/agencies/army",
+  "/agencies/nigeria-navy": "/agencies/navy",
+  "/jobs/nasims-recruitment-2026-apply-n-power-batch-d": "/agencies/nasims",
 };
