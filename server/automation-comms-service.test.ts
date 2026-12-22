@@ -46,7 +46,7 @@ describe("Phase 4 Gate 3 — Automation API Keys, Signed Webhooks, Notification 
         {
           name: "Scraper Draft Key",
           scopes: ["jobs:write", "settings:read"],
-          allowed_ips: ["198.51.100.10"],
+          allowed_ips: ["198.51.100.10", "2001:DB8::1"],
           rate_limit_per_min: 5,
         },
         "super_owner",
@@ -71,6 +71,14 @@ describe("Phase 4 Gate 3 — Automation API Keys, Signed Webhooks, Notification 
         }),
       ).rejects.toThrow(/allowlist/i);
 
+      // Case-insensitive IPv6 allowlist match
+      const ipv6Auth = await authenticateAutomationApiKey(db, {
+        authorizationHeader: `Bearer ${plaintextKey}`,
+        requiredScope: "settings:read",
+        clientIp: "2001:db8::1",
+      });
+      expect(ipv6Auth.id).toBe(keyRecord.id);
+
       // Unpermitted scope -> 403 INSUFFICIENT_SCOPE
       await expect(
         authenticateAutomationApiKey(db, {
@@ -80,8 +88,8 @@ describe("Phase 4 Gate 3 — Automation API Keys, Signed Webhooks, Notification 
         }),
       ).rejects.toThrow(/lacks required scope/i);
 
-      // Valid IP + scope succeeds 5 times then hits per-minute rate limit
-      for (let i = 0; i < 5; i++) {
+      // Valid IP + scope succeeds 4 more times (total 5/min including ipv6Auth) then hits rate limit
+      for (let i = 0; i < 4; i++) {
         const auth = await authenticateAutomationApiKey(db, {
           authorizationHeader: `Bearer ${plaintextKey}`,
           requiredScope: "jobs:write",
@@ -128,6 +136,39 @@ describe("Phase 4 Gate 3 — Automation API Keys, Signed Webhooks, Notification 
         ),
       ).rejects.toThrow(/UNSAFE_WEBHOOK_URL|public HTTPS URL/i);
 
+      // Rejects IPv4-mapped IPv6, integer host, and DNS resolving to private IP
+      for (const badUrl of [
+        "https://[::ffff:127.0.0.1]/hook",
+        "https://[::ffff:7f00:1]/hook",
+        "https://2130706433/hook",
+        "https://0177.0.0.1/hook",
+      ]) {
+        await expect(
+          createOutboundWebhook(
+            db,
+            { name: "Encoded SSRF", target_url: badUrl, events: ["job.published"] },
+            "super_owner",
+            encSecret,
+          ),
+        ).rejects.toThrow(/UNSAFE_WEBHOOK_URL|public HTTPS URL/i);
+      }
+
+      const privateDnsLookup = async () => [{ address: "169.254.169.254", family: 4 }];
+      await expect(
+        createOutboundWebhook(
+          db,
+          {
+            name: "DNS Rebind Hook",
+            target_url: "https://rebind.partner.example.com/hook",
+            events: ["job.published"],
+          },
+          "super_owner",
+          encSecret,
+          privateDnsLookup,
+        ),
+      ).rejects.toThrow(/private or reserved IP/i);
+
+      const publicDnsLookup = async () => [{ address: "93.184.216.34", family: 4 }];
       const { webhook, plaintextSecret } = await createOutboundWebhook(
         db,
         {
@@ -137,8 +178,30 @@ describe("Phase 4 Gate 3 — Automation API Keys, Signed Webhooks, Notification 
         },
         "super_owner",
         encSecret,
+        publicDnsLookup,
       );
       expect(plaintextSecret.startsWith("whsec_")).toBe(true);
+
+      // Redirect responses (302) must NOT be followed automatically and must fail closed
+      let seenRedirectOption = "";
+      const redirectAttempt = await dispatchOutboundWebhookEvent(db, {
+        eventType: "job.published",
+        idempotencyKey: "job.published:redir-check",
+        payload: { id: 999 },
+        encryptionSecret: encSecret,
+        lookupImpl: publicDnsLookup,
+        fetchImpl: (async (_u, init) => {
+          seenRedirectOption = String(init?.redirect || "");
+          return new Response(null, {
+            status: 302,
+            headers: { location: "http://169.254.169.254/latest/meta-data/" },
+          });
+        }) as typeof fetch,
+      });
+      expect(seenRedirectOption).toBe("manual");
+      expect(redirectAttempt.failed).toBe(1);
+      const redirDeliveries = await listWebhookDeliveries(db);
+      expect(redirDeliveries[0].last_error).toContain("Redirect blocked (HTTP 302)");
 
       // First dispatch fails with HTTP 500 -> recorded as 'failed' with backoff
       let capturedSig = "";
@@ -148,6 +211,7 @@ describe("Phase 4 Gate 3 — Automation API Keys, Signed Webhooks, Notification 
         idempotencyKey: "job.published:101:v1",
         payload: { id: 101, ref: "0101-GA", title: "Customs 2027" },
         encryptionSecret: encSecret,
+        lookupImpl: publicDnsLookup,
         fetchImpl: (async (_u, init) => {
           const hdrs = init?.headers as Record<string, string>;
           capturedSig = hdrs["X-RecruitmentAlert-Signature"] || "";
@@ -172,23 +236,42 @@ describe("Phase 4 Gate 3 — Automation API Keys, Signed Webhooks, Notification 
         idempotencyKey: "job.published:101:v1",
         payload: { id: 101 },
         encryptionSecret: encSecret,
+        lookupImpl: publicDnsLookup,
       });
       expect(secondDispatch.dispatched).toBe(0);
 
       // Manual retry delivers cleanly
       const deliveries = await listWebhookDeliveries(db);
-      expect(deliveries.length).toBe(1);
-      expect(deliveries[0].status).toBe("failed");
+      expect(deliveries.length).toBe(2);
+      const retryTarget = deliveries.find((d) => d.idempotency_key === "job.published:101:v1")!;
+      expect(retryTarget.status).toBe("failed");
 
       const retried = await retryWebhookDelivery(
         db,
-        deliveries[0].id,
+        retryTarget.id,
         encSecret,
         (async () => new Response("ok", { status: 200 })) as typeof fetch,
+        publicDnsLookup,
       );
       expect(retried.status).toBe("delivered");
       expect(retried.attempts).toBe(2);
       expect(retried.response_status).toBe(200);
+
+      // DNS rebinding at delivery time (if a host later resolves to private IP) fails closed before fetch
+      let fetchCalledOnRebind = false;
+      const rebindDelivery = await retryWebhookDelivery(
+        db,
+        deliveries.find((d) => d.idempotency_key === "job.published:redir-check")!.id,
+        encSecret,
+        (async () => {
+          fetchCalledOnRebind = true;
+          return new Response("should not happen", { status: 200 });
+        }) as typeof fetch,
+        privateDnsLookup,
+      );
+      expect(fetchCalledOnRebind).toBe(false);
+      expect(rebindDelivery.status).toBe("failed");
+      expect(rebindDelivery.last_error).toContain("private or reserved IP");
 
       // OpenAPI spec contains draft-only security documentation
       const openapi = buildOpenApiSpecJson();
@@ -244,11 +327,16 @@ describe("Phase 4 Gate 3 — Automation API Keys, Signed Webhooks, Notification 
       expect(dryPreview.mode).toBe("dry_run");
       expect(dryPreview.subject).toBe("Verified: FCSC Recruitment 2027");
 
-      // Create user + keyword watcher and verify NDPA user detail & formula-safe keyword CSV export
+      // Create staff account (must be blocked by web-user NDPA detail) + regular web user
       await db.execute({
         sql: `INSERT INTO auth_user (username, email, password, first_name, last_name, is_active, is_staff, is_superuser)
-              VALUES ('candidate1', 'candidate@example.ng', 'pbkdf2$hashed_secret', 'Amina', 'Bello', 1, 0, 0)`,
+              VALUES ('staff_admin', 'staff@recruitmentalert.com.ng', 'pbkdf2$staff_secret', 'Admin', 'Staff', 1, 1, 0),
+                     ('candidate1', 'candidate@example.ng', 'pbkdf2$hashed_secret', 'Amina', 'Bello', 1, 0, 0)`,
       });
+      const staffRes = await db.execute("SELECT id FROM auth_user WHERE username = 'staff_admin' LIMIT 1");
+      await expect(getAdminUserDetail(db, Number(staffRes.rows[0].id))).rejects.toThrow(
+        /Staff and superuser accounts cannot be inspected or exported/i,
+      );
       const uRes = await db.execute("SELECT id FROM auth_user WHERE username = 'candidate1' LIMIT 1");
       const uid = Number(uRes.rows[0].id);
 

@@ -74,6 +74,7 @@ import {
   exportInstitutions,
   getInstitutionDataQualityReport,
   getPublicTaxonomiesReadOnly,
+  hasDisallowedHtmlOrEmDash,
   listAdminTaxonomies,
   mapInstitutionRow,
   mergeInstitutions,
@@ -1783,7 +1784,8 @@ function getBodySizeLimitBytes(pathname: string): number {
     pathname.startsWith("/api/v1/admin/agencies") ||
     pathname.startsWith("/api/v1/admin/status-hubs") ||
     pathname.startsWith("/api/v1/admin/blog") ||
-    pathname.startsWith("/api/v1/admin/media")
+    pathname.startsWith("/api/v1/admin/media") ||
+    pathname === "/api/v1/automation/media"
   ) {
     return 2.5 * 1024 * 1024; // 2.5 MB media-bearing JSON
   }
@@ -2816,8 +2818,18 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         }
         const rawTitle = String(body.title || "").replace(/\s+/g, " ").trim();
         const agencyId = Number(body.agency_id || 0);
-        if (rawTitle.length < 4 || rawTitle.includes("—")) {
-          return jsonResponse({ error: "Valid title (4+ chars, no em dashes) required." }, 400);
+        const descriptionText = String(body.description || body.intro || "").trim();
+        const requirementsText = String(body.requirements || "").trim();
+        if (
+          rawTitle.length < 4 ||
+          hasDisallowedHtmlOrEmDash(rawTitle) ||
+          hasDisallowedHtmlOrEmDash(descriptionText) ||
+          hasDisallowedHtmlOrEmDash(requirementsText)
+        ) {
+          return jsonResponse(
+            { error: "Valid title (4+ chars) and copy without em dashes or unsafe HTML required." },
+            400,
+          );
         }
         if (!Number.isInteger(agencyId) || agencyId <= 0) {
           return jsonResponse({ error: "Valid agency_id required." }, 400);
@@ -3002,6 +3014,12 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
     } catch (err: any) {
       if (err instanceof AutomationCommsError) {
         return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      if (err instanceof MediaValidationError) {
+        return jsonResponse({ error: err.message, code: err.code }, 400);
+      }
+      if (err instanceof MediaKeyConflictError) {
+        return jsonResponse({ error: err.message, code: err.code }, 409);
       }
       return serverError(err);
     }
@@ -12663,7 +12681,7 @@ if (
       const detail = await getAdminUserDetail(client, userId);
       await recordAdminAudit(
         "ADMIN_USER_NDPA_EXPORTED",
-        `web_user:${userId} email:${detail.account.email}`,
+        `web_user:${userId}`,
         currentStaffAuth?.username || "admin",
         clientIp(request),
         { entityType: "auth_user", entityId: String(userId) },
@@ -12750,6 +12768,8 @@ if (
 
   if (pathname === "/api/v1/admin/api-keys" && method === "POST") {
     const actor = currentStaffAuth?.username || "admin";
+    const stepUpBlock = await requireStepUpAuth(request, currentStaffAuth!, "api_key_create");
+    if (stepUpBlock) return stepUpBlock;
     const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
     try {
       await ensurePhase4Schema();
@@ -12775,6 +12795,8 @@ if (
   if (/^\/api\/v1\/admin\/api-keys\/(\d+)\/revoke$/.test(pathname) && method === "POST") {
     const id = parseInt(pathname.match(/^\/api\/v1\/admin\/api-keys\/(\d+)\/revoke$/)![1], 10);
     const actor = currentStaffAuth?.username || "admin";
+    const stepUpBlock = await requireStepUpAuth(request, currentStaffAuth!, `api_key_revoke:${id}`);
+    if (stepUpBlock) return stepUpBlock;
     try {
       await ensurePhase4Schema();
       const revoked = await revokeAdminApiKey(client, id, actor);
@@ -12813,6 +12835,8 @@ if (
 
   if (pathname === "/api/v1/admin/webhooks" && method === "POST") {
     const actor = currentStaffAuth?.username || "admin";
+    const stepUpBlock = await requireStepUpAuth(request, currentStaffAuth!, "webhook_create");
+    if (stepUpBlock) return stepUpBlock;
     const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
     try {
       await ensurePhase4Schema();
@@ -12843,6 +12867,8 @@ if (
   if (/^\/api\/v1\/admin\/webhooks\/(\d+)$/.test(pathname) && method === "PATCH") {
     const id = parseInt(pathname.match(/^\/api\/v1\/admin\/webhooks\/(\d+)$/)![1], 10);
     const actor = currentStaffAuth?.username || "admin";
+    const stepUpBlock = await requireStepUpAuth(request, currentStaffAuth!, `webhook_update:${id}`);
+    if (stepUpBlock) return stepUpBlock;
     const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
     try {
       await ensurePhase4Schema();
@@ -12871,6 +12897,8 @@ if (
   if (/^\/api\/v1\/admin\/webhooks\/(\d+)$/.test(pathname) && method === "DELETE") {
     const id = parseInt(pathname.match(/^\/api\/v1\/admin\/webhooks\/(\d+)$/)![1], 10);
     const actor = currentStaffAuth?.username || "admin";
+    const stepUpBlock = await requireStepUpAuth(request, currentStaffAuth!, `webhook_delete:${id}`);
+    if (stepUpBlock) return stepUpBlock;
     try {
       await ensurePhase4Schema();
       const removed = await deleteOutboundWebhook(client, id);

@@ -1,9 +1,11 @@
 import crypto from "node:crypto";
+import { lookup as nodeDnsLookup } from "node:dns/promises";
 import type { Client, InValue } from "@libsql/client";
 import { decryptSecret, encryptSecret } from "./auth-security";
 import {
   csvEscapeFormulaSafe,
   hasDisallowedHtmlOrEmDash,
+  isPrivateOrReservedIpAddress,
   isSafePublicHttpsUrl,
 } from "./institutions-taxonomies-service";
 import { SITE_ORIGIN } from "./seo-cover-service";
@@ -381,8 +383,8 @@ export async function createAdminApiKey(
 
   const allowedIps = Array.isArray(input.allowed_ips)
     ? input.allowed_ips
-        .map((ip) => String(ip || "").trim())
-        .filter((ip) => /^[0-9a-fA-F:.]{3,45}$/.test(ip))
+        .map((ip) => String(ip || "").trim().toLowerCase())
+        .filter((ip) => /^[0-9a-f:.]{3,45}$/.test(ip))
         .slice(0, 20)
     : [];
 
@@ -588,11 +590,88 @@ export async function listOutboundWebhooks(
   return (res.rows as Array<Record<string, unknown>>).map(mapWebhookRow);
 }
 
+export type WebhookDnsLookup = (
+  hostname: string,
+  options: { all: true; verbatim: true },
+) => Promise<Array<{ address: string; family: number }>>;
+
+export async function assertWebhookTargetSafe(
+  targetUrl: string,
+  opts?: {
+    lookupImpl?: WebhookDnsLookup;
+    strictOnLookupError?: boolean;
+  },
+): Promise<void> {
+  if (!isSafePublicHttpsUrl(targetUrl)) {
+    throw new AutomationCommsError(
+      "target_url must be a valid public HTTPS URL (localhost and private/internal IPs are blocked).",
+      400,
+      "UNSAFE_WEBHOOK_URL",
+    );
+  }
+  const hostname = new URL(targetUrl).hostname.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  const lookupFn = opts?.lookupImpl ?? (nodeDnsLookup as unknown as WebhookDnsLookup);
+  try {
+    const records = await lookupFn(hostname, { all: true, verbatim: true });
+    if (!Array.isArray(records) || records.length === 0) {
+      if (opts?.strictOnLookupError) {
+        throw new AutomationCommsError(
+          "Webhook hostname did not resolve to any public IP address.",
+          400,
+          "UNSAFE_WEBHOOK_URL",
+        );
+      }
+      return;
+    }
+    for (const rec of records) {
+      if (isPrivateOrReservedIpAddress(rec.address)) {
+        throw new AutomationCommsError(
+          `Webhook target '${hostname}' resolves to a private or reserved IP address and is blocked.`,
+          400,
+          "UNSAFE_WEBHOOK_URL",
+        );
+      }
+    }
+  } catch (err: unknown) {
+    if (err instanceof AutomationCommsError) throw err;
+    if (opts?.strictOnLookupError) {
+      throw new AutomationCommsError(
+        "Webhook hostname DNS resolution failed (fail-closed SSRF protection).",
+        400,
+        "UNSAFE_WEBHOOK_URL",
+      );
+    }
+  }
+}
+
+async function readBoundedResponseSnippet(res: Response, maxBytes = 4096): Promise<string> {
+  if (!res.body) {
+    return (await res.text().catch(() => "")).slice(0, 500);
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let received = 0;
+  try {
+    while (received < maxBytes) {
+      const { done, value } = await reader.read();
+      if (done || !value) break;
+      const take = Math.min(value.byteLength, maxBytes - received);
+      chunks.push(value.subarray(0, take));
+      received += take;
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+  const merged = Buffer.concat(chunks.map((c) => Buffer.from(c)));
+  return merged.toString("utf8").slice(0, 500);
+}
+
 export async function createOutboundWebhook(
   dbClient: Pick<Client, "execute">,
   input: Record<string, unknown>,
   actor: string,
   encryptionSecret: string,
+  lookupImpl?: WebhookDnsLookup,
 ): Promise<{ webhook: OutboundWebhookRecord; plaintextSecret: string }> {
   await ensureAutomationCommsSchema(dbClient);
 
@@ -606,13 +685,10 @@ export async function createOutboundWebhook(
   }
 
   const targetUrl = String(input.target_url || "").trim();
-  if (!isSafePublicHttpsUrl(targetUrl)) {
-    throw new AutomationCommsError(
-      "target_url must be a valid public HTTPS URL (localhost and private/internal IPs are blocked).",
-      400,
-      "UNSAFE_WEBHOOK_URL",
-    );
-  }
+  await assertWebhookTargetSafe(targetUrl, {
+    lookupImpl,
+    strictOnLookupError: Boolean(lookupImpl),
+  });
 
   const rawEvents = Array.isArray(input.events) ? input.events.map((e) => String(e).trim()) : [];
   const events: WebhookEventType[] = [];
@@ -655,6 +731,7 @@ export async function updateOutboundWebhook(
   id: number,
   patch: Record<string, unknown>,
   actor: string,
+  lookupImpl?: WebhookDnsLookup,
 ): Promise<{ before: OutboundWebhookRecord; after: OutboundWebhookRecord }> {
   await ensureAutomationCommsSchema(dbClient);
   const existingRes = await dbClient.execute({
@@ -671,9 +748,10 @@ export async function updateOutboundWebhook(
     throw new AutomationCommsError("Invalid webhook name.", 400, "INVALID_WEBHOOK_NAME");
   }
   const nextUrl = patch.target_url !== undefined ? String(patch.target_url).trim() : before.target_url;
-  if (!isSafePublicHttpsUrl(nextUrl)) {
-    throw new AutomationCommsError("Unsafe webhook target_url.", 400, "UNSAFE_WEBHOOK_URL");
-  }
+  await assertWebhookTargetSafe(nextUrl, {
+    lookupImpl,
+    strictOnLookupError: Boolean(lookupImpl),
+  });
 
   let nextEvents = before.events;
   if (patch.events !== undefined) {
@@ -751,6 +829,8 @@ async function deliverSingleWebhookRow(
   maxAttempts: number,
   encryptionSecret: string,
   fetchImpl: typeof fetch,
+  lookupImpl?: WebhookDnsLookup,
+  verifyDnsOnDelivery = true,
 ): Promise<WebhookDeliveryRecord> {
   const plainSecret = decryptSecret(secretEncrypted, encryptionSecret);
   if (!plainSecret) {
@@ -772,8 +852,18 @@ async function deliverSingleWebhookRow(
   let delivered = false;
 
   try {
+    if (verifyDnsOnDelivery || lookupImpl) {
+      await assertWebhookTargetSafe(targetUrl, {
+        lookupImpl,
+        strictOnLookupError: true,
+      });
+    } else if (!isSafePublicHttpsUrl(targetUrl)) {
+      throw new AutomationCommsError("Unsafe webhook target URL.", 400, "UNSAFE_WEBHOOK_URL");
+    }
+
     const res = await fetchImpl(targetUrl, {
       method: "POST",
+      redirect: "manual",
       headers: {
         "content-type": "application/json; charset=utf-8",
         "X-RecruitmentAlert-Event": eventType,
@@ -784,9 +874,15 @@ async function deliverSingleWebhookRow(
       signal: AbortSignal.timeout(8000),
     });
     status = res.status;
-    respBody = (await res.text().catch(() => "")).slice(0, 500);
-    delivered = res.ok;
-    if (!res.ok) errText = `HTTP ${res.status}`;
+    if (status >= 300 && status < 400) {
+      delivered = false;
+      errText = `Redirect blocked (HTTP ${status})`;
+      await res.body?.cancel?.().catch(() => {});
+    } else {
+      respBody = await readBoundedResponseSnippet(res, 4096);
+      delivered = res.ok;
+      if (!res.ok) errText = `HTTP ${res.status}`;
+    }
   } catch (err: unknown) {
     errText = err instanceof Error ? err.message.slice(0, 200) : "network_error";
   }
@@ -844,6 +940,7 @@ export async function dispatchOutboundWebhookEvent(
     payload: Record<string, unknown>;
     encryptionSecret: string;
     fetchImpl?: typeof fetch;
+    lookupImpl?: WebhookDnsLookup;
   },
 ): Promise<{ dispatched: number; delivered: number; failed: number }> {
   await ensureAutomationCommsSchema(dbClient);
@@ -867,6 +964,7 @@ export async function dispatchOutboundWebhookEvent(
   let delivered = 0;
   let failed = 0;
   const fetcher = opts.fetchImpl ?? fetch;
+  const verifyDns = opts.fetchImpl === undefined || Boolean(opts.lookupImpl);
 
   for (const hook of matchingHooks) {
     const hookId = Number(hook.id);
@@ -893,6 +991,8 @@ export async function dispatchOutboundWebhookEvent(
       delivery.max_attempts,
       opts.encryptionSecret,
       fetcher,
+      opts.lookupImpl,
+      verifyDns,
     );
     if (after.status === "delivered") delivered++;
     else failed++;
@@ -905,7 +1005,8 @@ export async function retryWebhookDelivery(
   dbClient: Pick<Client, "execute">,
   deliveryId: number,
   encryptionSecret: string,
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl?: typeof fetch,
+  lookupImpl?: WebhookDnsLookup,
 ): Promise<WebhookDeliveryRecord> {
   await ensureAutomationCommsSchema(dbClient);
   const res = await dbClient.execute({
@@ -932,7 +1033,9 @@ export async function retryWebhookDelivery(
     Number(row.attempts || 0),
     Number(row.max_attempts || 5),
     encryptionSecret,
-    fetchImpl,
+    fetchImpl ?? fetch,
+    lookupImpl,
+    fetchImpl === undefined || Boolean(lookupImpl),
   );
 }
 
@@ -1159,12 +1262,19 @@ export async function getAdminUserDetail(
     throw new AutomationCommsError("User account not found.", 404, "NOT_FOUND");
   }
   const u = userRes.rows[0] as Record<string, unknown>;
+  if (Number(u.is_staff ?? 0) === 1 || Number(u.is_superuser ?? 0) === 1) {
+    throw new AutomationCommsError(
+      "Staff and superuser accounts cannot be inspected or exported via web-user NDPA endpoints.",
+      403,
+      "STAFF_ACCOUNT_PROTECTED",
+    );
+  }
   const email = String(u.email || "");
 
   const [webUserRes, savedRes, kwRes, notifRes] = await Promise.all([
     dbClient
       .execute({
-        sql: "SELECT id, email_alerts_enabled, in_app_alerts_enabled, auth_provider, phone FROM web_users WHERE user_id = ? LIMIT 1",
+        sql: "SELECT id, email_alerts_enabled, in_app_alerts_enabled, auth_provider FROM web_users WHERE user_id = ? LIMIT 1",
         args: [userId],
       })
       .catch(() => ({ rows: [] })),

@@ -18,12 +18,14 @@ import { toast } from "sonner";
 import {
   adminApi,
   getAdminUser,
+  isStepUpRequiredError,
   type AdminApiKeyRecord,
   type AdminOutboundWebhookRecord,
   type AdminWebhookDeliveryRecord,
 } from "../lib/adminApi";
 import { safeFormatDateTime } from "../lib/formatDate";
 import { ConfirmDialog } from "../components/admin/ConfirmDialog";
+import { StepUpModal } from "../components/admin/StepUpModal";
 
 export const Route = createFileRoute("/admin/automation")({
   component: AdminAutomationPage,
@@ -64,6 +66,12 @@ function AdminAutomationPage() {
 
   const [revokeKeyTarget, setRevokeKeyTarget] = useState<AdminApiKeyRecord | null>(null);
   const [deleteHookTarget, setDeleteHookTarget] = useState<AdminOutboundWebhookRecord | null>(null);
+  const [stepUpState, setStepUpState] = useState<{
+    open: boolean;
+    mfaEnabled: boolean;
+    actionLabel: string;
+    retry: () => Promise<void>;
+  } | null>(null);
 
   const loadAll = useCallback(async () => {
     if (!canManage) {
@@ -100,9 +108,7 @@ function AdminAutomationPage() {
     void loadAll();
   }, [loadAll]);
 
-  const handleCreateKey = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!canManage) return;
+  const executeCreateKey = async () => {
     setCreatingKey(true);
     setCreatedKeyOnce(null);
     try {
@@ -124,15 +130,29 @@ function AdminAutomationPage() {
         await loadAll();
       }
     } catch (err: unknown) {
+      const stepUp = isStepUpRequiredError(err);
+      if (stepUp.required) {
+        setStepUpState({
+          open: true,
+          mfaEnabled: stepUp.mfaEnabled,
+          actionLabel: `Create API key "${keyName.trim()}"`,
+          retry: executeCreateKey,
+        });
+        return;
+      }
       toast.error(err instanceof Error ? err.message : "Could not create API key.");
     } finally {
       setCreatingKey(false);
     }
   };
 
-  const handleCreateWebhook = async (e: React.FormEvent) => {
+  const handleCreateKey = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canManage) return;
+    await executeCreateKey();
+  };
+
+  const executeCreateWebhook = async () => {
     setCreatingHook(true);
     setCreatedSecretOnce(null);
     try {
@@ -149,10 +169,26 @@ function AdminAutomationPage() {
         await loadAll();
       }
     } catch (err: unknown) {
+      const stepUp = isStepUpRequiredError(err);
+      if (stepUp.required) {
+        setStepUpState({
+          open: true,
+          mfaEnabled: stepUp.mfaEnabled,
+          actionLabel: `Create webhook "${hookName.trim()}"`,
+          retry: executeCreateWebhook,
+        });
+        return;
+      }
       toast.error(err instanceof Error ? err.message : "Failed to create webhook.");
     } finally {
       setCreatingHook(false);
     }
+  };
+
+  const handleCreateWebhook = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canManage) return;
+    await executeCreateWebhook();
   };
 
   const toggleScope = (scope: string) => {
@@ -505,9 +541,26 @@ function AdminAutomationPage() {
                       <td className="p-3 text-right space-x-1 whitespace-nowrap">
                         <button
                           type="button"
-                          onClick={async () => {
-                            await adminApi.updateWebhook(w.id, { is_active: !w.is_active });
-                            await loadAll();
+                          onClick={() => {
+                            const toggleHook = async () => {
+                              try {
+                                await adminApi.updateWebhook(w.id, { is_active: !w.is_active });
+                                await loadAll();
+                              } catch (err: unknown) {
+                                const stepUp = isStepUpRequiredError(err);
+                                if (stepUp.required) {
+                                  setStepUpState({
+                                    open: true,
+                                    mfaEnabled: stepUp.mfaEnabled,
+                                    actionLabel: `${w.is_active ? "Pause" : "Enable"} webhook "${w.name}"`,
+                                    retry: toggleHook,
+                                  });
+                                  return;
+                                }
+                                toast.error(err instanceof Error ? err.message : "Could not update webhook.");
+                              }
+                            };
+                            void toggleHook();
                           }}
                           className="px-2.5 py-1 rounded border border-border hover:bg-muted cursor-pointer"
                         >
@@ -612,10 +665,29 @@ function AdminAutomationPage() {
           description="Immediately blocks all automation calls using this key."
           confirmLabel="Revoke Key"
           onConfirm={async () => {
-            await adminApi.revokeApiKey(revokeKeyTarget.id);
-            toast.success("API key revoked.");
-            setRevokeKeyTarget(null);
-            await loadAll();
+            const target = revokeKeyTarget;
+            const doRevoke = async () => {
+              try {
+                await adminApi.revokeApiKey(target.id);
+                toast.success("API key revoked.");
+                setRevokeKeyTarget(null);
+                await loadAll();
+              } catch (err: unknown) {
+                const stepUp = isStepUpRequiredError(err);
+                if (stepUp.required) {
+                  setRevokeKeyTarget(null);
+                  setStepUpState({
+                    open: true,
+                    mfaEnabled: stepUp.mfaEnabled,
+                    actionLabel: `Revoke API key "${target.name}"`,
+                    retry: doRevoke,
+                  });
+                  return;
+                }
+                toast.error(err instanceof Error ? err.message : "Could not revoke API key.");
+              }
+            };
+            await doRevoke();
           }}
           onClose={() => setRevokeKeyTarget(null)}
         />
@@ -628,12 +700,41 @@ function AdminAutomationPage() {
           description="Deletes this webhook and its delivery log permanently."
           confirmLabel="Delete Webhook"
           onConfirm={async () => {
-            await adminApi.deleteWebhook(deleteHookTarget.id);
-            toast.success("Webhook deleted.");
-            setDeleteHookTarget(null);
-            await loadAll();
+            const target = deleteHookTarget;
+            const doDelete = async () => {
+              try {
+                await adminApi.deleteWebhook(target.id);
+                toast.success("Webhook deleted.");
+                setDeleteHookTarget(null);
+                await loadAll();
+              } catch (err: unknown) {
+                const stepUp = isStepUpRequiredError(err);
+                if (stepUp.required) {
+                  setDeleteHookTarget(null);
+                  setStepUpState({
+                    open: true,
+                    mfaEnabled: stepUp.mfaEnabled,
+                    actionLabel: `Delete webhook "${target.name}"`,
+                    retry: doDelete,
+                  });
+                  return;
+                }
+                toast.error(err instanceof Error ? err.message : "Could not delete webhook.");
+              }
+            };
+            await doDelete();
           }}
           onClose={() => setDeleteHookTarget(null)}
+        />
+      )}
+
+      {stepUpState && (
+        <StepUpModal
+          isOpen={stepUpState.open}
+          mfaEnabled={stepUpState.mfaEnabled}
+          actionLabel={stepUpState.actionLabel}
+          onClose={() => setStepUpState(null)}
+          onVerified={stepUpState.retry}
         />
       )}
     </div>
