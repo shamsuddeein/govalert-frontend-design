@@ -38,6 +38,10 @@ export const JOB_SEO_OVERRIDES: Record<string, JobSeoOverride> = {
       "UNIZIK recruitment 2026 portal is open for 381 roles. Closing date 29 Jan 2027. See who can apply, positions, documents and how to apply. Application is free.",
     faqs: [
       {
+        q: "Are there vacancies for teaching and non-teaching staff in UNIZIK?",
+        a: "Yes. UNIZIK lists 381 open roles: 353 academic, 11 administrative, 7 clerical, 4 medical and 6 technical positions. Applications close 29 Jan 2027.",
+      },
+      {
         q: "Is the UNIZIK recruitment portal open?",
         a: "Yes. The official portal lists 381 open roles with Apply Now, checked 20 Dec 2026. Apply only through the official link at the end of this page.",
       },
@@ -66,6 +70,10 @@ export const JOB_SEO_OVERRIDES: Record<string, JobSeoOverride> = {
     description:
       "OgunTEACh recruitment 2026 portal is open for teaching interns in Ogun public schools and technical colleges. Closes 28 Dec 2026. How to apply.",
     faqs: [
+      {
+        q: "How do I apply online for Ogun State teachers recruitment 2026?",
+        a: "Use the official OGSERA portal linked at the end of this page. Create an account, complete the form and submit before 28 Dec 2026. Keep your application reference. No PDF form is stated in the checked advert; do not pay anyone for a form.",
+      },
       {
         q: "Is the OgunTEACh portal open?",
         a: "Yes. The official OGSERA portal is open for new accounts and returning applicants, checked 20 Dec 2026. Use the official link at the end of this page.",
@@ -103,6 +111,10 @@ export const JOB_SEO_OVERRIDES: Record<string, JobSeoOverride> = {
       ],
     },
     faqs: [
+      {
+        q: "Adamawa State Primary Health Care Development Agency recruitment: what is the latest update?",
+        a: "Applications closed 18 Dec 2026 and the shortlist is out. Interviews hold 21 to 23 Dec 2026 by LGA at ADSPHCDA Headquarters, Jimeta, Yola. Check your Application ID on the official portal linked at the end of this page.",
+      },
       {
         q: "Has the ADSPHCDA shortlist come out?",
         a: "Yes. The official portal lists shortlisted Application IDs by LGA, checked 20 Dec 2026.",

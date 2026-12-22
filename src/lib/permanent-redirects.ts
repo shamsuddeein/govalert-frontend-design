@@ -46,4 +46,8 @@ export const PATH_REDIRECTS: Record<string, string> = {
   // Stale truncated slug Search Console reported under "Page with
   // redirect" (20 Dec 2026) that now 404s. Same WFP Nutritionist role.
   "/jobs/nutritionist-world-food-programme-wfp-nigeria-abuja-2026-00": "/jobs/wfp-recruitment-2026-nutritionist-nob-abuja-0061-ga",
+  // GSC 22 Dec 2026 top pages 404ing: old UNIZIK (405 clicks) and
+  // old Ogun teachers (56 clicks) URLs. Send to current listings.
+  "/jobs/unizik-recruitment-2025-0013-gh": "/jobs/unizik-awka-recruitment-2026-0038-ga",
+  "/jobs/ogun-state-teachers-recruitment-2026-0053-kw": "/jobs/ogunteach-recruitment-2026-teaching-interns-for-ogun-public-schools-0042-ga",
 };
