@@ -73,7 +73,9 @@ describe("security headers", () => {
     const csp = globalRule?.headers.find((h) => h.key === "Content-Security-Policy");
     expect(csp?.value).toBe(CONTENT_SECURITY_POLICY);
     expect(csp?.value).toContain("script-src-attr 'none'");
-    expect(csp?.value).toContain("https://*.adtrafficquality.google");
+    expect(csp?.value).toMatch(/script-src [^;]*https:\/\/\*\.adtrafficquality\.google/);
+    expect(csp?.value).toMatch(/connect-src [^;]*https:\/\/\*\.adtrafficquality\.google/);
+    expect(csp?.value).toMatch(/frame-src [^;]*https:\/\/\*\.adtrafficquality\.google/);
     expect(csp?.value).toContain("object-src 'none'");
     expect(csp?.value).toContain("frame-ancestors 'none'");
 
