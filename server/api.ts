@@ -3642,18 +3642,22 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         }));
       }
 
-      return jsonResponse({
-        results: pagedResults,
-        count: matchedCount,
-        total: allApprovedFacets.length,
-        page,
-        page_size: pageSize,
-        total_pages: Math.max(1, Math.ceil(matchedCount / pageSize)),
-        counts,
-        tier_counts,
-        states: normalizeInstitutionStates(stateSet),
-        categories: INSTITUTION_CATEGORIES,
-      });
+      return jsonResponse(
+        {
+          results: pagedResults,
+          count: matchedCount,
+          total: allApprovedFacets.length,
+          page,
+          page_size: pageSize,
+          total_pages: Math.max(1, Math.ceil(matchedCount / pageSize)),
+          counts,
+          tier_counts,
+          states: normalizeInstitutionStates(stateSet),
+          categories: INSTITUTION_CATEGORIES,
+        },
+        200,
+        { "Cache-Control": "public, max-age=60, s-maxage=300, stale-while-revalidate=600" },
+      );
     } catch (err: any) {
       return serverError(err);
     }
@@ -5064,6 +5068,16 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         return jsonResponse({ error: "Cover exception requires a documented reason (at least 10 characters)." }, 400);
       }
       if (publishingBlogOnCreate) {
+        if (currentStaffAuth?.role === "content_manager") {
+          await recordAdminAudit("ADMIN_ACCESS_DENIED", `POST /api/v1/admin/blog publish_blocked role:content_manager`, actor, ip);
+          return jsonResponse(
+            {
+              error: "Content Managers can save blog drafts and submit for review, but cannot publish blog posts directly.",
+              code: "ROLE_PUBLISH_FORBIDDEN",
+            },
+            403,
+          );
+        }
         if (currentStaffAuth) {
           const reviewerGate = checkIndependentReviewerGate({
             entityType: "blog_post",
@@ -5299,6 +5313,39 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       }
       if (blogCoverExceptionReq && blogExceptionReason.length < 10) {
         return jsonResponse({ error: "Cover exception requires a documented reason (at least 10 characters)." }, 400);
+      }
+
+      if (currentStaffAuth?.role === "content_manager") {
+        if (publishingBlogNow) {
+          await recordAdminAudit(
+            "ADMIN_ACCESS_DENIED",
+            `PATCH /api/v1/admin/blog/${id} publish_blocked role:content_manager`,
+            actor,
+            ip,
+          );
+          return jsonResponse(
+            {
+              error: "Content Managers can edit unpublished drafts, but cannot publish blog posts.",
+              code: "ROLE_PUBLISH_FORBIDDEN",
+            },
+            403,
+          );
+        }
+        if (existingPost.isPublished) {
+          await recordAdminAudit(
+            "ADMIN_ACCESS_DENIED",
+            `PATCH /api/v1/admin/blog/${id} live_post_edit_blocked role:content_manager`,
+            actor,
+            ip,
+          );
+          return jsonResponse(
+            {
+              error: "Content Managers cannot modify or unpublish live published blog posts directly.",
+              code: "LIVE_POST_EDIT_FORBIDDEN",
+            },
+            403,
+          );
+        }
       }
 
       if (publishingBlogNow && currentStaffAuth) {
@@ -5601,6 +5648,21 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       const actor = currentStaffAuth?.username || "admin";
       const actorId = currentStaffAuth?.id ?? null;
       const ip = clientIp(request);
+      if (currentStaffAuth?.role === "content_manager") {
+        await recordAdminAudit(
+          "ADMIN_ACCESS_DENIED",
+          `POST /api/v1/admin/blog/${id}/schedule schedule_blocked role:content_manager`,
+          actor,
+          ip,
+        );
+        return jsonResponse(
+          {
+            error: "Content Managers cannot schedule or cancel scheduled blog publications.",
+            code: "ROLE_PUBLISH_FORBIDDEN",
+          },
+          403,
+        );
+      }
       const nowIso = new Date().toISOString();
 
       if (body.cancel === true) {
@@ -5632,7 +5694,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       const requireIndependentBlog = await getRequireIndependentReviewer();
       const effectiveCreatedById =
         existingPost.createdById ??
-        (currentStaffAuth?.role === "editor" || currentStaffAuth?.role === "content_manager" ? actorId : null);
+        (currentStaffAuth?.role === "editor" ? actorId : null);
       if (currentStaffAuth) {
         const blogGate = checkIndependentReviewerGate({
           entityType: "blog_post",

@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SeoHead } from "../components/SeoHead";
 import { Nav, Footer } from "../components/layout";
 import {
@@ -70,6 +70,7 @@ function InstitutionsDirectoryPage() {
   const [cat, setCat] = useState("");
   const [state, setState] = useState("");
   const [page, setPage] = useState(1);
+  const skipInitialMountFetchRef = useRef(Boolean(initialData));
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -80,6 +81,17 @@ function InstitutionsDirectoryPage() {
   }, [q]);
 
   useEffect(() => {
+    if (
+      skipInitialMountFetchRef.current &&
+      debouncedQ === "" &&
+      cat === "" &&
+      state === "" &&
+      page === 1 &&
+      retryKey === 0
+    ) {
+      skipInitialMountFetchRef.current = false;
+      return;
+    }
     let cancelled = false;
     setLoading(true);
     setError("");

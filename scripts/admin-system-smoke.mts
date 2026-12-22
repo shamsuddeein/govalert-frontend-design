@@ -2191,12 +2191,13 @@ const customHubCreate = await api("/api/v1/admin/status-hubs", {
 });
 const customHubId = Number(customHubCreate.json?.id);
 
+const todayLagosGate3 = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date());
 const customHubPatch = await api(`/api/v1/admin/status-hubs/${customHubId}`, {
   method: "PATCH",
   headers: { cookie: phaseBCookies, "content-type": "application/json" },
   body: JSON.stringify({
-    checked_date: "2026-12-22",
-    checked_label: "Checked 22 Dec 2026",
+    checked_date: todayLagosGate3,
+    checked_label: "Checked Today 2026",
     headline: "Smoke Hub v2 Applications Live",
     applications_open: true,
     seo_title: "Smoke Hub v2 SEO Title",
@@ -2254,7 +2255,7 @@ check(
   customHubPublicRes.json?.status_hub?.faqs?.length === 2 &&
   customHubPublicRes.json?.related_status_links?.length === 2 &&
   gate3SitemapXml.includes("<loc>https://www.recruitmentalert.com.ng/agencies/kaduna-subeb</loc>") &&
-  gate3SitemapXml.includes("<loc>https://www.recruitmentalert.com.ng/agencies/smoke-custom-hub</loc>\n    <lastmod>2026-12-22</lastmod>") &&
+  gate3SitemapXml.includes(`<loc>https://www.recruitmentalert.com.ng/agencies/smoke-custom-hub</loc>\n    <lastmod>${todayLagosGate3}</lastmod>`) &&
   customHubVersionsRes.status === 200 &&
   customHubVersionsRes.json?.count === 2 &&
   customHubRestoreRes.status === 200 &&
@@ -3699,6 +3700,61 @@ check(
   g52AdminUsersRes.status === 200 &&
   g52MatchedUser?.email_alerts_enabled === false,
   `dupAgency=${g52DupAgencyRes.status} agList=${g52AgenciesListRes.status} users=${g52AdminUsersRes.status} emailAlerts=${String(g52MatchedUser?.email_alerts_enabled)}`,
+);
+
+// 55. Phase 5 Gate 3: content_manager blog draft-only RBAC separation + Institutions cache header
+const cmCreateBlogDraft = await api("/api/v1/admin/blog/", {
+  method: "POST",
+  headers: { cookie: cmCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    slug: "gate3-cm-draft-only",
+    title: "Gate 3 Content Manager Draft",
+    excerpt: "Draft excerpt for testing content manager separation",
+    content: "## Overview\n\nContent manager draft body.",
+    category: "Guides",
+    is_published: false,
+  }),
+});
+const cmBlogPubCreateBlk = await api("/api/v1/admin/blog/", {
+  method: "POST",
+  headers: { cookie: cmCookies, "content-type": "application/json" },
+  body: JSON.stringify({
+    slug: "gate3-cm-pub-create-blk",
+    title: "Blocked Publish",
+    excerpt: "Should fail",
+    content: "## Overview\n\nBlocked.",
+    category: "Guides",
+    is_published: true,
+  }),
+});
+const cmDraftId = cmCreateBlogDraft.json?.id;
+const cmBlogPatchLiveBlk = await api(`/api/v1/admin/blog/${createdBlogId}/`, {
+  method: "PATCH",
+  headers: { cookie: cmCookies, "content-type": "application/json" },
+  body: JSON.stringify({ title: "Unauthorized Live Blog Edit" }),
+});
+const cmBlogScheduleBlk = await api(`/api/v1/admin/blog/${cmDraftId}/schedule/`, {
+  method: "POST",
+  headers: { cookie: cmCookies, "content-type": "application/json" },
+  body: JSON.stringify({ scheduled_publish_at: new Date(Date.now() + 86400_000).toISOString() }),
+});
+const cmBlogScheduleSelfDraftPubBlk = await api(`/api/v1/admin/blog/${cmDraftId}/`, {
+  method: "PATCH",
+  headers: { cookie: cmCookies, "content-type": "application/json" },
+  body: JSON.stringify({ is_published: true }),
+});
+const g53InstCacheRes = await api("/api/v1/institutions?page=1&page_size=2");
+const g53InstCC = g53InstCacheRes.headers.get("cache-control") || "";
+check(
+  "Phase 5 Gate 3: content_manager is blocked from publishing/scheduling/live-editing blogs and /api/v1/institutions sets public Cache-Control",
+  cmCreateBlogDraft.status === 201 &&
+  cmBlogPubCreateBlk.status === 403 &&
+  cmBlogPatchLiveBlk.status === 403 &&
+  cmBlogScheduleBlk.status === 403 &&
+  cmBlogScheduleSelfDraftPubBlk.status === 403 &&
+  g53InstCacheRes.status === 200 &&
+  g53InstCC.includes("s-maxage=300"),
+  `draft=${cmCreateBlogDraft.status} createPub=${cmBlogPubCreateBlk.status} editLive=${cmBlogPatchLiveBlk.status} sched=${cmBlogScheduleBlk.status} pubSelf=${cmBlogScheduleSelfDraftPubBlk.status} instCC=${g53InstCC}`,
 );
 
 db.close();

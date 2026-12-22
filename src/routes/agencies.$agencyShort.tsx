@@ -2,7 +2,7 @@ import { createFileRoute, Link, notFound, redirect } from "@tanstack/react-route
 import { useState, useEffect } from "react";
 import { Nav, Footer, Divider } from "../components/layout";
 import { StatusBadge, KeywordSubscriptionForm, type Status } from "../components/jobs/JobShared";
-import { api, ApiAgency, safeExternalUrl, validateAndSanitizeAgency } from "../lib/api";
+import { api, ApiAgency, ApiJob, safeExternalUrl, validateAndSanitizeAgency } from "../lib/api";
 import { advertStatesApplicationFree, classifyInstitution } from "../lib/jobTruth";
 import { getAgencyProfileDescription } from "../lib/agencyProfiles";
 import type { AgencyStatusUpdate } from "../lib/agencyStatusUpdates";
@@ -17,23 +17,25 @@ import { jobSlug } from "../lib/jobSlug";
 import { ShareButtons } from "../components/ShareButtons";
 import { isRegistrationPaused } from "../lib/pausedRegistration";
 
-function mapAgencyJob(j: any) {
+function mapAgencyJob(j: Partial<ApiJob> & { id?: string | number; registration_paused?: boolean }) {
   return {
-    id: j.ref || (j as any).id,
-    agencyShort: j.agency_acronym,
-    title: j.title,
+    id: String(j.ref || j.id || ""),
+    agencyShort: j.agency_acronym || "",
+    title: j.title || "",
     deadline: j.deadline || "Pending",
-    status: (j.status === "new_opening" ? "new" : j.status) as Status,
+    status: (j.status === "new_opening" ? "new" : j.status || "likely") as Status,
     detected: safeFormatDate(j.published_at),
-    category: j.category,
-    state: j.location_state,
-    createdAt: j.published_at,
+    category: j.category || "",
+    state: j.location_state || "",
+    createdAt: j.published_at || "",
     positions: j.positions || "Multiple Positions",
     closingDate: j.closing_date || null,
     description: j.description || "",
     registrationPaused: Boolean(j.registration_paused),
   };
 }
+
+type AgencyMappedJob = ReturnType<typeof mapAgencyJob>;
 
 export const Route = createFileRoute("/agencies/$agencyShort")({
   loader: async ({ params }) => {
@@ -64,7 +66,7 @@ export const Route = createFileRoute("/agencies/$agencyShort")({
         statusCode: 301,
       });
     }
-    let initialJobs: any[] = [];
+    let initialJobs: AgencyMappedJob[] = [];
     try {
       const jobsData = await fetchAgencyJobsForSsr({ data: { agency: agency.acronym } });
       if (jobsData && Array.isArray(jobsData.results)) {
@@ -76,10 +78,10 @@ export const Route = createFileRoute("/agencies/$agencyShort")({
     if (!agency.status_hub_disabled) {
       try {
         const mod = await import("../lib/agencyStatusUpdates");
-        // Checked static hub wins over stale DB copy so SEO FAQs and
-        // power-page internal links deploy with code.
-        agency.status_hub = mod.getAgencyStatusUpdate(agency.slug) ?? agency.status_hub;
-        if (agency.status_hub) {
+        // Database agency_status_hubs record wins when present; static
+        // agencyStatusUpdates.ts supplies fallback copy only when DB has no row.
+        agency.status_hub = agency.status_hub ?? mod.getAgencyStatusUpdate(agency.slug);
+        if (agency.status_hub && agency.related_status_links === undefined) {
           agency.related_status_links = mod.getRelatedAgencyStatusLinks(agency.slug);
         }
       } catch {
@@ -96,7 +98,7 @@ function AgencyProfilePage() {
   const { initialAgency, initialJobs } = Route.useLoaderData();
 
   const [agency, setAgency] = useState<ApiAgency | null>(initialAgency);
-  const [allJobs, setAllJobs] = useState<any[]>(initialJobs);
+  const [allJobs, setAllJobs] = useState<AgencyMappedJob[]>(initialJobs);
   const [fallbackHub, setFallbackHub] = useState<{
     statusHub: AgencyStatusUpdate | null;
     relatedLinks: Array<{ slug: string; label: string }>;
@@ -119,8 +121,8 @@ function AgencyProfilePage() {
         if (!agencyData.status_hub_disabled) {
           try {
             const mod = await import("../lib/agencyStatusUpdates");
-            agencyData.status_hub = mod.getAgencyStatusUpdate(agencyData.slug) ?? agencyData.status_hub;
-            if (agencyData.status_hub) {
+            agencyData.status_hub = agencyData.status_hub ?? mod.getAgencyStatusUpdate(agencyData.slug);
+            if (agencyData.status_hub && agencyData.related_status_links === undefined) {
               agencyData.related_status_links = mod.getRelatedAgencyStatusLinks(agencyData.slug);
             }
           } catch {

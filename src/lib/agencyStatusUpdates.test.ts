@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import { getAgencyStatusUpdate, getRelatedAgencyStatusLinks } from "./agencyStatusUpdates";
 import { blogPosts } from "./blogData";
 
@@ -167,5 +168,13 @@ describe("getAgencyStatusUpdate", () => {
     expect(getAgencyStatusUpdate("unknown-agency")).toBeNull();
     expect(getAgencyStatusUpdate(null)).toBeNull();
     expect(getAgencyStatusUpdate(undefined)).toBeNull();
+  });
+
+  it("prioritizes DB agency_status_hubs over static agencyStatusUpdates fallback in agencies route", () => {
+    const routeSrc = readFileSync(new URL("../routes/agencies.$agencyShort.tsx", import.meta.url), "utf8");
+    expect(routeSrc).toContain("agency.status_hub ?? mod.getAgencyStatusUpdate(agency.slug)");
+    expect(routeSrc).toContain("agencyData.status_hub ?? mod.getAgencyStatusUpdate(agencyData.slug)");
+    expect(routeSrc).not.toContain("mod.getAgencyStatusUpdate(agency.slug) ?? agency.status_hub");
+    expect(routeSrc).not.toContain("mod.getAgencyStatusUpdate(agencyData.slug) ?? agencyData.status_hub");
   });
 });
