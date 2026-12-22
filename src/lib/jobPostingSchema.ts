@@ -104,6 +104,15 @@ const EMPLOYMENT_TYPE_PATTERNS: Array<{ re: RegExp; value: string }> = [
   { re: /\btemporary\b/i, value: "TEMPORARY" },
   { re: /\bvolunteer(?:ing)?\b/i, value: "VOLUNTEER" },
   { re: /\bper[- ]?diem\b/i, value: "PER_DIEM" },
+  // Nigerian public-service wording that explicitly states the nature
+  // of the appointment. "Permanent and pensionable" is a full-time
+  // established post; it is never inferred from grade level alone.
+  { re: /\bpermanent (?:and )?pensionable\b/i, value: "FULL_TIME" },
+  { re: /\bpensionable appointment\b/i, value: "FULL_TIME" },
+  { re: /\bpermanent appointment\b/i, value: "FULL_TIME" },
+  { re: /\bservice contract\b/i, value: "CONTRACTOR" },
+  { re: /\bfixed[- ]term\b/i, value: "TEMPORARY" },
+  { re: /\bad[- ]?hoc\b/i, value: "TEMPORARY" },
 ];
 
 /**
@@ -116,14 +125,17 @@ export function inferEmploymentType(input: {
   title?: string | null;
   positions?: string | null;
   description?: string | null;
+  requirements?: string | null;
 }): string | string[] | undefined {
-  const combined = [input.title, input.positions, input.description]
+  const combined = [input.title, input.positions, input.description, input.requirements]
     .filter(Boolean)
     .join(" ");
   if (!combined.trim()) return undefined;
   const matches: string[] = [];
   for (const { re, value } of EMPLOYMENT_TYPE_PATTERNS) {
-    if (re.test(combined) && !matches.includes(value)) {
+    // "not permanent / not a permanent appointment" must not emit FULL_TIME.
+    const negated = value === "FULL_TIME" && /\bnot (?:a )?permanent\b/i.test(combined) && !/\bpermanent (?:and )?pensionable\b/i.test(combined);
+    if (!negated && re.test(combined) && !matches.includes(value)) {
       matches.push(value);
     }
   }

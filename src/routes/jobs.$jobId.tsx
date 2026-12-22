@@ -650,6 +650,7 @@ function JobDetailPage() {
     title: job.title,
     positions: job.positions,
     description: structuredDescription,
+    requirements: job.requirements,
   });
   const jobPostingSchema = validThrough ? {
     "@context": "https://schema.org",
