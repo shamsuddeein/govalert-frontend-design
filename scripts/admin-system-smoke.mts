@@ -3468,6 +3468,107 @@ check(
   `edRead=${g2aEdInstReadOk.status}/${g2aEdTaxReadOk.status} edBlk=${g2aEdInstWriteBlk.status}/${g2aEdInstPatchBlk.status}/${g2aEdTaxWriteBlk.status} thin=${g2aThinCreateBlk.status}:${g2aThinCreateBlk.json?.code} dup=${g2aHasGusauDup} merge=${g2aMergeOk.status}:${g2aMergeOk.json?.keeper?.abbreviation}:${g2aMergeOk.json?.keeper?.lga} batch=${g2aBatchPublish.status}:${g2aBatchPublish.json?.published_count} csv=${g2aExportCsv.status}:${g2aExportCsvText.includes("Smoke Federal University Gusau")} json=${g2aExportJson.status}:${g2aExportJson.json?.count} del=${g2aKeeperDeleteOk.status} pubTax=${g2aPublicTax.status}:${(g2aPublicTax.json?.results || []).some((t: { id: number }) => t.id === g2aTaxId)} tax=${g2aTaxBadLga.status}/${g2aTaxCreateOk.status}/${g2aTaxPatchOk.status}/${g2aTaxDelOk.status}`,
 );
 
+// 52. Phase 4 Gate 3: Scoped Draft-Only API Keys, Outbound Signed Webhooks, OpenAPI, Notification Templates & User/Keyword Operations
+const g3EdKeyBlk = await api("/api/v1/admin/api-keys", { headers: { cookie: editorCookies } });
+const g3EdKwExpBlk = await api("/api/v1/admin/users/keywords/export", { headers: { cookie: editorCookies } });
+const g3BadScopeBlk = await api("/api/v1/admin/api-keys", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ name: "Bad Key", scopes: ["alerts:publish"] }),
+});
+const g3KeyCreateOk = await api("/api/v1/admin/api-keys", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ name: "Smoke Draft Bot", scopes: ["jobs:write", "settings:read"] }),
+});
+const g3PlainKey = String(g3KeyCreateOk.json?.plaintext_key || "");
+const g3KeyId = Number(g3KeyCreateOk.json?.key?.id || 0);
+const g3AutoSettingsOk = await api("/api/v1/automation/settings", {
+  headers: { authorization: `Bearer ${g3PlainKey}` },
+});
+const g3AutoPublishBlk = await api("/api/v1/automation/jobs", {
+  method: "POST",
+  headers: { authorization: `Bearer ${g3PlainKey}`, "content-type": "application/json" },
+  body: JSON.stringify({
+    agency_id: 1,
+    title: "Customs Recruitment 2027",
+    status: "APPROVED",
+    source_url: "https://customs.gov.ng/vacancies",
+  }),
+});
+const g3AutoDraftOk = await api("/api/v1/automation/jobs", {
+  method: "POST",
+  headers: { authorization: `Bearer ${g3PlainKey}`, "content-type": "application/json" },
+  body: JSON.stringify({
+    agency_id: 1,
+    title: "Smoke Automation Draft 2027",
+    source_url: "https://customs.gov.ng/vacancies",
+  }),
+});
+const g3RevokeOk = await api(`/api/v1/admin/api-keys/${g3KeyId}/revoke`, {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({}),
+});
+const g3RevokedBlocked = await api("/api/v1/automation/settings", {
+  headers: { authorization: `Bearer ${g3PlainKey}` },
+});
+
+const g3SsrfHookBlk = await api("/api/v1/admin/webhooks", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ name: "Unsafe Hook", target_url: "http://localhost:8080/x", events: ["job.published"] }),
+});
+const g3HookOk = await api("/api/v1/admin/webhooks", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ name: "Smoke Hook", target_url: "https://hooks.example.org/ra", events: ["job.published"] }),
+});
+const g3HookDelOk = await api(`/api/v1/admin/webhooks/${g3HookOk.json?.webhook?.id}`, {
+  method: "DELETE",
+  headers: { cookie: phaseBCookies },
+});
+
+const g3OpenApi = await api("/api/v1/admin/openapi.json", { headers: { cookie: phaseBCookies } });
+const g3TplList = await api("/api/v1/admin/notifications/templates", { headers: { cookie: editorCookies } });
+const g3TplDrySend = await api("/api/v1/admin/notifications/templates/test-send", {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+  body: JSON.stringify({ template_key: "job_published_email", dry_run: true }),
+});
+const g3KwCsv = await handleApiRequest(
+  new Request(`${ORIGIN}/api/v1/admin/users/keywords/export`, {
+    method: "GET",
+    headers: { cookie: phaseBCookies },
+  }),
+);
+
+check(
+  "Phase 4 Gate 3: Draft-only API keys, SSRF-guarded webhooks, OpenAPI, Notification templates & keyword export",
+  g3EdKeyBlk.status === 403 &&
+  g3EdKwExpBlk.status === 403 &&
+  g3BadScopeBlk.status === 400 &&
+  g3KeyCreateOk.status === 201 &&
+  g3PlainKey.startsWith("ra_live_") &&
+  g3AutoSettingsOk.status === 200 &&
+  g3AutoPublishBlk.status === 403 &&
+  g3AutoDraftOk.status === 201 &&
+  g3AutoDraftOk.json?.draft_only === true &&
+  g3RevokeOk.status === 200 &&
+  g3RevokedBlocked.status === 401 &&
+  g3SsrfHookBlk.status === 400 &&
+  g3HookOk.status === 201 &&
+  g3HookDelOk.status === 200 &&
+  g3OpenApi.status === 200 &&
+  g3OpenApi.json?.openapi === "3.1.0" &&
+  g3TplList.status === 200 &&
+  (g3TplList.json?.templates?.length ?? 0) >= 6 &&
+  g3TplDrySend.status === 200 &&
+  g3TplDrySend.json?.mode === "dry_run" &&
+  g3KwCsv.status === 200,
+  `edBlk=${g3EdKeyBlk.status}/${g3EdKwExpBlk.status} scope=${g3BadScopeBlk.status} auto=${g3AutoSettingsOk.status}/${g3AutoPublishBlk.status}/${g3AutoDraftOk.status} rev=${g3RevokeOk.status}->${g3RevokedBlocked.status} hook=${g3SsrfHookBlk.status}/${g3HookOk.status}/${g3HookDelOk.status} oa=${g3OpenApi.status} tpl=${g3TplList.status}/${g3TplDrySend.status} kw=${g3KwCsv.status}`,
+);
+
 db.close();
 staticServer.close();
 try {

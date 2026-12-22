@@ -1021,3 +1021,90 @@ export const taxonomies = sqliteTable(
   ],
 );
 
+export const adminApiKeys = sqliteTable(
+  "admin_api_keys",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    keyPrefix: text("key_prefix").notNull(),
+    keyHash: text("key_hash").notNull().unique(),
+    name: text("name").notNull(),
+    scopesJson: text("scopes_json").notNull().default("[]"),
+    allowedIpsJson: text("allowed_ips_json").notNull().default("[]"),
+    rateLimitPerMin: integer("rate_limit_per_min").notNull().default(60),
+    createdBy: text("created_by").notNull(),
+    revokedAt: text("revoked_at"),
+    revokedBy: text("revoked_by"),
+    expiresAt: text("expires_at"),
+    lastUsedAt: text("last_used_at"),
+    lastUsedIp: text("last_used_ip"),
+    createdAt: text("created_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+    updatedAt: text("updated_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (t) => [index("idx_admin_api_keys_prefix").on(t.keyPrefix, t.revokedAt)],
+);
+
+export const outboundWebhooks = sqliteTable(
+  "outbound_webhooks",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    name: text("name").notNull(),
+    targetUrl: text("target_url").notNull(),
+    eventsJson: text("events_json").notNull().default("[]"),
+    secretEncrypted: text("secret_encrypted").notNull(),
+    secretPrefix: text("secret_prefix").notNull(),
+    isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+    createdBy: text("created_by").notNull(),
+    updatedBy: text("updated_by").notNull(),
+    lastTriggeredAt: text("last_triggered_at"),
+    lastStatus: text("last_status"),
+    createdAt: text("created_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+    updatedAt: text("updated_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (t) => [index("idx_outbound_webhooks_active").on(t.isActive, t.id)],
+);
+
+export const webhookDeliveries = sqliteTable(
+  "webhook_deliveries",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    webhookId: integer("webhook_id")
+      .notNull()
+      .references(() => outboundWebhooks.id, { onDelete: "cascade" }),
+    eventType: text("event_type").notNull(),
+    idempotencyKey: text("idempotency_key").notNull(),
+    payloadJson: text("payload_json").notNull(),
+    signatureHeader: text("signature_header").notNull(),
+    status: text("status").notNull().default("queued"),
+    attempts: integer("attempts").notNull().default(0),
+    maxAttempts: integer("max_attempts").notNull().default(5),
+    responseStatus: integer("response_status"),
+    responseBody: text("response_body"),
+    lastError: text("last_error"),
+    nextRetryAt: text("next_retry_at"),
+    deliveredAt: text("delivered_at"),
+    createdAt: text("created_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+    updatedAt: text("updated_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (t) => [
+    uniqueIndex("idx_webhook_deliveries_idem").on(t.webhookId, t.idempotencyKey),
+    index("idx_webhook_deliveries_status").on(t.status, t.nextRetryAt, t.id),
+  ],
+);
+
+export const notificationTemplates = sqliteTable(
+  "notification_templates",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    templateKey: text("template_key").notNull().unique(),
+    channel: text("channel").notNull(),
+    name: text("name").notNull(),
+    subjectTemplate: text("subject_template").notNull().default(""),
+    bodyTemplate: text("body_template").notNull(),
+    isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+    updatedBy: text("updated_by").notNull().default("System"),
+    createdAt: text("created_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+    updatedAt: text("updated_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (t) => [index("idx_notification_templates_channel").on(t.channel, t.isActive, t.templateKey)],
+);
+

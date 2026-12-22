@@ -177,3 +177,19 @@ export const fetchPublicSeoVerificationForSsr = createServerFn({ method: "GET" }
     }
   },
 );
+
+export const fetchTaxonomiesForSsr = createServerFn({ method: "GET" })
+  .validator((data?: { type?: string }) => ({
+    type: String(data?.type ?? "").trim(),
+  }))
+  .handler(async ({ data }) => {
+    try {
+      const [{ client }, { getPublicTaxonomiesReadOnly }] = await Promise.all([
+        import("../../db/index"),
+        import("../../server/institutions-taxonomies-service"),
+      ]);
+      return await getPublicTaxonomiesReadOnly(client, { type: data.type || null });
+    } catch {
+      return [];
+    }
+  });

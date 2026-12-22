@@ -2195,6 +2195,151 @@ export const adminApi = {
     return Boolean(res?.ok);
   },
 
+  // Automation API Keys, Signed Webhooks, OpenAPI, Templates & User Operations (Phase 4 Gate 3)
+  getApiKeys: async (): Promise<{ keys: AdminApiKeyRecord[]; allowed_scopes: string[] } | null> => {
+    return adminRequest("/api-keys");
+  },
+
+  createApiKey: async (payload: {
+    name: string;
+    scopes: string[];
+    allowed_ips?: string[];
+    rate_limit_per_min?: number;
+    expires_in_days?: number;
+  }): Promise<{ ok: boolean; key: AdminApiKeyRecord; plaintext_key: string } | null> => {
+    return adminRequest("/api-keys", { method: "POST", body: JSON.stringify(payload) });
+  },
+
+  revokeApiKey: async (id: number): Promise<AdminApiKeyRecord | null> => {
+    const res = await adminRequest<{ ok: boolean; key: AdminApiKeyRecord }>(`/api-keys/${id}/revoke`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+    return res?.key ?? null;
+  },
+
+  getWebhooks: async (): Promise<{
+    webhooks: AdminOutboundWebhookRecord[];
+    deliveries: AdminWebhookDeliveryRecord[];
+    valid_events: string[];
+  } | null> => {
+    return adminRequest("/webhooks");
+  },
+
+  createWebhook: async (payload: {
+    name: string;
+    target_url: string;
+    events: string[];
+  }): Promise<{ ok: boolean; webhook: AdminOutboundWebhookRecord; signing_secret: string } | null> => {
+    return adminRequest("/webhooks", { method: "POST", body: JSON.stringify(payload) });
+  },
+
+  updateWebhook: async (
+    id: number,
+    payload: Partial<AdminOutboundWebhookRecord>,
+  ): Promise<AdminOutboundWebhookRecord | null> => {
+    const res = await adminRequest<{ ok: boolean; webhook: AdminOutboundWebhookRecord }>(
+      `/webhooks/${id}`,
+      { method: "PATCH", body: JSON.stringify(payload) },
+    );
+    return res?.webhook ?? null;
+  },
+
+  deleteWebhook: async (id: number): Promise<boolean> => {
+    const res = await adminRequest<{ ok: boolean }>(`/webhooks/${id}`, { method: "DELETE" });
+    return Boolean(res?.ok);
+  },
+
+  retryWebhookDelivery: async (deliveryId: number): Promise<AdminWebhookDeliveryRecord | null> => {
+    const res = await adminRequest<{ ok: boolean; delivery: AdminWebhookDeliveryRecord }>(
+      `/webhooks/deliveries/${deliveryId}/retry`,
+      { method: "POST", body: JSON.stringify({}) },
+    );
+    return res?.delivery ?? null;
+  },
+
+  getOpenApiSpec: async (): Promise<Record<string, unknown> | null> => {
+    return adminRequest("/openapi.json");
+  },
+
+  getNotificationTemplates: async (): Promise<{
+    templates: AdminNotificationTemplateRecord[];
+    channels: string[];
+    resend_configured: boolean;
+  } | null> => {
+    return adminRequest("/notifications/templates");
+  },
+
+  updateNotificationTemplate: async (
+    templateKey: string,
+    payload: Partial<AdminNotificationTemplateRecord>,
+  ): Promise<AdminNotificationTemplateRecord | null> => {
+    const res = await adminRequest<{ ok: boolean; template: AdminNotificationTemplateRecord }>(
+      `/notifications/templates/${encodeURIComponent(templateKey)}`,
+      { method: "PATCH", body: JSON.stringify(payload) },
+    );
+    return res?.template ?? null;
+  },
+
+  testSendNotificationTemplate: async (payload: {
+    template_key: string;
+    dry_run?: boolean;
+    recipient_email?: string;
+    vars?: Record<string, string>;
+  }): Promise<{
+    ok: boolean;
+    mode: "dry_run" | "sent";
+    channel: string;
+    subject: string;
+    body: string;
+  } | null> => {
+    return adminRequest("/notifications/templates/test-send", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getAdminUserDetail: async (userId: number): Promise<AdminWebUserDetail | null> => {
+    return adminRequest(`/users/web/${userId}/detail`);
+  },
+
+  downloadAdminUserNdpaExport: async (userId: number): Promise<{ filename: string; blob: Blob }> => {
+    const headers: Record<string, string> = {};
+    if (memoryAdminAccessToken) headers.Authorization = `Bearer ${memoryAdminAccessToken}`;
+    const res = await fetch(`${ADMIN_API_BASE}/users/web/${userId}/export`, {
+      method: "GET",
+      credentials: "include",
+      headers,
+    });
+    if (!res.ok) throw new Error(`NDPA export failed (${res.status}).`);
+    const blob = await res.blob();
+    return { filename: `recruitmentalert-user-${userId}-ndpa-export.json`, blob };
+  },
+
+  downloadKeywordWatchersCsv: async (): Promise<{ filename: string; blob: Blob }> => {
+    const headers: Record<string, string> = {};
+    if (memoryAdminAccessToken) headers.Authorization = `Bearer ${memoryAdminAccessToken}`;
+    const res = await fetch(`${ADMIN_API_BASE}/users/keywords/export`, {
+      method: "GET",
+      credentials: "include",
+      headers,
+    });
+    if (!res.ok) throw new Error(`Keyword export failed (${res.status}).`);
+    const blob = await res.blob();
+    return {
+      filename: `recruitmentalert-keyword-watchers-${new Date().toISOString().slice(0, 10)}.csv`,
+      blob,
+    };
+  },
+
+  toggleKeywordSubscription: async (subId: number, isActive: boolean): Promise<boolean> => {
+    const res = await adminRequest<{ ok: boolean }>(`/users/keywords/${subId}/toggle`, {
+      method: "PATCH",
+      body: JSON.stringify({ is_active: isActive }),
+    });
+    return Boolean(res?.ok);
+  },
+
   // Import requires an explicit approval decision: either the bundled seed
   // with approve:true, or caller-supplied items with an explicit approve
   // boolean. There is no implicit/default import.
@@ -3894,4 +4039,104 @@ export interface AdminTaxonomyRecord {
   updated_by: string;
   created_at: string;
   updated_at: string;
+}
+
+export interface AdminApiKeyRecord {
+  id: number;
+  key_prefix: string;
+  name: string;
+  scopes: string[];
+  allowed_ips: string[];
+  rate_limit_per_min: number;
+  created_by: string;
+  revoked_at: string | null;
+  revoked_by: string | null;
+  expires_at: string | null;
+  last_used_at: string | null;
+  last_used_ip: string | null;
+  created_at: string;
+  is_active: boolean;
+}
+
+export interface AdminOutboundWebhookRecord {
+  id: number;
+  name: string;
+  target_url: string;
+  events: string[];
+  secret_prefix: string;
+  is_active: boolean;
+  created_by: string;
+  updated_by: string;
+  last_triggered_at: string | null;
+  last_status: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminWebhookDeliveryRecord {
+  id: number;
+  webhook_id: number;
+  webhook_name?: string;
+  target_url?: string;
+  event_type: string;
+  idempotency_key: string;
+  payload_json: string;
+  signature_header: string;
+  status: "queued" | "delivered" | "failed" | "dead_letter";
+  attempts: number;
+  max_attempts: number;
+  response_status: number | null;
+  response_body: string | null;
+  last_error: string | null;
+  next_retry_at: string | null;
+  delivered_at: string | null;
+  created_at: string;
+}
+
+export interface AdminNotificationTemplateRecord {
+  id: number;
+  template_key: string;
+  channel: "in_app" | "email" | "push" | "telegram" | "whatsapp";
+  name: string;
+  subject_template: string;
+  body_template: string;
+  is_active: boolean;
+  updated_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminWebUserDetail {
+  account: {
+    id: number;
+    username: string;
+    email: string;
+    first_name: string;
+    last_name: string;
+    is_active: boolean;
+    is_staff: boolean;
+    is_superuser: boolean;
+    last_login: string | null;
+    date_joined: string | null;
+    auth_provider: string;
+    email_alerts_enabled: boolean;
+    consent_at: string | null;
+    consent_version: string | null;
+  };
+  saved_jobs: Array<{
+    alert_id: number;
+    title: string | null;
+    status: string | null;
+    closing_date: string | null;
+    saved_at: string | null;
+  }>;
+  keyword_subscriptions: Array<{
+    id: number;
+    query_text: string;
+    state: string | null;
+    is_active: boolean;
+    last_matched_at: string | null;
+    created_at: string | null;
+  }>;
+  notifications_count: number;
 }

@@ -1,0 +1,641 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useCallback, useEffect, useState } from "react";
+import {
+  KeyRound,
+  Webhook,
+  FileCode2,
+  Plus,
+  Trash2,
+  Ban,
+  Copy,
+  RefreshCw,
+  Download,
+  RotateCcw,
+  ShieldCheck,
+  Loader2,
+} from "lucide-react";
+import { toast } from "sonner";
+import {
+  adminApi,
+  getAdminUser,
+  type AdminApiKeyRecord,
+  type AdminOutboundWebhookRecord,
+  type AdminWebhookDeliveryRecord,
+} from "../lib/adminApi";
+import { safeFormatDateTime } from "../lib/formatDate";
+import { ConfirmDialog } from "../components/admin/ConfirmDialog";
+
+export const Route = createFileRoute("/admin/automation")({
+  component: AdminAutomationPage,
+});
+
+type TabKey = "keys" | "webhooks" | "openapi";
+
+function AdminAutomationPage() {
+  const user = getAdminUser();
+  const canManage =
+    user?.role === "super_admin" ||
+    user?.role === "administrator" ||
+    Boolean(user?.permissions?.includes("automation:manage"));
+
+  const [tab, setTab] = useState<TabKey>("keys");
+  const [loading, setLoading] = useState(true);
+  const [keys, setKeys] = useState<AdminApiKeyRecord[]>([]);
+  const [allowedScopes, setAllowedScopes] = useState<string[]>([]);
+  const [webhooks, setWebhooks] = useState<AdminOutboundWebhookRecord[]>([]);
+  const [deliveries, setDeliveries] = useState<AdminWebhookDeliveryRecord[]>([]);
+  const [validEvents, setValidEvents] = useState<string[]>([]);
+  const [openApiJson, setOpenApiJson] = useState<string>("");
+
+  // Create API key form
+  const [keyName, setKeyName] = useState("");
+  const [keyScopes, setKeyScopes] = useState<string[]>(["jobs:write", "settings:read"]);
+  const [keyRate, setKeyRate] = useState("60");
+  const [keyIps, setKeyIps] = useState("");
+  const [createdKeyOnce, setCreatedKeyOnce] = useState<string | null>(null);
+  const [creatingKey, setCreatingKey] = useState(false);
+
+  // Create Webhook form
+  const [hookName, setHookName] = useState("");
+  const [hookUrl, setHookUrl] = useState("");
+  const [hookEvents, setHookEvents] = useState<string[]>(["job.published"]);
+  const [createdSecretOnce, setCreatedSecretOnce] = useState<string | null>(null);
+  const [creatingHook, setCreatingHook] = useState(false);
+
+  const [revokeKeyTarget, setRevokeKeyTarget] = useState<AdminApiKeyRecord | null>(null);
+  const [deleteHookTarget, setDeleteHookTarget] = useState<AdminOutboundWebhookRecord | null>(null);
+
+  const loadAll = useCallback(async () => {
+    if (!canManage) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    try {
+      const [keysRes, hooksRes, specRes] = await Promise.all([
+        adminApi.getApiKeys(),
+        adminApi.getWebhooks(),
+        adminApi.getOpenApiSpec(),
+      ]);
+      if (keysRes) {
+        setKeys(keysRes.keys);
+        setAllowedScopes(keysRes.allowed_scopes);
+      }
+      if (hooksRes) {
+        setWebhooks(hooksRes.webhooks);
+        setDeliveries(hooksRes.deliveries);
+        setValidEvents(hooksRes.valid_events);
+      }
+      if (specRes) {
+        setOpenApiJson(JSON.stringify(specRes, null, 2));
+      }
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Could not load automation settings.");
+    } finally {
+      setLoading(false);
+    }
+  }, [canManage]);
+
+  useEffect(() => {
+    void loadAll();
+  }, [loadAll]);
+
+  const handleCreateKey = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canManage) return;
+    setCreatingKey(true);
+    setCreatedKeyOnce(null);
+    try {
+      const allowed_ips = keyIps
+        .split(/[,\s]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const res = await adminApi.createApiKey({
+        name: keyName.trim(),
+        scopes: keyScopes,
+        allowed_ips,
+        rate_limit_per_min: Number(keyRate) || 60,
+      });
+      if (res?.ok) {
+        setCreatedKeyOnce(res.plaintext_key);
+        setKeyName("");
+        setKeyIps("");
+        toast.success("Scoped draft-only API key created. Copy it now; it will never be shown again.");
+        await loadAll();
+      }
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Could not create API key.");
+    } finally {
+      setCreatingKey(false);
+    }
+  };
+
+  const handleCreateWebhook = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canManage) return;
+    setCreatingHook(true);
+    setCreatedSecretOnce(null);
+    try {
+      const res = await adminApi.createWebhook({
+        name: hookName.trim(),
+        target_url: hookUrl.trim(),
+        events: hookEvents,
+      });
+      if (res?.ok) {
+        setCreatedSecretOnce(res.signing_secret);
+        setHookName("");
+        setHookUrl("");
+        toast.success("Outbound webhook created. Save its signing secret cleanly.");
+        await loadAll();
+      }
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to create webhook.");
+    } finally {
+      setCreatingHook(false);
+    }
+  };
+
+  const toggleScope = (scope: string) => {
+    setKeyScopes((prev) =>
+      prev.includes(scope) ? prev.filter((s) => s !== scope) : [...prev, scope],
+    );
+  };
+
+  const toggleEvent = (ev: string) => {
+    setHookEvents((prev) =>
+      prev.includes(ev) ? prev.filter((x) => x !== ev) : [...prev, ev],
+    );
+  };
+
+  if (!canManage) {
+    return (
+      <main className="max-w-4xl mx-auto p-6">
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-5 text-xs text-amber-800 dark:text-amber-300">
+          API Keys and Signed Outbound Webhooks are restricted to Super Admin and Administrator roles.
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <div className="space-y-6 max-w-7xl mx-auto font-sans antialiased">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
+        <div>
+          <h1 className="text-lg sm:text-xl font-bold tracking-tight flex items-center gap-2.5">
+            <KeyRound className="h-6 w-6 text-primary" />
+            Draft-Only API Keys, Outbound Webhooks &amp; OpenAPI
+          </h1>
+          <p className="text-xs text-muted-foreground mt-1">
+            Scoped automation credentials strictly enforce draft-only writes (Owner Decision #8: human approval remains mandatory for publishing).
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void loadAll()}
+          disabled={loading}
+          className="px-3 py-2 rounded-[6px] border border-border bg-card hover:bg-muted text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
+        </button>
+      </div>
+
+      {/* Tabs */}
+      <div className="flex flex-wrap gap-2 border-b border-border pb-3">
+        {(
+          [
+            { id: "keys", label: `Scoped API Keys (${keys.length})`, icon: KeyRound },
+            { id: "webhooks", label: `Signed Webhooks (${webhooks.length})`, icon: Webhook },
+            { id: "openapi", label: "OpenAPI 3.1 Spec", icon: FileCode2 },
+          ] as const
+        ).map((t) => {
+          const Icon = t.icon;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id)}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                tab === t.id
+                  ? "bg-primary text-primary-foreground"
+                  : "border border-border bg-card hover:bg-muted"
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" /> {t.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {loading ? (
+        <div className="py-12 flex justify-center text-muted-foreground">
+          <Loader2 className="h-6 w-6 animate-spin text-primary" />
+        </div>
+      ) : tab === "keys" ? (
+        <div className="space-y-6">
+          {createdKeyOnce && (
+            <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 space-y-2 text-xs">
+              <div className="font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+                <ShieldCheck className="h-4 w-4" /> Copy Your API Key Now (Shown Once Only)
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-background border border-border rounded-lg px-3 py-2 font-mono break-all">
+                <span>{createdKeyOnce}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(createdKeyOnce).catch(() => {});
+                    toast.success("Copied API key.");
+                  }}
+                  className="px-2.5 py-1 rounded border border-border bg-card hover:bg-muted inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Copy className="h-3 w-3" /> Copy
+                </button>
+              </div>
+            </div>
+          )}
+
+          <form onSubmit={handleCreateKey} className="rounded-xl border border-border bg-card p-5 space-y-4 text-xs">
+            <h2 className="text-sm font-semibold">Create Scoped Draft-Only API Key</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block font-medium text-muted-foreground mb-1">Key Name *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Scraper Draft Bot"
+                  value={keyName}
+                  onChange={(e) => setKeyName(e.target.value)}
+                  className="w-full rounded-[6px] border border-border bg-background px-3 py-2"
+                />
+              </div>
+              <div>
+                <label className="block font-medium text-muted-foreground mb-1">Rate Limit / Min</label>
+                <input
+                  type="number"
+                  min={5}
+                  max={600}
+                  value={keyRate}
+                  onChange={(e) => setKeyRate(e.target.value)}
+                  className="w-full rounded-[6px] border border-border bg-background px-3 py-2 font-mono"
+                />
+              </div>
+              <div>
+                <label className="block font-medium text-muted-foreground mb-1">Optional IP Allowlist (comma-separated)</label>
+                <input
+                  type="text"
+                  placeholder="Leave blank for any IP"
+                  value={keyIps}
+                  onChange={(e) => setKeyIps(e.target.value)}
+                  className="w-full rounded-[6px] border border-border bg-background px-3 py-2 font-mono"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="font-medium text-muted-foreground">Allowed Draft-Only Scopes</div>
+              <div className="flex flex-wrap gap-2">
+                {allowedScopes.map((scope) => (
+                  <label
+                    key={scope}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 cursor-pointer ${
+                      keyScopes.includes(scope)
+                        ? "border-primary bg-primary/10 text-primary font-semibold"
+                        : "border-border bg-background"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={keyScopes.includes(scope)}
+                      onChange={() => toggleScope(scope)}
+                      className="sr-only"
+                    />
+                    <span>{scope}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={creatingKey || keyScopes.length === 0}
+              className="px-4 py-2 rounded-[6px] bg-primary text-primary-foreground font-semibold hover:bg-primary/90 disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" /> {creatingKey ? "Generating…" : "Generate Draft-Only Key"}
+            </button>
+          </form>
+
+          <div className="rounded-xl border border-border bg-card overflow-x-auto text-xs">
+            <table className="w-full text-left">
+              <thead className="bg-muted border-b border-border text-muted-foreground uppercase tracking-wider">
+                <tr>
+                  <th className="p-3">Prefix / Name</th>
+                  <th className="p-3">Scopes</th>
+                  <th className="p-3">Rate Limit</th>
+                  <th className="p-3">Last Used</th>
+                  <th className="p-3">Status</th>
+                  <th className="p-3 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {keys.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="p-6 text-center text-muted-foreground">
+                      No API keys issued yet.
+                    </td>
+                  </tr>
+                ) : (
+                  keys.map((k) => (
+                    <tr key={k.id}>
+                      <td className="p-3">
+                        <div className="font-semibold">{k.name}</div>
+                        <div className="font-mono text-[11px] text-muted-foreground">{k.key_prefix}…</div>
+                      </td>
+                      <td className="p-3 font-mono text-[11px]">{k.scopes.join(", ")}</td>
+                      <td className="p-3 font-mono">{k.rate_limit_per_min}/min</td>
+                      <td className="p-3 font-mono text-[11px] text-muted-foreground">
+                        {k.last_used_at ? safeFormatDateTime(k.last_used_at) : "Never"}
+                      </td>
+                      <td className="p-3">
+                        <span
+                          className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
+                            k.is_active
+                              ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                              : "bg-destructive/10 text-destructive"
+                          }`}
+                        >
+                          {k.is_active ? "Active" : k.revoked_at ? "Revoked" : "Expired"}
+                        </span>
+                      </td>
+                      <td className="p-3 text-right">
+                        {k.is_active && (
+                          <button
+                            type="button"
+                            onClick={() => setRevokeKeyTarget(k)}
+                            className="px-2.5 py-1 rounded border border-red-300 dark:border-red-800 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/30 inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Ban className="h-3 w-3" /> Revoke
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : tab === "webhooks" ? (
+        <div className="space-y-6">
+          {createdSecretOnce && (
+            <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 space-y-2 text-xs">
+              <div className="font-semibold text-emerald-800 dark:text-emerald-300">
+                Save Signing Secret Now (Verify via HMAC-SHA256 `X-RecruitmentAlert-Signature`)
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-background border border-border rounded-lg px-3 py-2 font-mono break-all">
+                <span>{createdSecretOnce}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(createdSecretOnce).catch(() => {});
+                    toast.success("Copied webhook signing secret.");
+                  }}
+                  className="px-2.5 py-1 rounded border border-border bg-card hover:bg-muted inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Copy className="h-3 w-3" /> Copy
+                </button>
+              </div>
+            </div>
+          )}
+
+          <form onSubmit={handleCreateWebhook} className="rounded-xl border border-border bg-card p-5 space-y-4 text-xs">
+            <h2 className="text-sm font-semibold">Register Signed Outbound Webhook</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-medium text-muted-foreground mb-1">Endpoint Name *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Zapier Publish Listener"
+                  value={hookName}
+                  onChange={(e) => setHookName(e.target.value)}
+                  className="w-full rounded-[6px] border border-border bg-background px-3 py-2"
+                />
+              </div>
+              <div>
+                <label className="block font-medium text-muted-foreground mb-1">Public HTTPS Target URL *</label>
+                <input
+                  type="url"
+                  required
+                  placeholder="https://hooks.example.com/recruitmentalert"
+                  value={hookUrl}
+                  onChange={(e) => setHookUrl(e.target.value)}
+                  className="w-full rounded-[6px] border border-border bg-background px-3 py-2 font-mono"
+                />
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {validEvents.map((ev) => (
+                <label
+                  key={ev}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 cursor-pointer ${
+                    hookEvents.includes(ev)
+                      ? "border-primary bg-primary/10 text-primary font-semibold"
+                      : "border-border bg-background"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={hookEvents.includes(ev)}
+                    onChange={() => toggleEvent(ev)}
+                    className="sr-only"
+                  />
+                  <span>{ev}</span>
+                </label>
+              ))}
+            </div>
+            <button
+              type="submit"
+              disabled={creatingHook || hookEvents.length === 0}
+              className="px-4 py-2 rounded-[6px] bg-primary text-primary-foreground font-semibold hover:bg-primary/90 disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" /> {creatingHook ? "Creating…" : "Create Webhook"}
+            </button>
+          </form>
+
+          <div className="rounded-xl border border-border bg-card overflow-x-auto text-xs">
+            <table className="w-full text-left">
+              <thead className="bg-muted border-b border-border text-muted-foreground uppercase tracking-wider">
+                <tr>
+                  <th className="p-3">Webhook</th>
+                  <th className="p-3">Events</th>
+                  <th className="p-3">Last Delivery</th>
+                  <th className="p-3">Status</th>
+                  <th className="p-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {webhooks.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="p-6 text-center text-muted-foreground">
+                      No outbound webhooks configured.
+                    </td>
+                  </tr>
+                ) : (
+                  webhooks.map((w) => (
+                    <tr key={w.id}>
+                      <td className="p-3">
+                        <div className="font-semibold">{w.name}</div>
+                        <div className="font-mono text-[11px] text-muted-foreground break-all">{w.target_url}</div>
+                      </td>
+                      <td className="p-3 font-mono text-[11px]">{w.events.join(", ")}</td>
+                      <td className="p-3 text-[11px] text-muted-foreground">
+                        {w.last_status || "Never triggered"}
+                      </td>
+                      <td className="p-3">
+                        <span
+                          className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
+                            w.is_active
+                              ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                              : "bg-muted text-muted-foreground"
+                          }`}
+                        >
+                          {w.is_active ? "Active" : "Paused"}
+                        </span>
+                      </td>
+                      <td className="p-3 text-right space-x-1 whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await adminApi.updateWebhook(w.id, { is_active: !w.is_active });
+                            await loadAll();
+                          }}
+                          className="px-2.5 py-1 rounded border border-border hover:bg-muted cursor-pointer"
+                        >
+                          {w.is_active ? "Pause" : "Enable"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteHookTarget(w)}
+                          className="px-2.5 py-1 rounded border border-red-300 dark:border-red-800 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/30 inline-flex items-center gap-1 cursor-pointer"
+                          aria-label={`Delete ${w.name}`}
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="rounded-xl border border-border bg-card p-4 space-y-3 text-xs">
+            <h3 className="text-sm font-semibold">Recent Webhook Delivery Attempts ({deliveries.length})</h3>
+            {deliveries.length === 0 ? (
+              <p className="text-muted-foreground">No delivery attempts recorded yet.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left">
+                  <thead className="bg-muted border-b border-border text-muted-foreground uppercase tracking-wider">
+                    <tr>
+                      <th className="p-2.5">Event</th>
+                      <th className="p-2.5">Endpoint</th>
+                      <th className="p-2.5">Status / Code</th>
+                      <th className="p-2.5">Attempts</th>
+                      <th className="p-2.5 text-right">Retry</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {deliveries.map((d) => (
+                      <tr key={d.id}>
+                        <td className="p-2.5 font-mono">{d.event_type}</td>
+                        <td className="p-2.5 truncate max-w-xs">{d.webhook_name || d.target_url}</td>
+                        <td className="p-2.5 font-mono">
+                          {d.status} {d.response_status ? `(${d.response_status})` : d.last_error || ""}
+                        </td>
+                        <td className="p-2.5 font-mono">{d.attempts}/{d.max_attempts}</td>
+                        <td className="p-2.5 text-right">
+                          {d.status !== "delivered" && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await adminApi.retryWebhookDelivery(d.id);
+                                toast.success("Webhook delivery retried.");
+                                await loadAll();
+                              }}
+                              className="px-2 py-1 rounded border border-border hover:bg-muted inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <RotateCcw className="h-3 w-3" /> Retry
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="rounded-xl border border-border bg-card p-5 space-y-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold">OpenAPI 3.1 Specification (`/api/v1/admin/openapi.json`)</h2>
+            <button
+              type="button"
+              onClick={() => {
+                const blob = new Blob([openApiJson], { type: "application/json;charset=utf-8" });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = "recruitmentalert-openapi.json";
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                URL.revokeObjectURL(url);
+              }}
+              className="px-3 py-1.5 rounded border border-border bg-background hover:bg-muted inline-flex items-center gap-1.5 font-semibold cursor-pointer"
+            >
+              <Download className="h-3.5 w-3.5" /> Download JSON
+            </button>
+          </div>
+          <pre className="rounded-lg bg-muted/60 p-4 font-mono text-[11px] overflow-x-auto max-h-[540px]">
+            {openApiJson || "Loading OpenAPI spec…"}
+          </pre>
+        </div>
+      )}
+
+      {revokeKeyTarget && (
+        <ConfirmDialog
+          variant="destructive"
+          title={`Revoke API Key "${revokeKeyTarget.name}"?`}
+          description="Immediately blocks all automation calls using this key."
+          confirmLabel="Revoke Key"
+          onConfirm={async () => {
+            await adminApi.revokeApiKey(revokeKeyTarget.id);
+            toast.success("API key revoked.");
+            setRevokeKeyTarget(null);
+            await loadAll();
+          }}
+          onClose={() => setRevokeKeyTarget(null)}
+        />
+      )}
+
+      {deleteHookTarget && (
+        <ConfirmDialog
+          variant="destructive"
+          title={`Delete Webhook "${deleteHookTarget.name}"?`}
+          description="Deletes this webhook and its delivery log permanently."
+          confirmLabel="Delete Webhook"
+          onConfirm={async () => {
+            await adminApi.deleteWebhook(deleteHookTarget.id);
+            toast.success("Webhook deleted.");
+            setDeleteHookTarget(null);
+            await loadAll();
+          }}
+          onClose={() => setDeleteHookTarget(null)}
+        />
+      )}
+    </div>
+  );
+}
