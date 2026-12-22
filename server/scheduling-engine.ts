@@ -737,7 +737,10 @@ export async function runDeadlineReminders(
       .join(" ");
 
     const userRecipients = new Map<number, { email: string; emailEnabled: boolean }>();
-    const emailRecipients = new Set<string>();
+    const emailRecipientMeta = new Map<
+      string,
+      { userId: number | null; saved: boolean; keywords: string[] }
+    >();
 
     for (const sr of savedRowsRes.rows as Array<Record<string, unknown>>) {
       if (Number(sr.alert_id) !== alertId) continue;
@@ -745,7 +748,16 @@ export async function runDeadlineReminders(
       const email = String(sr.email || "").trim().toLowerCase();
       const emailEnabled = Number(sr.email_alerts_enabled ?? 1) === 1;
       if (uid > 0) userRecipients.set(uid, { email, emailEnabled });
-      if (email && emailEnabled) emailRecipients.add(email);
+      if (email && emailEnabled) {
+        const prev = emailRecipientMeta.get(email) ?? {
+          userId: uid > 0 ? uid : null,
+          saved: false,
+          keywords: [],
+        };
+        if (uid > 0 && prev.userId == null) prev.userId = uid;
+        prev.saved = true;
+        emailRecipientMeta.set(email, prev);
+      }
     }
 
     for (const kr of kwRowsRes.rows as Array<Record<string, unknown>>) {
@@ -759,7 +771,17 @@ export async function runDeadlineReminders(
       if (uid && uid > 0 && !userRecipients.has(uid)) {
         userRecipients.set(uid, { email, emailEnabled });
       }
-      if (email && emailEnabled) emailRecipients.add(email);
+      if (email && emailEnabled) {
+        const prev = emailRecipientMeta.get(email) ?? {
+          userId: uid && uid > 0 ? uid : null,
+          saved: false,
+          keywords: [],
+        };
+        if (uid && uid > 0 && prev.userId == null) prev.userId = uid;
+        const normKw = q.trim().toLowerCase();
+        if (normKw && !prev.keywords.includes(normKw)) prev.keywords.push(normKw);
+        emailRecipientMeta.set(email, prev);
+      }
     }
 
     const daysPhrase = diffDays === 1 ? "closes tomorrow" : `closes in ${diffDays} days`;
@@ -802,16 +824,21 @@ export async function runDeadlineReminders(
     }
 
     if (opts.emailDigestEnabled !== false) {
-      for (const email of emailRecipients) {
+      for (const [email, meta] of emailRecipientMeta.entries()) {
         const recipientKey = `email:${email}`;
+        const reasons = [
+          ...(meta.saved ? ["saved"] : []),
+          ...meta.keywords.map((kw) => `keyword:${kw}`),
+          `deadline_reminder_${diffDays}d`,
+        ];
         const tx = await client.transaction("write");
         try {
           const claimed = await tx.execute({
             sql: `INSERT OR IGNORE INTO notification_reminder_receipts
                   (alert_id, user_id, recipient_key, window_days, channel, status, detail, created_at)
-                  VALUES (?, NULL, ?, ?, 'email', 'queued', ?, ?)
+                  VALUES (?, ?, ?, ?, 'email', 'queued', ?, ?)
                   RETURNING id`,
-            args: [alertId, recipientKey, diffDays, `Queued reminder for ${closingDay}`, nowIso],
+            args: [alertId, meta.userId, recipientKey, diffDays, `Queued reminder for ${closingDay}`, nowIso],
           });
           if (claimed.rows.length === 0) {
             await tx.rollback();
@@ -819,7 +846,23 @@ export async function runDeadlineReminders(
             continue;
           }
           await tx.execute({
-            sql: `INSERT INTO email_deliveries
+            sql: `INSERT INTO notification_deliveries
+                  (alert_id, user_id, recipient_key, email, channel, match_reasons_json, status, detail, created_at, updated_at)
+                  VALUES (?, ?, ?, ?, 'email', ?, 'queued', ?, ?, ?)
+                  ON CONFLICT(alert_id, recipient_key, channel) DO NOTHING`,
+            args: [
+              alertId,
+              meta.userId,
+              `reminder:${diffDays}d:${email}`,
+              email,
+              JSON.stringify(reasons),
+              `${title} ${daysPhrase} (${closingDay})`,
+              nowIso,
+              nowIso,
+            ],
+          });
+          await tx.execute({
+            sql: `INSERT OR IGNORE INTO email_deliveries
                   (alert_id, email, keyword, status, detail, created_at, updated_at)
                   VALUES (?, ?, ?, 'queued', ?, ?, ?)`,
             args: [

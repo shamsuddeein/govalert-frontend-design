@@ -75,6 +75,7 @@ import {
   getInstitutionDataQualityReport,
   getPublicTaxonomiesReadOnly,
   hasDisallowedHtmlOrEmDash,
+  isPrivateOrReservedIpAddress,
   listAdminTaxonomies,
   mapInstitutionRow,
   mergeInstitutions,
@@ -430,12 +431,11 @@ function isValidCalendarIsoDate(raw: string): boolean {
   return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;
 }
 function isPrivateOrReservedHost(hostname: string): boolean {
-  const h = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  const h = hostname.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  if (!h) return true;
   if (h === "localhost" || h.endsWith(".localhost") || h.endsWith(".local") || h.endsWith(".internal") || h.endsWith(".home") || h.endsWith(".lan")) return true;
-  if (h === "::1" || h.startsWith("fe80:") || h.startsWith("fc") || h.startsWith("fd") || h.startsWith("::ffff:")) return true;
-  const m = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (m) { const a=Number(m[1]), b=Number(m[2]); return a===0||a===10||a===127||(a===169&&b===254)||(a===172&&b>=16&&b<=31)||(a===192&&b===168)||(a===100&&b>=64&&b<=127)||a>=224; }
-  if (/^(0x[0-9a-f]+|\d+)$/i.test(h) || !h.includes(".")) return true;
+  if (isPrivateOrReservedIpAddress(h)) return true;
+  if (!h.includes(":") && (/^(0x[0-9a-f]+|0[0-7]*\d+|\d+)$/i.test(h) || !h.includes("."))) return true;
   return false;
 }
 function isSafeExternalHttpUrl(raw: unknown): boolean {
@@ -450,7 +450,10 @@ function isSafeImageRef(raw: unknown): boolean {
   }
   return isSafeExternalHttpUrl(s);
 }
-function isSafePushEndpoint(raw: string): boolean { return raw.length <= 2048 && isSafeExternalHttpUrl(raw); }
+function isSafePushEndpoint(raw: string): boolean {
+  const s = String(raw || "").trim();
+  return Boolean(s) && s.length <= 2048 && isSafeExternalHttpUrl(s);
+}
 function parseJsonStringArray(raw: unknown): string[] {
   if (!raw) return [];
   if (Array.isArray(raw)) return raw.map(String);
@@ -2206,6 +2209,20 @@ async function ensureWebTables() {
         "created_at" datetime NOT NULL DEFAULT CURRENT_TIMESTAMP
       )
     `);
+    await client.execute(`
+      CREATE TABLE IF NOT EXISTS push_subscriptions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER REFERENCES web_users(id) ON DELETE CASCADE,
+        endpoint TEXT NOT NULL UNIQUE,
+        p256dh TEXT NOT NULL,
+        auth TEXT NOT NULL,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        user_agent TEXT DEFAULT '',
+        created_at TEXT DEFAULT (CURRENT_TIMESTAMP),
+        updated_at TEXT DEFAULT (CURRENT_TIMESTAMP)
+      )
+    `);
+    await reconcileAdditiveSchemaColumns(client).catch(() => {});
     hasEnsuredWebTables = true;
   } catch (err) {
     console.warn("Failed to ensure web_notifications table:", err);
@@ -2768,10 +2785,10 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
 
   // Admin System: schema additions + one-time content migration run
   // lazily on first request (idempotent; see server/content-system.ts).
-  // Session check must not wait on content migration/startup patches
-  // (cold-start Turso round trips made admin sit on "Checking staff
-  // session" for 35s+). Auth tables already exist in production.
-  if (pathname !== "/api/v1/admin/auth/me") {
+  // Auth/session checks must not wait on content migration/startup patches
+  // (cold-start Turso round trips made unauthenticated admin pages sit on
+  // "Checking staff session" when /auth/me 401'd into /auth/refresh).
+  if (!pathname.startsWith("/api/v1/admin/auth/")) {
     await Promise.all([ensureContentMigrated(), ensureStartupDataPatches()]);
   }
 
@@ -8069,6 +8086,7 @@ if (
         return jsonResponse({ detail: "Invalid push subscription payload." }, 400);
       }
 
+      await ensureWebTables();
       let webUserId: number | null = null;
       if (authUser) {
         const webUser: any = await getOrCreateWebUser(authUser.id, authUser.email);
@@ -14628,7 +14646,7 @@ if (
         .catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
       const rateRes = await client
         .execute({
-          sql: `DELETE FROM rate_limits WHERE reset_at < ? RETURNING key`,
+          sql: `DELETE FROM rate_limits WHERE reset_at < ? RETURNING bucket_key`,
           args: [nowMs],
         })
         .catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
@@ -14721,7 +14739,7 @@ if (
     },
   });
 
-  if (pathname === "/api/v1/internal/cron/tick" && method === "POST") {
+  if (pathname === "/api/v1/internal/cron/tick" && (method === "GET" || method === "POST")) {
     const cronAuth = verifyCronAuthorization(
       request.headers.get("authorization"),
       process.env.CRON_SECRET,
@@ -14736,9 +14754,9 @@ if (
       return jsonResponse({ detail: cronAuth.error, code: cronAuth.code }, cronAuth.status);
     }
     try {
-      const body = await request.json().catch(() => ({}));
-      const maxJobsRaw = Number((body as Record<string, unknown>)?.max_jobs ?? 10);
-      const maxJobs = Math.max(1, Math.min(25, Number.isFinite(maxJobsRaw) ? Math.trunc(maxJobsRaw) : 10));
+      const body = method === "POST" ? await request.json().catch(() => ({})) : {};
+      const maxJobsRaw = Number((body as Record<string, unknown>)?.max_jobs ?? url.searchParams.get("max_jobs") ?? 20);
+      const maxJobs = Math.max(1, Math.min(25, Number.isFinite(maxJobsRaw) ? Math.trunc(maxJobsRaw) : 20));
       const summary = await runWorkerBatch(client, {
         maxJobs,
         includeDueSchedules: true,

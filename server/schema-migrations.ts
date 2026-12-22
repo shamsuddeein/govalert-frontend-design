@@ -194,7 +194,7 @@ export async function reconcileAdditiveSchemaColumns(
   const ensuredIndexes: string[] = [];
 
   const tablesRes = await dbClient.execute(
-    "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('alerts', 'blog_posts', 'email_deliveries', 'web_users', 'staff_mfa', 'media_assets', 'media_usages', 'audit_logs', 'redirects', 'agencies', 'agency_status_hubs', 'cms_pages', 'content_versions', 'analytics_events', 'institutions')",
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('alerts', 'blog_posts', 'email_deliveries', 'web_users', 'push_subscriptions', 'staff_mfa', 'media_assets', 'media_usages', 'audit_logs', 'redirects', 'agencies', 'agency_status_hubs', 'cms_pages', 'content_versions', 'analytics_events', 'institutions')",
   );
   const existingTables = new Set((tablesRes.rows as Array<{ name?: unknown }>).map((r) => String(r.name || "")));
 
@@ -879,12 +879,13 @@ export async function reconcileAdditiveSchemaColumns(
     if (!ensuredIndexes.includes(idxName)) ensuredIndexes.push(idxName);
   }
 
-  // Phase 3 Gate 3: web_users preferences, email_deliveries backoff/dead-letter,
-  // notification_deliveries, telegram_queue, and social_drafts
+  // Phase 3 Gate 3 & Phase 5 Gate 1: web_users preferences, push_subscriptions columns,
+  // email_deliveries backoff/dead-letter, notification_deliveries, telegram_queue, social_drafts
   if (existingTables.has("web_users")) {
     const wuColRes = await dbClient.execute("PRAGMA table_info(web_users)");
     const wuCols = new Set((wuColRes.rows as Array<{ name?: unknown }>).map((r) => String(r.name || "")));
     const wuAdditions: Array<{ name: string; ddl: string }> = [
+      { name: "email_alerts_enabled", ddl: "ALTER TABLE web_users ADD COLUMN email_alerts_enabled INTEGER NOT NULL DEFAULT 1" },
       { name: "in_app_alerts_enabled", ddl: "ALTER TABLE web_users ADD COLUMN in_app_alerts_enabled INTEGER NOT NULL DEFAULT 1" },
       { name: "preferred_agencies_json", ddl: "ALTER TABLE web_users ADD COLUMN preferred_agencies_json TEXT NOT NULL DEFAULT '[]'" },
       { name: "preferred_states_json", ddl: "ALTER TABLE web_users ADD COLUMN preferred_states_json TEXT NOT NULL DEFAULT '[]'" },
@@ -895,6 +896,43 @@ export async function reconcileAdditiveSchemaColumns(
           addedColumns.push(`web_users.${col.name}`);
         }
       }
+    }
+  }
+
+  if (existingTables.has("push_subscriptions")) {
+    const psColRes = await dbClient.execute("PRAGMA table_info(push_subscriptions)");
+    const psCols = new Set((psColRes.rows as Array<{ name?: unknown }>).map((r) => String(r.name || "")));
+    const psAdditions: Array<{ name: string; ddl: string }> = [
+      { name: "is_active", ddl: "ALTER TABLE push_subscriptions ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1" },
+      { name: "user_agent", ddl: "ALTER TABLE push_subscriptions ADD COLUMN user_agent TEXT DEFAULT ''" },
+      { name: "updated_at", ddl: "ALTER TABLE push_subscriptions ADD COLUMN updated_at TEXT" },
+    ];
+    for (const col of psAdditions) {
+      if (!psCols.has(col.name)) {
+        if (await addColumnIdempotent(dbClient, col.ddl)) {
+          addedColumns.push(`push_subscriptions.${col.name}`);
+        }
+      }
+    }
+  } else if (existingTables.has("web_users")) {
+    await dbClient.execute(`CREATE TABLE IF NOT EXISTS push_subscriptions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER REFERENCES web_users(id) ON DELETE CASCADE,
+      endpoint TEXT NOT NULL UNIQUE,
+      p256dh TEXT NOT NULL,
+      auth TEXT NOT NULL,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      user_agent TEXT DEFAULT '',
+      created_at TEXT DEFAULT (CURRENT_TIMESTAMP),
+      updated_at TEXT DEFAULT (CURRENT_TIMESTAMP)
+    )`);
+  }
+  if (existingTables.has("push_subscriptions") || existingTables.has("web_users")) {
+    await dbClient.execute(
+      "CREATE INDEX IF NOT EXISTS idx_push_subscriptions_user_active ON push_subscriptions(user_id, is_active)",
+    );
+    if (!ensuredIndexes.includes("idx_push_subscriptions_user_active")) {
+      ensuredIndexes.push("idx_push_subscriptions_user_active");
     }
   }
 

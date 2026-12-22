@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { Analytics } from "@vercel/analytics/react";
 import { SpeedInsights } from "@vercel/speed-insights/react";
@@ -53,6 +53,12 @@ export function SiteAnalytics(){
   const gaId = gaMeasurementId();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const blocked = isAnalyticsBlockedPath(pathname);
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    setHydrated(true);
+  }, []);
+
   useEffect(()=>{
     if (blocked) return;
     collectFirstParty("page_view");
@@ -85,13 +91,20 @@ export function SiteAnalytics(){
     document.addEventListener("click",onClick);
     return ()=>document.removeEventListener("click",onClick);
   },[]);
-  // On admin/auth pages render no analytics at all: no GA script, no Vercel
-  // Analytics, no Speed Insights. (If the user navigates here from a public
-  // page, unmounting stops further hits and the effects above stay silent.)
+  // On admin/auth pages render no analytics at all: no GA script, no AdSense,
+  // no Vercel Analytics, no Speed Insights. Load third-party scripts only after
+  // React hydration so external scripts never mutate <head>/<body> pre-hydration.
   if (blocked) return null;
   return <>
     <Analytics beforeSend={scrubBeforeSend as any} />
     <SpeedInsights beforeSend={scrubBeforeSend as any} />
-    {gaId && <script async src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`} />}
+    {hydrated && gaId && <script async src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`} />}
+    {hydrated && (
+      <script
+        async
+        src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7757656673728578"
+        crossOrigin="anonymous"
+      />
+    )}
   </>;
 }

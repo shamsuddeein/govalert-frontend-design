@@ -457,4 +457,89 @@ describe("Phase 3 Gate 3: Notifications Queue, Telegram Queue & Social Drafts", 
       db.close();
     }
   });
+
+  it("blocks stale, closed/expired/unapproved-alert, and legacy email_deliveries rows during drainNotificationQueue", async () => {
+    const db = await setupDb();
+    try {
+      const now = new Date("2026-12-22T12:00:00Z"); // 2026-12-22 in Africa/Lagos
+      await db.execute("INSERT INTO agencies (id, name, acronym, slug) VALUES (1, 'Nigeria Customs Service', 'NCS', 'ncs')");
+      await db.execute(`
+        INSERT INTO alerts (id, title, agency_id, source_url, closing_date, status, workflow_status, is_verified, trust_score, verified_at)
+        VALUES
+        (1, 'Closed Alert 2026', 1, 'https://customs.gov.ng/1', '2099-12-31', 'CLOSED', 'published', 1, 95, '2026-12-10T00:00:00Z'),
+        (2, 'Past Deadline Alert 2026', 1, 'https://customs.gov.ng/2', '2026-12-21', 'APPROVED', 'published', 1, 95, '2026-12-10T00:00:00Z'),
+        (3, 'Archived Alert 2026', 1, 'https://customs.gov.ng/3', '2099-12-31', 'APPROVED', 'archived', 1, 95, '2026-12-10T00:00:00Z'),
+        (4, 'Still Open Alert 2026', 1, 'https://customs.gov.ng/4', '2026-12-31', 'APPROVED', 'published', 1, 95, '2026-12-22T00:00:00Z')
+      `);
+
+      // Legacy table row from pre-Phase-3 pipeline — drainNotificationQueue must ignore it completely
+      await db.execute(`
+        INSERT INTO email_deliveries (id, alert_id, email, keyword, status, created_at)
+        VALUES (100, 4, 'legacy-blast@test.ng', 'customs', 'queued', '2026-01-01T00:00:00Z')
+      `);
+
+      await db.execute(`
+        INSERT INTO keyword_subscriptions (email, query_text, is_active)
+        VALUES
+        ('closed@test.ng', 'customs', 1),
+        ('pastdue@test.ng', 'customs', 1),
+        ('archived@test.ng', 'customs', 1),
+        ('oldqueue@test.ng', 'customs', 1),
+        ('stale@test.ng', 'customs', 1),
+        ('fresh@test.ng', 'customs', 1)
+      `);
+
+      // Backlog rows in notification_deliveries:
+      // 1) queued for CLOSED alert
+      // 2) paused for past-closing-date alert
+      // 3) failed for archived workflow alert
+      // 4) queued >7 days ago for open alert
+      // 5) reminder queued >24h ago for open alert
+      // 6) fresh reminder queued 2h ago for open alert (ONLY row allowed to send)
+      await db.execute(`
+        INSERT INTO notification_deliveries (id, alert_id, channel, recipient_key, email, match_reasons_json, status, attempts, max_attempts, created_at)
+        VALUES
+        (1, 1, 'email', 'email:closed@test.ng', 'closed@test.ng', '["keyword:customs"]', 'queued', 0, 5, '2026-12-22T10:00:00Z'),
+        (2, 2, 'email', 'email:pastdue@test.ng', 'pastdue@test.ng', '["keyword:customs"]', 'paused', 0, 5, '2026-12-22T10:00:00Z'),
+        (3, 3, 'email', 'email:archived@test.ng', 'archived@test.ng', '["keyword:customs"]', 'failed', 1, 5, '2026-12-22T10:00:00Z'),
+        (4, 4, 'email', 'email:oldqueue@test.ng', 'oldqueue@test.ng', '["keyword:customs"]', 'queued', 0, 5, '2026-12-10T10:00:00Z'),
+        (5, 4, 'email', 'reminder:3:4:stale@test.ng', 'stale@test.ng', '["keyword:customs","deadline_reminder_3d"]', 'queued', 0, 5, '2026-12-20T10:00:00Z'),
+        (6, 4, 'email', 'reminder:3:4:fresh@test.ng', 'fresh@test.ng', '["keyword:customs","deadline_reminder_3d"]', 'queued', 0, 5, '2026-12-22T10:00:00Z')
+      `);
+
+      const deliveredTo: string[] = [];
+      const res = await drainNotificationQueue(db, {
+        resendApiKey: "re_test_key",
+        emailDigestEnabled: true,
+        now,
+        sendEmailFn: async (to) => {
+          deliveredTo.push(to);
+          return { sent: true, configured: true, detail: "sent", id: `msg_${to}` };
+        },
+      });
+
+      expect(res.staleSkipped).toBe(5);
+      expect(res.attempted).toBe(1);
+      expect(res.sent).toBe(1);
+      expect(deliveredTo).toEqual(["fresh@test.ng"]);
+
+      const statuses = await db.execute(
+        "SELECT id, status, detail FROM notification_deliveries WHERE id IN (1,2,3,4,5,6) ORDER BY id ASC",
+      );
+      expect(statuses.rows.map((r) => [Number(r.id), String(r.status)])).toEqual([
+        [1, "skipped_opt_out"],
+        [2, "skipped_opt_out"],
+        [3, "skipped_opt_out"],
+        [4, "skipped_opt_out"],
+        [5, "skipped_opt_out"],
+        [6, "sent"],
+      ]);
+
+      // Legacy table row remains untouched (never drained/blasted)
+      const legacyRow = (await db.execute("SELECT status FROM email_deliveries WHERE id = 100")).rows[0];
+      expect(legacyRow.status).toBe("queued");
+    } finally {
+      db.close();
+    }
+  });
 });

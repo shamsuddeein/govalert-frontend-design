@@ -21,6 +21,7 @@ import {
   isStepUpRequiredError,
   type AdminApiKeyRecord,
   type AdminOutboundWebhookRecord,
+  type AdminUser,
   type AdminWebhookDeliveryRecord,
 } from "../lib/adminApi";
 import { safeFormatDateTime } from "../lib/formatDate";
@@ -34,7 +35,14 @@ export const Route = createFileRoute("/admin/automation")({
 type TabKey = "keys" | "webhooks" | "openapi";
 
 function AdminAutomationPage() {
-  const user = getAdminUser();
+  const [user, setUser] = useState<AdminUser | null>(null);
+  const [userLoaded, setUserLoaded] = useState(false);
+
+  useEffect(() => {
+    setUser(getAdminUser());
+    setUserLoaded(true);
+  }, []);
+
   const canManage =
     user?.role === "super_admin" ||
     user?.role === "administrator" ||
@@ -105,8 +113,9 @@ function AdminAutomationPage() {
   }, [canManage]);
 
   useEffect(() => {
+    if (!userLoaded) return;
     void loadAll();
-  }, [loadAll]);
+  }, [loadAll, userLoaded]);
 
   const executeCreateKey = async () => {
     setCreatingKey(true);
@@ -203,13 +212,21 @@ function AdminAutomationPage() {
     );
   };
 
+  if (!userLoaded) {
+    return (
+      <div className="py-12 flex justify-center text-muted-foreground">
+        <Loader2 className="h-6 w-6 animate-spin text-primary" />
+      </div>
+    );
+  }
+
   if (!canManage) {
     return (
-      <main className="max-w-4xl mx-auto p-6">
+      <div className="max-w-4xl mx-auto p-6">
         <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-5 text-xs text-amber-800 dark:text-amber-300">
           API Keys and Signed Outbound Webhooks are restricted to Super Admin and Administrator roles.
         </div>
-      </main>
+      </div>
     );
   }
 
