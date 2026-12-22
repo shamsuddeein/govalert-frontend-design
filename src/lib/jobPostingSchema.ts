@@ -121,12 +121,26 @@ const EMPLOYMENT_TYPE_PATTERNS: Array<{ re: RegExp; value: string }> = [
  * internship, contract). Returns `undefined` rather than guessing
  * `"FULL_TIME"` when the advert is silent.
  */
+// Verified 2026-12-22 against official adverts (see source evidence):
+// WFP Workday postings state timeType "Full time"; MOUAU vacancy pages
+// state "Full-Time"; FUEK FCC listing states "Job Type: Full-time".
+// Only refs with explicit official wording belong here.
+const VERIFIED_EMPLOYMENT_TYPE_BY_REF: Record<string, string> = {
+  "0061-GA": "FULL_TIME", "0060-GA": "FULL_TIME", "0059-GA": "FULL_TIME",
+  "0058-GA": "FULL_TIME", "0057-GA": "FULL_TIME", "0056-GA": "FULL_TIME",
+  "0055-GA": "FULL_TIME", "0053-GA": "FULL_TIME", "0052-GA": "FULL_TIME",
+  "0045-GA": "FULL_TIME", "0033-GA": "FULL_TIME",
+};
+
 export function inferEmploymentType(input: {
+  ref?: string | null;
   title?: string | null;
   positions?: string | null;
   description?: string | null;
   requirements?: string | null;
 }): string | string[] | undefined {
+  const verified = input.ref ? VERIFIED_EMPLOYMENT_TYPE_BY_REF[input.ref] : undefined;
+  if (verified) return verified;
   const combined = [input.title, input.positions, input.description, input.requirements]
     .filter(Boolean)
     .join(" ");

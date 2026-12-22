@@ -647,6 +647,7 @@ function JobDetailPage() {
   const datePosted = normalizeDatePosted(advertPublishedDate);
   const modifiedTime = normalizeDatePosted(job.updated_at || job.published_at || advertPublishedDate);
   const employmentType = inferEmploymentType({
+    ref: job.ref,
     title: job.title,
     positions: job.positions,
     description: structuredDescription,
