@@ -198,3 +198,6 @@ dist/
 users.db
 users.db-shm
 users.db-wal
+
+# Local review & export patches
+*.patch
