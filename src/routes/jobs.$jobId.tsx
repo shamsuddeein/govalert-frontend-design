@@ -10,6 +10,7 @@ import { fetchJobDetailForSsr, fetchJobsListForSsr } from "../lib/ssr-data";
 import { toast } from "sonner";
 import { AgencyCrest } from "../components/AgencyCrest";
 import { SeoHead, toAbsoluteSiteUrl } from "../components/SeoHead";
+import { agencyLogoSlug, hasLocalAgencyLogo } from "../lib/agencyLogos";
 import { jobCover } from "../lib/jobCovers";
 import { ShareButtons } from "../components/ShareButtons";
 import { linkifyText } from "../components/linkifyText";
@@ -677,7 +678,14 @@ function JobDetailPage() {
       // URL (often a specific advert page) is the weaker fallback.
       "url": safeSourceHref || "https://www.recruitmentalert.com.ng",
       "sameAs": safeSourceHref || "https://www.recruitmentalert.com.ng",
-      ...(job.agency_logo_url ? { logo: toAbsoluteSiteUrl(job.agency_logo_url) } : {}),
+      // Prefer the self-hosted genuine logo: DB media logo URLs can
+      // 404 (Kaduna SUBEB, 2026-12-22), which made Google Jobs show
+      // a generic initial instead of the agency mark.
+      ...(hasLocalAgencyLogo(job.agency_acronym)
+        ? { logo: toAbsoluteSiteUrl(`/agencies/${agencyLogoSlug(job.agency_acronym)}.svg`) }
+        : job.agency_logo_url && !job.agency_logo_url.includes("/api/v1/media/logo/")
+          ? { logo: toAbsoluteSiteUrl(job.agency_logo_url) }
+          : {}),
     },
     "jobLocation": {
       "@type": "Place",
