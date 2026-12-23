@@ -264,6 +264,32 @@ check("alert stats total is separate from today",
   typeof stats.json?.approved_today === "number",
   `total=${stats.json?.approved_total} today=${stats.json?.approved_today} pending=${stats.json?.pending_count}`);
 
+// 16b. Dashboard bootstrap: one permission-filtered response replaces the
+// dashboard's five calls; recent alerts are lightweight and capped at 5.
+const bootstrapNoAuth = await api("/api/v1/admin/bootstrap/");
+check("admin bootstrap requires auth", bootstrapNoAuth.status === 401 || bootstrapNoAuth.status === 403,
+  `status ${bootstrapNoAuth.status}`);
+const bootstrap = await api("/api/v1/admin/bootstrap/", { headers: { authorization: `Bearer ${token}` } });
+check("admin bootstrap returns all dashboard sections in one response",
+  bootstrap.status === 200 &&
+  typeof bootstrap.json?.user_stats?.total_web_users === "number" &&
+  typeof bootstrap.json?.alert_stats?.approved_total === "number" &&
+  typeof bootstrap.json?.agency_count === "number" && bootstrap.json.agency_count >= 1 &&
+  Array.isArray(bootstrap.json?.recent_alerts) && bootstrap.json.recent_alerts.length > 0 &&
+  bootstrap.json.recent_alerts.length <= 5 &&
+  bootstrap.json.recent_alerts.every((r: any) => r.title && r.status && !("description" in r) && !("evidence_snapshot" in r)) &&
+  typeof bootstrap.json?.content_audit?.published === "number" &&
+  Array.isArray(bootstrap.json?.content_audit?.issues) &&
+  Object.keys(bootstrap.json?.errors || {}).length === 0,
+  `status ${bootstrap.status}, agencies=${bootstrap.json?.agency_count}, recent=${bootstrap.json?.recent_alerts?.length}, errors=${JSON.stringify(bootstrap.json?.errors || {})}`);
+const pagedAlerts = await api("/api/v1/admin/alerts/?status=APPROVED&page=1&page_size=2", { headers: { authorization: `Bearer ${token}` } });
+check("admin alerts page_size bounds results with full count",
+  pagedAlerts.status === 200 &&
+  (pagedAlerts.json?.results || []).length === 2 &&
+  pagedAlerts.json?.count >= (approvedTab.json?.results?.length || 0) &&
+  pagedAlerts.json?.page_size === 2,
+  `results=${pagedAlerts.json?.results?.length} count=${pagedAlerts.json?.count}`);
+
 // 17. Media endpoint ETag / 304 conditional caching.
 const etag = media.headers.get("etag");
 const notModified = etag

@@ -17,8 +17,8 @@ import { toast } from "sonner";
 import {
   adminApi,
   getAdminUser,
-  AdminAlert,
   AdminAlertStats,
+  AdminRecentAlert,
   AdminUserStats,
 } from "../lib/adminApi";
 import { safeFormatDate } from "../lib/formatDate";
@@ -32,7 +32,7 @@ function AdminIndexComponent() {
   const [userStats, setUserStats] = useState<AdminUserStats | null>(null);
   const [alertStats, setAlertStats] = useState<AdminAlertStats | null>(null);
   const [agencyCount, setAgencyCount] = useState<number | null>(null);
-  const [alerts, setAlerts] = useState<AdminAlert[]>([]);
+  const [alerts, setAlerts] = useState<AdminRecentAlert[]>([]);
   const [contentAudit, setContentAudit] = useState<{
     checked_at: string;
     published: number;
@@ -40,6 +40,7 @@ function AdminIndexComponent() {
     note: string;
   } | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
   const adminUser = getAdminUser();
   const perms = new Set(adminUser?.permissions || []);
@@ -51,28 +52,27 @@ function AdminIndexComponent() {
   const canReadAgencies = hasPerm("agencies:read");
   const canReadBlog = hasPerm("blog:read");
 
-  const loadDashboardData = async () => {
-    setLoading(true);
+  const loadDashboardData = async (isRefresh = false) => {
+    // One bootstrap request replaces five parallel admin calls. Refresh
+    // keeps the current figures on screen instead of blanking to a spinner.
+    if (isRefresh) setRefreshing(true);
     try {
-      const [stats, alertStatsData, agencies, recentAlerts, auditRes] =
-        await Promise.allSettled([
-          canReadUsers ? adminApi.getUserStats() : Promise.resolve(null),
-          canReadAlerts ? adminApi.getAlertStats() : Promise.resolve(null),
-          canReadAgencies ? adminApi.getAgencies() : Promise.resolve([]),
-          canReadAlerts ? adminApi.getAlerts({ page: 1 }) : Promise.resolve({ results: [] }),
-          canReadAlerts ? adminApi.getContentAudit() : Promise.resolve(null),
-        ]);
-      if (stats.status === "fulfilled" && stats.value) setUserStats(stats.value);
-      if (alertStatsData.status === "fulfilled" && alertStatsData.value) setAlertStats(alertStatsData.value);
-      if (agencies.status === "fulfilled") setAgencyCount(agencies.value.length);
-      if (recentAlerts.status === "fulfilled") setAlerts((recentAlerts.value.results || []).slice(0, 5));
-      if (auditRes.status === "fulfilled" && auditRes.value) setContentAudit(auditRes.value);
-      const failed = [stats, alertStatsData, agencies, recentAlerts].find((r) => r.status === "rejected") as PromiseRejectedResult | undefined;
-      if (failed) toast.error(failed.reason?.message || "Some dashboard data failed to load.");
+      const data = await adminApi.getDashboardBootstrap();
+      if (!data) throw new Error("Dashboard data failed to load.");
+      if (data.user_stats) setUserStats(data.user_stats);
+      if (data.alert_stats) setAlertStats(data.alert_stats);
+      if (data.agency_count !== null) setAgencyCount(data.agency_count);
+      setAlerts(data.recent_alerts || []);
+      if (data.content_audit) setContentAudit(data.content_audit);
+      const failedSections = Object.keys(data.errors || {});
+      if (failedSections.length) {
+        toast.error(`Some dashboard sections failed to load: ${failedSections.join(", ")}.`);
+      }
     } catch (e: any) {
       toast.error(e?.message || "Failed to load dashboard statistics.");
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   };
 
@@ -81,9 +81,30 @@ function AdminIndexComponent() {
   }, []);
 
   if (loading) {
+    // Skeleton in the dashboard's real shape: shell + cards paint instantly,
+    // figures fill in when the single bootstrap response lands.
     return (
-      <div className="flex min-h-[400px] items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      <div className="space-y-6 font-sans" aria-busy="true" aria-label="Loading dashboard">
+        <div className="flex items-center gap-2.5">
+          <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+          <p className="text-sm font-semibold text-foreground">Admin Dashboard</p>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="bg-card border border-border rounded-[10px] p-5 space-y-4 shadow-sm">
+              <div className="h-4 w-2/3 rounded bg-muted animate-pulse" />
+              <div className="h-3 w-full rounded bg-muted animate-pulse" />
+              <div className="h-3 w-5/6 rounded bg-muted animate-pulse" />
+              <div className="h-3 w-4/6 rounded bg-muted animate-pulse" />
+            </div>
+          ))}
+        </div>
+        <div className="bg-card border border-border rounded-[10px] p-5 shadow-sm space-y-3">
+          <div className="h-4 w-40 rounded bg-muted animate-pulse" />
+          {[0, 1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-10 rounded-[8px] bg-muted/60 animate-pulse" />
+          ))}
+        </div>
       </div>
     );
   }
@@ -105,11 +126,11 @@ function AdminIndexComponent() {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={loadDashboardData}
+            onClick={() => loadDashboardData(true)}
             className="px-3.5 py-1.5 bg-muted hover:bg-muted/80 text-xs font-semibold rounded-[6px] border border-border flex items-center gap-2 transition-colors cursor-pointer"
           >
-            <RefreshCw className="h-3.5 w-3.5 text-muted-foreground" />
-            Refresh Overview
+            <RefreshCw className={cn("h-3.5 w-3.5 text-muted-foreground", refreshing && "animate-spin")} />
+            {refreshing ? "Refreshing…" : "Refresh Overview"}
           </button>
         </div>
       </div>

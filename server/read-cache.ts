@@ -2,8 +2,10 @@
  * Lightweight process-local TTL + single-flight read cache for public read endpoints.
  *
  * Guarantees:
- * - Never intended for authenticated, personalized, or admin responses; callers must only
- *   cache public anonymous data under deterministic keys.
+ * - Never cache personalized responses. Public anonymous data uses public
+ *   keys; the only admin entries allowed are non-personalized aggregate
+ *   dashboard components under "admin:" keys, invalidated on admin writes
+ *   and only ever served behind staff auth + RBAC section filtering.
  * - Single-flight deduplication prevents thundering-herd DB queries on cold starts.
  * - Generation/epoch check ensures a slow in-flight read started before a write/invalidation
  *   never writes stale data back into the cache after invalidation.

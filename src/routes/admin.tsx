@@ -95,7 +95,8 @@ function AdminLayout() {
     };
   }, [isLoginPage, navigate]);
 
-  // 2. Poll pending alerts count every 30 seconds
+  // 2. Poll pending alerts count every 60 seconds (paused on hidden tabs;
+  // alert-stats responses are deduped/cached client-side for 15s)
   useEffect(() => {
     if (isLoginPage || !authReady || !user) return;
 
@@ -112,7 +113,10 @@ function AdminLayout() {
     };
 
     fetchStats();
-    const interval = setInterval(fetchStats, 30000);
+    const interval = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      fetchStats();
+    }, 60000);
     return () => clearInterval(interval);
   }, [isLoginPage, authReady, user]);
 

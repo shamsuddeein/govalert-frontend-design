@@ -447,6 +447,7 @@ export function resolveAdminRoutePermission(
   }
   if (pathname === "/api/v1/admin/system-health" && m === "GET") return "dashboard:read";
   if (pathname === "/api/v1/admin/content-audit" && m === "GET") return "dashboard:read";
+  if (pathname === "/api/v1/admin/bootstrap" && m === "GET") return "dashboard:read";
 
   // Alerts
   if ((pathname === "/api/v1/admin/alerts" || pathname === "/api/v1/admin/alerts/stats") && m === "GET") {

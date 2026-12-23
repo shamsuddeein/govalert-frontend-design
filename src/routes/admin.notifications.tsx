@@ -189,7 +189,7 @@ function AdminNotificationsSocialPage() {
               stats: EMPTY_SOCIAL_STATS,
               drafts: [] as AdminSocialDraftRecord[],
             }),
-        adminApi.getAlerts({ status: "APPROVED", page: 1 }).catch(() => ({ results: [] as AdminAlert[] })),
+        adminApi.getAlerts({ status: "APPROVED", page: 1, page_size: 50 }).catch(() => ({ results: [] as AdminAlert[] })),
         canReadNotifs
           ? adminApi.getNotificationTemplates().catch(() => null)
           : Promise.resolve(null),

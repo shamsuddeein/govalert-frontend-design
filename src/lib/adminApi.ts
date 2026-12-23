@@ -273,6 +273,33 @@ export interface AdminAlertStats {
   oldest_pending_age_hours: number;
 }
 
+export interface AdminRecentAlert {
+  id: number;
+  title: string;
+  status: AdminAlert["status"];
+  created_at: string;
+  agency_name: string;
+  agency: { name: string; acronym: string };
+}
+
+export interface AdminContentAudit {
+  checked_at: string;
+  published: number;
+  approved_total?: number;
+  issues: Array<{ ref: string; risk: string; issue: string }>;
+  note: string;
+}
+
+export interface AdminDashboardBootstrap {
+  user: AdminUser;
+  user_stats: AdminUserStats | null;
+  alert_stats: AdminAlertStats | null;
+  agency_count: number | null;
+  recent_alerts: AdminRecentAlert[];
+  content_audit: AdminContentAudit | null;
+  errors: Record<string, string>;
+}
+
 export interface AdminDomainVerification {
   id: number;
   agency_id: number;
@@ -617,6 +644,16 @@ export const isAdminAuthenticated = (): boolean => Boolean(memoryAdminAccessToke
 let adminRefreshPromise: Promise<boolean> | null = null;
 const ADMIN_FETCH_TIMEOUT_MS = 15_000;
 
+// Layout sidebar poll + dashboard both need alert stats. Dedupe in-flight
+// requests and reuse the result briefly so one page load pays one call.
+let alertStatsCache: { value: AdminAlertStats; expiresAt: number } | null = null;
+let alertStatsInFlight: Promise<AdminAlertStats> | null = null;
+const ALERT_STATS_CLIENT_CACHE_MS = 15_000;
+export function clearAdminAlertStatsCache(): void {
+  alertStatsCache = null;
+  alertStatsInFlight = null;
+}
+
 async function fetchWithAdminTimeout(url: string, init: RequestInit): Promise<Response> {
   if (init.signal || typeof AbortController === "undefined") {
     return fetch(url, init);
@@ -681,7 +718,11 @@ async function adminRequest<T>(
       return Promise.reject({ status: res.status, message, data: errData });
     }
 
-    return await res.json();
+    const data = await res.json();
+    if (String(options.method || "GET").toUpperCase() !== "GET") {
+      clearAdminAlertStatsCache();
+    }
+    return data;
   } catch (err: unknown) {
     const apiErr = err as { status?: number; message?: string; name?: string } | null;
     if (apiErr?.status) throw err;
@@ -1166,6 +1207,7 @@ export const adminApi = {
     ai_classification?: string;
     ordering?: string;
     page?: number;
+    page_size?: number;
   }): Promise<{ results: AdminAlert[]; count: number }> => {
     const q = new URLSearchParams();
     if (params?.status) q.set("status", params.status);
@@ -1173,20 +1215,45 @@ export const adminApi = {
     if (params?.ai_classification) q.set("ai_classification", params.ai_classification);
     if (params?.ordering) q.set("ordering", params.ordering);
     if (params?.page) q.set("page", String(params.page));
+    if (params?.page_size) q.set("page_size", String(params.page_size));
 
     const res = await adminRequest<{ results: AdminAlert[]; count: number }>(`/alerts/?${q.toString()}`);
     return res || { results: [], count: 0 };
   },
 
-  getAlertStats: async (): Promise<AdminAlertStats> => {
-    const res = await adminRequest<AdminAlertStats>("/alerts/stats/");
-    return res || {
-      pending_count: 0,
-      approved_today: 0,
-      rejected_today: 0,
-      avg_review_time_minutes: 0,
-      oldest_pending_age_hours: 0,
-    };
+  getAlertStats: async (options?: { force?: boolean }): Promise<AdminAlertStats> => {
+    if (!options?.force && alertStatsCache && alertStatsCache.expiresAt > Date.now()) {
+      return alertStatsCache.value;
+    }
+    if (!options?.force && alertStatsInFlight) return alertStatsInFlight;
+    alertStatsInFlight = (async () => {
+      const res = await adminRequest<AdminAlertStats>("/alerts/stats/");
+      const value = res || {
+        pending_count: 0,
+        approved_today: 0,
+        rejected_today: 0,
+        avg_review_time_minutes: 0,
+        oldest_pending_age_hours: 0,
+      };
+      alertStatsCache = { value, expiresAt: Date.now() + ALERT_STATS_CLIENT_CACHE_MS };
+      return value;
+    })().finally(() => {
+      alertStatsInFlight = null;
+    });
+    return alertStatsInFlight;
+  },
+
+  // One dashboard request: user/alert stats, agency count, recent alerts
+  // and content audit, permission-filtered server-side.
+  getDashboardBootstrap: async (): Promise<AdminDashboardBootstrap | null> => {
+    const res = await adminRequest<AdminDashboardBootstrap>("/bootstrap/");
+    if (res?.alert_stats) {
+      alertStatsCache = {
+        value: res.alert_stats,
+        expiresAt: Date.now() + ALERT_STATS_CLIENT_CACHE_MS,
+      };
+    }
+    return res;
   },
 
   approveAlert: async (
