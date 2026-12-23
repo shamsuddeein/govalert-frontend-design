@@ -14,6 +14,7 @@ import {
   Loader2,
   Replace,
   Link2,
+  CloudUpload,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -22,6 +23,7 @@ import {
   isStepUpRequiredError,
   type AdminMediaAsset,
   type AdminMediaDetail,
+  type AdminR2BackfillResult,
 } from "../lib/adminApi";
 import { safeFormatDateTime } from "../lib/formatDate";
 import { cn } from "../lib/utils";
@@ -98,6 +100,12 @@ function AdminMediaPage() {
     extraOrphanIds: number[];
   } | null>(null);
   const [dedupingMedia, setDedupingMedia] = useState(false);
+
+  // R2 backfill panel state. Dry-run is read-only; apply copies asset bytes
+  // to R2 and records metadata, Turso bytes are retained, delivery unchanged.
+  const [r2Result, setR2Result] = useState<AdminR2BackfillResult | null>(null);
+  const [r2Busy, setR2Busy] = useState<"dry" | "apply" | null>(null);
+  const [r2ConfirmLimit, setR2ConfirmLimit] = useState<number | null>(null);
 
   // Inspect / preview modal state
   const [detailLoading, setDetailLoading] = useState(false);
@@ -231,6 +239,37 @@ function AdminMediaPage() {
       toast.error((err as { message?: string })?.message || "Media reconciliation failed.");
     } finally {
       setReconciling(false);
+    }
+  };
+
+  const runR2Backfill = async (dryRun: boolean, limit: number) => {
+    if (!canDelete || r2Busy) return;
+    setR2Busy(dryRun ? "dry" : "apply");
+    try {
+      const res = await adminApi.r2Backfill({ dryRun, limit });
+      if (dryRun) {
+        setR2Result(res);
+        toast.success(
+          `R2 dry-run: ${res.verifiedAssets}/${res.totalAssets} verified, ${res.pendingAssets} pending, storage ${res.storageMode}, delivery ${res.deliveryMode}.`,
+        );
+      } else {
+        const migrated = res.migrated?.length ?? 0;
+        const failures = res.failures?.length ?? 0;
+        if (failures > 0) {
+          toast.error(`R2 backfill: ${migrated} migrated, ${failures} failed. See panel for errors.`);
+        } else {
+          toast.success(`R2 backfill: ${migrated} asset(s) migrated and verified. Turso copies retained.`);
+        }
+        // Summary totals in the apply response predate the migration; refresh.
+        const refreshed = await adminApi.r2Backfill({ dryRun: true, limit: 5 }).catch(() => null);
+        setR2Result(refreshed ? { ...refreshed, migrated: res.migrated, skipped: res.skipped, failures: res.failures } : res);
+        await loadMedia();
+      }
+    } catch (err) {
+      toast.error((err as { message?: string })?.message || "R2 backfill request failed.");
+    } finally {
+      setR2Busy(null);
+      setR2ConfirmLimit(null);
     }
   };
 
@@ -493,6 +532,135 @@ function AdminMediaPage() {
           </div>
         ))}
       </div>
+
+      {/* R2 Backfill Panel */}
+      {canDelete && (
+        <section aria-label="R2 media backfill" className="rounded-xl border border-border bg-card p-4 shadow-xs space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold flex items-center gap-2">
+                <CloudUpload className="w-4 h-4 text-[#0e311d] dark:text-[#d3ab56]" />
+                R2 Media Backfill
+              </h2>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Dry-run reads totals only and copies nothing. Apply copies the next pending assets to Cloudflare R2 and
+                verifies each object; Turso copies are retained and visitor delivery does not change here.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => void runR2Backfill(true, 5)}
+                disabled={r2Busy !== null}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-border bg-card hover:bg-muted transition-colors disabled:opacity-50"
+              >
+                {r2Busy === "dry" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Eye className="w-3.5 h-3.5" />}
+                Dry-run (next 5)
+              </button>
+              <button
+                type="button"
+                onClick={() => setR2ConfirmLimit(5)}
+                disabled={r2Busy !== null || !r2Result || r2Result.pendingAssets === 0}
+                title={!r2Result ? "Run a dry-run first" : undefined}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-[#0e311d] text-white hover:bg-[#144328] transition-colors disabled:opacity-50"
+              >
+                {r2Busy === "apply" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CloudUpload className="w-3.5 h-3.5" />}
+                Apply next 5
+              </button>
+              <button
+                type="button"
+                onClick={() => setR2ConfirmLimit(25)}
+                disabled={r2Busy !== null || !r2Result || r2Result.pendingAssets === 0}
+                title={!r2Result ? "Run a dry-run first" : undefined}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-border bg-card hover:bg-muted transition-colors disabled:opacity-50"
+              >
+                Apply next 25
+              </button>
+            </div>
+          </div>
+
+          {r2Result ? (
+            <div className="space-y-3">
+              <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs">
+                <span>Storage: <strong className="font-mono">{r2Result.storageMode}</strong></span>
+                <span>Delivery: <strong className="font-mono">{r2Result.deliveryMode}</strong></span>
+                <span>
+                  R2 configured:{" "}
+                  <strong className={r2Result.r2Configured ? "text-emerald-600 dark:text-emerald-300" : "text-rose-600 dark:text-rose-300"}>
+                    {r2Result.r2Configured ? "yes" : "no"}
+                  </strong>
+                </span>
+                <span>Total: <strong>{r2Result.totalAssets}</strong> ({formatBytes(r2Result.totalBytes)})</span>
+                <span>Verified in R2: <strong>{r2Result.verifiedAssets}</strong></span>
+                <span>Pending: <strong>{r2Result.pendingAssets}</strong></span>
+              </div>
+
+              {r2Result.migrated && r2Result.migrated.length > 0 && (
+                <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/10 p-3 text-xs space-y-1">
+                  <p className="font-semibold text-emerald-700 dark:text-emerald-300">
+                    Migrated and verified ({r2Result.migrated.length})
+                  </p>
+                  {r2Result.migrated.map((m) => (
+                    <p key={`${m.kind}/${m.ownerKey}`} className="font-mono break-all">
+                      {m.kind}/{m.ownerKey}
+                      {m.publicUrl ? (
+                        <>
+                          {" — "}
+                          <a href={m.publicUrl} target="_blank" rel="noreferrer" className="underline">
+                            {m.publicUrl}
+                          </a>
+                        </>
+                      ) : null}
+                    </p>
+                  ))}
+                </div>
+              )}
+
+              {r2Result.failures && r2Result.failures.length > 0 && (
+                <div className="rounded-lg border border-rose-500/25 bg-rose-500/10 p-3 text-xs space-y-1">
+                  <p className="font-semibold text-rose-700 dark:text-rose-300">Failures ({r2Result.failures.length})</p>
+                  {r2Result.failures.map((f) => (
+                    <p key={`${f.kind}/${f.ownerKey}`} className="font-mono break-all">
+                      {f.kind}/{f.ownerKey} — {f.error}
+                    </p>
+                  ))}
+                </div>
+              )}
+
+              {r2Result.items && r2Result.items.length > 0 ? (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-left">
+                    <thead className="text-muted-foreground border-b border-border">
+                      <tr>
+                        <th className="py-1.5 pr-3 font-medium">Next pending asset</th>
+                        <th className="py-1.5 pr-3 font-medium">Type</th>
+                        <th className="py-1.5 pr-3 font-medium">Size</th>
+                        <th className="py-1.5 font-medium">SHA-256</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {r2Result.items.map((item) => (
+                        <tr key={item.id}>
+                          <td className="py-1.5 pr-3 font-mono break-all">{item.kind}/{item.ownerKey}</td>
+                          <td className="py-1.5 pr-3 whitespace-nowrap">{item.mimeType}</td>
+                          <td className="py-1.5 pr-3 whitespace-nowrap">{formatBytes(item.byteSize)}</td>
+                          <td className="py-1.5 font-mono break-all">{item.sha256 ? `${item.sha256.slice(0, 16)}…` : "—"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5" /> No pending assets. Every active asset is verified in R2.
+                </p>
+              )}
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground">Run a dry-run to load R2 totals and the next pending assets. Apply stays locked until then.</p>
+          )}
+        </section>
+      )}
 
       {/* Filters */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -1052,6 +1220,18 @@ function AdminMediaPage() {
           variant={confirmAction.type === "quarantine" ? "destructive" : "primary"}
           onConfirm={executeConfirmedAction}
           onClose={() => setConfirmAction(null)}
+        />
+      )}
+
+      {/* Confirm R2 Backfill Apply */}
+      {r2ConfirmLimit !== null && (
+        <ConfirmDialog
+          title={`Copy next ${r2ConfirmLimit} pending asset(s) to R2?`}
+          description="Each asset is uploaded to the recruitmentalert-media bucket and verified by size and SHA-256 before it is marked migrated. Turso copies are retained for rollback. Visitor delivery does not change."
+          confirmLabel={r2Busy === "apply" ? "Copying..." : `Apply next ${r2ConfirmLimit}`}
+          variant="primary"
+          onConfirm={() => void runR2Backfill(false, r2ConfirmLimit)}
+          onClose={() => setR2ConfirmLimit(null)}
         />
       )}
 
