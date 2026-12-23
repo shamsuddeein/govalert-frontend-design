@@ -226,7 +226,8 @@ export async function getAdminAnalyticsReport(
     q(
       `SELECT job_slug,
               SUM(event='job_view') views,
-              SUM(event='apply_click') apply_clicks
+              SUM(event='apply_click') apply_clicks,
+              SUM(event='telegram_click') telegram_clicks
        FROM analytics_events
        WHERE job_slug IS NOT NULL AND created_at >= datetime('now', ?)
        GROUP BY job_slug

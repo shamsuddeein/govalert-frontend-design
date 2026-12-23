@@ -40,7 +40,7 @@ interface AnalyticsReportData {
   daily?: Array<{ day: string; visitors?: number; sessions?: number; pageviews?: number }>;
   sources?: Array<{ source: string; sessions: number; events?: number }>;
   pages?: Array<{ path: string; views: number; visitors?: number }>;
-  jobs?: Array<{ job_slug: string; views: number; apply_clicks: number }>;
+  jobs?: Array<{ job_slug: string; views: number; apply_clicks: number; telegram_clicks?: number }>;
   search_terms?: Array<{ term: string; searches: number; sessions: number }>;
   ga4?: { api_configured?: boolean; realtime_url?: string };
 }
@@ -468,7 +468,7 @@ function Page() {
                   >
                     <span className="min-w-0 break-all text-sm leading-5 sm:text-base">{s.job_slug}</span>
                     <span className="shrink-0 whitespace-nowrap text-sm tabular-nums text-muted-foreground sm:text-base sm:text-foreground">
-                      {s.views} views · {s.apply_clicks} apply clicks
+                      {s.views} views · {s.apply_clicks} apply clicks · {s.telegram_clicks || 0} Telegram clicks
                     </span>
                   </div>
                 ))}

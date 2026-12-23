@@ -6,6 +6,7 @@ import { safeFormatDate, closingLabel, isJobClosed, daysLeftLabel , urgencyClass
 import { jobSlug } from "../../lib/jobSlug";
 import { AgencyLogo } from "../AgencyLogo";
 import { trackEvent } from "../../lib/analytics";
+import { telegramJobSegment, TELEGRAM_WEBSITE_INVITE_URL } from "../../lib/telegramJobButton";
 
 export type Status = "verified" | "likely" | "urgent" | "new" | "closed" | "warning" | "unknown";
 
@@ -73,16 +74,52 @@ export function JobCardSkeleton() {
   );
 }
 
+export function TelegramJobButton({
+  title,
+  agencyName,
+  agencyAcronym,
+  category,
+  jobSlug,
+}: {
+  title: string;
+  agencyName?: string | null;
+  agencyAcronym?: string | null;
+  category?: string | null;
+  jobSlug: string;
+}) {
+  const segment = telegramJobSegment({ title, agencyName, agencyAcronym, category });
+  return (
+    <a
+      href={TELEGRAM_WEBSITE_INVITE_URL}
+      target="_blank"
+      rel="noopener noreferrer"
+      data-analytics-event="telegram_click"
+      data-job-slug={jobSlug}
+      data-job-category={segment.key}
+      data-placement="job_page_top"
+      className="mt-5 inline-flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-full bg-[#229ed9] px-6 text-[15px] font-bold text-white shadow-sm transition-colors hover:bg-[#1b8ac2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#229ed9] focus-visible:ring-offset-2 sm:w-auto"
+    >
+      <svg className="size-5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M21.9 4.6 18.8 19.3c-.23 1.03-.85 1.28-1.72.8l-4.76-3.51-2.3 2.21c-.25.26-.47.47-.96.47l.35-4.96 9.03-8.16c.39-.35-.09-.54-.61-.2L6.66 12.18 1.85 10.68c-1.05-.33-1.07-1.05.22-1.55l18.8-7.25c.87-.32 1.63.2 1.35 1.55Z" />
+      </svg>
+      <span>{segment.label}</span>
+      <span aria-hidden="true">›</span>
+    </a>
+  );
+}
+
 export function KeywordSubscriptionForm({
   queryText,
   headline,
   description,
   className = "",
+  showTelegramLink = true,
 }: {
   queryText: string;
   headline?: string;
   description?: string;
   className?: string;
+  showTelegramLink?: boolean;
 }) {
   const keywordId = useId();
   const errorId = useId();
@@ -111,7 +148,9 @@ export function KeywordSubscriptionForm({
     (isSpecificQuery ? `Get "${alertKeyword}" job alerts.` : "Get new job alerts.");
   const resolvedDescription =
     description ??
-    "Join Telegram for alerts now. Create a free account to save this keyword too.";
+    (showTelegramLink
+      ? "Join Telegram for alerts now. Create a free account to save this keyword too."
+      : "Create a free account to save this keyword.");
 
   useEffect(() => {
     let cancelled = false;
@@ -151,8 +190,8 @@ export function KeywordSubscriptionForm({
       trackEvent("alert_created",{source:"alert_form"});
       setConfirmedMessage(
         isSpecificQuery
-          ? `"${alertKeyword}" is saved to your account. Use Telegram for alerts now.`
-          : "All-openings alerts are saved to your account. Use Telegram for alerts now.",
+          ? `"${alertKeyword}" is saved to your account.${showTelegramLink ? " Use Telegram for alerts now." : ""}`
+          : `All-openings alerts are saved to your account.${showTelegramLink ? " Use Telegram for alerts now." : ""}`,
       );
       toast.success("Keyword alert saved.");
     } catch (err: any) {
@@ -179,14 +218,16 @@ export function KeywordSubscriptionForm({
           >
             Manage alerts <span aria-hidden="true" className="ml-1">›</span>
           </Link>
-          <a
-            href="https://t.me/RecruitmentAlertch"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex min-h-[44px] items-center text-sm font-semibold text-primary hover:underline underline-offset-4"
-          >
-            Join Telegram <span aria-hidden="true" className="ml-1">›</span>
-          </a>
+          {showTelegramLink ? (
+            <a
+              href={TELEGRAM_WEBSITE_INVITE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[44px] items-center text-sm font-semibold text-primary hover:underline underline-offset-4"
+            >
+              Join Telegram <span aria-hidden="true" className="ml-1">›</span>
+            </a>
+          ) : null}
         </div>
       </div>
     );
@@ -203,7 +244,7 @@ export function KeywordSubscriptionForm({
           <div className="space-y-1 text-center sm:text-left">
             <p className="text-base font-bold text-foreground">{resolvedHeadline}</p>
             <p className="text-sm leading-relaxed text-muted-foreground">
-              Signed in as {signedInEmail}. Join Telegram for alerts now.
+              Signed in as {signedInEmail}.{showTelegramLink ? " Join Telegram for alerts now." : ""}
             </p>
           </div>
         ) : null}
@@ -276,14 +317,16 @@ export function KeywordSubscriptionForm({
       )}
 
       <div className="mt-1 flex flex-wrap items-center justify-center gap-x-5 sm:justify-start">
-        <a
-          href="https://t.me/RecruitmentAlertch"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex min-h-[44px] items-center text-sm font-semibold text-primary hover:underline underline-offset-4"
-        >
-          Or follow on Telegram <span aria-hidden="true" className="ml-1">›</span>
-        </a>
+        {showTelegramLink ? (
+          <a
+            href={TELEGRAM_WEBSITE_INVITE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-[44px] items-center text-sm font-semibold text-primary hover:underline underline-offset-4"
+          >
+            Or follow on Telegram <span aria-hidden="true" className="ml-1">›</span>
+          </a>
+        ) : null}
         <Link
           to="/sign-in"
           search={{ redirect: "/dashboard?tab=alerts" } as any}
