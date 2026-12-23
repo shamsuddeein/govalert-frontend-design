@@ -570,6 +570,7 @@ export function resolveAdminRoutePermission(
   if (/^\/api\/v1\/admin\/media\/\d+\/replace$/.test(pathname) && m === "POST") return "media:write";
   if (pathname === "/api/v1/admin/media/reconcile" && m === "POST") return "media:delete";
   if (pathname === "/api/v1/admin/media/dedupe" && m === "POST") return "media:delete";
+  if (pathname === "/api/v1/admin/media/r2-backfill" && m === "POST") return "media:delete";
   if (/^\/api\/v1\/admin\/media\/\d+$/.test(pathname) && m === "DELETE") return "media:delete";
   if (/^\/api\/v1\/admin\/media\/\d+\/restore$/.test(pathname) && m === "POST") return "media:delete";
 
