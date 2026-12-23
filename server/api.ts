@@ -2939,9 +2939,13 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
     if (!(MEDIA_KINDS as readonly string[]).includes(kind) || !key) {
       return jsonResponse({ error: "Unknown media." }, 404);
     }
+    // s-maxage lets the edge cache the R2 redirect / SVG response itself,
+    // so repeat image loads per PoP skip the function + Turso meta query.
+    // Versioned URLs are content-addressed; unversioned keep a 1-day edge
+    // TTL with SWR so a replaced logo still refreshes behind stale serves.
     const cacheControl = url.searchParams.has("v")
-      ? "public, max-age=31536000, immutable"
-      : "public, max-age=86400";
+      ? "public, max-age=31536000, s-maxage=31536000, immutable"
+      : "public, max-age=86400, s-maxage=86400, stale-while-revalidate=86400";
     const ifNoneMatch = request.headers.get("if-none-match");
     if (mediaDeliveryMode() === "r2" && url.searchParams.get("og") !== "1") {
       const meta = await getMediaMeta(kind, key);

@@ -94,7 +94,26 @@ export const Route = createFileRoute("/")({
           .map(mapApiJobToJob);
       }
       if (blogRes && Array.isArray(blogRes.results) && blogRes.results.length > 0) {
-        initialGuides = mapGuideRecords(blogRes.results);
+        // Homepage renders only 3 featured guides; serialising all 33+
+        // guide records into the HTML wastes bytes on slow connections.
+        // Keep CMS/default featured slugs plus a small non-tech fallback
+        // pool, preserving GuidesSection selection exactly.
+        const allGuides = mapGuideRecords(blogRes.results);
+        const cmsSlugs = (rawCms?.content as Record<string, unknown> | undefined)
+          ?.featuredGuideSlugs;
+        const slugs =
+          Array.isArray(cmsSlugs) && cmsSlugs.length > 0
+            ? cmsSlugs.filter((s): s is string => typeof s === "string")
+            : FEATURED_GUIDE_SLUGS;
+        const preferred = slugs
+          .map((slug) => allGuides.find((p) => p.slug === slug))
+          .filter((p): p is BlogPost => Boolean(p));
+        const fallback = allGuides.filter(
+          (p) =>
+            !preferred.includes(p) &&
+            !String(p.category || "").toLowerCase().includes("tech"),
+        );
+        initialGuides = [...preferred, ...fallback].slice(0, 6);
       }
     } catch {
       // Client fetch fallback

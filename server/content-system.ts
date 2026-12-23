@@ -107,9 +107,25 @@ async function addColumnsIfMissing(
 
 let schemaReady: Promise<void> | null = null;
 
+/**
+ * Written after ensureContentSchema completes. Direct callers (media meta
+ * for R2 redirects, admin media/content routes) hit this on the first
+ * request of every cold instance; marker present means one SELECT instead
+ * of schema batches + sequential column checks. Bump when the schema
+ * ensured below changes.
+ */
+export const CONTENT_SCHEMA_MARKER = "content-schema-v1-2026-12-23";
+
 export function ensureContentSchema(): Promise<void> {
   if (!schemaReady) {
     schemaReady = (async () => {
+      const marker = await client
+        .execute({
+          sql: "SELECT name FROM content_migrations WHERE name = ? LIMIT 1",
+          args: [CONTENT_SCHEMA_MARKER],
+        })
+        .catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
+      if (marker.rows.length > 0) return;
       await client.batch([
         {
           sql: `CREATE TABLE IF NOT EXISTS media_assets (
@@ -243,6 +259,12 @@ export function ensureContentSchema(): Promise<void> {
         },
       ]);
       await reconcileAdditiveSchemaColumns(client);
+      await client
+        .execute({
+          sql: "INSERT INTO content_migrations (name, detail, applied_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(name) DO NOTHING",
+          args: [CONTENT_SCHEMA_MARKER, "content schema ensured"],
+        })
+        .catch(() => undefined);
     })().catch((err) => {
       schemaReady = null;
       throw err;

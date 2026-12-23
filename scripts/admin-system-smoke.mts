@@ -1094,8 +1094,8 @@ const pub304 = await handleApiRequest(new Request(`${ORIGIN}${unversionedCoverUr
 }));
 const pubOg = await handleApiRequest(new Request(`${ORIGIN}${unversionedCoverUrl}?og=1`));
 check("public media endpoint preserves immutable/86400 Cache-Control, nosniff, sandbox CSP, ETag 304, and ?og=1",
-  pubVersioned?.headers.get("cache-control") === "public, max-age=31536000, immutable" &&
-  pubUnversioned?.headers.get("cache-control") === "public, max-age=86400" &&
+  pubVersioned?.headers.get("cache-control") === "public, max-age=31536000, s-maxage=31536000, immutable" &&
+  pubUnversioned?.headers.get("cache-control") === "public, max-age=86400, s-maxage=86400, stale-while-revalidate=86400" &&
   pubUnversioned?.headers.get("x-content-type-options") === "nosniff" &&
   pubUnversioned?.headers.get("content-security-policy") === "default-src 'none'; sandbox" &&
   Boolean(pubEtag) && pub304?.status === 304 && pubOg?.status === 200,
