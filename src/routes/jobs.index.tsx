@@ -303,7 +303,7 @@ function JobsPage() {
       searchParams.sort === initialDeps.sort &&
       searchParams.page === initialDeps.page;
 
-    if (matchesInitial && !hasInteractedRef.current) {
+    if (matchesInitial) {
       setJobs(initialJobs);
       setTotalCount(initialCount ?? initialJobs.length);
       if (initialCounts) setCounts(initialCounts);
@@ -391,7 +391,6 @@ function JobsPage() {
     setDebouncedSearch("");
     const empty = { q: "", agency: "", category: "", state: "", status: "", sort: "deadline" as SortKey, page: 1 };
     updateUrlParams(empty);
-    fetchJobs(empty);
   };
 
   const breadcrumbSchema = {

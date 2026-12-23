@@ -522,6 +522,10 @@ export class RedirectManager {
     seeded: boolean;
     entries: Array<{ sourcePath: string; targetPath: string; statusCode: number; redirectType: RedirectType }>;
   } | null = null;
+  private activeCacheInFlight: Promise<
+    Array<{ sourcePath: string; targetPath: string; statusCode: number; redirectType: RedirectType }>
+  > | null = null;
+  private activeCacheEpoch = 0;
   private static readonly CACHE_TTL_MS = 15_000;
 
   constructor(dbClient: DbLike) {
@@ -529,7 +533,9 @@ export class RedirectManager {
   }
 
   public invalidateCache(): void {
+    this.activeCacheEpoch += 1;
     this.activeCache = null;
+    this.activeCacheInFlight = null;
   }
 
   public async ensureSchema(): Promise<void> {
@@ -622,70 +628,88 @@ export class RedirectManager {
     if (this.activeCache && Date.now() - this.activeCache.loadedAt < RedirectManager.CACHE_TTL_MS) {
       return this.activeCache.entries;
     }
+    if (this.activeCacheInFlight) {
+      return this.activeCacheInFlight;
+    }
 
-    try {
-      const tableCheck = await this.dbClient.execute(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'redirects' LIMIT 1",
-      );
-      if (tableCheck.rows.length === 0) {
+    const startEpoch = this.activeCacheEpoch;
+    let loadPromise!: Promise<
+      Array<{ sourcePath: string; targetPath: string; statusCode: number; redirectType: RedirectType }>
+    >;
+    loadPromise = (async () => {
+      try {
+        const tableCheck = await this.dbClient.execute(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'redirects' LIMIT 1",
+        );
+        if (tableCheck.rows.length === 0) {
+          return getLegacyRedirectSeeds().map((s) => ({
+            sourcePath: s.sourcePath,
+            targetPath: s.targetPath,
+            statusCode: s.statusCode,
+            redirectType: s.redirectType,
+          }));
+        }
+
+        const [markerRes, rowsRes] = await Promise.all([
+          this.dbClient
+            .execute({
+              sql: "SELECT name FROM content_migrations WHERE name = ? LIMIT 1",
+              args: [REDIRECTS_SEED_MARKER],
+            })
+            .catch(() => ({ rows: [] as Array<Record<string, unknown>> })),
+          this.dbClient.execute(
+            "SELECT source_path, target_path, status_code, redirect_type FROM redirects WHERE is_active = 1 ORDER BY id ASC",
+          ),
+        ]);
+
+        const seeded = markerRes.rows.length > 0;
+        const dbEntries = (rowsRes.rows as Array<Record<string, unknown>>)
+          .map((r) => ({
+            sourcePath: String(r.source_path || ""),
+            targetPath: String(r.target_path || ""),
+            statusCode: Number(r.status_code || 301),
+            redirectType: (String(r.redirect_type || "path") === "blog_slug" ? "blog_slug" : "path") as RedirectType,
+          }))
+          .filter((e) => !isPlaceholderRedirectPath(e.sourcePath) && !isPlaceholderRedirectPath(e.targetPath));
+
+        // Merge static seeds under DB rules without writing on GET. DB wins
+        // on conflict, but a newly shipped static redirect must resolve
+        // immediately even when production was seeded with an older list.
+        const dbSources = new Set(dbEntries.map((e) => e.sourcePath));
+        const missingStatic = getLegacyRedirectSeeds()
+          .filter((s) => !dbSources.has(s.sourcePath))
+          .map((s) => ({
+            sourcePath: s.sourcePath,
+            targetPath: s.targetPath,
+            statusCode: s.statusCode,
+            redirectType: s.redirectType,
+          }));
+        const entries = [...dbEntries, ...missingStatic];
+
+        if (this.activeCacheEpoch === startEpoch) {
+          this.activeCache = {
+            loadedAt: Date.now(),
+            seeded,
+            entries,
+          };
+        }
+        return entries;
+      } catch {
         return getLegacyRedirectSeeds().map((s) => ({
           sourcePath: s.sourcePath,
           targetPath: s.targetPath,
           statusCode: s.statusCode,
           redirectType: s.redirectType,
         }));
+      } finally {
+        if (this.activeCacheInFlight === loadPromise) {
+          this.activeCacheInFlight = null;
+        }
       }
+    })();
 
-      const [markerRes, rowsRes] = await Promise.all([
-        this.dbClient
-          .execute({
-            sql: "SELECT name FROM content_migrations WHERE name = ? LIMIT 1",
-            args: [REDIRECTS_SEED_MARKER],
-          })
-          .catch(() => ({ rows: [] as Array<Record<string, unknown>> })),
-        this.dbClient.execute(
-          "SELECT source_path, target_path, status_code, redirect_type FROM redirects WHERE is_active = 1 ORDER BY id ASC",
-        ),
-      ]);
-
-      const seeded = markerRes.rows.length > 0;
-      const dbEntries = (rowsRes.rows as Array<Record<string, unknown>>)
-        .map((r) => ({
-          sourcePath: String(r.source_path || ""),
-          targetPath: String(r.target_path || ""),
-          statusCode: Number(r.status_code || 301),
-          redirectType: (String(r.redirect_type || "path") === "blog_slug" ? "blog_slug" : "path") as RedirectType,
-        }))
-        .filter((e) => !isPlaceholderRedirectPath(e.sourcePath) && !isPlaceholderRedirectPath(e.targetPath));
-
-      // Merge static seeds under DB rules without writing on GET. DB wins
-      // on conflict, but a newly shipped static redirect must resolve
-      // immediately even when production was seeded with an older list.
-      const dbSources = new Set(dbEntries.map((e) => e.sourcePath));
-      const missingStatic = getLegacyRedirectSeeds()
-        .filter((s) => !dbSources.has(s.sourcePath))
-        .map((s) => ({
-          sourcePath: s.sourcePath,
-          targetPath: s.targetPath,
-          statusCode: s.statusCode,
-          redirectType: s.redirectType,
-        }));
-      const entries = [...dbEntries, ...missingStatic];
-
-      this.activeCache = {
-        loadedAt: Date.now(),
-        seeded,
-        entries,
-      };
-      return entries;
-    } catch {
-      return getLegacyRedirectSeeds().map((s) => ({
-        sourcePath: s.sourcePath,
-        targetPath: s.targetPath,
-        statusCode: s.statusCode,
-        redirectType: s.redirectType,
-      }));
-    }
+    this.activeCacheInFlight = loadPromise;
+    return loadPromise;
   }
 
   public async resolveHttpRedirect(

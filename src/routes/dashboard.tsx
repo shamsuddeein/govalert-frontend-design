@@ -10,7 +10,6 @@ import { toast } from "sonner";
 import { safeFormatDate, isJobClosed, closingLabel } from "../lib/formatDate";
 import { jobSlug } from "../lib/jobSlug";
 import { isAuthenticated, restoreSession, api, type ApiWebNotification, type ApiKeywordWatcher } from "../lib/api";
-import { getAdminUser } from "../lib/adminApi";
 import { requestAndSubscribeWebPush } from "../lib/pushManager";
 import { trackEvent } from "../lib/analytics";
 
@@ -41,8 +40,15 @@ function DashboardPage() {
   const [activeTab, setActiveTab] = useState<DashboardTab>(() => searchTab || "saved");
 
   useEffect(() => {
-    const adminUser = getAdminUser();
-    setIsStaff(Boolean(adminUser?.is_staff || adminUser?.is_superuser));
+    if (typeof window === "undefined") return;
+    try {
+      const raw = sessionStorage.getItem("recruitmentalert_admin_user");
+      if (!raw) return;
+      const adminUser = JSON.parse(raw) as { is_staff?: boolean; is_superuser?: boolean } | null;
+      setIsStaff(Boolean(adminUser?.is_staff || adminUser?.is_superuser));
+    } catch {
+      // ignore storage errors
+    }
   }, []);
 
   useEffect(() => {
