@@ -2,14 +2,14 @@ import type { ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
 
 /**
- * Shared responsive classes for pinning the right-side Actions column on mobile
- * while restoring normal static table flow on desktop (md+).
+ * Shared classes for pinning the right-side Actions column at every width.
+ * Wide tables can overflow on desktop too, so actions must stay reachable.
  */
 export const STICKY_ACTIONS_TH_CLASS =
-  "sticky right-0 z-20 bg-muted border-l border-border shadow-[-6px_0_12px_-8px_rgba(0,0,0,0.22)] md:static md:z-auto md:border-l-0 md:shadow-none";
+  "sticky right-0 z-20 bg-muted border-l border-border shadow-[-6px_0_12px_-8px_rgba(0,0,0,0.22)]";
 
 export const STICKY_ACTIONS_TD_CLASS =
-  "sticky right-0 z-10 bg-card border-l border-border shadow-[-6px_0_12px_-8px_rgba(0,0,0,0.18)] md:static md:z-auto md:bg-transparent md:border-l-0 md:shadow-none";
+  "sticky right-0 z-10 bg-card border-l border-border shadow-[-6px_0_12px_-8px_rgba(0,0,0,0.18)]";
 
 /**
  * Wraps wide admin data tables with a subtle mobile-only scroll affordance

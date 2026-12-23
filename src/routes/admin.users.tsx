@@ -301,12 +301,15 @@ function AdminUsersComponent() {
     return () => clearTimeout(timer);
   }, [search]);
 
+  const [statsError, setStatsError] = useState("");
   const loadStats = async () => {
     try {
       const statsRes = await adminApi.getUserStats();
       setStats(statsRes);
+      setStatsError("");
     } catch {
-      // stats errors are non-fatal
+      setStats(null);
+      setStatsError("User counts could not load. Refresh roster to retry.");
     }
   };
 
@@ -421,6 +424,7 @@ function AdminUsersComponent() {
         </div>
       </div>
 
+      {statsError && <p role="alert" className="text-xs text-destructive">{statsError}</p>}
       {/* 1. Stat Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 font-sans">
         {/* Total Web Users */}
@@ -430,10 +434,10 @@ function AdminUsersComponent() {
             <Globe className="h-4 w-4 text-primary" />
           </div>
           <div className="text-2xl font-bold font-sans text-foreground">
-            {stats?.total_web_users ?? 0}
+            {stats ? stats.total_web_users : "—"}
           </div>
           <div className="text-[11px] text-muted-foreground font-sans">
-            {stats?.active_web_users ?? 0} active accounts
+            {stats ? `${stats.active_web_users} active accounts` : "Counts unavailable"}
           </div>
         </div>
 
@@ -444,10 +448,10 @@ function AdminUsersComponent() {
             <MessageSquare className="h-4 w-4 text-[#0a5c38] dark:text-[#3fb68e]" />
           </div>
           <div className="text-2xl font-bold font-sans text-[#0a5c38] dark:text-[#3fb68e]">
-            {stats?.total_telegram_subscribers ?? 0}
+            {stats ? stats.total_telegram_subscribers : "—"}
           </div>
           <div className="text-[11px] text-muted-foreground font-sans">
-            {stats?.active_telegram_subscribers ?? 0} active bot users
+            {stats ? `${stats.active_telegram_subscribers} active bot users` : "Counts unavailable"}
           </div>
         </div>
 
@@ -458,10 +462,10 @@ function AdminUsersComponent() {
             <Bell className="h-4 w-4 text-[color:var(--warning)]" />
           </div>
           <div className="text-2xl font-bold font-sans text-[color:var(--warning)]">
-            {stats?.total_keyword_subscribers ?? 0}
+            {stats ? stats.total_keyword_subscribers : "—"}
           </div>
           <div className="text-[11px] text-muted-foreground font-sans">
-            {stats?.active_keyword_subscriptions ?? 0} active subscriptions
+            {stats ? `${stats.active_keyword_subscriptions} active subscriptions` : "Counts unavailable"}
           </div>
         </div>
 
@@ -472,7 +476,7 @@ function AdminUsersComponent() {
             <UserCheck className="h-4 w-4 text-primary" />
           </div>
           <div className="text-2xl font-bold font-sans text-primary">
-            {stats?.new_web_users_today ?? 0}
+            {stats ? stats.new_web_users_today : "—"}
           </div>
           <div className="text-[11px] text-muted-foreground font-sans">New web registrations</div>
         </div>

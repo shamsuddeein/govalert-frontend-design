@@ -15,15 +15,15 @@ export const Route = createFileRoute("/admin/taxonomies")({
   component: AdminTaxonomiesPage,
 });
 
-const TAXONOMY_TABS: Array<{ id: AdminTaxonomyType; label: string }> = [
-  { id: "job_category", label: "Job Categories" },
-  { id: "agency_category", label: "Agency Categories" },
-  { id: "state", label: "States" },
-  { id: "lga", label: "LGAs" },
-  { id: "qualification", label: "Qualifications" },
-  { id: "job_type", label: "Job Types" },
-  { id: "blog_category", label: "Blog Categories" },
-  { id: "blog_tag", label: "Blog Tags" },
+const TAXONOMY_TABS: Array<{ id: AdminTaxonomyType; label: string; singular: string }> = [
+  { id: "job_category", label: "Job Categories", singular: "Job Category" },
+  { id: "agency_category", label: "Agency Categories", singular: "Agency Category" },
+  { id: "state", label: "States", singular: "State" },
+  { id: "lga", label: "LGAs", singular: "LGA" },
+  { id: "qualification", label: "Qualifications", singular: "Qualification" },
+  { id: "job_type", label: "Job Types", singular: "Job Type" },
+  { id: "blog_category", label: "Blog Categories", singular: "Blog Category" },
+  { id: "blog_tag", label: "Blog Tags", singular: "Blog Tag" },
 ];
 
 function AdminTaxonomiesPage() {
@@ -182,7 +182,7 @@ function AdminTaxonomiesPage() {
             onClick={openCreate}
             className="px-4 py-2 rounded-[6px] bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 inline-flex items-center gap-1.5 cursor-pointer self-start"
           >
-            <Plus className="h-4 w-4" /> Add {TAXONOMY_TABS.find((t) => t.id === activeType)?.label.replace(/s$/, "")}
+            <Plus className="h-4 w-4" /> Add {TAXONOMY_TABS.find((t) => t.id === activeType)?.singular}
           </button>
         )}
       </div>
@@ -300,7 +300,7 @@ function AdminTaxonomiesPage() {
       {modalOpen && (
         <AccessibleModal
           isOpen={modalOpen}
-          title={editing ? `Edit ${editing.name}` : `New ${TAXONOMY_TABS.find((t) => t.id === activeType)?.label.replace(/s$/, "")}`}
+          title={editing ? `Edit ${editing.name}` : `New ${TAXONOMY_TABS.find((t) => t.id === activeType)?.singular}`}
           onClose={() => setModalOpen(false)}
           maxWidth="max-w-lg"
         >

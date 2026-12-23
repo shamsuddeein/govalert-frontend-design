@@ -577,6 +577,9 @@ function AdminOperationsPage() {
                   </td>
                 </tr>
               ))}
+              {loading && schedules.length === 0 && (
+                <tr><td colSpan={7} className="px-4 py-6 text-center text-muted-foreground">Loading scheduled tasks…</td></tr>
+              )}
               {schedules.length === 0 && !loading && (
                 <tr>
                   <td colSpan={7} className="px-4 py-6 text-center text-muted-foreground">
@@ -712,6 +715,9 @@ function AdminOperationsPage() {
                   </td>
                 </tr>
               ))}
+              {loading && jobs.length === 0 && (
+                <tr><td colSpan={7} className="px-4 py-6 text-center text-muted-foreground">Loading job queue…</td></tr>
+              )}
               {jobs.length === 0 && !loading && (
                 <tr>
                   <td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">
@@ -861,7 +867,7 @@ function AdminOperationsPage() {
                 <Globe className="w-4 h-4 text-[#0e311d] dark:text-[#d3ab56]" />
                 Agency Portal Health Status
               </h2>
-              <span className="text-xs text-muted-foreground">{portalsList.length} portal(s)</span>
+              <span className="text-xs text-muted-foreground">{portalsList.length} portals</span>
             </div>
             <AdminTableScrollContainer>
               <table className="w-full text-sm text-left">
@@ -898,7 +904,7 @@ function AdminOperationsPage() {
                                   : "bg-zinc-500/10 text-zinc-600 dark:text-zinc-300 border-zinc-500/20",
                           )}
                         >
-                          {portal.status}
+                          <span className="capitalize">{portal.status}</span>
                         </span>
                       </td>
                       <td className="px-4 py-3 text-xs font-mono">

@@ -42,6 +42,7 @@ function AdminRedirectsPage() {
   const [legacyCount, setLegacyCount] = useState(0);
   const [canWrite, setCanWrite] = useState(false);
   const [canDelete, setCanDelete] = useState(false);
+  const [loaded, setLoaded] = useState(false);
 
   // Filters
   const [search, setSearch] = useState("");
@@ -79,6 +80,7 @@ function AdminRedirectsPage() {
       setLegacyCount(res.legacy_count || 0);
       setCanWrite(Boolean(res.can_write));
       setCanDelete(Boolean(res.can_delete));
+      setLoaded(true);
     } catch (err: unknown) {
       const msg =
         err && typeof err === "object" && "message" in err
@@ -229,17 +231,17 @@ function AdminRedirectsPage() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div className="rounded-[10px] border border-border bg-card px-4 py-3">
           <div className="text-xs text-muted-foreground">Total Rules</div>
-          <div className="text-xl font-bold text-foreground mt-0.5">{totalCount}</div>
+          <div className="text-xl font-bold text-foreground mt-0.5">{loaded ? totalCount : "—"}</div>
         </div>
         <div className="rounded-[10px] border border-border bg-card px-4 py-3">
           <div className="text-xs text-muted-foreground">Active Redirects</div>
           <div className="text-xl font-bold text-emerald-700 dark:text-emerald-300 mt-0.5">
-            {activeCount}
+            {loaded ? activeCount : "—"}
           </div>
         </div>
         <div className="rounded-[10px] border border-border bg-card px-4 py-3">
           <div className="text-xs text-muted-foreground">Migrated Legacy Rules</div>
-          <div className="text-xl font-bold text-foreground mt-0.5">{legacyCount}</div>
+          <div className="text-xl font-bold text-foreground mt-0.5">{loaded ? legacyCount : "—"}</div>
         </div>
       </div>
 
@@ -252,7 +254,7 @@ function AdminRedirectsPage() {
         </span>
       </div>
 
-      {!canWrite && user?.role_label && (
+      {loaded && !canWrite && user?.role_label && (
         <div className="rounded-[10px] border border-border bg-card px-4 py-2.5 text-xs text-muted-foreground">
           Viewing in read-only mode ({user.role_label}). Administrator or Super Admin permissions are required to modify redirects.
         </div>
@@ -264,7 +266,8 @@ function AdminRedirectsPage() {
           className="rounded-[10px] border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive flex items-start gap-2"
         >
           <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
-          <span>{error}</span>
+          <span className="flex-1">{error}</span>
+          <button type="button" onClick={() => void loadRedirects()} className="shrink-0 rounded-md border border-destructive/40 px-2.5 py-1 text-xs font-semibold">Retry</button>
         </div>
       )}
 
@@ -317,6 +320,10 @@ function AdminRedirectsPage() {
       {loading ? (
         <div className="flex items-center justify-center py-12 text-sm text-muted-foreground gap-2">
           <Loader2 className="h-4 w-4 animate-spin" /> Loading redirect rules…
+        </div>
+      ) : error && !loaded ? (
+        <div className="rounded-[12px] border border-border bg-card p-8 text-center text-sm text-muted-foreground">
+          Redirect rules could not load. Use Retry above.
         </div>
       ) : redirects.length === 0 ? (
         <div className="rounded-[12px] border border-border bg-card p-8 text-center text-sm text-muted-foreground">

@@ -3545,7 +3545,7 @@ const g3SsrfHookBlk = await api("/api/v1/admin/webhooks", {
 const g3HookOk = await api("/api/v1/admin/webhooks", {
   method: "POST",
   headers: { cookie: g3StepUpCookies, "content-type": "application/json" },
-  body: JSON.stringify({ name: "Smoke Hook", target_url: "https://hooks.example.org/ra", events: ["job.published"] }),
+  body: JSON.stringify({ name: "Smoke Hook", target_url: "https://93.184.216.34/ra", events: ["job.published"] }), // public IP literal: sandbox DNS may resolve names to reserved 198.18/15
 });
 const g3HookDelOk = await api(`/api/v1/admin/webhooks/${g3HookOk.json?.webhook?.id}`, {
   method: "DELETE",
