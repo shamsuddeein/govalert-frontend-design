@@ -117,7 +117,7 @@ export function SiteAnalytics(){
       if (isAnalyticsBlockedPath(location.pathname)) return;
       const a=(e.target as HTMLElement)?.closest?.("a") as HTMLAnchorElement|null;
       if(!a) return;
-      if(a.hostname==="t.me") trackEvent("telegram_click",{source_path:location.pathname,job_slug:a.dataset.jobSlug||"",category:a.dataset.jobCategory||"",placement:a.dataset.placement||"site_link"});
+      if(a.hostname==="t.me" && !a.pathname.startsWith("/share")) trackEvent("telegram_click",{source_path:location.pathname,job_slug:a.dataset.jobSlug||"",category:a.dataset.jobCategory||"",placement:a.dataset.placement||"site_link"});
       const ev=a.dataset.analyticsEvent;
       if(ev==="apply_click"){
         const slug=a.dataset.jobSlug||""; const now=Date.now();
