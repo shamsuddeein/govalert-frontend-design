@@ -367,6 +367,15 @@ check("media ?og=1 serves raster image (not SVG)",
   ogCoverRes?.status === 200 && /^image\/(jpeg|png|webp)$/i.test(ogCoverMime),
   `status=${ogCoverRes?.status}, mime=${ogCoverMime}`);
 
+const headCoverRes = await handleApiRequest(
+  new Request("http://127.0.0.1/api/v1/media/job-cover/0032-GA?v=smoke", { method: "HEAD" }),
+);
+check("media HEAD returns headers without body",
+  headCoverRes?.status === 200 &&
+    Number(headCoverRes?.headers.get("content-length") || 0) > 0 &&
+    (await headCoverRes?.text()) === "",
+  `status=${headCoverRes?.status}, length=${headCoverRes?.headers.get("content-length")}`);
+
 // 24. Agency logo upload enforces the 250 KB cap (prevents 1.68 MB uncompressed uploads).
 const bigPngBuf = Buffer.alloc(300 * 1024, 0);
 Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(bigPngBuf, 0);

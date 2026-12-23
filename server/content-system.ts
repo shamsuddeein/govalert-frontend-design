@@ -12,9 +12,10 @@
 //      database. Existing DB content always wins; nothing is
 //      overwritten except empty/wall-of-text job descriptions, which
 //      is exactly what the structured versions were written to fix.
-//   3. Media storage helpers: uploaded images are stored base64 in
-//      media_assets and served by /api/v1/media/<kind>/<key> with
-//      cache headers. No new paid service.
+//   3. Media storage helpers: uploaded images are retained base64 in
+//      media_assets during the R2 transition and served by
+//      /api/v1/media/<kind>/<key>. R2 dual-write/delivery are env-gated
+//      and off by default.
 import type { Client } from "@libsql/client";
 import { readFile } from "node:fs/promises";
 import { resolve, sep } from "node:path";
@@ -132,6 +133,12 @@ export function ensureContentSchema(): Promise<void> {
           )`,
           args: [],
         },
+      ]);
+      await addColumnsIfMissing("media_assets", [
+        { column: "object_key", ddl: "object_key text" },
+        { column: "public_url", ddl: "public_url text" },
+        { column: "migrated_at", ddl: "migrated_at text" },
+        { column: "migration_verified_at", ddl: "migration_verified_at text" },
       ]);
       // Job content fields the admin form owns (single PRAGMA per table).
       await addColumnsIfMissing("alerts", [
@@ -295,7 +302,14 @@ export async function getMedia(
 export async function getMediaMeta(
   kind: string,
   ownerKey: string,
-): Promise<{ mimeType: string; updatedAt: string; sha256: string } | null> {
+): Promise<{
+  mimeType: string;
+  updatedAt: string;
+  sha256: string;
+  byteSize: number;
+  publicUrl: string | null;
+  migrationVerifiedAt: string | null;
+} | null> {
   await ensureContentSchema();
   return mediaStorage.getMeta(kind, ownerKey, { includeQuarantined: false });
 }

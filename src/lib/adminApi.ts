@@ -2618,6 +2618,10 @@ export const adminApi = {
       verificationStatus: "unverified" | "verified" | "rejected";
       uploadedBy: string | null;
       storageProvider: string;
+      objectKey: string | null;
+      publicUrl: string | null;
+      migratedAt: string | null;
+      migrationVerifiedAt: string | null;
       reconciledAt: string | null;
       deletedAt: string | null;
       deletedBy: string | null;
@@ -2657,6 +2661,10 @@ export const adminApi = {
         verificationStatus: "unverified" | "verified" | "rejected";
         uploadedBy: string | null;
         storageProvider: string;
+        objectKey: string | null;
+        publicUrl: string | null;
+        migratedAt: string | null;
+        migrationVerifiedAt: string | null;
         reconciledAt: string | null;
         deletedAt: string | null;
         deletedBy: string | null;
@@ -3740,6 +3748,10 @@ export interface AdminMediaAsset {
   verificationStatus: "unverified" | "verified" | "rejected";
   uploadedBy: string | null;
   storageProvider: string;
+  objectKey: string | null;
+  publicUrl: string | null;
+  migratedAt: string | null;
+  migrationVerifiedAt: string | null;
   reconciledAt: string | null;
   deletedAt: string | null;
   deletedBy: string | null;
