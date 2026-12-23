@@ -3,7 +3,11 @@ import "./lib/error-capture";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { BLOG_SLUG_REDIRECTS, PATH_REDIRECTS } from "./lib/permanent-redirects";
-import { applySecurityHeaders } from "./lib/securityHeaders";
+import {
+  applySecurityHeaders,
+  publicPageCacheControl,
+  publicPageCdnCacheControl,
+} from "./lib/securityHeaders";
 
 function redactPreviewTokenInLog(input: unknown): string {
   const text =
@@ -109,13 +113,19 @@ export function applyPublicPageCache(response: Response, request: Request, url: 
   if (PRIVATE_PREFIXES.some((p)=>url.pathname===p||url.pathname.startsWith(p+"/"))) return response;
   if (url.searchParams.has("preview_token") || url.searchParams.has("preview")) return response;
   if (response.headers.has("set-cookie")) return response;
+  // Authenticated SSR variants must never enter the shared edge cache.
+  if (request.headers.has("authorization")) return response;
   const ct=response.headers.get("content-type")||"";
   if (!ct.includes("text/html")) return response;
   const headers=new Headers(response.headers);
-  // Short edge freshness + SWR: repeat visitors get ready copy, publish
-  // changes appear within a minute, never stale deadline for long.
-  headers.set("Cache-Control","public, max-age=0, s-maxage=60, stale-while-revalidate=300");
-  headers.set("CDN-Cache-Control","public, s-maxage=60, stale-while-revalidate=300");
+  // Tiered edge freshness + SWR (see publicPageCacheControl): detail pages
+  // five fresh minutes, listings two, static pages an hour. The previous
+  // flat 60s TTL expired between normal visits, so most regions served MISS.
+  const cacheControl = publicPageCacheControl(url.pathname, url.searchParams);
+  const cdnCacheControl = publicPageCdnCacheControl(cacheControl);
+  headers.set("Cache-Control", cacheControl);
+  headers.set("CDN-Cache-Control", cdnCacheControl);
+  headers.set("Vercel-CDN-Cache-Control", cdnCacheControl);
   return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
 }
 
