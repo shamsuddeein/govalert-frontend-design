@@ -187,9 +187,30 @@ async function addColumnIdempotent(
   }
 }
 
+/**
+ * Written after a full additive-schema reconciliation completes. Request-path
+ * callers (media ensure, phase4 schema, redirects, settings) run this on the
+ * first request of every cold instance; with the marker present one SELECT
+ * replaces dozens of sequential PRAGMA/CREATE INDEX Turso round trips.
+ * Bump the version whenever the additive columns/indexes below change.
+ */
+export const SCHEMA_RECONCILE_MARKER = "schema-reconcile-v1-2026-12-23";
+
 export async function reconcileAdditiveSchemaColumns(
   dbClient: Pick<Client, "execute">,
+  options?: { force?: boolean },
 ): Promise<SchemaReconciliationResult> {
+  if (!options?.force) {
+    const marker = await dbClient
+      .execute({
+        sql: "SELECT name FROM content_migrations WHERE name = ? LIMIT 1",
+        args: [SCHEMA_RECONCILE_MARKER],
+      })
+      .catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
+    if (marker.rows.length > 0) {
+      return { addedColumns: [], ensuredIndexes: [] };
+    }
+  }
   const addedColumns: string[] = [];
   const ensuredIndexes: string[] = [];
 
@@ -1407,6 +1428,18 @@ export async function reconcileAdditiveSchemaColumns(
     ensuredIndexes.push("idx_link_checks_status");
   }
 
+  await dbClient
+    .execute(
+      "CREATE TABLE IF NOT EXISTS content_migrations (name TEXT PRIMARY KEY, detail TEXT, applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)",
+    )
+    .then(() =>
+      dbClient.execute({
+        sql: "INSERT INTO content_migrations (name, detail, applied_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(name) DO NOTHING",
+        args: [SCHEMA_RECONCILE_MARKER, "additive schema reconciled"],
+      }),
+    )
+    .catch(() => undefined);
+
   return { addedColumns, ensuredIndexes };
 }
 
@@ -1427,6 +1460,8 @@ export async function applySqlMigrations(
     await withSqliteBusyRetry(() => dbClient.executeMultiple(sqlText));
   }
 
-  const reconciliation = await withSqliteBusyRetry(() => reconcileAdditiveSchemaColumns(dbClient));
+  const reconciliation = await withSqliteBusyRetry(() =>
+    reconcileAdditiveSchemaColumns(dbClient, { force: true }),
+  );
   return { filesApplied: files, reconciliation };
 }

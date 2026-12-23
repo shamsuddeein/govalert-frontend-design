@@ -23,9 +23,18 @@ describe("Phase 3 Gate 2 Scheduling, Expiry, Reminders & Bulk Ops", () => {
   it("applies 0015 migration cleanly on legacy DBs and enforces unique reminder receipts", async () => {
     const db = await setupDb();
     try {
-      const second = await reconcileAdditiveSchemaColumns(db);
+      // Default call is the cold-start fast path (marker already written by
+      // applySqlMigrations): no DDL, empty result. Forced reconcile still
+      // reports the ensured indexes, and both indexes exist in the DB.
+      const fast = await reconcileAdditiveSchemaColumns(db);
+      expect(fast).toEqual({ addedColumns: [], ensuredIndexes: [] });
+      const second = await reconcileAdditiveSchemaColumns(db, { force: true });
       expect(second.ensuredIndexes).toContain("idx_reminder_receipts_unique");
       expect(second.ensuredIndexes).toContain("idx_alerts_scheduled_publish");
+      const idx = await db.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('idx_reminder_receipts_unique', 'idx_alerts_scheduled_publish')",
+      );
+      expect(idx.rows.length).toBe(2);
 
       const cols = await db.execute("PRAGMA table_info(alerts)");
       const colNames = (cols.rows as Array<Record<string, unknown>>).map((r) => String(r.name || ""));

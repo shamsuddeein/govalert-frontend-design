@@ -3,7 +3,11 @@ import { createClient } from "@libsql/client";
 import { readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { applySqlMigrations, reconcileAdditiveSchemaColumns } from "./schema-migrations";
+import {
+  SCHEMA_RECONCILE_MARKER,
+  applySqlMigrations,
+  reconcileAdditiveSchemaColumns,
+} from "./schema-migrations";
 import { MediaKeyConflictError, TursoMediaStorageAdapter } from "./media-storage";
 
 async function getColumnNames(client: ReturnType<typeof createClient>, table: string): Promise<Set<string>> {
@@ -187,6 +191,25 @@ describe("database SQL migrations", () => {
 
     const second = await reconcileAdditiveSchemaColumns(client);
     expect(second.addedColumns).toEqual([]);
+
+    // Cold-start fast path: marker written by the full reconcile, later
+    // calls run exactly one marker SELECT and no DDL/PRAGMA round trips.
+    const marker = await client.execute({
+      sql: "SELECT name FROM content_migrations WHERE name = ? LIMIT 1",
+      args: [SCHEMA_RECONCILE_MARKER],
+    });
+    expect(marker.rows.length).toBe(1);
+    const sqls: string[] = [];
+    const counting = {
+      execute: async (arg: any) => {
+        sqls.push(typeof arg === "string" ? arg : String(arg.sql));
+        return client.execute(arg);
+      },
+    };
+    const third = await reconcileAdditiveSchemaColumns(counting as any);
+    expect(third).toEqual({ addedColumns: [], ensuredIndexes: [] });
+    expect(sqls).toHaveLength(1);
+    expect(sqls[0]).toContain("content_migrations");
 
     const row = (await client.execute("SELECT alert_id, email, keyword, status, detail, attempts FROM email_deliveries WHERE alert_id = 99")).rows[0];
     expect(row.email).toBe("runtime@example.com");
