@@ -200,6 +200,7 @@ import {
   MEDIA_KINDS,
   type MediaKind,
 } from "./content-system";
+import { mediaDeliveryMode } from "./r2-media";
 import { getCachedOrLoad, invalidateReadCache } from "./read-cache";
 import {
   MediaKeyConflictError,
@@ -2919,9 +2920,10 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
     }
   }
 
-  // Uploaded/migrated images stored in the database — fast path without
-  // waiting on unrelated startup data patches.
-  if (pathname.startsWith("/api/v1/media/") && method === "GET") {
+  // Uploaded/migrated images — compatibility endpoint. Database bytes are
+  // retained during R2 transition; R2 redirect only when delivery mode is
+  // explicitly enabled and the asset migration was verified.
+  if (pathname.startsWith("/api/v1/media/") && (method === "GET" || method === "HEAD")) {
     const parts = pathname.replace("/api/v1/media/", "").split("/");
     let kind = "";
     let key = "";
@@ -2938,6 +2940,21 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       ? "public, max-age=31536000, immutable"
       : "public, max-age=86400";
     const ifNoneMatch = request.headers.get("if-none-match");
+    if (mediaDeliveryMode() === "r2" && url.searchParams.get("og") !== "1") {
+      const meta = await getMediaMeta(kind, key);
+      if (!meta) return jsonResponse({ error: "Media not found." }, 404);
+      // SVG keeps database handling for raster-unwrap/OG behaviour.
+      if (meta.mimeType !== "image/svg+xml" && meta.publicUrl && meta.migrationVerifiedAt) {
+        return new Response(null, {
+          status: 302,
+          headers: {
+            Location: meta.publicUrl,
+            "Cache-Control": cacheControl,
+            "X-Content-Type-Options": "nosniff",
+          },
+        });
+      }
+    }
     if (ifNoneMatch) {
       const meta = await getMediaMeta(kind, key);
       if (!meta) return jsonResponse({ error: "Media not found." }, 404);
@@ -2987,10 +3004,11 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       });
     }
     const bytes = Buffer.from(serveBase64, "base64");
-    return new Response(bytes, {
+    return new Response(method === "HEAD" ? null : bytes, {
       status: 200,
       headers: {
         "Content-Type": serveMime,
+        "Content-Length": String(bytes.length),
         ETag: etag,
         // Versioned URLs (?v=) make long caching safe; unversioned
         // requests revalidate within a day.

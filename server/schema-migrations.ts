@@ -259,6 +259,13 @@ export async function reconcileAdditiveSchemaColumns(
         name: "storage_provider",
         ddl: "ALTER TABLE media_assets ADD COLUMN storage_provider TEXT NOT NULL DEFAULT 'turso'",
       },
+      { name: "object_key", ddl: "ALTER TABLE media_assets ADD COLUMN object_key TEXT" },
+      { name: "public_url", ddl: "ALTER TABLE media_assets ADD COLUMN public_url TEXT" },
+      { name: "migrated_at", ddl: "ALTER TABLE media_assets ADD COLUMN migrated_at TEXT" },
+      {
+        name: "migration_verified_at",
+        ddl: "ALTER TABLE media_assets ADD COLUMN migration_verified_at TEXT",
+      },
       { name: "reconciled_at", ddl: "ALTER TABLE media_assets ADD COLUMN reconciled_at TEXT" },
       { name: "deleted_at", ddl: "ALTER TABLE media_assets ADD COLUMN deleted_at TEXT" },
       { name: "deleted_by", ddl: "ALTER TABLE media_assets ADD COLUMN deleted_by TEXT" },

@@ -2,6 +2,13 @@ import crypto from "node:crypto";
 import zlib from "node:zlib";
 import type { Client, InStatement, Transaction } from "@libsql/client";
 import { reconcileAdditiveSchemaColumns } from "./schema-migrations";
+import {
+  mediaStorageMode,
+  r2ClientFromEnv,
+  type MediaStorageMode,
+  type R2MediaClient,
+  type R2StoredObject,
+} from "./r2-media";
 
 export const MEDIA_KINDS = ["logo", "job-cover", "blog-cover"] as const;
 export type MediaKind = (typeof MEDIA_KINDS)[number];
@@ -101,6 +108,10 @@ export interface MediaStoredAsset {
   verificationStatus: MediaVerificationStatus;
   uploadedBy: string | null;
   storageProvider: string;
+  objectKey: string | null;
+  publicUrl: string | null;
+  migratedAt: string | null;
+  migrationVerifiedAt: string | null;
   reconciledAt: string | null;
   deletedAt: string | null;
   deletedBy: string | null;
@@ -939,6 +950,10 @@ function mapAssetRow(row: Record<string, unknown>): MediaStoredAsset {
     verificationStatus,
     uploadedBy: row.uploaded_by ? String(row.uploaded_by) : null,
     storageProvider: String(row.storage_provider || "turso"),
+    objectKey: row.object_key ? String(row.object_key) : null,
+    publicUrl: row.public_url ? String(row.public_url) : null,
+    migratedAt: row.migrated_at ? String(row.migrated_at) : null,
+    migrationVerifiedAt: row.migration_verified_at ? String(row.migration_verified_at) : null,
     reconciledAt: row.reconciled_at ? String(row.reconciled_at) : null,
     deletedAt: row.deleted_at ? String(row.deleted_at) : null,
     deletedBy: row.deleted_by ? String(row.deleted_by) : null,
@@ -1024,10 +1039,91 @@ export function buildEntityUsageSyncStatements(params: {
 export class TursoMediaStorageAdapter implements MediaStorageAdapter {
   public readonly providerName = "turso";
   private readonly dbClient: DbLike;
+  private readonly r2Client: R2MediaClient | null;
+  private readonly storageMode: MediaStorageMode;
   private schemaReadyPromise: Promise<void> | null = null;
 
-  constructor(dbClient: DbLike) {
+  constructor(
+    dbClient: DbLike,
+    options?: { r2Client?: R2MediaClient | null; storageMode?: MediaStorageMode },
+  ) {
     this.dbClient = dbClient;
+    this.storageMode = options?.storageMode || mediaStorageMode();
+    this.r2Client =
+      options?.r2Client !== undefined
+        ? options.r2Client
+        : this.storageMode === "turso"
+          ? null
+          : r2ClientFromEnv();
+  }
+
+  public get mode(): MediaStorageMode {
+    return this.storageMode;
+  }
+
+  private async uploadToR2(input: {
+    kind: MediaKind;
+    ownerKey: string;
+    mimeType: string;
+    bytes: Buffer;
+    sha256: string;
+  }): Promise<R2StoredObject> {
+    if (!this.r2Client) {
+      throw new Error(
+        "MEDIA_STORAGE_MODE requires R2, but R2_ACCOUNT_ID/R2_ACCESS_KEY_ID/R2_SECRET_ACCESS_KEY are not configured.",
+      );
+    }
+    return this.r2Client.putObject(input);
+  }
+
+  private async markR2Migrated(
+    asset: Pick<MediaStoredAsset, "id">,
+    object: R2StoredObject,
+    q: Queryable = this.dbClient,
+  ): Promise<void> {
+    const now = nowIso();
+    await q.execute({
+      sql: `UPDATE media_assets
+            SET object_key = ?, public_url = ?, migrated_at = COALESCE(migrated_at, ?),
+                migration_verified_at = ?,
+                storage_provider = CASE WHEN ? = 'r2' THEN 'r2' ELSE storage_provider END
+            WHERE id = ?`,
+      args: [object.objectKey, object.publicUrl, now, now, this.storageMode, asset.id],
+    });
+  }
+
+  /**
+   * Backfill one existing asset to R2 and verify it. Database bytes are
+   * retained; delivery remains controlled separately by MEDIA_DELIVERY_MODE.
+   */
+  public async migrateExistingToR2(
+    kind: string,
+    ownerKey: string,
+  ): Promise<MediaStoredAsset> {
+    await this.ensureSchema();
+    const asset = await this.get(kind, ownerKey, { includeQuarantined: false });
+    if (!asset) throw new Error(`Media asset ${kind}/${ownerKey} not found.`);
+    const bytes = Buffer.from(asset.dataBase64, "base64");
+    const sha256 = crypto.createHash("sha256").update(bytes).digest("hex");
+    if (asset.sha256 && asset.sha256.toLowerCase() !== sha256) {
+      throw new Error(`Media asset ${kind}/${ownerKey} SHA-256 metadata mismatch; refusing migration.`);
+    }
+    if (asset.byteSize && asset.byteSize !== bytes.length) {
+      throw new Error(`Media asset ${kind}/${ownerKey} byte-size metadata mismatch; refusing migration.`);
+    }
+    const object = await this.uploadToR2({
+      kind: asset.kind,
+      ownerKey: asset.ownerKey,
+      mimeType: asset.mimeType,
+      bytes,
+      sha256,
+    });
+    await this.markR2Migrated(asset, object);
+    const updated = await this.get(kind, ownerKey, { includeQuarantined: false });
+    if (!updated?.objectKey || !updated.publicUrl || !updated.migrationVerifiedAt) {
+      throw new Error(`Media asset ${kind}/${ownerKey} migration metadata was not recorded.`);
+    }
+    return updated;
   }
 
   public async ensureSchema(): Promise<void> {
@@ -1048,6 +1144,10 @@ export class TursoMediaStorageAdapter implements MediaStorageAdapter {
           verification_status TEXT NOT NULL DEFAULT 'unverified',
           uploaded_by TEXT,
           storage_provider TEXT NOT NULL DEFAULT 'turso',
+          object_key TEXT,
+          public_url TEXT,
+          migrated_at TEXT,
+          migration_verified_at TEXT,
           reconciled_at TEXT,
           deleted_at TEXT,
           deleted_by TEXT,
@@ -1657,6 +1757,17 @@ export class TursoMediaStorageAdapter implements MediaStorageAdapter {
     }
 
     const now = nowIso();
+    const externalWriteAllowed = q === this.dbClient;
+    let r2Object: R2StoredObject | null = null;
+    if (this.storageMode === "r2" && externalWriteAllowed) {
+      r2Object = await this.uploadToR2({
+        kind: input.kind,
+        ownerKey: input.ownerKey,
+        mimeType,
+        bytes: Buffer.from(normalizedBase64, "base64"),
+        sha256,
+      });
+    }
     const shouldMarkReconciled =
       input.markReconciled !== undefined ? input.markReconciled : await this.isReconciled(q);
     const reconciledAt = shouldMarkReconciled ? now : null;
@@ -1667,9 +1778,10 @@ export class TursoMediaStorageAdapter implements MediaStorageAdapter {
                 kind, owner_key, mime_type, data_base64, byte_size,
                 sha256, width, height, alt_text, source_url,
                 verification_status, uploaded_by, storage_provider,
+                object_key, public_url, migrated_at, migration_verified_at,
                 reconciled_at, deleted_at, deleted_by, delete_reason,
                 created_at, updated_at
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'turso', ?, NULL, NULL, NULL, ?, ?)`,
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?)`,
         args: [
           input.kind,
           input.ownerKey,
@@ -1683,6 +1795,11 @@ export class TursoMediaStorageAdapter implements MediaStorageAdapter {
           input.sourceUrl ?? null,
           input.verificationStatus ?? "unverified",
           input.uploadedBy ?? null,
+          r2Object ? "r2" : "turso",
+          r2Object?.objectKey ?? null,
+          r2Object?.publicUrl ?? null,
+          r2Object ? now : null,
+          r2Object ? now : null,
           reconciledAt,
           now,
           now,
@@ -1702,9 +1819,32 @@ export class TursoMediaStorageAdapter implements MediaStorageAdapter {
       throw err;
     }
 
-    const stored = await this.get(input.kind, input.ownerKey, { includeQuarantined: true }, q);
+    let stored = await this.get(input.kind, input.ownerKey, { includeQuarantined: true }, q);
     if (!stored) {
       throw new Error(`Failed to read back stored media asset ${input.kind}/${input.ownerKey}`);
+    }
+    if (this.storageMode === "dual" && externalWriteAllowed && !stored.deletedAt) {
+      try {
+        const object = await this.uploadToR2({
+          kind: input.kind,
+          ownerKey: input.ownerKey,
+          mimeType,
+          bytes: Buffer.from(normalizedBase64, "base64"),
+          sha256,
+        });
+        await this.markR2Migrated(stored, object);
+        stored = (await this.get(input.kind, input.ownerKey, { includeQuarantined: true })) || stored;
+      } catch (err) {
+        // Dual mode is transitional: Turso bytes are already safely stored and
+        // remain the delivery source. Leave migration fields empty so the
+        // backfill can retry; never fail an otherwise stored upload or leak
+        // credential-bearing error detail.
+        console.error(
+          `R2 dual-write failed for ${input.kind}/${input.ownerKey}: ${
+            err instanceof Error ? err.message : "unknown error"
+          }`,
+        );
+      }
     }
     return stored;
   }
@@ -1714,11 +1854,18 @@ export class TursoMediaStorageAdapter implements MediaStorageAdapter {
     ownerKey: string,
     options?: { includeQuarantined?: boolean },
     q: Queryable = this.dbClient,
-  ): Promise<{ mimeType: string; updatedAt: string; sha256: string } | null> {
+  ): Promise<{
+    mimeType: string;
+    updatedAt: string;
+    sha256: string;
+    byteSize: number;
+    publicUrl: string | null;
+    migrationVerifiedAt: string | null;
+  } | null> {
     if (q === this.dbClient) await this.ensureSchema();
     const sql = options?.includeQuarantined
-      ? "SELECT mime_type, updated_at, sha256 FROM media_assets WHERE kind = ? AND owner_key = ? LIMIT 1"
-      : "SELECT mime_type, updated_at, sha256 FROM media_assets WHERE kind = ? AND owner_key = ? AND deleted_at IS NULL LIMIT 1";
+      ? "SELECT mime_type, updated_at, sha256, byte_size, public_url, migration_verified_at FROM media_assets WHERE kind = ? AND owner_key = ? LIMIT 1"
+      : "SELECT mime_type, updated_at, sha256, byte_size, public_url, migration_verified_at FROM media_assets WHERE kind = ? AND owner_key = ? AND deleted_at IS NULL LIMIT 1";
     const res = await q.execute({ sql, args: [kind, ownerKey] });
     const row = res.rows[0] as Record<string, unknown> | undefined;
     if (!row) return null;
@@ -1726,6 +1873,9 @@ export class TursoMediaStorageAdapter implements MediaStorageAdapter {
       mimeType: String(row.mime_type || ""),
       updatedAt: String(row.updated_at || ""),
       sha256: String(row.sha256 || ""),
+      byteSize: Number(row.byte_size || 0),
+      publicUrl: row.public_url ? String(row.public_url) : null,
+      migrationVerifiedAt: row.migration_verified_at ? String(row.migration_verified_at) : null,
     };
   }
 
@@ -1829,7 +1979,8 @@ export class TursoMediaStorageAdapter implements MediaStorageAdapter {
       this.dbClient.execute({
         sql: `SELECT m.id, m.kind, m.owner_key, m.mime_type, m.byte_size, m.sha256,
                      m.width, m.height, m.alt_text, m.source_url, m.verification_status,
-                     m.uploaded_by, m.storage_provider, m.reconciled_at,
+                     m.uploaded_by, m.storage_provider, m.object_key, m.public_url,
+                     m.migrated_at, m.migration_verified_at, m.reconciled_at,
                      m.deleted_at, m.deleted_by, m.delete_reason, m.created_at, m.updated_at,
                      (SELECT COUNT(*) FROM media_usages u WHERE u.media_kind = m.kind AND u.media_key = m.owner_key) AS usage_count
               FROM media_assets m
