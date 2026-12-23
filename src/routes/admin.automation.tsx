@@ -283,11 +283,12 @@ function AdminAutomationPage() {
         })}
       </div>
 
-      {loading ? (
-        <div className="py-12 flex justify-center text-muted-foreground">
-          <Loader2 className="h-6 w-6 animate-spin text-primary" />
+      {loading && (
+        <div role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin text-primary" /> Loading saved keys, webhooks and OpenAPI spec…
         </div>
-      ) : tab === "keys" ? (
+      )}
+      {tab === "keys" ? (
         <div className="space-y-6">
           {createdKeyOnce && (
             <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 space-y-2 text-xs">
