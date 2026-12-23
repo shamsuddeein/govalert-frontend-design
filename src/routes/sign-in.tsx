@@ -63,6 +63,16 @@ function SignInPage() {
     navigate({ to: pathname as any, search: search as any });
   };
 
+  useEffect(() => {
+    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    const idToken = hash.get("id_token");
+    if (idToken) {
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      void handleGoogleCredential(idToken);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const handleGoogleCredential = async (idToken: string) => {
     setGoogleLoading(true);
     setAuthError(null);
