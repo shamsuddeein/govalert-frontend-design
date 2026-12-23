@@ -193,7 +193,7 @@ function RegisterPage() {
         noindex
       />
       <Nav />
-      <main id="main-content" tabIndex={-1} className="flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-6 sm:py-8 md:py-10 outline-none">
+      <main id="main-content" tabIndex={-1} className="flex-1 flex flex-col items-center justify-start px-4 sm:px-6 py-6 sm:py-8 md:py-10 outline-none">
         <div className="w-full max-w-md rounded-[18px] bg-card border border-border p-5 sm:p-6 relative shadow-sm">
           <div className="mb-3">
             <BackButton to="/" label="Back to Home" />

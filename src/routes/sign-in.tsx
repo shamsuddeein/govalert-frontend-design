@@ -98,7 +98,7 @@ function SignInPage() {
         noindex
       />
       <Nav />
-      <main id="main-content" tabIndex={-1} className="flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-8 sm:py-12 md:py-16 outline-none">
+      <main id="main-content" tabIndex={-1} className="flex-1 flex flex-col items-center justify-start px-4 sm:px-6 py-8 sm:py-12 md:py-16 outline-none">
         <div className="w-full max-w-md rounded-[18px] bg-card border border-border p-5 sm:p-8 relative flex flex-col items-center shadow-sm">
           <div className="self-start mb-4">
             <BackButton to="/" label="Back to Home" />

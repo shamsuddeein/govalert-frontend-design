@@ -126,7 +126,7 @@ function ForgotPasswordPage() {
         noindex
       />
       <Nav />
-      <main id="main-content" tabIndex={-1} className="flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-12 outline-none">
+      <main id="main-content" tabIndex={-1} className="flex-1 flex flex-col items-center justify-start px-4 sm:px-6 py-12 outline-none">
         <div className="w-full max-w-md rounded-[16px] bg-muted/70 dark:bg-card border border-border/70 p-6 sm:p-8">
           <div className="mb-5">
             <BackButton to="/sign-in" label="Back to Sign In" />
