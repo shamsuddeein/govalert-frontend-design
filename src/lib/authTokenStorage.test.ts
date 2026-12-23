@@ -108,6 +108,54 @@ describe("public auth token storage", () => {
     expect(session.getItem("recruitmentalert_access_token")).toBe("access-3");
   });
 
+  it("concurrent session restores coalesce into one refresh", async () => {
+    local.setItem("ra_has_session", "1");
+    const fetchMock = vi.fn(async (..._args: any[]) => {
+      await new Promise((r) => setTimeout(r, 10));
+      return jsonResponse({ access: "access-restored" });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const mod = await import("./api");
+    const results = await Promise.all([mod.restoreSession(), mod.restoreSession(), mod.restoreSession()]);
+    expect(results).toEqual(["access-restored", "access-restored", "access-restored"]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("keyword subscribe refreshes and retries instead of calling a signed-in user a guest", async () => {
+    const calls: Array<{ url: string; auth?: string }> = [];
+    let subscribeAttempts = 0;
+    const fetchMock = vi.fn(async (url: any, init: any) => {
+      calls.push({ url: String(url), auth: init?.headers?.Authorization });
+      if (String(url).includes("/token/refresh/")) return jsonResponse({ access: "access-new" });
+      subscribeAttempts += 1;
+      if (subscribeAttempts === 1) {
+        return jsonResponse({ detail: "Create a free account or sign in to save keyword alerts." }, false, 401);
+      }
+      return jsonResponse({ detail: "saved", email: "user@example.com", query_text: "customs" });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const mod = await import("./api");
+    mod.setAuthTokens({ access: "access-old" });
+    const res = await mod.api.subscribeKeyword("user@example.com", "customs");
+    expect(res.detail).toBe("saved");
+    expect(subscribeAttempts).toBe(2);
+    expect(calls[calls.length - 1].auth).toBe("Bearer access-new");
+  });
+
+  it("keyword subscribe reports an expired session clearly when refresh fails", async () => {
+    const fetchMock = vi.fn(async (url: any) => {
+      if (String(url).includes("/token/refresh/")) return jsonResponse({ detail: "expired" }, false, 401);
+      return jsonResponse({ detail: "Create a free account or sign in to save keyword alerts." }, false, 401);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const mod = await import("./api");
+    mod.setAuthTokens({ access: "access-old" });
+    await expect(mod.api.subscribeKeyword("user@example.com", "customs")).rejects.toThrow(
+      "Your session has expired. Please sign in again, then add the alert.",
+    );
+    expect(mod.getAuthToken()).toBeNull();
+  });
+
   it("unsubscribe only acts on explicit POST confirmation", async () => {
     const fetchMock = vi.fn(async (..._args: any[]) => jsonResponse({ ok: true }));
     vi.stubGlobal("fetch", fetchMock);

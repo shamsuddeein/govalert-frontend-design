@@ -257,6 +257,30 @@ export const clearAuthTokens = () => {
 
 export const isAuthenticated = (): boolean => Boolean(getAuthToken());
 
+export const hasSessionHint = (): boolean => {
+  try {
+    return browserStorage("localStorage")?.getItem(SESSION_HINT_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+
+// Shared in-flight refresh promise so concurrent 401 requests coalesce
+// into a single refresh call and all retry cleanly. Refresh tokens rotate
+// and reuse revokes the session family, so parallel refresh calls are not
+// just wasteful, they can sign the user out. Every refresh path must go
+// through this coalescer, including restoreSession.
+let refreshPromise: Promise<string | null> | null = null;
+
+function refreshAccessTokenCoalesced(): Promise<string | null> {
+  if (!refreshPromise) {
+    refreshPromise = api.refreshToken().finally(() => {
+      refreshPromise = null;
+    });
+  }
+  return refreshPromise;
+}
+
 /**
  * Restore a session in a fresh tab: if no access token is held but a prior
  * login left the session hint, try one cookie refresh. Returns the access
@@ -265,19 +289,9 @@ export const isAuthenticated = (): boolean => Boolean(getAuthToken());
 export async function restoreSession(): Promise<string | null> {
   const existing = getAuthToken();
   if (existing) return existing;
-  let hinted = false;
-  try {
-    hinted = browserStorage("localStorage")?.getItem(SESSION_HINT_KEY) === "1";
-  } catch {
-    hinted = false;
-  }
-  if (!hinted) return null;
-  return api.refreshToken();
+  if (!hasSessionHint()) return null;
+  return refreshAccessTokenCoalesced();
 }
-
-// Shared in-flight refresh promise so concurrent 401 requests coalesce
-// into a single refresh call and all retry cleanly.
-let refreshPromise: Promise<string | null> | null = null;
 
 async function fetchWithAuthRefresh(url: string, options: RequestInit = {}): Promise<Response> {
   const exec = () =>
@@ -290,17 +304,33 @@ async function fetchWithAuthRefresh(url: string, options: RequestInit = {}): Pro
       },
     });
 
-  const first = await exec();
-  if (first.status !== 401) return first;
-
-  if (!refreshPromise) {
-    refreshPromise = api.refreshToken().finally(() => {
-      refreshPromise = null;
-    });
+  // A 401 can race a refresh started by another request: the token may
+  // already have changed by the time we handle it, in which case retrying
+  // with the current token is enough and a second refresh would rotate
+  // (and risk revoking) the session again. Only refresh when the token we
+  // sent is still the current one.
+  let sentToken = getAuthToken();
+  let response = await exec();
+  for (let attempt = 0; attempt < 3 && response.status === 401; attempt++) {
+    if (getAuthToken() && getAuthToken() !== sentToken) {
+      sentToken = getAuthToken();
+      response = await exec();
+      continue;
+    }
+    const newToken = await refreshAccessTokenCoalesced();
+    if (!newToken) {
+      if (getAuthToken() && getAuthToken() !== sentToken) {
+        sentToken = getAuthToken();
+        response = await exec();
+        continue;
+      }
+      clearAuthTokens();
+      return response;
+    }
+    sentToken = newToken;
+    response = await exec();
   }
-  const newToken = await refreshPromise;
-  if (!newToken) return first;
-  return exec();
+  return response;
 }
 
 // ─── Request helper ────────────────────────────────────────────────────────────
@@ -336,12 +366,11 @@ async function request<T>(
 
     // 401 Unauthorized handling: coalesce concurrent refreshes and retry once
     if (res.status === 401 && !isRetry && !endpoint.includes("/token/") && !endpoint.includes("/logout/")) {
-      if (!refreshPromise) {
-        refreshPromise = api.refreshToken().finally(() => {
-          refreshPromise = null;
-        });
+      // Another request may have refreshed while this one was in flight.
+      if (getAuthToken() && getAuthToken() !== token) {
+        return request<T>(endpoint, options, baseUrl, true);
       }
-      const newToken = await refreshPromise;
+      const newToken = await refreshAccessTokenCoalesced();
       if (newToken) {
         return request<T>(endpoint, options, baseUrl, true);
       }
@@ -957,12 +986,20 @@ export const api = {
   },
 
   subscribeKeyword: async (email: string, queryText: string): Promise<{ detail: string; email: string; query_text: string }> => {
+    // Wait for any session restore/refresh to settle before deciding the
+    // user is a guest. A signed-in user whose access token was still being
+    // restored was told to create an account on the first attempt.
+    const hadSession = isAuthenticated() || hasSessionHint();
+    if (!isAuthenticated()) await restoreSession();
     const response = await fetchWithAuthRefresh(`${API_BASE}/keyword-subscriptions/`, {
       method: "POST",
       body: JSON.stringify({ email, query_text: queryText }),
     });
     const data = await response.json().catch(() => null);
     if (!response.ok) {
+      if (response.status === 401 && hadSession) {
+        throw new Error("Your session has expired. Please sign in again, then add the alert.");
+      }
       throw new Error(data?.detail || data?.email?.[0] || data?.query_text?.[0] || "Failed to subscribe.");
     }
     return data;

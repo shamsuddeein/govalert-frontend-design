@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { api, isAuthenticated, type ApiJob } from "../../lib/api";
+import { api, hasSessionHint, isAuthenticated, restoreSession, type ApiJob } from "../../lib/api";
 import { safeFormatDate, closingLabel, isJobClosed, daysLeftLabel , urgencyClass } from "../../lib/formatDate";
 import { jobSlug } from "../../lib/jobSlug";
 import { AgencyLogo } from "../AgencyLogo";
@@ -89,7 +89,11 @@ export function KeywordSubscriptionForm({
   const initialKeyword = queryText.trim().replace(/\s+/g, " ").slice(0, 100) || "all openings";
   const [keyword, setKeyword] = useState(initialKeyword);
   const [signedInEmail, setSignedInEmail] = useState<string | null>(null);
-  const [checkingAccount, setCheckingAccount] = useState(false);
+  // Start in checking state when a session may exist, so a signed-in user
+  // never sees the guest sign-up prompt while auth is still restoring.
+  const [checkingAccount, setCheckingAccount] = useState(
+    () => typeof window !== "undefined" && (isAuthenticated() || hasSessionHint()),
+  );
   const [submitting, setSubmitting] = useState(false);
   const [confirmedMessage, setConfirmedMessage] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -111,22 +115,23 @@ export function KeywordSubscriptionForm({
 
   useEffect(() => {
     let cancelled = false;
-    if (!isAuthenticated()) {
-      setCheckingAccount(false);
-      return;
-    }
-    setCheckingAccount(true);
-    api
-      .getMe()
-      .then((profile) => {
+    (async () => {
+      if (!isAuthenticated()) await restoreSession();
+      if (cancelled) return;
+      if (!isAuthenticated()) {
+        setCheckingAccount(false);
+        return;
+      }
+      setCheckingAccount(true);
+      try {
+        const profile = await api.getMe();
         if (!cancelled && profile?.email) setSignedInEmail(profile.email);
-      })
-      .catch(() => {
+      } catch {
         if (!cancelled) setSignedInEmail(null);
-      })
-      .finally(() => {
+      } finally {
         if (!cancelled) setCheckingAccount(false);
-      });
+      }
+    })();
     return () => {
       cancelled = true;
     };

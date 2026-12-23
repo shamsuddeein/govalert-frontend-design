@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Nav, Footer } from "../components/layout";
 import { Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
@@ -34,28 +34,6 @@ function SignInPage() {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
-  const googleWrapRef = useRef<HTMLDivElement>(null);
-  const [googleReady, setGoogleReady] = useState(false);
-  useEffect(() => {
-    const wrap = googleWrapRef.current;
-    if (!wrap) return;
-    const check = () => {
-      if (wrap.querySelector("[data-google-fallback]")) { setGoogleReady(true); return; }
-      const iframe = wrap.querySelector("iframe");
-      if (!iframe) {
-        setGoogleReady(false);
-        return;
-      }
-      const rect = iframe.getBoundingClientRect();
-      setGoogleReady(rect.width > 10 && rect.height > 10);
-    };
-    check();
-    const timer = setInterval(check, 400);
-    const stopTimer = setTimeout(() => clearInterval(timer), 15000);
-    const observer = new MutationObserver(check);
-    observer.observe(wrap, { childList: true, subtree: true });
-    return () => { observer.disconnect(); clearInterval(timer); clearTimeout(stopTimer); };
-  }, []);
 
   const goToNextPath = () => {
     const [pathname, query = ""] = nextPath.split("?");
@@ -210,15 +188,13 @@ function SignInPage() {
             </button>
           </form>
 
-          {googleReady ? (
-            <div className="my-5 flex w-full items-center gap-3" aria-hidden="true">
-              <span className="h-px flex-1 bg-border" />
-              <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">or</span>
-              <span className="h-px flex-1 bg-border" />
-            </div>
-          ) : null}
+          <div className="my-5 flex w-full items-center gap-3" aria-hidden="true">
+            <span className="h-px flex-1 bg-border" />
+            <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">or</span>
+            <span className="h-px flex-1 bg-border" />
+          </div>
 
-          <div ref={googleWrapRef} className="w-full flex justify-center" style={googleReady ? undefined : { height: 44, overflow: "hidden", opacity: 0 }}>
+          <div className="w-full">
             <GoogleAuthButton onCredential={handleGoogleCredential} text="signin_with" disabled={googleLoading || loading} />
           </div>
 
