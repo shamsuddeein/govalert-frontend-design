@@ -94,6 +94,12 @@ export function KeywordSubscriptionForm({
   const [confirmedMessage, setConfirmedMessage] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  useEffect(() => {
+    setKeyword(initialKeyword);
+    setConfirmedMessage(null);
+    setErrorMsg(null);
+  }, [initialKeyword]);
+
   const alertKeyword = keyword.trim().replace(/\s+/g, " ") || "all openings";
   const isSpecificQuery = alertKeyword.toLowerCase() !== "all openings";
   const resolvedHeadline =

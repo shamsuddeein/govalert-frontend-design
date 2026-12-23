@@ -37,4 +37,20 @@ describe("API trust-data mappers", () => {
     expect(verification).not.toHaveProperty("last_monitored");
     expect(verification?.is_verified).toBeNull();
   });
+
+  it("preserves application_tracks and registration_paused on sanitized jobs", () => {
+    const job = validateAndSanitizeJob({
+      ref: "0102",
+      title: "Graduate Trainee",
+      status: "verified",
+      registration_paused: true,
+      application_tracks: [
+        { label: "Teaching Portal", url: "https://portal.example.gov.ng/teach", method: "online" },
+      ],
+    });
+    expect(job?.registration_paused).toBe(true);
+    expect(job?.application_tracks).toEqual([
+      { label: "Teaching Portal", url: "https://portal.example.gov.ng/teach", method: "online" },
+    ]);
+  });
 });

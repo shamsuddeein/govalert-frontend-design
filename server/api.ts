@@ -6165,8 +6165,12 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
   // ─── 7. Keyword Subscriptions & One-Click Unsubscribe ─────────────────────
   if (pathname === "/api/v1/keyword-subscriptions/unsubscribe" && (method === "GET" || method === "POST")) {
     try {
-      const email = String(url.searchParams.get("email") || "").trim().toLowerCase();
-      const token = String(url.searchParams.get("token") || "").trim();
+      const bodyPayload =
+        method === "POST" && (request.headers.get("content-type") || "").includes("application/json")
+          ? await request.json().catch(() => ({}))
+          : {};
+      const email = String(url.searchParams.get("email") || (bodyPayload as Record<string, unknown>)?.email || "").trim().toLowerCase();
+      const token = String(url.searchParams.get("token") || (bodyPayload as Record<string, unknown>)?.token || "").trim();
       if (!isValidEmail(email) || !token) {
         return jsonResponse({ detail: "Invalid unsubscribe link." }, 400);
       }
@@ -7499,10 +7503,17 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         if (existingTables.has("web_users")) {
           deletes.push({ sql: "DELETE FROM web_users WHERE user_id = ?", args: [authUser.id] });
         }
+        if (existingTables.has("auth_sessions")) {
+          deletes.push({ sql: "DELETE FROM auth_sessions WHERE user_id = ?", args: [authUser.id] });
+        }
         deletes.push({ sql: "DELETE FROM auth_user WHERE id = ?", args: [authUser.id] });
         await client.batch(deletes);
         await recordAdminAudit("USER_SELF_DELETED", `web_user:${authUser.id}`, authUser.username, clientIp(request));
-        return jsonResponse({ ok: true, detail: "Your account and associated data have been permanently deleted." });
+        return jsonResponseWithCookies(
+          { ok: true, detail: "Your account and associated data have been permanently deleted." },
+          200,
+          buildClearPublicSessionCookies(isSecureRequest(request)),
+        );
       } catch (err: any) {
         console.error("Error in DELETE /api/auth/me:", err);
         return serverError(err);
@@ -11266,19 +11277,21 @@ if (
       let created: any;
       const txAgency = await client.transaction("write");
       try {
+        const isActiveVal = body.is_active === false || Number(body.is_active) === 0 ? 0 : 1;
         const ins = await txAgency.execute({
           sql: `INSERT INTO agencies (
                   name, acronym, slug, category, description, official_domains, is_active,
                   logo_url, logo_needs_dark_chip, logo_is_wide,
                   subscriber_count, total_alerts_sent, avg_confidence_score,
                   false_positives, scam_domains_blocked, vetted_score, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, '[]', 1, ?, ?, ?, 0, 0, 0, 0, 0, ?, ?, ?) RETURNING *`,
+                ) VALUES (?, ?, ?, ?, ?, '[]', ?, ?, ?, ?, 0, 0, 0, 0, 0, ?, ?, ?) RETURNING *`,
           args: [
             name,
             acronym,
             slug,
             category,
             description,
+            isActiveVal,
             logoUrl,
             logoNeedsDarkChipVal ? 1 : 0,
             logoIsWideVal ? 1 : 0,
@@ -12794,7 +12807,7 @@ if (
         client
           .execute(
             `SELECT au.id, au.username, au.email, au.is_active, au.is_staff, au.is_superuser,
-                    au.date_joined, au.last_login, wu.email_alerts_enabled
+                    au.date_joined, au.last_login, wu.email_alerts_enabled, wu.auth_provider
              FROM auth_user au
              LEFT JOIN web_users wu ON wu.user_id = au.id`,
           )
@@ -12812,12 +12825,13 @@ if (
 
       // 1. Web users
       for (const u of authUserRes.rows as any[]) {
+        const provider = String(u.auth_provider || "").toLowerCase();
         records.push({
           id: `web_${u.id}`,
           raw_id: Number(u.id),
           user_type: "WEB",
-          auth_provider: "credentials",
-          platform: "web",
+          auth_provider: provider === "google" ? "google" : "credentials",
+          platform: provider === "google" ? "Google" : "web",
           email: u.email || null,
           display_name: u.username || u.email || "Web Administrator",
           username: u.username,

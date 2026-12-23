@@ -63,7 +63,13 @@ function RegisterPage() {
     const wrap = googleWrapRef.current;
     if (!wrap) return;
     const check = () => {
-      if (wrap.querySelector("iframe")) setGoogleReady(true);
+      const iframe = wrap.querySelector("iframe");
+      if (!iframe) {
+        setGoogleReady(false);
+        return;
+      }
+      const rect = iframe.getBoundingClientRect();
+      setGoogleReady(rect.width > 10 && rect.height > 10);
     };
     check();
     const observer = new MutationObserver(check);

@@ -121,9 +121,11 @@ export function getActiveStateHubs<T extends StateJobCandidate>(jobs: T[]): Acti
       extractStateFromLocationText(job.location);
     if (!stateName) continue;
     const closed = isJobClosed(job.status, job.closing_date ?? job.closingDate);
+    const statusNorm = String(job.status || "").toLowerCase();
+    const isUnconfirmed = statusNorm === "likely" || statusNorm === "warning" || statusNorm === "unknown";
     const current = buckets.get(stateName) ?? { openCount: 0, closedCount: 0 };
     if (closed) current.closedCount += 1;
-    else current.openCount += 1;
+    else if (!isUnconfirmed) current.openCount += 1;
     buckets.set(stateName, current);
   }
 

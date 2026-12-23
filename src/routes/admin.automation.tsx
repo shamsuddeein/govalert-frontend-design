@@ -629,9 +629,13 @@ function AdminAutomationPage() {
                             <button
                               type="button"
                               onClick={async () => {
-                                await adminApi.retryWebhookDelivery(d.id);
-                                toast.success("Webhook delivery retried.");
-                                await loadAll();
+                                try {
+                                  await adminApi.retryWebhookDelivery(d.id);
+                                  toast.success("Webhook delivery retried.");
+                                  await loadAll();
+                                } catch (err: unknown) {
+                                  toast.error(err instanceof Error ? err.message : "Could not retry webhook delivery.");
+                                }
                               }}
                               className="px-2 py-1 rounded border border-border hover:bg-muted inline-flex items-center gap-1 cursor-pointer"
                             >

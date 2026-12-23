@@ -512,7 +512,7 @@ function AdminOperationsPage() {
                 <th className="px-4 py-2.5 font-medium">Last Status</th>
                 <th className="px-4 py-2.5 font-medium">Last Run</th>
                 <th className="px-4 py-2.5 font-medium">Next Due</th>
-                <th className={STICKY_ACTIONS_TH_CLASS}>Status</th>
+                <th className={cn("px-4 py-2.5 font-medium text-right whitespace-nowrap", STICKY_ACTIONS_TH_CLASS)}>Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -556,7 +556,7 @@ function AdminOperationsPage() {
                   <td className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">
                     {task.nextRunAt ? safeFormatDateTime(task.nextRunAt) : "Pending"}
                   </td>
-                  <td className={STICKY_ACTIONS_TD_CLASS}>
+                  <td className={cn("px-4 py-3 whitespace-nowrap", STICKY_ACTIONS_TD_CLASS)}>
                     {canManage ? (
                       <button
                         type="button"
@@ -637,7 +637,7 @@ function AdminOperationsPage() {
                 <th className="px-4 py-2.5 font-medium">Attempts</th>
                 <th className="px-4 py-2.5 font-medium">Run After / Lease</th>
                 <th className="px-4 py-2.5 font-medium">Triggered By</th>
-                <th className={STICKY_ACTIONS_TH_CLASS}>Actions</th>
+                <th className={cn("px-4 py-2.5 font-medium text-right whitespace-nowrap", STICKY_ACTIONS_TH_CLASS)}>Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -677,7 +677,7 @@ function AdminOperationsPage() {
                     )}
                   </td>
                   <td className="px-4 py-3 text-xs">{job.triggeredBy}</td>
-                  <td className={STICKY_ACTIONS_TD_CLASS}>
+                  <td className={cn("px-4 py-3 whitespace-nowrap", STICKY_ACTIONS_TD_CLASS)}>
                     <div className="flex items-center justify-end gap-1.5">
                       <button
                         type="button"
@@ -871,7 +871,7 @@ function AdminOperationsPage() {
                     <th className="px-4 py-2.5 font-medium">Health</th>
                     <th className="px-4 py-2.5 font-medium">Latency / Failures</th>
                     <th className="px-4 py-2.5 font-medium">Last Checked</th>
-                    <th className={STICKY_ACTIONS_TH_CLASS}>Actions</th>
+                    <th className={cn("px-4 py-2.5 font-medium text-right whitespace-nowrap", STICKY_ACTIONS_TH_CLASS)}>Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -908,7 +908,7 @@ function AdminOperationsPage() {
                       <td className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">
                         {portal.last_checked_at ? safeFormatDateTime(portal.last_checked_at) : "Never"}
                       </td>
-                      <td className={STICKY_ACTIONS_TD_CLASS}>
+                      <td className={cn("px-4 py-3 whitespace-nowrap", STICKY_ACTIONS_TD_CLASS)}>
                         <div className="flex items-center justify-end gap-1.5">
                           <button
                             type="button"

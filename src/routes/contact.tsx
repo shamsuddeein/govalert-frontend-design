@@ -125,7 +125,7 @@ function ContactPage() {
       const res = await api.submitContact({
         name: name.trim(),
         email: email.trim(),
-        department: DEPARTMENT_LABELS[inquiryType] || "Enquiry",
+        department: deptLabels[inquiryType] || "Enquiry",
         subject: subject.trim(),
         message: message.trim(),
       });
@@ -133,7 +133,7 @@ function ContactPage() {
         setSubmittedNote(
           res.emailed
             ? "Message sent. Thank you for writing in, we will review it soon."
-            : "Message saved. If you need to send a screenshot, you can also email contact@recruitmentalert.com.ng below.",
+            : `Message saved. If you need to send a screenshot, you can also email ${activeEmail} below.`,
         );
         toast.success("Message sent.");
         setSubject("");
@@ -243,10 +243,10 @@ function ContactPage() {
                     onChange={(e) => setInquiryType(e.target.value)}
                     className="min-h-[44px] w-full min-w-0 rounded-[8px] border border-border bg-background px-3.5 py-2 text-base sm:text-sm text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:border-primary cursor-pointer"
                   >
-                    <option value="scam">Fake portal / scam report</option>
-                    <option value="uptime">Broken official link</option>
-                    <option value="support">Technical help</option>
-                    <option value="partnership">Press &amp; general enquiry</option>
+                    <option value="scam">{deptLabels.scam}</option>
+                    <option value="uptime">{deptLabels.uptime}</option>
+                    <option value="support">{deptLabels.support}</option>
+                    <option value="partnership">{deptLabels.partnership}</option>
                   </select>
                 </div>
                 <div className="flex flex-col gap-1.5">

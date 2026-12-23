@@ -3,7 +3,7 @@ import { useState, useEffect } from "react";
 import { Eye, EyeOff, Bell, Download, Trash2 } from "lucide-react";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
-import { Nav, Footer } from "../components/layout";
+import { Nav, Footer, USER_NOTIF_SYNC_EVENT } from "../components/layout";
 import { AccessibleModal } from "../components/AccessibleModal";
 import { StatusBadge, type Status } from "../components/jobs/JobShared";
 import { toast } from "sonner";
@@ -109,10 +109,11 @@ function DashboardPage() {
   }, []);
 
   const loadUserData = async () => {
+    const returnTarget = activeTab !== "saved" ? `/dashboard?tab=${activeTab}` : "/dashboard";
     // Fresh tab: no tab-scoped access token yet. Try one cookie refresh
     // before sending the user to sign in.
     if (!isAuthenticated() && !(await restoreSession())) {
-      navigate({ to: "/sign-in", search: { redirect: "/dashboard" } });
+      navigate({ to: "/sign-in", search: { redirect: returnTarget } });
       return;
     }
 
@@ -137,7 +138,7 @@ function DashboardPage() {
         });
       } else if (!isAuthenticated()) {
         toast.error("Your session has expired. Please sign in again.");
-        navigate({ to: "/sign-in", search: { redirect: "/dashboard" } });
+        navigate({ to: "/sign-in", search: { redirect: returnTarget } });
         return;
       }
 
@@ -145,7 +146,12 @@ function DashboardPage() {
       if (watchersRes) setKeywordWatchers(watchersRes);
       if (notifRes) {
         setNotifications(notifRes.results || []);
-        setUnreadNotifCount((notifRes.results || []).filter((n) => !n.is_read).length);
+        setUnreadNotifCount(
+          typeof notifRes.unread_count === "number"
+            ? notifRes.unread_count
+            : (notifRes.results || []).filter((n) => !n.is_read).length,
+        );
+        if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(USER_NOTIF_SYNC_EVENT));
       }
     } catch (e) {
       console.warn("Failed to load user dashboard data:", e);
@@ -160,6 +166,7 @@ function DashboardPage() {
 
   const handleSignOut = async () => {
     await api.logout();
+    if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(USER_NOTIF_SYNC_EVENT));
     toast.success("Signed out successfully.");
     navigate({ to: "/sign-in", search: { redirect: "" } });
   };
@@ -191,18 +198,22 @@ function DashboardPage() {
     if (res) {
       setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
       setUnreadNotifCount(0);
+      if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(USER_NOTIF_SYNC_EVENT));
       toast.success("All notifications marked as read");
     }
   };
 
   const handleNotificationClick = async (notif: ApiWebNotification) => {
     if (!notif.is_read) {
-      api.markNotificationRead(notif.id);
+      await api.markNotificationRead(notif.id);
       setNotifications((prev) => prev.map((n) => (n.id === notif.id ? { ...n, is_read: true } : n)));
       setUnreadNotifCount((prev) => Math.max(0, prev - 1));
+      if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(USER_NOTIF_SYNC_EVENT));
     }
     if (notif.target_url) {
-      navigate({ to: notif.target_url as any });
+      const [pathname, query = ""] = notif.target_url.split("?");
+      const searchObj = query ? Object.fromEntries(new URLSearchParams(query)) : undefined;
+      navigate({ to: pathname as any, ...(searchObj ? { search: searchObj as any } : {}) });
     }
   };
 
@@ -831,7 +842,6 @@ function DashboardPage() {
                         name="family-name"
                         type="text"
                         autoComplete="family-name"
-                        required
                         value={profileForm.lastName}
                         onChange={(e) => setProfileForm({ ...profileForm, lastName: e.target.value })}
                         className="min-h-[44px] rounded-[10px] border border-border bg-background px-3 py-2.5 text-base sm:text-sm text-foreground focus:border-primary focus-visible:ring-2 focus-visible:ring-primary/30"
@@ -947,6 +957,7 @@ function DashboardPage() {
                     )}
                   </div>
 
+                  {profileForm.authProvider !== "google" && (
                   <form onSubmit={handleChangePassword} className="space-y-4">
                     <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-3">
                       <div className="flex flex-col gap-1.5">
@@ -1028,6 +1039,7 @@ function DashboardPage() {
                       </button>
                     </div>
                   </form>
+                  )}
                 </section>
 
                 {/* Privacy & Data Rights (NDPA 2023) */}

@@ -39,12 +39,26 @@ function SignInPage() {
   useEffect(() => {
     const wrap = googleWrapRef.current;
     if (!wrap) return;
-    const check = () => { if (wrap.querySelector("iframe")) setGoogleReady(true); };
+    const check = () => {
+      const iframe = wrap.querySelector("iframe");
+      if (!iframe) {
+        setGoogleReady(false);
+        return;
+      }
+      const rect = iframe.getBoundingClientRect();
+      setGoogleReady(rect.width > 10 && rect.height > 10);
+    };
     check();
     const observer = new MutationObserver(check);
     observer.observe(wrap, { childList: true, subtree: true });
     return () => observer.disconnect();
   }, []);
+
+  const goToNextPath = () => {
+    const [pathname, query = ""] = nextPath.split("?");
+    const search = Object.fromEntries(new URLSearchParams(query));
+    navigate({ to: pathname as any, search: search as any });
+  };
 
   const handleGoogleCredential = async (idToken: string) => {
     setGoogleLoading(true);
@@ -53,7 +67,7 @@ function SignInPage() {
     setGoogleLoading(false);
     if (res.tokens) {
       toast.success("Successfully signed in with Google!");
-      navigate({ to: nextPath as any });
+      goToNextPath();
     } else {
       setAuthError(res.error || "Google authentication failed. Please try again.");
     }
@@ -69,7 +83,7 @@ function SignInPage() {
 
     if (res.tokens) {
       toast.success("Successfully signed in!");
-      navigate({ to: nextPath as any });
+      goToNextPath();
     } else {
       setAuthError(res.error || "Invalid email or password. Please try again.");
     }

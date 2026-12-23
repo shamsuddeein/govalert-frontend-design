@@ -695,6 +695,38 @@ async function adminRequest<T>(
   }
 }
 
+async function fetchAdminWithRefresh(url: string, init: RequestInit = {}): Promise<Response> {
+  const exec = (token: string | null) => {
+    const headers: Record<string, string> = {
+      ...((init.headers as Record<string, string>) || {}),
+    };
+    if (token && token !== "cookie-refreshed") {
+      headers.Authorization = `Bearer ${token}`;
+    }
+    return fetch(url, {
+      ...init,
+      credentials: "include",
+      headers,
+    });
+  };
+  let res = await exec(getAdminAccessToken());
+  if (res.status === 401) {
+    if (!adminRefreshPromise) {
+      adminRefreshPromise = adminApi
+        .refreshToken()
+        .then((refreshed) => Boolean(refreshed))
+        .finally(() => {
+          adminRefreshPromise = null;
+        });
+    }
+    const ok = await adminRefreshPromise;
+    if (ok) {
+      res = await exec(getAdminAccessToken());
+    }
+  }
+  return res;
+}
+
 // ─── Admin API Object Methods ──────────────────────────────────────────────────
 
 export const adminApi = {
@@ -972,19 +1004,23 @@ export const adminApi = {
   },
 
   runBackupDryRun: async (snapshotId?: number): Promise<AdminBackupDryRunResult | null> => {
-    return adminRequest<AdminBackupDryRunResult>("/backups/dry-run", {
-      method: "POST",
-      body: JSON.stringify(snapshotId ? { snapshot_id: snapshotId } : {}),
-    });
+    try {
+      return await adminRequest<AdminBackupDryRunResult>("/backups/dry-run", {
+        method: "POST",
+        body: JSON.stringify(snapshotId ? { snapshot_id: snapshotId } : {}),
+      });
+    } catch (err: unknown) {
+      const e = err as { status?: number; data?: AdminBackupDryRunResult } | null;
+      if (e?.status === 422 && e.data && typeof e.data === "object") {
+        return e.data;
+      }
+      throw err;
+    }
   },
 
   downloadBackupExport: async (): Promise<{ filename: string; blob: Blob; sha256: string | null }> => {
-    const headers: Record<string, string> = {};
-    if (memoryAdminAccessToken) headers.Authorization = `Bearer ${memoryAdminAccessToken}`;
-    const res = await fetch(`${ADMIN_API_BASE}/backups/export`, {
+    const res = await fetchAdminWithRefresh(`${ADMIN_API_BASE}/backups/export`, {
       method: "GET",
-      credentials: "include",
-      headers,
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
@@ -1365,13 +1401,8 @@ export const adminApi = {
   exportAlertsCsv: async (status?: string): Promise<string> => {
     const q = new URLSearchParams({ format: "csv" });
     if (status && status !== "ALL") q.set("status", status);
-    const headers: Record<string, string> = {};
-    const token = getAdminAccessToken();
-    if (token) headers.Authorization = `Bearer ${token}`;
-    const res = await fetch(`${ADMIN_API_BASE}/alerts/export?${q.toString()}`, {
+    const res = await fetchAdminWithRefresh(`${ADMIN_API_BASE}/alerts/export?${q.toString()}`, {
       method: "GET",
-      credentials: "include",
-      headers,
     });
     if (!res.ok) throw new Error(`Export failed (${res.status}).`);
     return res.text();
@@ -2224,12 +2255,8 @@ export const adminApi = {
     if (params.tier) q.set("tier", params.tier);
     if (params.review_status) q.set("review_status", params.review_status);
 
-    const headers: Record<string, string> = {};
-    if (memoryAdminAccessToken) headers.Authorization = `Bearer ${memoryAdminAccessToken}`;
-    const res = await fetch(`${ADMIN_API_BASE}/institutions/export?${q.toString()}`, {
+    const res = await fetchAdminWithRefresh(`${ADMIN_API_BASE}/institutions/export?${q.toString()}`, {
       method: "GET",
-      credentials: "include",
-      headers,
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
@@ -2411,12 +2438,8 @@ export const adminApi = {
   },
 
   downloadAdminUserNdpaExport: async (userId: number): Promise<{ filename: string; blob: Blob }> => {
-    const headers: Record<string, string> = {};
-    if (memoryAdminAccessToken) headers.Authorization = `Bearer ${memoryAdminAccessToken}`;
-    const res = await fetch(`${ADMIN_API_BASE}/users/web/${userId}/export`, {
+    const res = await fetchAdminWithRefresh(`${ADMIN_API_BASE}/users/web/${userId}/export`, {
       method: "GET",
-      credentials: "include",
-      headers,
     });
     if (!res.ok) throw new Error(`NDPA export failed (${res.status}).`);
     const blob = await res.blob();
@@ -2424,12 +2447,8 @@ export const adminApi = {
   },
 
   downloadKeywordWatchersCsv: async (): Promise<{ filename: string; blob: Blob }> => {
-    const headers: Record<string, string> = {};
-    if (memoryAdminAccessToken) headers.Authorization = `Bearer ${memoryAdminAccessToken}`;
-    const res = await fetch(`${ADMIN_API_BASE}/users/keywords/export`, {
+    const res = await fetchAdminWithRefresh(`${ADMIN_API_BASE}/users/keywords/export`, {
       method: "GET",
-      credentials: "include",
-      headers,
     });
     if (!res.ok) throw new Error(`Keyword export failed (${res.status}).`);
     const blob = await res.blob();
@@ -2967,21 +2986,9 @@ export const adminApi = {
     if (params.has_diff) qs.set("has_diff", "true");
     if (params.limit) qs.set("limit", String(params.limit));
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
-
-    const doFetch = (token: string | null) =>
-      fetch(`${ADMIN_API_BASE}/audit-logs/export${suffix}`, {
-        method: "GET",
-        credentials: "include",
-        headers: token && token !== "cookie-refreshed" ? { Authorization: `Bearer ${token}` } : {},
-      });
-
-    let res = await doFetch(memoryAdminAccessToken);
-    if (res.status === 401) {
-      const refreshed = await adminApi.refreshToken();
-      if (refreshed) {
-        res = await doFetch(refreshed);
-      }
-    }
+    const res = await fetchAdminWithRefresh(`${ADMIN_API_BASE}/audit-logs/export${suffix}`, {
+      method: "GET",
+    });
     if (!res.ok) {
       const errData = await res.json().catch(() => null);
       throw new Error(errData?.error || errData?.detail || "Could not export audit logs.");

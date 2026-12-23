@@ -96,15 +96,17 @@ function AdminSeoPage() {
         setExcludedText(cfg.sitemap_excluded_paths.join("\n"));
       }
       setTemplates(tpls);
-      if (tpls.length > 0 && !tpls.some((t) => t.template_key === covTemplateKey)) {
-        setCovTemplateKey(tpls[0].template_key);
-      }
+      setCovTemplateKey((prev) =>
+        tpls.length > 0 && !tpls.some((t) => t.template_key === prev)
+          ? tpls[0].template_key
+          : prev,
+      );
     } catch {
       setError("Could not load SEO settings and cover templates.");
     } finally {
       setLoading(false);
     }
-  }, [covTemplateKey]);
+  }, []);
 
   useEffect(() => {
     void loadData();

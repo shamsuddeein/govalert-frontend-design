@@ -9,6 +9,7 @@ import {
 } from "../src/lib/agencyStatusUpdates";
 import { blogPosts as staticBlogPosts } from "../src/lib/blogData";
 import { getActiveStateHubs } from "../src/lib/stateHubs";
+import { hasVerificationEvidence } from "../src/lib/verification";
 import {
   getSeoConfigReadOnly,
   isPrivateSitemapPath,
@@ -133,6 +134,10 @@ export async function handleSitemapRequest(options?: {
         closingDate: alerts.closingDate,
         deadline: alerts.deadline,
         eventType: alerts.eventType,
+        trustScore: alerts.trustScore,
+        isVerified: alerts.isVerified,
+        verifiedAt: alerts.verifiedAt,
+        sourceUrl: alerts.sourceUrl,
         locationState: alerts.locationState,
         location: alerts.location,
         updatedAt: alerts.updatedAt,
@@ -249,7 +254,12 @@ export async function handleSitemapRequest(options?: {
   if (includeStateHubs) {
     const activeStateHubs = getActiveStateHubs(
       jobRows.map((job) => ({
-        status: job.eventType === "RECRUITMENT_CLOSED" ? "closed" : "verified",
+        status:
+          job.eventType === "RECRUITMENT_CLOSED"
+            ? "closed"
+            : hasVerificationEvidence({ ...job, status: "APPROVED" })
+              ? "verified"
+              : "likely",
         closingDate: job.closingDate,
         locationState: job.locationState,
         location: job.location,

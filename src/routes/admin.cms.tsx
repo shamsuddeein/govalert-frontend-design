@@ -445,7 +445,7 @@ function AdminCmsComponent() {
                   <th className="py-3 px-4">Headline &amp; SEO Title</th>
                   <th className="py-3 px-4">Status</th>
                   <th className="py-3 px-4">Updated</th>
-                  <th className={STICKY_ACTIONS_TH_CLASS}>Actions</th>
+                  <th className={`py-3 px-4 text-right whitespace-nowrap ${STICKY_ACTIONS_TH_CLASS}`}>Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -489,7 +489,7 @@ function AdminCmsComponent() {
                         <div>{p.checked_date || String(p.updated_at || "").slice(0, 10) || "—"}</div>
                         <div className="text-[11px]">{p.updated_by || "System"}</div>
                       </td>
-                      <td className={STICKY_ACTIONS_TD_CLASS}>
+                      <td className={`py-3 px-4 align-top whitespace-nowrap ${STICKY_ACTIONS_TD_CLASS}`}>
                         <div className="flex items-center justify-end gap-1.5">
                           {p.route_path.startsWith("/") ? (
                             <a

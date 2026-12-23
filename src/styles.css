@@ -118,6 +118,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   /* Brand Theme Colors for Dark */
   --green-deep: #3fb68e;
   --green-mid: #0f7a4a;
@@ -150,8 +151,8 @@
   --accent: #3fb68e;
   --accent-foreground: #0c1015;
   --muted: #151d26;
-  --destructive: #dc2626;
-  --destructive-foreground: #ffffff;
+  --destructive: #f87171;
+  --destructive-foreground: #0c1015;
 
   /* Strict Status Badge Colors keep semantic */
   --verified: #3fb68e;

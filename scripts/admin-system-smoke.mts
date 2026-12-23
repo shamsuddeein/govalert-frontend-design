@@ -3967,6 +3967,90 @@ check(
   `cmBlk=${g55CmPortalBatchBlk.status}/${g55CmLinkBatchBlk.status} portalChk=${g55PortalCheckRes.status}:${g55PortalCheckRes.json?.status} hist=${g55PortalHistRes.status} alertLink=${g55AlertLinkRes.status}:${g55AlertLinkRes.json?.rows?.[0]?.status} alertStatus=${g55AlertRowAfter?.status} rep=${g55LinkReportRes.status}:ssrf=${g55LinkReportRes.json?.summary?.blocked_ssrf} sched=${g55SchedKeys.has("portal-health-monitor")}/${g55SchedKeys.has("official-link-check-sweep")}`,
 );
 
+// Site audit contract & security fixes
+const inactiveAgencyRes = await api(
+  "/api/v1/admin/agencies",
+  {
+    method: "POST",
+    headers: { cookie: phaseBCookies, "content-type": "application/json" },
+    body: JSON.stringify({
+      name: "Inactive Smoke Agency",
+      acronym: "ISA",
+      slug: "inactive-smoke-agency",
+      is_active: false,
+    }),
+  },
+);
+const inactiveAgencyId = Number(inactiveAgencyRes.json?.id || 0);
+const inactiveAgencyRow = (
+  await db.execute({ sql: "SELECT is_active FROM agencies WHERE id = ?", args: [inactiveAgencyId] })
+).rows[0];
+
+const auditDelUserReg = await api("/api/auth/register/", jsonInit("POST", {
+  name: "Audit Delete User",
+  email: "auditdel@local.test",
+  password: "AuditDeletePass123",
+}));
+const auditDelUserId = Number(auditDelUserReg.json?.user?.id || 0);
+await db.execute({
+  sql: "UPDATE web_users SET auth_provider = 'google' WHERE user_id = ?",
+  args: [auditDelUserId],
+});
+const adminUsersGoogle = await api(
+  "/api/v1/admin/users/?search=auditdel@local.test",
+  { headers: { cookie: phaseBCookies } },
+);
+const googleRow = (adminUsersGoogle.json?.results || []).find((u: any) => Number(u.raw_id) === auditDelUserId);
+const delMeRes = await api("/api/auth/me/", {
+  method: "DELETE",
+  headers: { authorization: `Bearer ${auditDelUserReg.json?.access || ""}` },
+});
+const delMeSetCookies =
+  typeof delMeRes.headers.getSetCookie === "function"
+    ? delMeRes.headers.getSetCookie().join("; ")
+    : delMeRes.headers.get("set-cookie") || "";
+const remainingSessionsRow = (
+  await db.execute({
+    sql: "SELECT COUNT(*) AS cnt FROM auth_sessions WHERE user_id = ?",
+    args: [auditDelUserId],
+  })
+).rows[0];
+
+const beforeSitemapXml = await (await handleSitemapRequest()).text();
+const tarabaBefore = beforeSitemapXml.includes("/jobs-by-state/taraba");
+const tarabaIns = await db.execute({
+  sql: `INSERT INTO alerts (
+          title, agency_id, status, trust_score, is_verified, source_url, location_state, location, closing_date
+        ) VALUES ('Unverified Taraba Notice', 1, 'APPROVED', 40, 0, '', 'Taraba', 'Jalingo, Taraba', '2099-12-31')`,
+  args: [],
+});
+const tarabaUnverifiedAlertId = Number(tarabaIns.lastInsertRowid || 0);
+const sitemapXmlResult = await (await handleSitemapRequest()).text();
+
+if (inactiveAgencyId > 0) {
+  await db.execute({ sql: "DELETE FROM agencies WHERE id = ?", args: [inactiveAgencyId] }).catch(() => {});
+}
+if (tarabaUnverifiedAlertId > 0) {
+  await db.execute({ sql: "DELETE FROM alerts WHERE id = ?", args: [tarabaUnverifiedAlertId] }).catch(() => {});
+}
+
+check(
+  "Site audit fixes: inactive agency creation persists 0, Google provider exposed in admin users, DELETE /api/auth/me clears sessions + cookies, and sitemap skips unverified state hubs",
+  inactiveAgencyRes.status === 201 &&
+  inactiveAgencyRes.json?.isActive === false &&
+  Number(inactiveAgencyRow?.is_active) === 0 &&
+  auditDelUserReg.status === 201 &&
+  adminUsersGoogle.status === 200 &&
+  googleRow?.auth_provider === "google" &&
+  googleRow?.platform === "Google" &&
+  delMeRes.status === 200 &&
+  Number(remainingSessionsRow?.cnt || 0) === 0 &&
+  delMeSetCookies.includes("Max-Age=0") &&
+  !tarabaBefore &&
+  !sitemapXmlResult.includes("/jobs-by-state/taraba"),
+  `agency=${inactiveAgencyRes.status}:${inactiveAgencyRow?.is_active} reg=${auditDelUserReg.status}:${auditDelUserId} admUsers=${adminUsersGoogle.status}:cnt=${adminUsersGoogle.json?.count} google=${googleRow?.auth_provider}/${googleRow?.platform} del=${delMeRes.status}:sess=${remainingSessionsRow?.cnt} taraba=${tarabaBefore}->${sitemapXmlResult.includes("/jobs-by-state/taraba")}`,
+);
+
 db.close();
 staticServer.close();
 try {

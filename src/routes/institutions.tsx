@@ -183,15 +183,20 @@ function InstitutionsDirectoryPage() {
 
       <div className="mt-8 grid gap-3 md:grid-cols-3">
         <input
+          id="institutions-search"
+          name="q"
+          type="search"
           aria-label="Search institutions"
-          className="rounded-full bg-muted px-5 py-3"
-          placeholder="Search name, abbreviation, or city"
+          className="min-h-[44px] rounded-full border border-border bg-muted px-5 py-2.5 text-base sm:text-sm text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:border-primary"
+          placeholder="Search name, abbr., or city"
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
         <select
+          id="institutions-category"
+          name="category"
           aria-label="Category"
-          className="rounded-full bg-muted px-5 py-3"
+          className="min-h-[44px] rounded-full border border-border bg-muted px-5 py-2.5 text-base sm:text-sm text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:border-primary cursor-pointer"
           value={cat}
           onChange={(e) => {
             setCat(e.target.value);
@@ -213,8 +218,10 @@ function InstitutionsDirectoryPage() {
           ))}
         </select>
         <select
+          id="institutions-state"
+          name="state"
           aria-label="State"
-          className="rounded-full bg-muted px-5 py-3"
+          className="min-h-[44px] rounded-full border border-border bg-muted px-5 py-2.5 text-base sm:text-sm text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:border-primary cursor-pointer"
           value={state}
           onChange={(e) => {
             setState(e.target.value);
@@ -293,8 +300,11 @@ function InstitutionsDirectoryPage() {
           <button
             type="button"
             disabled={page <= 1 || loading}
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-            className="rounded-full border border-border px-4 py-2 font-medium disabled:opacity-40 cursor-pointer"
+            onClick={() => {
+              setPage((p) => Math.max(1, p - 1));
+              if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            className="inline-flex min-h-[44px] items-center rounded-full border border-border px-5 font-medium disabled:opacity-40 cursor-pointer"
           >
             Previous
           </button>
@@ -304,8 +314,11 @@ function InstitutionsDirectoryPage() {
           <button
             type="button"
             disabled={page >= totalPages || loading}
-            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-            className="rounded-full border border-border px-4 py-2 font-medium disabled:opacity-40 cursor-pointer"
+            onClick={() => {
+              setPage((p) => Math.min(totalPages, p + 1));
+              if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            className="inline-flex min-h-[44px] items-center rounded-full border border-border px-5 font-medium disabled:opacity-40 cursor-pointer"
           >
             Next
           </button>

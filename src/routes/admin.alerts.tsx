@@ -70,8 +70,16 @@ function timeAgo(dateString: string): string {
 
 function AdminAlertsComponent() {
   const currentStaffUser = getAdminUser();
-  const canExportAlerts =
-    currentStaffUser?.role === "super_admin" || currentStaffUser?.role === "administrator";
+  const perms = new Set(currentStaffUser?.permissions || []);
+  const isSuper = currentStaffUser?.role === "super_admin";
+  const hasPerm = (p: string) => isSuper || perms.has(p);
+  const canExportAlerts = hasPerm("alerts:export");
+  const canCreateAlerts = hasPerm("alerts:create");
+  const canEditAlerts = hasPerm("alerts:edit");
+  const canReviewAlerts = hasPerm("alerts:review");
+  const canPublishAlerts = hasPerm("alerts:publish");
+  const canDeleteAlerts = hasPerm("alerts:delete");
+  const canBroadcast = hasPerm("broadcast:send");
   const [activeTab, setActiveTab] = useState<TabStatus>("PENDING");
   const [stats, setStats] = useState<AdminAlertStats | null>(null);
   const [alerts, setAlerts] = useState<AdminAlert[]>([]);
@@ -169,6 +177,7 @@ function AdminAlertsComponent() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
+          {canCreateAlerts && (
           <Link
             to="/admin/jobs-create"
             className="px-4 py-2.5 bg-[#0e311d] dark:bg-[#d3ab56] text-white dark:text-zinc-950 font-semibold rounded-[8px] text-xs flex items-center gap-2 shadow-sm hover:opacity-90 transition-all cursor-pointer border border-transparent hover:border-[#d3ab56]"
@@ -176,7 +185,9 @@ function AdminAlertsComponent() {
             <PlusCircle className="h-4 w-4" />
             <span>Post New Job</span>
           </Link>
+          )}
 
+          {canCreateAlerts && (
           <button
             type="button"
             onClick={() => setImportOpen(true)}
@@ -185,6 +196,7 @@ function AdminAlertsComponent() {
             <Upload className="h-4 w-4 text-primary" />
             <span>Import Drafts</span>
           </button>
+          )}
 
           {canExportAlerts && (
             <button
@@ -198,6 +210,7 @@ function AdminAlertsComponent() {
             </button>
           )}
 
+          {canBroadcast && (
           <button
             type="button"
             onClick={() => setShowBroadcastModal(true)}
@@ -206,6 +219,7 @@ function AdminAlertsComponent() {
             <Radio className="h-4 w-4 animate-pulse text-amber-300 dark:text-[#d3ab56]" />
             <span>Broadcast</span>
           </button>
+          )}
         </div>
       </div>
 
@@ -305,6 +319,11 @@ function AdminAlertsComponent() {
               <PendingAlertCard
                 key={alert.id}
                 alert={alert}
+                canEdit={canEditAlerts}
+                canCreate={canCreateAlerts}
+                canReview={canReviewAlerts}
+                canPublish={canPublishAlerts}
+                canDelete={canDeleteAlerts}
                 onActionSuccess={() => handleRefresh()}
                 onEdit={(a) => setEditingAlert(a)}
                 onDelete={(a) => setDeletingAlert(a)}
@@ -324,6 +343,10 @@ function AdminAlertsComponent() {
         <CompactAlertsTable
           alerts={alerts}
           status={activeTab}
+          canEdit={canEditAlerts}
+          canCreate={canCreateAlerts}
+          canPublish={canPublishAlerts}
+          canDelete={canDeleteAlerts}
           onEdit={(a) => setEditingAlert(a)}
           onDelete={(a) => setDeletingAlert(a)}
           onHistory={(a) => setHistoryAlert(a)}
@@ -477,6 +500,11 @@ function AdminAlertsComponent() {
 
 function PendingAlertCard({
   alert,
+  canEdit,
+  canCreate,
+  canReview,
+  canPublish,
+  canDelete,
   onActionSuccess,
   onEdit,
   onDelete,
@@ -486,6 +514,11 @@ function PendingAlertCard({
   onSchedule,
 }: {
   alert: AdminAlert;
+  canEdit: boolean;
+  canCreate: boolean;
+  canReview: boolean;
+  canPublish: boolean;
+  canDelete: boolean;
   onActionSuccess: (action: "approve" | "reject" | "hold", id: number) => void;
   onEdit: (alert: AdminAlert) => void;
   onDelete: (alert: AdminAlert) => void;
@@ -684,6 +717,7 @@ function PendingAlertCard({
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1 font-sans">
           {/* Edit & Delete Controls */}
           <div className="flex items-center gap-2">
+            {canEdit && (
             <button
               onClick={() => onEdit(alert)}
               className="px-3 py-1.5 border border-border text-foreground hover:bg-muted text-xs font-sans font-semibold rounded-[6px] transition-all flex items-center gap-1.5 cursor-pointer"
@@ -691,6 +725,7 @@ function PendingAlertCard({
               <Pencil className="h-3.5 w-3.5 text-[#0e311d] dark:text-[#d3ab56]" />
               <span>Edit Post</span>
             </button>
+            )}
             <button
               type="button"
               onClick={() => onHistory(alert)}
@@ -707,6 +742,7 @@ function PendingAlertCard({
               <Link2 className="h-3.5 w-3.5 text-primary" />
               <span>Preview Link</span>
             </button>
+            {canCreate && (
             <button
               type="button"
               onClick={() => onClone(alert)}
@@ -715,6 +751,8 @@ function PendingAlertCard({
               <Copy className="h-3.5 w-3.5 text-primary" />
               <span>Clone</span>
             </button>
+            )}
+            {canPublish && (
             <button
               type="button"
               onClick={() => onSchedule(alert)}
@@ -723,6 +761,8 @@ function PendingAlertCard({
               <CalendarClock className="h-3.5 w-3.5 text-primary" />
               <span>{alert.workflow_status === "scheduled" ? "Reschedule" : "Schedule"}</span>
             </button>
+            )}
+            {canDelete && (
             <button
               onClick={() => onDelete(alert)}
               className="px-3 py-1.5 border border-destructive/30 text-destructive hover:bg-destructive/10 text-xs font-sans font-semibold rounded-[6px] transition-all flex items-center gap-1.5 cursor-pointer"
@@ -730,11 +770,13 @@ function PendingAlertCard({
               <Trash2 className="h-3.5 w-3.5" />
               <span>Delete</span>
             </button>
+            )}
           </div>
 
           {/* Workflow Actions */}
           <div className="flex items-center gap-2">
             {/* Reject */}
+            {canReview && (
             <button
               onClick={handleReject}
               disabled={actionInFlight !== null || !notes.trim()}
@@ -748,8 +790,10 @@ function PendingAlertCard({
               )}
               <span>Reject</span>
             </button>
+            )}
 
             {/* Hold */}
+            {canReview && (
             <button
               onClick={handleHold}
               disabled={actionInFlight !== null}
@@ -762,8 +806,10 @@ function PendingAlertCard({
               )}
               <span>Hold</span>
             </button>
+            )}
 
             {/* Approve */}
+            {canPublish && (
             <button
               onClick={handleApprove}
               disabled={actionInFlight !== null}
@@ -776,6 +822,7 @@ function PendingAlertCard({
               )}
               <span>Approve ✓</span>
             </button>
+            )}
           </div>
         </div>
       </div>
@@ -788,6 +835,10 @@ function PendingAlertCard({
 function CompactAlertsTable({
   alerts,
   status,
+  canEdit,
+  canCreate,
+  canPublish,
+  canDelete,
   onEdit,
   onDelete,
   onHistory,
@@ -797,6 +848,10 @@ function CompactAlertsTable({
 }: {
   alerts: AdminAlert[];
   status: TabStatus;
+  canEdit: boolean;
+  canCreate: boolean;
+  canPublish: boolean;
+  canDelete: boolean;
   onEdit: (alert: AdminAlert) => void;
   onDelete: (alert: AdminAlert) => void;
   onHistory: (alert: AdminAlert) => void;
@@ -852,6 +907,7 @@ function CompactAlertsTable({
                   </td>
                   <td className={cn("p-2.5 md:p-3.5 text-right whitespace-nowrap", STICKY_ACTIONS_TD_CLASS)}>
                     <div className="flex items-center justify-end gap-1.5">
+                      {canEdit && (
                       <button
                         type="button"
                         onClick={() => onEdit(alert)}
@@ -861,6 +917,7 @@ function CompactAlertsTable({
                       >
                         <Pencil className="h-3.5 w-3.5" />
                       </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => onPreview(alert)}
@@ -870,6 +927,7 @@ function CompactAlertsTable({
                       >
                         <Link2 className="h-3.5 w-3.5" />
                       </button>
+                      {canCreate && (
                       <button
                         type="button"
                         onClick={() => onClone(alert)}
@@ -879,7 +937,8 @@ function CompactAlertsTable({
                       >
                         <Copy className="h-3.5 w-3.5" />
                       </button>
-                      {status !== "APPROVED" && (
+                      )}
+                      {canPublish && status !== "APPROVED" && (
                         <button
                           type="button"
                           onClick={() => onSchedule(alert)}
@@ -899,6 +958,7 @@ function CompactAlertsTable({
                       >
                         <History className="h-3.5 w-3.5" />
                       </button>
+                      {canDelete && (
                       <button
                         type="button"
                         onClick={() => onDelete(alert)}
@@ -908,6 +968,7 @@ function CompactAlertsTable({
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => setExpandedId(isExpanded ? null : alert.id)}

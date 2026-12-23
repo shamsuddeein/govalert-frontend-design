@@ -182,10 +182,8 @@ function JobsPage() {
       if (trimmed.length >= 2) {
         trackSearchTerm(trimmed, "job_search", searchParams.category || undefined);
       }
-      // Fetch directly: URL/loader navigation alone left the old list
-      // on screen until Search was clicked.
+      // Update URL params so the searchParams effect triggers one canonical fetch.
       hasInteractedRef.current = true;
-      void fetchJobs({ ...searchParams, q: trimmed, page: 1 });
       updateUrlParams({ q: trimmed, page: 1 });
     }, 300);
     return () => clearTimeout(id);
@@ -267,7 +265,7 @@ function JobsPage() {
     setError(null);
     try {
       const res = await api.getPublicJobs({
-        search: active.q || debouncedSearch,
+        search: overrideParams ? active.q : active.q || debouncedSearch,
         agency: active.agency,
         category: active.category,
         state: active.state,
@@ -356,7 +354,7 @@ function JobsPage() {
       searchParams.sort !== "deadline",
   );
 
-  const { openJobs, closedJobs } = useMemo(() => {
+  const { openJobs, unconfirmedJobs, closedJobs } = useMemo(() => {
     const seen = new Set<string>();
     const unique = jobs.filter((j) => {
       if (seen.has(j.id)) return false;
@@ -364,7 +362,12 @@ function JobsPage() {
       return true;
     });
     return {
-      openJobs: unique.filter((j) => j.status === "verified" && !isJobClosed(j.status, j.closingDate)),
+      openJobs: unique.filter(
+        (j) => (j.status === "verified" || j.status === "new") && !isJobClosed(j.status, j.closingDate),
+      ),
+      unconfirmedJobs: unique.filter(
+        (j) => j.status !== "verified" && j.status !== "new" && !isJobClosed(j.status, j.closingDate),
+      ),
       closedJobs: unique.filter((j) => isJobClosed(j.status, j.closingDate)),
     };
   }, [jobs]);
@@ -624,7 +627,7 @@ function JobsPage() {
                         <strong className="text-foreground">
                           {jobs.length ? `${(currentPage - 1) * PAGE_SIZE + 1}–${(currentPage - 1) * PAGE_SIZE + jobs.length}` : 0}
                         </strong>{" "}
-                        of <strong className="text-foreground">{jobs.length ? totalCount : (counts?.total ?? totalCount)}</strong>{" "}
+                        of <strong className="text-foreground">{jobs.length ? totalCount : 0}</strong>{" "}
                         {totalCount === 1 ? "job" : "jobs"}
                       </>
                     )}
@@ -684,6 +687,32 @@ function JobsPage() {
                               key={job.id}
                               job={job}
                               headingLevel="h2"
+                              showSave
+                              isSaved={Boolean(savedRefMap[job.id])}
+                              onToggleSave={handleToggleBookmark}
+                              showLocation
+                            />
+                          ))}
+                        </div>
+                      </section>
+                    )}
+
+                    {unconfirmedJobs.length > 0 && (
+                      <section aria-label="Unconfirmed listings" className={openJobs.length > 0 ? "pt-2" : undefined}>
+                        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                          <h2 className="text-lg font-bold tracking-tight text-foreground">
+                            Source unconfirmed ({unconfirmedJobs.length})
+                          </h2>
+                          <span className="text-xs text-muted-foreground">
+                            Reported openings awaiting direct official portal confirmation.
+                          </span>
+                        </div>
+                        <div className="flex flex-col divide-y divide-border border-t border-b border-border">
+                          {unconfirmedJobs.map((job) => (
+                            <JobListRow
+                              key={job.id}
+                              job={job}
+                              headingLevel={openJobs.length > 0 ? "h3" : "h2"}
                               showSave
                               isSaved={Boolean(savedRefMap[job.id])}
                               onToggleSave={handleToggleBookmark}

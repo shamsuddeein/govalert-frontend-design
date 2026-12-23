@@ -24,7 +24,10 @@ function ForgotPasswordPage() {
   // it cannot leak via history, referrer, screenshots, or analytics. The
   // trade-off: reloading this page loses the token and the user must open
   // the email link again.
-  const [token] = useState(tokenFromUrl || "");
+  const [token, setToken] = useState(tokenFromUrl || "");
+  useEffect(() => {
+    if (tokenFromUrl) setToken(tokenFromUrl);
+  }, [tokenFromUrl]);
   const scrubbedRef = useRef(false);
   useEffect(() => {
     if (scrubbedRef.current || typeof window === "undefined") return;
@@ -159,6 +162,8 @@ function ForgotPasswordPage() {
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     placeholder="At least 8 characters and 1 number"
+                    aria-invalid={Boolean(errorMsg)}
+                    aria-describedby={errorMsg ? "reset-error" : undefined}
                     className="w-full min-h-[44px] rounded-[8px] border border-border bg-background px-3.5 pr-12 text-base sm:text-sm text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:border-primary"
                   />
                   <button
@@ -193,12 +198,14 @@ function ForgotPasswordPage() {
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="Re-enter your new password"
+                  aria-invalid={Boolean(errorMsg)}
+                  aria-describedby={errorMsg ? "reset-error" : undefined}
                   className="w-full min-h-[44px] rounded-[8px] border border-border bg-background px-3.5 text-base sm:text-sm text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:border-primary"
                 />
               </div>
 
               {errorMsg && (
-                <p role="alert" className="rounded-[8px] border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs font-semibold text-destructive">
+                <p id="reset-error" role="alert" className="rounded-[8px] border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs font-semibold text-destructive">
                   {errorMsg}
                 </p>
               )}
@@ -227,12 +234,13 @@ function ForgotPasswordPage() {
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@example.com"
                   aria-invalid={Boolean(errorMsg)}
+                  aria-describedby={errorMsg ? "reset-error" : undefined}
                   className="w-full min-h-[44px] rounded-[8px] border border-border bg-background px-3.5 text-base sm:text-sm text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:border-primary"
                 />
               </div>
 
               {errorMsg && (
-                <p role="alert" className="rounded-[8px] border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs font-semibold text-destructive">
+                <p id="reset-error" role="alert" className="rounded-[8px] border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs font-semibold text-destructive">
                   {errorMsg}
                 </p>
               )}

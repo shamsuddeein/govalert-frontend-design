@@ -22,11 +22,13 @@ describe("stateHubs", () => {
       { status: "verified", closingDate: "2099-02-01", locationState: "Lagos" },
       { status: "verified", closingDate: "2099-02-05", locationState: "Lagos" },
       { status: "verified", closingDate: "2099-03-01", locationState: "Federal" },
+      { status: "likely", closingDate: "2099-02-08", locationState: "Taraba" },
       { status: "closed", closingDate: "2020-01-01", locationState: "Kano" },
       { status: "verified", closingDate: "2099-02-10", locationState: "Ogun" },
     ]);
     expect(hubs.map((h) => h.slug)).toEqual(["lagos", "ogun"]);
     expect(hubs[0].openCount).toBe(2);
+    expect(hubs.some((h) => h.slug === "taraba")).toBe(false);
     expect(hubs.some((h) => h.slug === "kano")).toBe(false);
     expect(hubs.some((h) => h.slug === "federal")).toBe(false);
   });

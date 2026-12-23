@@ -251,8 +251,12 @@ function AgencyProfilePage() {
     description: agency.description,
   });
 
-  const openJobs = allJobs.filter((job) => job.status === "verified" && !isJobClosed(job.status, job.closingDate));
-  const unconfirmedJobs = allJobs.filter((job) => job.status !== "verified" && !isJobClosed(job.status, job.closingDate));
+  const openJobs = allJobs.filter(
+    (job) => (job.status === "verified" || job.status === "new") && !isJobClosed(job.status, job.closingDate),
+  );
+  const unconfirmedJobs = allJobs.filter(
+    (job) => job.status !== "verified" && job.status !== "new" && !isJobClosed(job.status, job.closingDate),
+  );
   const closedJobs = allJobs.filter((job) => isJobClosed(job.status === "new" ? "verified" : job.status, job.closingDate));
 
   const isRecruiting = openJobs.length > 0;
@@ -473,20 +477,22 @@ function AgencyProfilePage() {
                 <span className="mt-3 inline-flex rounded-full bg-background px-3 py-1 text-[12px] font-bold text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900">{statusUpdate.checkedLabel}</span>
               </div>
 
-              <div>
-                <h3 className="text-[18px] font-bold tracking-tight">Key dates</h3>
-                <div className="mt-3 grid grid-cols-2 gap-3">
-                  {statusUpdate.keyDates.map((d) => (
-                    <div key={d.label} className="rounded-[14px] bg-muted/60 dark:bg-card border border-border/70 px-4 py-3">
-                      <p className="text-[12px] font-semibold leading-snug text-muted-foreground">{d.label}</p>
-                      <p className="mt-1 text-[16px] font-bold leading-snug text-foreground">{d.value}</p>
-                      {d.note && <p className="mt-1 text-[12px] leading-snug text-muted-foreground">{d.note}</p>}
-                    </div>
-                  ))}
+              {statusUpdate.keyDates && statusUpdate.keyDates.length > 0 && (
+                <div>
+                  <h3 className="text-[18px] font-bold tracking-tight">Key dates</h3>
+                  <div className="mt-3 grid grid-cols-2 gap-3">
+                    {statusUpdate.keyDates.map((d) => (
+                      <div key={d.label} className="rounded-[14px] bg-muted/60 dark:bg-card border border-border/70 px-4 py-3">
+                        <p className="text-[12px] font-semibold leading-snug text-muted-foreground">{d.label}</p>
+                        <p className="mt-1 text-[16px] font-bold leading-snug text-foreground">{d.value}</p>
+                        {d.note && <p className="mt-1 text-[12px] leading-snug text-muted-foreground">{d.note}</p>}
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
 
-              {statusUpdate.fees && (
+              {statusUpdate.fees && statusUpdate.fees.length > 0 && (
                 <div>
                   <h3 className="text-[18px] font-bold tracking-tight">Fees</h3>
                   <dl className="mt-2 divide-y divide-border border-y border-border">
@@ -500,7 +506,7 @@ function AgencyProfilePage() {
                 </div>
               )}
 
-              {statusUpdate.officialLinks && (
+              {statusUpdate.officialLinks && statusUpdate.officialLinks.length > 0 && (
                 <div>
                   <h3 className="text-[18px] font-bold tracking-tight">Official links</h3>
                   <div className="mt-2 divide-y divide-border border-y border-border">
@@ -514,7 +520,7 @@ function AgencyProfilePage() {
                 </div>
               )}
 
-              {statusUpdate.steps && (
+              {statusUpdate.steps && statusUpdate.steps.length > 0 && (
                 <div>
                   <h3 className="text-[18px] font-bold tracking-tight">What to do now</h3>
                   <ol className="mt-3 list-none space-y-3">
@@ -566,7 +572,7 @@ function AgencyProfilePage() {
                   <p>{statusUpdate.nextStep}</p>
                   <p className="rounded-[12px] bg-background/70 border border-border/70 px-4 py-3"><span className="font-bold text-foreground">Warning:</span> {statusUpdate.warning}</p>
                   {statusUpdate.guideLinks && statusUpdate.guideLinks.length > 0 && (
-                    <div><h3 className="font-bold text-foreground">Guides and next steps</h3><div className="mt-2 flex flex-col gap-2 font-semibold">{statusUpdate.guideLinks.map((guide) => (<Link key={guide.slug} to="/blog/$slug" params={{ slug: guide.slug }} className="inline-flex min-h-[44px] items-center text-primary hover:underline underline-offset-4">{guide.label} <span aria-hidden="true">›</span></Link>))}</div></div>
+                    <div><h3 className="font-bold text-foreground">Guides and next steps</h3><div className="mt-2 flex flex-col gap-2 font-semibold">{statusUpdate.guideLinks.map((guide) => (<Link key={guide.slug} to="/blog/$slug" params={{ slug: guide.slug }} className="inline-flex min-h-[44px] items-center text-primary hover:underline underline-offset-4">{guide.label} <span aria-hidden="true" className="ml-1">›</span></Link>))}</div></div>
                   )}
                 </div>
               )}
@@ -703,18 +709,18 @@ function AgencyProfilePage() {
             {!candidateHub && (
               <>
                 <Link to="/jobs" className="inline-flex min-h-[44px] items-center text-primary hover:underline underline-offset-4">
-                  See all open jobs <span aria-hidden="true">›</span>
+                  See all open jobs <span aria-hidden="true" className="ml-1">›</span>
                 </Link>
                 <Link to="/verification" className="inline-flex min-h-[44px] items-center text-primary hover:underline underline-offset-4">
-                  How to check a job is real <span aria-hidden="true">›</span>
+                  How to check a job is real <span aria-hidden="true" className="ml-1">›</span>
                 </Link>
               </>
             )}
             <a href="https://t.me/RecruitmentAlertch" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center text-primary hover:underline underline-offset-4">
-              Telegram alerts <span aria-hidden="true">›</span>
+              Telegram alerts <span aria-hidden="true" className="ml-1">›</span>
             </a>
             <Link to="/agencies" className="inline-flex min-h-[44px] items-center text-primary hover:underline underline-offset-4">
-              Other agencies and portals <span aria-hidden="true">›</span>
+              Other agencies and portals <span aria-hidden="true" className="ml-1">›</span>
             </Link>
             {!candidateHub && (
               <Link
@@ -722,7 +728,7 @@ function AgencyProfilePage() {
                 params={{ slug: "documents-to-prepare-before-government-recruitment" }}
                 className="inline-flex min-h-[44px] items-center text-primary hover:underline underline-offset-4"
               >
-                Documents to prepare <span aria-hidden="true">›</span>
+                Documents to prepare <span aria-hidden="true" className="ml-1">›</span>
               </Link>
             )}
           </div>
@@ -739,7 +745,7 @@ function AgencyProfilePage() {
                     params={{ agencyShort: related.slug }}
                     className="inline-flex min-h-[44px] items-center text-primary hover:underline underline-offset-4"
                   >
-                    {candidateHub ? related.label.replace(" recruitment status", " portal") : related.label} <span aria-hidden="true">›</span>
+                    {candidateHub ? related.label.replace(" recruitment status", " portal") : related.label} <span aria-hidden="true" className="ml-1">›</span>
                   </Link>
                 ))}
               </div>

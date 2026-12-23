@@ -171,7 +171,7 @@ function FaqPage() {
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={
                   cmsPage.content.searchPlaceholder ||
-                  "Search questions (e.g., fees, closing dates, Telegram)..."
+                  "Search FAQs..."
                 }
                 className="min-h-[44px] w-full rounded-full border border-border bg-card px-4 text-base sm:text-sm text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-primary focus:border-primary"
               />

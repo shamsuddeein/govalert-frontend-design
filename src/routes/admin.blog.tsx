@@ -18,7 +18,7 @@ import {
   Monitor,
   Smartphone,
 } from "lucide-react";
-import { adminApi, AdminBlogPostRecord } from "../lib/adminApi";
+import { adminApi, getAdminUser, AdminBlogPostRecord } from "../lib/adminApi";
 import { api } from "../lib/api";
 import { jobSlug } from "../lib/jobSlug";
 import { parseDateValue, safeFormatDateTime } from "../lib/formatDate";
@@ -42,9 +42,15 @@ function toDateInputValue(val?: string): string {
 }
 
 function AdminBlogManagementComponent() {
+  const currentStaff = getAdminUser();
+  const perms = new Set(currentStaff?.permissions || []);
+  const isSuper = currentStaff?.role === "super_admin";
+  const canWriteBlog = isSuper || perms.has("blog:write");
+  const canDeleteBlog = isSuper || perms.has("blog:delete");
   const [posts, setPosts] = useState<AdminBlogPostRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   // Form State
@@ -148,6 +154,7 @@ function AdminBlogManagementComponent() {
   }, []);
 
   const openCreateModal = () => {
+    setModalError(null);
     setEditingPost(null);
     setFormTitle("");
     setFormSlug("");
@@ -171,6 +178,7 @@ function AdminBlogManagementComponent() {
   };
 
   const openEditModal = (post: AdminBlogPostRecord) => {
+    setModalError(null);
     setEditingPost(post);
     setFormTitle(post.title);
     setFormSlug(post.slug);
@@ -195,12 +203,14 @@ function AdminBlogManagementComponent() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canWriteBlog) return;
     if (!formTitle.trim() || !formContent.trim()) {
-      setError("Title and content markdown are required.");
+      setModalError("Title and content markdown are required.");
       return;
     }
 
     setSubmitting(true);
+    setModalError(null);
     setError(null);
 
     try {
@@ -259,7 +269,7 @@ function AdminBlogManagementComponent() {
         err && typeof err === "object" && "message" in err && typeof err.message === "string"
           ? err.message
           : "Failed to save blog post.";
-      setError(msg);
+      setModalError(msg);
     } finally {
       setSubmitting(false);
     }
@@ -307,6 +317,7 @@ function AdminBlogManagementComponent() {
           </p>
         </div>
 
+        {canWriteBlog && (
         <button
           onClick={openCreateModal}
           className="inline-flex items-center gap-2 bg-[#0a5c38] hover:bg-[#0f7a4a] text-white dark:bg-[#3fb68e] dark:hover:bg-[#3fb68e]/90 dark:text-[#0c1015] px-4 py-2 rounded-[6px] text-xs font-semibold shadow-xs transition-colors cursor-pointer"
@@ -314,6 +325,7 @@ function AdminBlogManagementComponent() {
           <Plus className="size-4" />
           Create New Article
         </button>
+        )}
       </div>
 
       {/* Messages */}
@@ -508,6 +520,7 @@ function AdminBlogManagementComponent() {
                     >
                       <History className="size-4" />
                     </button>
+                    {canWriteBlog && (
                     <button
                       onClick={() => openEditModal(post)}
                       className="p-1.5 hover:bg-muted rounded text-foreground transition-colors cursor-pointer"
@@ -515,6 +528,8 @@ function AdminBlogManagementComponent() {
                     >
                       <Edit className="size-4" />
                     </button>
+                    )}
+                    {canDeleteBlog && (
                     <button
                       onClick={() => handleDelete(post)}
                       className="p-1.5 hover:bg-destructive/10 text-destructive rounded transition-colors cursor-pointer"
@@ -522,6 +537,7 @@ function AdminBlogManagementComponent() {
                     >
                       <Trash2 className="size-4" />
                     </button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -539,6 +555,14 @@ function AdminBlogManagementComponent() {
         maxWidth="max-w-2xl"
       >
             <form onSubmit={handleSubmit} className="space-y-4 text-xs font-sans pt-1">
+              {modalError && (
+                <div role="alert" className="p-3 rounded-[6px] bg-destructive/10 text-destructive border border-destructive/30 text-xs font-semibold flex items-center justify-between gap-2">
+                  <span>{modalError}</span>
+                  <button type="button" onClick={() => setModalError(null)} className="text-xs underline font-bold cursor-pointer shrink-0">
+                    Dismiss
+                  </button>
+                </div>
+              )}
               <div className="space-y-1">
                 <label htmlFor="blog-title" className="font-semibold text-foreground uppercase tracking-wider font-mono">Title</label>
                 <input

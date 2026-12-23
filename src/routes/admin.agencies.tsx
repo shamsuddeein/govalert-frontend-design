@@ -12,7 +12,7 @@ import {
   History,
 } from "lucide-react";
 import { toast } from "sonner";
-import { adminApi, isStepUpRequiredError, type AdminAgency, type AdminDomainVerification } from "../lib/adminApi";
+import { adminApi, getAdminUser, isStepUpRequiredError, type AdminAgency, type AdminDomainVerification } from "../lib/adminApi";
 import { safeFormatDate } from "../lib/formatDate";
 import { AccessibleModal } from "../components/AccessibleModal";
 import { ConfirmDialog } from "../components/admin/ConfirmDialog";
@@ -54,6 +54,12 @@ const AGENCY_CATEGORIES = [
 ] as const;
 
 function AdminAgenciesComponent() {
+  const currentStaff = getAdminUser();
+  const perms = new Set(currentStaff?.permissions || []);
+  const isSuper = currentStaff?.role === "super_admin";
+  const canWriteAgencies = isSuper || perms.has("agencies:write");
+  const canDeleteAgencies = isSuper || perms.has("agencies:delete");
+  const canApproveDomains = isSuper || perms.has("domains:approve");
   const [agencies, setAgencies] = useState<AdminAgency[]>([]);
   const [activeTab, setActiveTab] = useState<"agencies" | "status_hubs">("agencies");
   const [loading, setLoading] = useState(true);
@@ -220,6 +226,7 @@ function AdminAgenciesComponent() {
             )}
           </button>
 
+          {canWriteAgencies && (
           <button
             onClick={() => setIsCreateModalOpen(true)}
             className="px-4 py-2.5 bg-[#0a5c38] hover:bg-[#0f7a4a] dark:bg-[#3fb68e] dark:hover:bg-[#3fb68e]/90 text-white dark:text-[#0c1015] font-sans font-semibold text-xs rounded-[6px] transition-all flex items-center gap-2 shadow-sm cursor-pointer"
@@ -227,6 +234,7 @@ function AdminAgenciesComponent() {
             <Plus className="h-4 w-4" />
             <span>Add Agency</span>
           </button>
+          )}
         </div>
       </div>
 
@@ -336,6 +344,7 @@ function AdminAgenciesComponent() {
                       </a>
                     )}
                   </div>
+                  {canApproveDomains && (
                   <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                     {v.status !== "approved" && (
                       <button
@@ -368,6 +377,7 @@ function AdminAgenciesComponent() {
                       </button>
                     )}
                   </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -506,6 +516,7 @@ function AdminAgenciesComponent() {
                         >
                           <History className="h-3.5 w-3.5" />
                         </button>
+                        {canWriteAgencies && (
                         <button
                           type="button"
                           onClick={(e) => {
@@ -516,6 +527,7 @@ function AdminAgenciesComponent() {
                         >
                           Edit
                         </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -527,7 +539,7 @@ function AdminAgenciesComponent() {
       )}
 
       {/* Add Agency Modal */}
-      {isCreateModalOpen && (
+      {isCreateModalOpen && canWriteAgencies && (
         <AgencyFormModal
           agency={null}
           onClose={() => setIsCreateModalOpen(false)}
@@ -540,7 +552,7 @@ function AdminAgenciesComponent() {
       )}
 
       {/* Row Click Detail & Edit View Drawer/Modal */}
-      {selectedAgency && (
+      {selectedAgency && canWriteAgencies && (
         <AgencyFormModal
           agency={selectedAgency}
           onClose={() => setSelectedAgency(null)}
@@ -549,7 +561,9 @@ function AdminAgenciesComponent() {
             loadAgencies();
             void loadDomainVerifications();
           }}
-          onDeactivateRequest={() => setDeactivatingAgency(selectedAgency)}
+          onDeactivateRequest={
+            canDeleteAgencies ? () => setDeactivatingAgency(selectedAgency) : undefined
+          }
         />
       )}
 
@@ -1019,7 +1033,7 @@ function AgencyFormModal({
 
     {/* Action Buttons */}
         <div className="pt-3 border-t border-border flex items-center justify-between">
-          {agency && agency.is_active ? (
+          {agency && agency.is_active && onDeactivateRequest ? (
             <button
               type="button"
               onClick={onDeactivateRequest}

@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useRef } from "react";
 import { X } from "lucide-react";
+import { isTopModalLayer, popModalLayer, pushModalLayer } from "../lib/modalStack";
 
 export interface AccessibleModalProps {
   isOpen: boolean;
@@ -26,6 +27,7 @@ export function AccessibleModal({
 
   useEffect(() => {
     if (!isOpen) return;
+    pushModalLayer(reactId);
     previousFocusRef.current = document.activeElement as HTMLElement | null;
     document.body.style.overflow = "hidden";
 
@@ -43,21 +45,23 @@ export function AccessibleModal({
     }, 50);
 
     return () => {
+      popModalLayer(reactId);
       clearTimeout(timer);
       document.body.style.overflow = "";
       if (previousFocusRef.current && typeof previousFocusRef.current.focus === "function") {
         previousFocusRef.current.focus();
       }
     };
-  }, [isOpen]);
+  }, [isOpen, reactId]);
 
   // Escape key and Focus trapping keyboard navigation
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (!isOpen) return;
+      if (!isOpen || !isTopModalLayer(reactId)) return;
 
       if (e.key === "Escape") {
         e.preventDefault();
+        e.stopImmediatePropagation();
         onClose();
         return;
       }
@@ -95,7 +99,7 @@ export function AccessibleModal({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, reactId]);
 
   if (!isOpen) return null;
 

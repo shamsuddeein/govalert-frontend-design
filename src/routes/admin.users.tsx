@@ -89,6 +89,8 @@ function AdminUsersComponent() {
   const canManageRoles = Boolean(currentAdmin?.permissions?.includes("roles:manage") || currentAdmin?.role === "super_admin");
   const canInviteStaff = Boolean(currentAdmin?.permissions?.includes("staff:invite") || canManageRoles);
   const canPromoteUsers = Boolean(currentAdmin?.permissions?.includes("staff:promote") || canManageRoles);
+  const canManageUsers = Boolean(currentAdmin?.permissions?.includes("users:manage") || currentAdmin?.role === "super_admin");
+  const canDeleteUsers = Boolean(currentAdmin?.permissions?.includes("users:delete") || currentAdmin?.role === "super_admin");
   const [staffList, setStaffList] = useState<AdminStaffRecord[]>([]);
   const [availableRoles, setAvailableRoles] = useState<Array<{ key: string; label: string }>>([]);
   const [invitableRoles, setInvitableRoles] = useState<Array<{ key: string; label: string }>>([
@@ -145,7 +147,13 @@ function AdminUsersComponent() {
           open: true,
           mfaEnabled: stepUp.mfaEnabled,
           actionLabel,
-          retry: fn,
+          retry: async () => {
+            try {
+              await fn();
+            } catch (retryErr: unknown) {
+              onError(retryErr);
+            }
+          },
         });
         return;
       }
@@ -332,8 +340,13 @@ function AdminUsersComponent() {
 
   useEffect(() => {
     loadStats();
-    void loadStaff();
   }, []);
+
+  useEffect(() => {
+    if (canManageRoles) {
+      void loadStaff();
+    }
+  }, [canManageRoles]);
 
   useEffect(() => {
     loadUsers();
@@ -628,7 +641,7 @@ function AdminUsersComponent() {
               className="w-full pl-9 pr-4 py-2 bg-muted/50 border border-border rounded-[6px] text-xs font-sans placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
             />
           </div>
-          {canPromoteUsers && (
+          {canManageUsers && (
             <button
               type="button"
               onClick={async () => {
@@ -811,6 +824,7 @@ function AdminUsersComponent() {
 
                       {/* Action */}
                       <td className={cn("h-[48px] py-1.5 px-2.5 md:px-4 text-right whitespace-nowrap", STICKY_ACTIONS_TD_CLASS)}>
+                        {canManageUsers && (
                         <button
                           onClick={() => handleToggleActive(u)}
                           disabled={togglingId === u.id}
@@ -833,6 +847,7 @@ function AdminUsersComponent() {
                             </>
                           )}
                         </button>
+                        )}
                         {isWeb && canPromoteUsers && u.is_active && !u.is_staff && !u.is_superuser && (
                           <button
                             type="button"
@@ -867,20 +882,24 @@ function AdminUsersComponent() {
                             <Eye className="h-3 w-3" /> Profile
                           </button>
                         )}
-                        {isKw && (
+                        {isKw && canManageUsers && (
                           <button
                             type="button"
                             onClick={async () => {
-                              await adminApi.toggleKeywordSubscription(u.raw_id, !u.is_active);
-                              toast.success(`Keyword subscription ${u.is_active ? "disabled" : "enabled"}.`);
-                              await loadData(true);
+                              try {
+                                await adminApi.toggleKeywordSubscription(u.raw_id, !u.is_active);
+                                toast.success(`Keyword subscription ${u.is_active ? "disabled" : "enabled"}.`);
+                                await loadData(true);
+                              } catch (err: unknown) {
+                                toast.error(err instanceof Error ? err.message : "Failed to toggle keyword subscription.");
+                              }
                             }}
                             className="ml-1 px-2 py-1 rounded-[4px] text-[10px] md:text-[11px] font-semibold border border-border hover:bg-muted cursor-pointer"
                           >
                             {u.is_active ? "Disable Watcher" : "Enable Watcher"}
                           </button>
                         )}
-                        {isWeb && (
+                        {isWeb && canDeleteUsers && (
                       <button
                         onClick={() => handleDelete(u)}
                         disabled={deletingId === u.id}
@@ -1219,15 +1238,19 @@ function AdminUsersComponent() {
               <button
                 type="button"
                 onClick={async () => {
-                  const { filename, blob } = await adminApi.downloadAdminUserNdpaExport(detailModal.account.id);
-                  const u = URL.createObjectURL(blob);
-                  const a = document.createElement("a");
-                  a.href = u;
-                  a.download = filename;
-                  document.body.appendChild(a);
-                  a.click();
-                  a.remove();
-                  URL.revokeObjectURL(u);
+                  try {
+                    const { filename, blob } = await adminApi.downloadAdminUserNdpaExport(detailModal.account.id);
+                    const u = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = u;
+                    a.download = filename;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    URL.revokeObjectURL(u);
+                  } catch (err: unknown) {
+                    toast.error(err instanceof Error ? err.message : "Could not export user data.");
+                  }
                 }}
                 className="px-3 py-1.5 rounded-[6px] bg-primary text-primary-foreground font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >

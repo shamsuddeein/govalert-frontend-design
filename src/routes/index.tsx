@@ -253,7 +253,7 @@ function Hero({
             <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
               {cms.portalsLabel || "Official agency portals"}
             </p>
-            <div className="flex flex-row snap-x snap-mandatory items-center gap-2 overflow-x-auto pb-1 pr-10 w-full max-w-full min-w-0 no-scrollbar [mask-image:linear-gradient(to_right,black_calc(100%-2.5rem),transparent)]" aria-label="Official agency portals, scroll for more">
+            <div className="flex flex-row sm:flex-wrap snap-x snap-mandatory items-center gap-2 overflow-x-auto sm:overflow-visible pb-1 pr-10 sm:pr-0 w-full max-w-full min-w-0 no-scrollbar [mask-image:linear-gradient(to_right,black_calc(100%-2.5rem),transparent)] sm:[mask-image:none]" aria-label="Official agency portals, scroll for more">
               {popularPortals.map((agency) => (
                 <Link
                   key={agency.slug}

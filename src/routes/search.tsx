@@ -485,7 +485,7 @@ function SearchPage() {
                   id="search-keyword"
                   name="q"
                   type="text"
-                  placeholder="Search jobs or guides"
+                  placeholder="Search jobs, guides"
                   value={keyword}
                   onChange={(e) => setKeyword(e.target.value)}
                   className="w-full min-h-[44px] rounded-[10px] border border-border bg-background py-2 pl-10 pr-11 text-base sm:text-sm text-foreground transition-shadow placeholder:text-muted-foreground min-w-0 focus-visible:ring-2 focus-visible:ring-primary focus:border-primary"
@@ -631,7 +631,7 @@ function SearchPage() {
                     New Opening{counts ? ` (${counts.new_opening})` : ""}
                   </option>
                   <option value="verified" className="bg-card text-foreground">
-                    Confirmed Source{counts ? ` (${counts.verified})` : ""}
+                    Verified source{counts ? ` (${counts.verified})` : ""}
                   </option>
                   <option value="likely" className="bg-card text-foreground">
                     Source Unconfirmed{counts ? ` (${counts.likely})` : ""}
@@ -828,11 +828,29 @@ function SearchPage() {
                 </section>
               ) : (
                 <JobsEmptyState
-                  searchQuery={keyword}
+                  searchQuery={debouncedKeyword}
                   onClear={hasActiveFilters ? handleReset : undefined}
                   showResetButton={hasActiveFilters}
                   hasOtherResults={hasOtherResults}
                 />
+              )}
+
+              {totalCount > results.length && (
+                <div className="pt-2">
+                  <Link
+                    to="/jobs"
+                    search={{
+                      q: debouncedKeyword || undefined,
+                      category: category || undefined,
+                      location: location || undefined,
+                      status: status || undefined,
+                      agency: agency || undefined,
+                    } as any}
+                    className="inline-flex min-h-[44px] items-center rounded-full border border-border bg-card px-5 text-sm font-semibold text-primary hover:bg-muted transition-colors"
+                  >
+                    Showing {results.length} of {totalCount} matching jobs · View all in Directory <span aria-hidden="true" className="ml-1">›</span>
+                  </Link>
+                </div>
               )}
 
               {closedResults.length > 0 && (

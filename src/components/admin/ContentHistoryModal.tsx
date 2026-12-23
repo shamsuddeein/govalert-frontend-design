@@ -103,7 +103,11 @@ export function ContentHistoryModal({
       ? `Alert #${entityId} Version History`
       : entityType === "blog_post"
         ? `Blog Post #${entityId} Version History`
-        : `Agency #${entityId} Version History`;
+        : entityType === "agency_status_hub"
+          ? `Agency Status Hub #${entityId} Version History`
+          : entityType === "cms_page"
+            ? `CMS Page #${entityId} Version History`
+            : `Agency #${entityId} Version History`;
 
   return (
     <>

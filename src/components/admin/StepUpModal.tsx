@@ -50,8 +50,8 @@ export function StepUpModal({
           ? { code: code.trim(), ...(password ? { password } : {}) }
           : { password },
       );
-      onClose();
       await onVerified();
+      onClose();
     } catch (err: unknown) {
       const msg =
         err && typeof err === "object" && "message" in err

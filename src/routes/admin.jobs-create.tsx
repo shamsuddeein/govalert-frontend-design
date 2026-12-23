@@ -17,7 +17,7 @@ import {
   Megaphone,
 } from "lucide-react";
 import { toast } from "sonner";
-import { adminApi, AdminAgency, AdminPortal } from "../lib/adminApi";
+import { adminApi, getAdminUser, AdminAgency, AdminPortal } from "../lib/adminApi";
 import { cn } from "../lib/utils";
 import { ImageUpload, composeJobDescription } from "../components/admin/ImageUpload";
 import { agencyLogoIsInitialsFallback } from "../lib/agencyLogos";
@@ -109,6 +109,11 @@ const NIGERIAN_STATES = [
 
 function AdminJobsCreate() {
   const navigate = useNavigate();
+  const currentStaff = getAdminUser();
+  const perms = new Set(currentStaff?.permissions || []);
+  const isSuper = currentStaff?.role === "super_admin";
+  const canCreateAlerts = isSuper || perms.has("alerts:create");
+  const canPublishAlerts = isSuper || perms.has("alerts:publish");
   const [agencies, setAgencies] = useState<AdminAgency[]>([]);
   const [portals, setPortals] = useState<AdminPortal[]>([]);
   const [loadingAgencies, setLoadingAgencies] = useState<boolean>(true);
@@ -207,6 +212,11 @@ function AdminJobsCreate() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    if (!canCreateAlerts) {
+      toast.error("Your role does not have permission to create job alerts.");
+      return;
+    }
+    const effectiveStatus = canPublishAlerts || status !== "APPROVED" ? status : "PENDING";
     if (!isCustomAgency && !selectedAgencyId) {
       toast.error("Please select an agency or switch to Custom / External Agency.");
       return;
@@ -233,7 +243,7 @@ function AdminJobsCreate() {
         return;
       }
     } catch { toast.error("Official source URL is not a valid URL."); return; }
-    if (status === "APPROVED") {
+    if (effectiveStatus === "APPROVED") {
       const missing: string[] = [];
       if (!closingDate && !deadline.trim()) missing.push("closing date/deadline");
       if (!advertDate) missing.push("advert published date");
@@ -271,10 +281,10 @@ function AdminJobsCreate() {
         source_url: sourceUrl.trim(),
         content_excerpt: contentExcerpt.trim() || intro.trim(),
         trust_score: trustScore,
-        status: status,
-        workflow_status: status === "PENDING" && submitForReview ? "in_review" : undefined,
+        status: effectiveStatus,
+        workflow_status: effectiveStatus === "PENDING" && submitForReview ? "in_review" : undefined,
         evidence_notes: evidenceNotes.trim() || undefined,
-        notify_subscribers: notifySubscribers && status === "APPROVED",
+        notify_subscribers: notifySubscribers && effectiveStatus === "APPROVED",
       });
 
       toast.success(res.detail || "Job post created & broadcasted successfully!");
@@ -318,7 +328,8 @@ function AdminJobsCreate() {
           </Link>
           <button
             onClick={handleSubmit}
-            disabled={submitting || loadingAgencies}
+            disabled={submitting || loadingAgencies || !canCreateAlerts}
+            title={!canCreateAlerts ? "Your role has read-only access and cannot create job alerts." : undefined}
             className="px-5 py-2 bg-[#0a5c38] dark:bg-[#3fb68e] text-white dark:text-zinc-950 font-semibold rounded-[8px] text-xs flex items-center gap-2 shadow-sm hover:opacity-90 transition-all cursor-pointer disabled:opacity-50"
           >
             {submitting ? (
@@ -661,6 +672,7 @@ function AdminJobsCreate() {
               <div className="space-y-2">
                 <label className="text-xs font-semibold text-foreground block">Initial Status</label>
                 <div className="space-y-2 font-sans">
+                  {canPublishAlerts && (
                   <label className="flex items-center gap-2.5 cursor-pointer text-xs">
                     <input
                       type="radio"
@@ -673,6 +685,7 @@ function AdminJobsCreate() {
                     <span className="font-semibold text-emerald-600 dark:text-emerald-400">APPROVED</span>
                     <span className="text-muted-foreground">(Publish live to public users immediately)</span>
                   </label>
+                  )}
 
                   <label className="flex items-center gap-2.5 cursor-pointer text-xs">
                     <input

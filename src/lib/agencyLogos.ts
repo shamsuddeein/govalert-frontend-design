@@ -110,13 +110,41 @@ export const AGENCY_LOGO_SLUGS: ReadonlySet<string> = LOCAL_LOGO_SLUGS;
 
 // White wordmarks on transparency: invisible on a white tile, so
 // these sit on a dark emerald chip instead.
-const DARK_CHIP_SLUGS = new Set(["nscdc", "fmoe", "nuc"]);
+const DARK_CHIP_SLUGS = new Set(["nscdc", "fmoe", "nuc", "aun"]);
 
 // Very wide wordmark logos: squeezed into the normal compact tile
 // (1.45x height) they render only a few pixels tall and illegible
 // (FPE is 192x23, ~8.3:1; WFP and AUN are wide banners too).
 // AgencyLogo gives these a much wider tile so the mark stays readable.
-const WIDE_LOGO_SLUGS = new Set(["wfp", "fpe", "aun", "kaduna-subeb", "nasims"]);
+const WIDE_LOGO_SLUGS = new Set([
+  "wfp",
+  "fpe",
+  "aun",
+  "kaduna-subeb",
+  "nasims",
+  "fuek",
+  "nbte",
+  "nimc",
+  "npc",
+  "nafdac",
+  "fcsc",
+  "icpc",
+  "nscdc",
+  "psc",
+  "unicef",
+  "ubec",
+  "fmj",
+  "nrs",
+  "unops",
+  "uduth",
+  "fmoe",
+  "fmenv",
+  "inec",
+  "nitda",
+  "cbn",
+  "fmoh",
+  "nimasa",
+]);
 
 // Legacy/alternate acronym aliases that map to a genuine logo in the
 // central library so older acronyms (e.g. FIRS -> NRS) never fall back

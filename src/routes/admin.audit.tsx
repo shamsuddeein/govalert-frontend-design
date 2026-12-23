@@ -62,9 +62,11 @@ function AdminAuditPage() {
   // Recent content versions state
   const [versions, setVersions] = useState<AdminContentVersionRecord[]>([]);
   const [versionsLoading, setVersionsLoading] = useState(false);
-  const [versionTypeFilter, setVersionTypeFilter] = useState<"" | "alert" | "blog_post" | "agency" | "agency_status_hub">("");
+  const [versionTypeFilter, setVersionTypeFilter] = useState<
+    "" | "alert" | "blog_post" | "agency" | "agency_status_hub" | "cms_page"
+  >("");
   const [historyTarget, setHistoryTarget] = useState<{
-    entityType: "alert" | "blog_post" | "agency" | "agency_status_hub";
+    entityType: "alert" | "blog_post" | "agency" | "agency_status_hub" | "cms_page";
     entityId: number;
     label: string;
   } | null>(null);
@@ -414,7 +416,17 @@ function AdminAuditPage() {
           <div className="flex items-center gap-3">
             <select
               value={versionTypeFilter}
-              onChange={(e) => setVersionTypeFilter(e.target.value as "" | "alert" | "blog_post" | "agency" | "agency_status_hub")}
+              onChange={(e) =>
+                setVersionTypeFilter(
+                  e.target.value as
+                    | ""
+                    | "alert"
+                    | "blog_post"
+                    | "agency"
+                    | "agency_status_hub"
+                    | "cms_page",
+                )
+              }
               aria-label="Filter content versions by type"
               className="min-h-[38px] px-3 py-1.5 rounded-[8px] border border-border bg-card text-xs text-foreground"
             >
@@ -423,6 +435,7 @@ function AdminAuditPage() {
               <option value="blog_post">Blog Posts</option>
               <option value="agency">Agencies</option>
               <option value="agency_status_hub">Status Hubs</option>
+              <option value="cms_page">CMS Pages</option>
             </select>
           </div>
 

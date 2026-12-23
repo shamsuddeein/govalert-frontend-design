@@ -27,8 +27,8 @@ import { extractFinalApplicationLinks } from "../lib/finalApplicationLinks";
 import { isRegistrationPaused } from "../lib/pausedRegistration";
 import { getJobSeoOverride, PREFERRED_RELATED_JOB_REFS } from "../lib/jobSeoOverrides";
 
-// Inline **bold** plus linkify (labelled form links stay labelled).
-function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
+// Inline [label](url) links, **bold**, plus bare URL/email linkification.
+function renderInlineChunk(text: string, keyPrefix: string): React.ReactNode[] {
   const nodes: React.ReactNode[] = [];
   const parts = text.split(/\*\*([^*]+)\*\*/g);
   parts.forEach((part, idx) => {
@@ -44,6 +44,49 @@ function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
     }
   });
   return nodes;
+}
+
+function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
+  const nodes: React.ReactNode[] = [];
+  const mdLinkPattern = /\[([^\]]+)\]\((https?:\/\/[^\s)]+|\/[^\s)]*)\)/g;
+  let last = 0;
+  let idx = 0;
+  for (const match of text.matchAll(mdLinkPattern)) {
+    const start = match.index ?? 0;
+    if (start > last) {
+      nodes.push(...renderInlineChunk(text.slice(last, start), `${keyPrefix}-pre${idx}`));
+    }
+    const label = match[1];
+    const href = match[2];
+    if (href.startsWith("/")) {
+      nodes.push(
+        <Link
+          key={`${keyPrefix}-md${idx++}`}
+          to={href as "/jobs"}
+          className="text-[#0a5c38] dark:text-[#3fb68e] font-semibold underline underline-offset-2 hover:opacity-80 break-words"
+        >
+          {label}
+        </Link>,
+      );
+    } else {
+      nodes.push(
+        <a
+          key={`${keyPrefix}-md${idx++}`}
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-[#0a5c38] dark:text-[#3fb68e] font-semibold underline underline-offset-2 hover:opacity-80 break-words"
+        >
+          {label}
+        </a>,
+      );
+    }
+    last = start + match[0].length;
+  }
+  if (last < text.length) {
+    nodes.push(...renderInlineChunk(text.slice(last), `${keyPrefix}-tail`));
+  }
+  return nodes.length > 0 ? nodes : [text];
 }
 
 // Job descriptions are written structured — short intro, clear
@@ -811,7 +854,7 @@ function JobDetailPage() {
   const distinctRouteLinks = isClosed || registrationPaused ? [] : extractFinalApplicationLinks(structuredDescription || "", [primaryActionHref, safeSourceHref]);
   const finalBodyEmails = [
     ...new Set(
-      [...[structuredDescription, structuredJobDescriptions[job.ref], job.requirements].filter(Boolean).join("\n").matchAll(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g)]
+      [...[structuredDescription, job.requirements].filter(Boolean).join("\n").matchAll(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g)]
         .map((m) => m[0])
         .filter((e) => !/recruitmentalert\.com\.ng$/i.test(e)),
     ),
@@ -935,11 +978,27 @@ function JobDetailPage() {
             <h2 className="text-[18px] font-bold tracking-tight text-foreground">{seoOverride.notice.heading}</h2>
             <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">{seoOverride.notice.text}</p>
             <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1">
-              {seoOverride.notice.links.map((link) => (
-                <a key={link.href} href={link.href} className="inline-flex min-h-[44px] items-center text-[14px] font-semibold text-primary hover:underline underline-offset-4">
-                  {link.label} <span aria-hidden="true" className="ml-1">›</span>
-                </a>
-              ))}
+              {seoOverride.notice.links.map((link) => {
+                if (!link.href.startsWith("/")) {
+                  return (
+                    <a key={link.href} href={link.href} className="inline-flex min-h-[44px] items-center text-[14px] font-semibold text-primary hover:underline underline-offset-4">
+                      {link.label} <span aria-hidden="true" className="ml-1">›</span>
+                    </a>
+                  );
+                }
+                const [pathname, query = ""] = link.href.split("?");
+                const searchObj = query ? Object.fromEntries(new URLSearchParams(query)) : undefined;
+                return (
+                  <Link
+                    key={link.href}
+                    to={pathname as "/jobs"}
+                    {...(searchObj ? { search: searchObj as any } : {})}
+                    className="inline-flex min-h-[44px] items-center text-[14px] font-semibold text-primary hover:underline underline-offset-4"
+                  >
+                    {link.label} <span aria-hidden="true" className="ml-1">›</span>
+                  </Link>
+                );
+              })}
             </div>
           </section>
         ) : null}
@@ -1305,12 +1364,29 @@ function JobDetailPage() {
               <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Candidate guides</p>
               <h2 className="mt-1 text-[22px] font-bold tracking-tight text-foreground">Portal, closing date and shortlist help</h2>
               <div className="mt-4 flex flex-col divide-y divide-border border-t border-b border-border">
-                {seoOverride.guideLinks.map((link) => (
-                  <a key={link.href} href={link.href} className="group flex min-h-[52px] items-center justify-between gap-4 py-3 text-[15px] font-semibold text-foreground hover:text-primary">
-                    <span>{link.label}</span>
-                    <span aria-hidden="true" className="text-primary">›</span>
-                  </a>
-                ))}
+                {seoOverride.guideLinks.map((link) => {
+                  if (!link.href.startsWith("/")) {
+                    return (
+                      <a key={link.href} href={link.href} className="group flex min-h-[52px] items-center justify-between gap-4 py-3 text-[15px] font-semibold text-foreground hover:text-primary">
+                        <span>{link.label}</span>
+                        <span aria-hidden="true" className="text-primary">›</span>
+                      </a>
+                    );
+                  }
+                  const [pathname, query = ""] = link.href.split("?");
+                  const searchObj = query ? Object.fromEntries(new URLSearchParams(query)) : undefined;
+                  return (
+                    <Link
+                      key={link.href}
+                      to={pathname as "/blog"}
+                      {...(searchObj ? { search: searchObj as any } : {})}
+                      className="group flex min-h-[52px] items-center justify-between gap-4 py-3 text-[15px] font-semibold text-foreground hover:text-primary"
+                    >
+                      <span>{link.label}</span>
+                      <span aria-hidden="true" className="text-primary">›</span>
+                    </Link>
+                  );
+                })}
               </div>
             </section>
           </>

@@ -331,12 +331,12 @@ function AdminMediaPage() {
     try {
       await run();
     } catch (err) {
-      if (isStepUpRequiredError(err)) {
-        const mfaRequired = Boolean((err as { mfaRequired?: unknown }).mfaRequired);
+      const stepUp = isStepUpRequiredError(err);
+      if (stepUp.required) {
         setConfirmAction(null);
         setStepUpState({
           open: true,
-          mfaEnabled: mfaRequired,
+          mfaEnabled: stepUp.mfaEnabled,
           actionLabel:
             type === "quarantine"
               ? `Quarantine ${asset.kind}/${asset.ownerKey}`
@@ -558,7 +558,7 @@ function AdminMediaPage() {
                 <th className="px-4 py-2.5 font-medium">Usage</th>
                 <th className="px-4 py-2.5 font-medium">Verification</th>
                 <th className="px-4 py-2.5 font-medium">Quarantine Status</th>
-                <th className={STICKY_ACTIONS_TH_CLASS}>Actions</th>
+                <th className={`px-4 py-2.5 font-medium text-right ${STICKY_ACTIONS_TH_CLASS}`}>Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -648,7 +648,7 @@ function AdminMediaPage() {
                         </span>
                       )}
                     </td>
-                    <td className={STICKY_ACTIONS_TD_CLASS}>
+                    <td className={`px-4 py-3 ${STICKY_ACTIONS_TD_CLASS}`}>
                       <div className="flex items-center justify-end gap-1.5">
                         <button
                           type="button"

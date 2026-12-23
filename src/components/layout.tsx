@@ -1,6 +1,8 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { isAuthenticated, api } from "../lib/api";
+
+export const USER_NOTIF_SYNC_EVENT = "recruitmentalert-notif-sync";
 import {
   isSafeCmsLinkUrl,
   sanitizeCmsLinkList,
@@ -289,8 +291,16 @@ function ChromeNavLink({
       </a>
     );
   }
+  const [pathname, query = ""] = to.split("?");
+  const searchObj = query ? Object.fromEntries(new URLSearchParams(query)) : undefined;
   return (
-    <Link to={to as "/"} onClick={onClick} className={className} activeProps={activeProps}>
+    <Link
+      to={(pathname || "/") as "/"}
+      search={searchObj as any}
+      onClick={onClick}
+      className={className}
+      activeProps={activeProps}
+    >
       {item.label}
     </Link>
   );
@@ -305,15 +315,23 @@ export function Nav({ siteChrome }: { siteChrome?: CmsSiteChromeContent } = {}) 
   const pathname = useRouterState({ select: (s) => s.location.pathname });
 
   useEffect(() => {
-    const isAuthed = isAuthenticated();
-    setAuthed(isAuthed);
-    if (isAuthed) {
-      api.getNotifications({ unread: true }).then((res) => {
-        if (res) setUnreadCount(res.unread_count || 0);
-      });
-    } else {
-      setUnreadCount(0);
+    const refreshAuthAndNotifs = () => {
+      const isAuthed = isAuthenticated();
+      setAuthed(isAuthed);
+      if (isAuthed) {
+        api.getNotifications({ unread: true }).then((res) => {
+          if (res) setUnreadCount(res.unread_count || 0);
+        });
+      } else {
+        setUnreadCount(0);
+      }
+    };
+    refreshAuthAndNotifs();
+    if (typeof window !== "undefined") {
+      window.addEventListener(USER_NOTIF_SYNC_EVENT, refreshAuthAndNotifs);
+      return () => window.removeEventListener(USER_NOTIF_SYNC_EVENT, refreshAuthAndNotifs);
     }
+    return undefined;
   }, [pathname]);
 
   useEffect(() => {
@@ -339,7 +357,8 @@ export function Nav({ siteChrome }: { siteChrome?: CmsSiteChromeContent } = {}) 
   };
 
   return (
-    <header className="sticky top-0 z-50 border-b border-border/60 bg-background/85 backdrop-blur-md">
+    <header className="sticky top-0 z-50">
+      <div className="border-b border-border/60 bg-background/85 backdrop-blur-md">
       {announcement && (
         <div
           role="region"
@@ -445,21 +464,23 @@ export function Nav({ siteChrome }: { siteChrome?: CmsSiteChromeContent } = {}) 
             </button>
           </div>
         </div>
+      </nav>
+      </div>
 
-        {/* Click-away scrim + scrollable Mobile/Tablet Drawer */}
-        {mobileMenuOpen && (
-          <>
-            <div
-              aria-hidden="true"
-              onClick={() => setMobileMenuOpen(false)}
-              className="fixed inset-x-0 top-[52px] bottom-0 z-30 bg-black/30 backdrop-blur-[1px] lg:hidden"
-            />
-            <div
-              id="mobile-nav-drawer"
-              role="region"
-              aria-label="Mobile Navigation Menu"
-              className="fixed top-[52px] left-0 right-0 max-h-[calc(100dvh-52px)] overflow-y-auto overscroll-contain bg-background border-b border-border z-40 flex flex-col p-5 pb-8 lg:hidden shadow-xl animate-in slide-in-from-top-2 duration-150"
-            >
+      {/* Click-away scrim + scrollable Mobile/Tablet Drawer anchored cleanly below header */}
+      {mobileMenuOpen && (
+        <>
+          <div
+            aria-hidden="true"
+            onClick={() => setMobileMenuOpen(false)}
+            className="absolute inset-x-0 top-full h-dvh z-30 bg-black/30 backdrop-blur-[1px] lg:hidden"
+          />
+          <div
+            id="mobile-nav-drawer"
+            role="region"
+            aria-label="Mobile Navigation Menu"
+            className="absolute top-full left-0 right-0 max-h-[calc(100dvh-52px)] overflow-y-auto overscroll-contain bg-background border-b border-border z-40 flex flex-col p-5 pb-8 lg:hidden shadow-xl animate-in slide-in-from-top-2 duration-150"
+          >
               {/* Section 1: Navigation */}
               <div className="flex flex-col space-y-1">
                 {chrome.primaryLinks.map((item) => (
@@ -542,15 +563,18 @@ export function Nav({ siteChrome }: { siteChrome?: CmsSiteChromeContent } = {}) 
                 </div>
               </div>
             </div>
-          </>
-        )}
-      </nav>
+        </>
+      )}
     </header>
   );
 }
 
 export function Footer({ siteChrome }: { siteChrome?: CmsSiteChromeContent } = {}) {
   const { chrome } = useSharedSiteChrome(siteChrome);
+  const copyrightYear = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Lagos",
+    year: "numeric",
+  }).format(new Date());
 
   return (
     <footer className="bg-muted dark:bg-card border-t border-border/60 font-sans">
@@ -580,7 +604,7 @@ export function Footer({ siteChrome }: { siteChrome?: CmsSiteChromeContent } = {
         </div>
         <div className="mt-10 border-t border-border pt-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <p className="text-xs text-muted-foreground">
-            {"© " + new Date().getFullYear() + " " + chrome.footerCopyrightLabel}
+            {`© ${copyrightYear} ${chrome.footerCopyrightLabel}`}
           </p>
           <p className="text-[11px] text-muted-foreground">
             {chrome.footerLogoDisclaimer}

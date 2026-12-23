@@ -44,9 +44,24 @@ export const Route = createFileRoute("/blog/$slug")({
     } catch {
       raw = null;
     }
-    const fb = raw?.title ? undefined : (await import("../lib/blogData")).blogPosts.find((p) => p.slug === params.slug);
+    const fb = await import("../lib/blogData").then((m) => m.blogPosts.find((p) => p.slug === params.slug));
     if (!raw || !raw.title) {
       if (!fb && !previewRequested) throw notFound();
+      if (fb && !previewRequested) {
+        const contentText = fb.content || fb.excerpt || "";
+        return {
+          initialPost: {
+            ...fb,
+            meta_description: fb.meta_description || fb.excerpt || "",
+            readTime: fb.readTime || formatReadTime(contentText),
+            author: fb.author || "Shamsuddeen Yusuf",
+            category: fb.category || "recruitment",
+            category_display:
+              fb.category_display || (fb.category === "tech" ? "Tech Guides" : "Recruitment Guides"),
+          } satisfies BlogPost,
+          previewRequested,
+        };
+      }
       return { initialPost: null, previewRequested };
     }
     const contentText = raw.body || raw.content || fb?.content || "";
@@ -229,10 +244,11 @@ function renderParagraph(text: string, key: string): React.ReactNode {
 
 function renderMarkdownContent(content: string) {
   if (!content) return null;
+  const normalizedContent = content.replace(/\r\n/g, "\n");
   const elements: React.ReactNode[] = [];
   // If an article uses ### without any ##, promote ### -> <h2> (and #### -> <h3>)
   // so every blog page maintains a valid H1 -> H2 -> H3 accessibility outline.
-  const hasExplicitH2 = /^##\s+/m.test(content);
+  const hasExplicitH2 = /^##\s+/m.test(normalizedContent);
 
   const codeBlockRegex = /```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g;
   let lastIndex = 0;
@@ -364,36 +380,39 @@ function renderMarkdownContent(content: string) {
       } else if (trimmed.startsWith("#### ")) {
         flushList();
         const headingText = trimmed.slice(5);
+        const headingKey = `h4-${keyCounter++}`;
         elements.push(
           hasExplicitH2 ? (
-            <h4 key={`h4-${keyCounter++}`} className="text-[18px] font-bold text-foreground mt-7 mb-2.5 font-sans tracking-tight leading-snug">
-              {headingText}
+            <h4 key={headingKey} className="text-[18px] font-bold text-foreground mt-7 mb-2.5 font-sans tracking-tight leading-snug">
+              {formatInline(headingText, headingKey)}
             </h4>
           ) : (
-            <h3 key={`h3-${keyCounter++}`} className="text-[19px] font-bold text-foreground mt-8 mb-3 font-sans tracking-tight leading-snug">
-              {headingText}
+            <h3 key={headingKey} className="text-[19px] font-bold text-foreground mt-8 mb-3 font-sans tracking-tight leading-snug">
+              {formatInline(headingText, headingKey)}
             </h3>
           ),
         );
       } else if (trimmed.startsWith("### ")) {
         flushList();
         const headingText = trimmed.slice(4);
+        const headingKey = `h3-${keyCounter++}`;
         elements.push(
           hasExplicitH2 ? (
-            <h3 key={`h3-${keyCounter++}`} className="text-[20px] font-bold text-foreground mt-9 mb-3 font-sans tracking-tight leading-snug">
-              {headingText}
+            <h3 key={headingKey} className="text-[20px] font-bold text-foreground mt-9 mb-3 font-sans tracking-tight leading-snug">
+              {formatInline(headingText, headingKey)}
             </h3>
           ) : (
-            <h2 key={`h2-${keyCounter++}`} className="text-[24px] font-bold text-foreground mt-11 mb-3.5 font-sans tracking-tight leading-snug">
-              {headingText}
+            <h2 key={headingKey} className="text-[24px] font-bold text-foreground mt-11 mb-3.5 font-sans tracking-tight leading-snug">
+              {formatInline(headingText, headingKey)}
             </h2>
           ),
         );
       } else if (trimmed.startsWith("## ")) {
         flushList();
+        const headingKey = `h2-${keyCounter++}`;
         elements.push(
-          <h2 key={`h2-${keyCounter++}`} className="text-[26px] font-bold text-foreground mt-12 mb-4 font-sans tracking-tight leading-tight">
-            {trimmed.slice(3)}
+          <h2 key={headingKey} className="text-[26px] font-bold text-foreground mt-12 mb-4 font-sans tracking-tight leading-tight">
+            {formatInline(trimmed.slice(3), headingKey)}
           </h2>,
         );
       } else if (trimmed === "---") {
@@ -418,8 +437,8 @@ function renderMarkdownContent(content: string) {
     flushAll();
   };
 
-  while ((match = codeBlockRegex.exec(content)) !== null) {
-    const textBefore = content.substring(lastIndex, match.index);
+  while ((match = codeBlockRegex.exec(normalizedContent)) !== null) {
+    const textBefore = normalizedContent.substring(lastIndex, match.index);
     if (textBefore) processTextChunk(textBefore);
 
     const language = match[1] || "code";
@@ -428,7 +447,7 @@ function renderMarkdownContent(content: string) {
     lastIndex = match.index + match[0].length;
   }
 
-  const remainingText = content.substring(lastIndex);
+  const remainingText = normalizedContent.substring(lastIndex);
   if (remainingText) processTextChunk(remainingText);
 
   return elements;
@@ -438,28 +457,35 @@ function BlogPostDetailPage() {
   const { slug } = Route.useParams();
   const { preview, preview_token: previewToken } = Route.useSearch();
   const { initialPost, previewRequested } = Route.useLoaderData();
-  const [fallback, setFallback] = useState<BlogPost | undefined>(undefined);
+  const [fallback, setFallback] = useState<{ slug: string; post: BlogPost } | null>(null);
+  const activeFallback = fallback?.slug === slug ? fallback.post : undefined;
   const isStaffPreview = preview === 1 || preview === "1";
   const isPreviewMode = isStaffPreview || Boolean(previewToken) || previewRequested;
-  const [post, setPost] = useState<BlogPost | null>(isPreviewMode ? null : initialPost ?? fallback ?? null);
-  const [loading, setLoading] = useState(isPreviewMode || !(initialPost ?? fallback));
+  const [post, setPost] = useState<BlogPost | null>(isPreviewMode ? null : initialPost ?? activeFallback ?? null);
+  const [loading, setLoading] = useState(isPreviewMode || !(initialPost ?? activeFallback));
   const [isDraftPreview, setIsDraftPreview] = useState(false);
   const [allPosts, setAllPosts] = useState<BlogPost[]>([]);
 
   useEffect(() => {
     let cancelled = false;
-    const nextFallback = fallback;
+    const nextFallback = activeFallback;
+    if (fallback && fallback.slug !== slug) setFallback(null);
     setIsDraftPreview(false);
     setPost(isPreviewMode ? null : initialPost ?? nextFallback ?? null);
     setLoading(isPreviewMode || !(initialPost ?? nextFallback));
 
     async function loadData() {
       try {
-        if (!isPreviewMode && !initialPost && !nextFallback) {
+        let resolvedFallback = nextFallback;
+        if (!isPreviewMode && !initialPost && !resolvedFallback) {
           const fb = (await import("../lib/blogData")).blogPosts.find((p) => p.slug === slug);
-          if (fb && !cancelled) { setFallback(fb); setPost(fb); }
+          if (fb && !cancelled) {
+            resolvedFallback = fb;
+            setFallback({ slug, post: fb });
+            setPost(fb);
+          }
         }
-        const shouldFetchDetail = isPreviewMode || !(initialPost || nextFallback);
+        const shouldFetchDetail = isPreviewMode || !(initialPost || resolvedFallback);
         const [detailRes, listRes] = await Promise.all([
           // Static posts have no DB row unless backfilled or previewing a staff draft.
           shouldFetchDetail
@@ -470,7 +496,7 @@ function BlogPostDetailPage() {
         if (cancelled) return;
 
         if (detailRes && detailRes.title) {
-          const contentText = detailRes.body || detailRes.content || nextFallback?.content || "";
+          const contentText = detailRes.body || detailRes.content || resolvedFallback?.content || "";
           setIsDraftPreview(
             Boolean(detailRes._draft_preview || detailRes.is_published === false || detailRes.isPublished === false),
           );
@@ -482,10 +508,10 @@ function BlogPostDetailPage() {
             meta_description: detailRes.meta_description || detailRes.metaDescription || detailRes.excerpt || "",
             date: formatBlogDate(
               detailRes.publishedDate || detailRes.published_date || detailRes.createdAt || detailRes.created_at,
-              nextFallback?.date ?? "",
+              resolvedFallback?.date ?? "",
             ),
             published_date:
-              detailRes.publishedDate || detailRes.published_date || detailRes.createdAt || detailRes.created_at || nextFallback?.published_date,
+              detailRes.publishedDate || detailRes.published_date || detailRes.createdAt || detailRes.created_at || resolvedFallback?.published_date,
             updated_at: detailRes.updatedAt || detailRes.updated_at || undefined,
             readTime: formatReadTime(contentText),
             author: detailRes.author || "Shamsuddeen Yusuf",
@@ -494,8 +520,8 @@ function BlogPostDetailPage() {
             content: contentText,
             cover_image: detailRes.coverImageUrl || detailRes.cover_image_url || detailRes.coverImage || detailRes.cover_image || undefined,
           });
-        } else if (!isPreviewMode && nextFallback && !initialPost) {
-          setPost(nextFallback);
+        } else if (!isPreviewMode && resolvedFallback && !initialPost) {
+          setPost(resolvedFallback);
         }
 
         if (listRes && listRes.results && listRes.results.length > 0) {
@@ -620,7 +646,22 @@ function BlogPostDetailPage() {
       </div>
     );
   }
-  if (!post) throw notFound();
+  if (!post) {
+    return (
+      <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans selection:bg-secondary/25">
+        <SeoHead title="Article Not Found | RecruitmentAlert" description="This article could not be found." noindex />
+        <Nav />
+        <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[760px] px-4 py-12 sm:px-6 outline-none space-y-4">
+          <BackButton to="/blog" label="Back to Blog" />
+          <h1 className="text-2xl font-bold tracking-tight">Article not found</h1>
+          <p className="text-sm text-muted-foreground">
+            This guide may have moved, expired from draft preview, or does not exist.
+          </p>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans selection:bg-secondary/25">
@@ -669,22 +710,26 @@ function BlogPostDetailPage() {
 
         {/* Header */}
         <div className="space-y-4 pb-2 text-left max-w-[680px] mx-auto">
-          <div className="flex flex-wrap items-center gap-2.5 text-xs font-sans text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-sans text-muted-foreground">
             <span className="font-bold uppercase tracking-[0.08em] text-[11px] text-primary">
               {categoryDisplay}
             </span>
-            <span aria-hidden="true">·</span>
-            <span>{post.date ? `${post.date} · ${post.readTime}` : post.readTime}</span>
-            <span aria-hidden="true">·</span>
-            <span>
-              By{" "}
-              {isFounder ? (
-                <Link to="/shamsuddeen" className="text-foreground font-medium hover:text-primary hover:underline underline-offset-2">
-                  {authorName}
-                </Link>
-              ) : (
-                authorName
-              )}
+            <span className="inline-flex items-center gap-2.5">
+              <span aria-hidden="true">·</span>
+              <span>{post.date ? `${post.date} · ${post.readTime}` : post.readTime}</span>
+            </span>
+            <span className="inline-flex items-center gap-2.5">
+              <span aria-hidden="true">·</span>
+              <span>
+                By{" "}
+                {isFounder ? (
+                  <Link to="/shamsuddeen" className="text-foreground font-medium hover:text-primary hover:underline underline-offset-2">
+                    {authorName}
+                  </Link>
+                ) : (
+                  authorName
+                )}
+              </span>
             </span>
           </div>
 

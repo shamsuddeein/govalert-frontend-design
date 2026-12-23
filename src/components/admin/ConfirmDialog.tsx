@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Loader2, Shield, Trash2 } from "lucide-react";
+import { isTopModalLayer, popModalLayer, pushModalLayer } from "../../lib/modalStack";
 
 // Reusable in-app confirmation dialog for destructive admin actions.
 // Includes body scroll lock, Escape handling, focus trapping, and focus restoration.
@@ -28,6 +29,7 @@ export function ConfirmDialog({
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
+    pushModalLayer(titleId);
     previousFocusRef.current = document.activeElement as HTMLElement | null;
     document.body.style.overflow = "hidden";
     const timer = setTimeout(() => {
@@ -37,18 +39,21 @@ export function ConfirmDialog({
     }, 30);
 
     return () => {
+      popModalLayer(titleId);
       clearTimeout(timer);
       document.body.style.overflow = "";
       if (previousFocusRef.current && typeof previousFocusRef.current.focus === "function") {
         previousFocusRef.current.focus();
       }
     };
-  }, []);
+  }, [titleId]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (!isTopModalLayer(titleId)) return;
       if (e.key === "Escape" && !busy) {
         e.preventDefault();
+        e.stopImmediatePropagation();
         onClose();
         return;
       }
@@ -72,7 +77,7 @@ export function ConfirmDialog({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [busy, onClose]);
+  }, [busy, onClose, titleId]);
 
   const handleConfirm = async () => {
     setBusy(true);

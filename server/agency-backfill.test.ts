@@ -7,6 +7,7 @@ import {
   AGENCY_PROFILE_ENTRIES,
   getAgencyProfileDescription,
 } from "../src/lib/agencyProfiles";
+import { agencyLogoIsWide, agencyLogoNeedsDarkChip } from "../src/lib/agencyLogos";
 import {
   validateAndSanitizeAgency,
   validateAndSanitizeJob,
@@ -114,13 +115,25 @@ describe("Phase 2 Gate 2: Agency Profiles & Logo Appearance Hints Backfill", () 
     }
 
     const expectedRowsInspected = profileCount + extraCustomRows;
+    const allSeededPairs = [
+      ...entries.map(([key]) => ({ acronym: key.toUpperCase().slice(0, 16), slug: key })),
+      { acronym: "NSCDC", slug: "nscdc-custom" },
+      ...extraWideAgencies
+        .filter((e) => !Object.prototype.hasOwnProperty.call(AGENCY_PROFILE_ENTRIES, e.slug))
+        .map((e) => ({ acronym: e.acronym, slug: e.slug })),
+    ];
+    const expectedDarkChipCount = allSeededPairs.filter(
+      (r) => r.slug !== "nscdc-custom" && (agencyLogoNeedsDarkChip(r.acronym) || agencyLogoNeedsDarkChip(r.slug)),
+    ).length;
+    const expectedWideCount = allSeededPairs.filter(
+      (r) => agencyLogoIsWide(r.acronym) || agencyLogoIsWide(r.slug),
+    ).length;
+
     const first = await iso.contentMod.runAgencyProfilesAndHintsBackfill(client);
     expect(first.rowsInspected).toBe(expectedRowsInspected);
     expect(first.descriptionsUpdated).toBe(profileCount);
-    // 3 canonical dark-chip slugs: nscdc, fmoe, nuc (nscdc-custom has non-library upload URL so stays 0)
-    expect(first.darkChipUpdated).toBe(3);
-    // 4 canonical wide slugs: wfp, fpe, aun, kaduna-subeb
-    expect(first.wideUpdated).toBe(4);
+    expect(first.darkChipUpdated).toBe(expectedDarkChipCount);
+    expect(first.wideUpdated).toBe(expectedWideCount);
 
     // Every single entry in AGENCY_PROFILE_ENTRIES must now match DB description verbatim
     for (const [key, expectedDesc] of entries) {
@@ -143,23 +156,23 @@ describe("Phase 2 Gate 2: Agency Profiles & Logo Appearance Hints Backfill", () 
       "Custom hand-edited agency mandate written in Admin for testing.",
     );
     expect(Number(customRowRes.rows[0]?.logo_needs_dark_chip)).toBe(0);
-    expect(Number(customRowRes.rows[0]?.logo_is_wide)).toBe(0);
+    expect(Number(customRowRes.rows[0]?.logo_is_wide)).toBe(1);
 
-    // Verify hints persisted on exact slugs
-    for (const darkSlug of ["nscdc", "fmoe", "nuc"]) {
+    // Verify hints persisted on dark-chip and wide-logo slugs
+    for (const darkSlug of ["nscdc", "fmoe", "nuc", "aun"]) {
       const r = await client.execute({
         sql: "SELECT logo_needs_dark_chip, logo_is_wide FROM agencies WHERE slug = ? LIMIT 1",
         args: [darkSlug],
       });
       expect(Number(r.rows[0]?.logo_needs_dark_chip)).toBe(1);
-      expect(Number(r.rows[0]?.logo_is_wide)).toBe(0);
+      expect(Number(r.rows[0]?.logo_is_wide)).toBe(agencyLogoIsWide(darkSlug) ? 1 : 0);
     }
-    for (const wideSlug of ["wfp", "fpe", "aun", "kaduna-subeb"]) {
+    for (const wideSlug of ["wfp", "fpe", "aun", "kaduna-subeb", "fcsc", "inec"]) {
       const r = await client.execute({
         sql: "SELECT logo_needs_dark_chip, logo_is_wide FROM agencies WHERE slug = ? LIMIT 1",
         args: [wideSlug],
       });
-      expect(Number(r.rows[0]?.logo_needs_dark_chip)).toBe(0);
+      expect(Number(r.rows[0]?.logo_needs_dark_chip)).toBe(agencyLogoNeedsDarkChip(wideSlug) ? 1 : 0);
       expect(Number(r.rows[0]?.logo_is_wide)).toBe(1);
     }
 
@@ -202,7 +215,7 @@ describe("Phase 2 Gate 2: Agency Profiles & Logo Appearance Hints Backfill", () 
       ).rows[0];
       expect(String(nscdc1?.description)).toBe(AGENCY_PROFILE_ENTRIES.nscdc);
       expect(Number(nscdc1?.logo_needs_dark_chip)).toBe(1);
-      expect(Number(nscdc1?.logo_is_wide)).toBe(0);
+      expect(Number(nscdc1?.logo_is_wide)).toBe(1);
 
       const fpe1 = (
         await iso.dbClient.execute(

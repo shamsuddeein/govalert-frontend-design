@@ -490,7 +490,7 @@ function AdminNotificationsSocialPage() {
                   <th className="p-3">Status</th>
                   <th className="p-3">Attempts</th>
                   <th className="p-3">Next Retry / Detail</th>
-                  <th className={STICKY_ACTIONS_TH_CLASS}>Actions</th>
+                  <th className={cn("p-3 text-right whitespace-nowrap", STICKY_ACTIONS_TH_CLASS)}>Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -522,7 +522,7 @@ function AdminNotificationsSocialPage() {
                         {d.last_error || d.detail || "-"}
                         {d.next_retry_at ? <div className="font-mono mt-0.5">Retry: {safeFormatDateTime(d.next_retry_at)}</div> : null}
                       </td>
-                      <td className={STICKY_ACTIONS_TD_CLASS}>
+                      <td className={cn("p-3 whitespace-nowrap", STICKY_ACTIONS_TD_CLASS)}>
                         {canManageNotifs && (d.status === "failed" || d.status === "dead_letter" || d.status === "paused") ? (
                           <button
                             type="button"
@@ -627,7 +627,7 @@ function AdminNotificationsSocialPage() {
                   <th className="p-3">Message Preview</th>
                   <th className="p-3">Status</th>
                   <th className="p-3">Audit</th>
-                  <th className={STICKY_ACTIONS_TH_CLASS}>Actions</th>
+                  <th className={cn("p-3 text-right whitespace-nowrap", STICKY_ACTIONS_TH_CLASS)}>Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -666,7 +666,7 @@ function AdminNotificationsSocialPage() {
                         {item.approved_by ? <div>Approved: {item.approved_by}</div> : null}
                         {item.telegram_message_id ? <div>Msg #{item.telegram_message_id}</div> : null}
                       </td>
-                      <td className={STICKY_ACTIONS_TD_CLASS}>
+                      <td className={cn("p-3 whitespace-nowrap", STICKY_ACTIONS_TD_CLASS)}>
                         <div className="flex flex-wrap gap-1.5">
                           {canDraftTelegram && item.status !== "sent" && item.status !== "cancelled" && (
                             <button
@@ -815,7 +815,7 @@ function AdminNotificationsSocialPage() {
                   <th className="p-3">Draft Copy</th>
                   <th className="p-3">Status</th>
                   <th className="p-3">Posted URL / Review</th>
-                  <th className={STICKY_ACTIONS_TH_CLASS}>Actions</th>
+                  <th className={cn("p-3 text-right whitespace-nowrap", STICKY_ACTIONS_TH_CLASS)}>Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -858,7 +858,7 @@ function AdminNotificationsSocialPage() {
                           <span className="text-muted-foreground">Draft by {d.created_by || "-"}</span>
                         )}
                       </td>
-                      <td className={STICKY_ACTIONS_TD_CLASS}>
+                      <td className={cn("p-3 whitespace-nowrap", STICKY_ACTIONS_TD_CLASS)}>
                         <div className="flex flex-wrap gap-1.5">
                           {canDraftSocial && d.status !== "posted" && (
                             <button

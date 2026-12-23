@@ -35,7 +35,8 @@ function formatAgencyDisplay(name: string, acronym: string): string {
 function formatSourceHost(url: string): string {
   try {
     const u = new URL(url);
-    return `${u.hostname.replace(/^www\./, "")}${u.pathname && u.pathname !== "/" ? u.pathname : ""}`;
+    const cleanPath = u.pathname.replace(/\/+$/, "");
+    return `${u.hostname.replace(/^www\./, "")}${cleanPath}`;
   } catch {
     return url;
   }

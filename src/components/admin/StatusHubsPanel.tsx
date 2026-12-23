@@ -11,7 +11,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
-import { adminApi, type AdminAgency, type AdminStatusHub } from "../../lib/adminApi";
+import { adminApi, getAdminUser, type AdminAgency, type AdminStatusHub } from "../../lib/adminApi";
 import { AccessibleModal } from "../AccessibleModal";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { ContentHistoryModal } from "./ContentHistoryModal";
@@ -27,6 +27,11 @@ interface StatusHubsPanelProps {
 }
 
 export function StatusHubsPanel({ agencies }: StatusHubsPanelProps) {
+  const currentStaff = getAdminUser();
+  const perms = new Set(currentStaff?.permissions || []);
+  const isSuper = currentStaff?.role === "super_admin";
+  const canWriteAgencies = isSuper || perms.has("agencies:write");
+  const canDeleteAgencies = isSuper || perms.has("agencies:delete");
   const [hubs, setHubs] = useState<AdminStatusHub[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -107,6 +112,7 @@ export function StatusHubsPanel({ agencies }: StatusHubsPanelProps) {
             <option value="inactive">Inactive Only</option>
           </select>
 
+          {canWriteAgencies && (
           <button
             type="button"
             onClick={() => setIsCreating(true)}
@@ -115,6 +121,7 @@ export function StatusHubsPanel({ agencies }: StatusHubsPanelProps) {
             <Plus className="h-4 w-4" />
             <span>Add Status Hub</span>
           </button>
+          )}
         </div>
       </div>
 
@@ -149,8 +156,8 @@ export function StatusHubsPanel({ agencies }: StatusHubsPanelProps) {
               {hubs.map((hub) => (
                 <tr
                   key={hub.id}
-                  onClick={() => setEditingHub(hub)}
-                  className="hover:bg-muted/40 cursor-pointer transition-colors"
+                  onClick={() => canWriteAgencies && setEditingHub(hub)}
+                  className={canWriteAgencies ? "hover:bg-muted/40 cursor-pointer transition-colors" : "hover:bg-muted/20 transition-colors"}
                 >
                   <td className="p-3.5 whitespace-nowrap">
                     <div className="font-mono font-bold text-primary">/{hub.agency_slug}</div>
@@ -220,6 +227,7 @@ export function StatusHubsPanel({ agencies }: StatusHubsPanelProps) {
                       >
                         <History className="h-3.5 w-3.5" />
                       </button>
+                      {canWriteAgencies && (
                       <button
                         type="button"
                         onClick={(e) => {
@@ -230,6 +238,7 @@ export function StatusHubsPanel({ agencies }: StatusHubsPanelProps) {
                       >
                         <Pencil className="h-3 w-3" /> Edit
                       </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -239,7 +248,7 @@ export function StatusHubsPanel({ agencies }: StatusHubsPanelProps) {
         </AdminTableScrollContainer>
       )}
 
-      {(isCreating || editingHub) && (
+      {(isCreating || editingHub) && canWriteAgencies && (
         <StatusHubFormModal
           hub={editingHub}
           agencies={agencies}
@@ -252,7 +261,11 @@ export function StatusHubsPanel({ agencies }: StatusHubsPanelProps) {
             setEditingHub(null);
             void loadHubs();
           }}
-          onDeactivateRequest={editingHub ? () => setDeactivatingHub(editingHub) : undefined}
+          onDeactivateRequest={
+            editingHub && editingHub.is_active && canDeleteAgencies
+              ? () => setDeactivatingHub(editingHub)
+              : undefined
+          }
         />
       )}
 

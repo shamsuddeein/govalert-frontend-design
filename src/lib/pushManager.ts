@@ -44,12 +44,16 @@ export async function requestAndSubscribeWebPush(): Promise<boolean> {
       });
     }
 
-    // Persist subscription in Django backend DB
+    // Persist subscription in backend DB and fail cleanly if rejected
     const subJson = subscription.toJSON();
-    await api.subscribePush({
+    const subRes = await api.subscribePush({
       endpoint: subJson.endpoint,
       keys: subJson.keys,
     });
+    if (!subRes?.ok) {
+      console.warn("Web Push backend registration rejected:", subRes?.detail || "unknown error");
+      return false;
+    }
 
     console.info("Web Push subscription active.");
     return true;

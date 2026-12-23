@@ -9,7 +9,7 @@
  * 4. Web Push API: Receives and displays instant recruitment alerts.
  */
 
-const VERSION = "v2.7.2";
+const VERSION = "v2.7.3";
 const STATIC_CACHE = `recruitmentalert-static-${VERSION}`;
 const MEDIA_CACHE = `recruitmentalert-media-${VERSION}`;
 const PAGE_CACHE = `recruitmentalert-pages-${VERSION}`;
@@ -195,12 +195,36 @@ self.addEventListener("fetch", (event) => {
           return response;
         } catch {
           clearTimeout(timeoutId);
-          // Network failed or timed out: serve cached copy or offline page
+          // Network failed or timed out: serve cached copy or retry once when online
           const cachedPage = await caches.match(request);
           if (cachedPage) return cachedPage;
 
+          if (typeof self.navigator === "undefined" || self.navigator.onLine !== false) {
+            try {
+              const directResponse = await fetch(request, { cache: "no-store" });
+              if (directResponse && directResponse.status === 200) {
+                const clone = directResponse.clone();
+                caches.open(PAGE_CACHE).then((cache) => {
+                  cache.put(request, clone);
+                  trimCache(PAGE_CACHE, MAX_PAGE_CACHE_SIZE);
+                });
+              }
+              return directResponse;
+            } catch {
+              // Genuine offline/network failure — fall through to /offline.html
+            }
+          }
+
           const offlineFallback = await caches.match("/offline.html");
-          if (offlineFallback) return offlineFallback;
+          if (offlineFallback) {
+            return new Response(offlineFallback.body, {
+              status: 200,
+              headers: {
+                "Content-Type": offlineFallback.headers.get("Content-Type") || "text/html; charset=utf-8",
+                "Cache-Control": "no-store",
+              },
+            });
+          }
 
           return new Response("Offline mode unavailable", {
             status: 503,

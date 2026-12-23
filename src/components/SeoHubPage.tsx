@@ -208,9 +208,6 @@ export function SeoHubPage({
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
               Join Telegram for alerts now. Save a keyword alert here for when a matching advert opens.
             </p>
-            <Link to="/telegram" className="mt-2 inline-flex min-h-[44px] items-center text-sm font-semibold text-primary hover:underline underline-offset-4">
-              Telegram alerts <span aria-hidden="true" className="ml-1">›</span>
-            </Link>
             <div className="mt-5">
               <KeywordSubscriptionForm queryText={copy.alertKeyword} headline="" description="" />
             </div>

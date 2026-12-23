@@ -58,7 +58,6 @@ export function AgencyLogo({
   priority = false,
 }: AgencyLogoProps) {
   const [failed, setFailed] = useState(false);
-  const [loaded, setLoaded] = useState(false);
   const dbUrl = (url || "").trim();
   const adminUrl = dbUrl && !isClearbitLogoUrl(dbUrl) ? dbUrl : "";
   const src = adminUrl || localAgencyLogoUrl(short);
@@ -74,19 +73,12 @@ export function AgencyLogo({
 
   useEffect(() => {
     setFailed(false);
-    // Do not reset loaded here: cached images fire onLoad/ref before
-    // effects run, and resetting left logos stuck at opacity-0.
   }, [src]);
 
-  // Cached images can finish before React attaches onLoad; the ref check
-  // keeps the opacity transition from leaving a blank white box.
-  const imgRef = (img: HTMLImageElement | null) => {
-    if (img && img.complete && img.naturalWidth > 0) setLoaded(true);
-  };
+  // Render logos visibly on mount so SSR, cached images, and viewport or
+  // filter transitions never flash a blank white chip at opacity-0.
   const imgClass = (extra = "") =>
-    `h-auto w-auto max-h-full max-w-full object-contain transition-opacity duration-200 ${
-      loaded ? "opacity-100" : "opacity-0"
-    } ${extra}`;
+    `h-auto w-auto max-h-full max-w-full object-contain ${extra}`;
 
   if (!src || failed) {
     const rawShort = (short || "").trim();
@@ -125,14 +117,12 @@ export function AgencyLogo({
         className={`flex h-16 w-full items-center justify-center overflow-hidden rounded-[12px] border border-border bg-white dark:bg-white/92 dark:border-white/15 p-1.5 ${className}`}
       >
         <img
-          ref={imgRef}
           src={src}
           alt={altText}
           width={96}
           height={48}
           loading={priority ? "eager" : "lazy"}
           decoding="async"
-          onLoad={() => setLoaded(true)}
           onError={() => setFailed(true)}
           className={imgClass(darkChip ? "brightness-0" : "")}
         />
@@ -173,14 +163,12 @@ export function AgencyLogo({
       style={{ height: size, width: "fit-content", minWidth: size, maxWidth: tileMaxWidth }}
     >
       <img
-        ref={imgRef}
         src={src}
         alt={altText}
         width={resolvedMaxWidth}
         height={size}
         loading={priority ? "eager" : "lazy"}
         decoding="async"
-        onLoad={() => setLoaded(true)}
         onError={() => setFailed(true)}
         className={imgClass()}
         style={{

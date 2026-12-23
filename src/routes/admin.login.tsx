@@ -181,7 +181,7 @@ function AdminLoginComponent() {
                     autoComplete="username"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    placeholder="admin@recruitmentalert.com.ng or username"
+                    placeholder="Email or username"
                     className="w-full min-h-[44px] pl-9 pr-4 py-2.5 bg-background border border-border rounded-[8px] text-base sm:text-sm text-foreground placeholder-muted-foreground focus:border-primary focus-visible:ring-2 focus-visible:ring-primary/30 font-sans transition-colors"
                     disabled={loading}
                     autoFocus

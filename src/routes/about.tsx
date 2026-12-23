@@ -78,7 +78,7 @@ function AboutPage() {
                   to={sec.linkTo as "/verification"}
                   className="inline-flex min-h-[44px] items-center text-primary font-semibold hover:underline underline-offset-4"
                 >
-                  {sec.linkLabel} <span aria-hidden="true">›</span>
+                  {sec.linkLabel} <span aria-hidden="true" className="ml-1">›</span>
                 </Link>
               </p>
             ) : null}

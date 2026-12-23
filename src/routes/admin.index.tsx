@@ -16,6 +16,7 @@ import {
 import { toast } from "sonner";
 import {
   adminApi,
+  getAdminUser,
   AdminAlert,
   AdminAlertStats,
   AdminUserStats,
@@ -40,19 +41,29 @@ function AdminIndexComponent() {
   } | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const adminUser = getAdminUser();
+  const perms = new Set(adminUser?.permissions || []);
+  const isSuperAdmin = adminUser?.role === "super_admin";
+  const hasPerm = (p: string) => isSuperAdmin || perms.has(p);
+  const canReadUsers = hasPerm("users:read");
+  const canReadAlerts = hasPerm("alerts:read");
+  const canCreateAlerts = hasPerm("alerts:create") || hasPerm("alerts:write");
+  const canReadAgencies = hasPerm("agencies:read");
+  const canReadBlog = hasPerm("blog:read");
+
   const loadDashboardData = async () => {
     setLoading(true);
     try {
       const [stats, alertStatsData, agencies, recentAlerts, auditRes] =
         await Promise.allSettled([
-          adminApi.getUserStats(),
-          adminApi.getAlertStats(),
-          adminApi.getAgencies(),
-          adminApi.getAlerts({ page: 1 }),
-          adminApi.getContentAudit(),
+          canReadUsers ? adminApi.getUserStats() : Promise.resolve(null),
+          canReadAlerts ? adminApi.getAlertStats() : Promise.resolve(null),
+          canReadAgencies ? adminApi.getAgencies() : Promise.resolve([]),
+          canReadAlerts ? adminApi.getAlerts({ page: 1 }) : Promise.resolve({ results: [] }),
+          canReadAlerts ? adminApi.getContentAudit() : Promise.resolve(null),
         ]);
-      if (stats.status === "fulfilled") setUserStats(stats.value);
-      if (alertStatsData.status === "fulfilled") setAlertStats(alertStatsData.value);
+      if (stats.status === "fulfilled" && stats.value) setUserStats(stats.value);
+      if (alertStatsData.status === "fulfilled" && alertStatsData.value) setAlertStats(alertStatsData.value);
       if (agencies.status === "fulfilled") setAgencyCount(agencies.value.length);
       if (recentAlerts.status === "fulfilled") setAlerts((recentAlerts.value.results || []).slice(0, 5));
       if (auditRes.status === "fulfilled" && auditRes.value) setContentAudit(auditRes.value);
@@ -223,6 +234,7 @@ function AdminIndexComponent() {
           </span>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {canReadAlerts && (
           <Link
             to="/admin/alerts"
             className="group flex flex-col gap-3 p-4 rounded-[10px] border border-border bg-muted/20 hover:bg-muted/40 hover:border-primary/40 transition-all cursor-pointer"
@@ -239,6 +251,8 @@ function AdminIndexComponent() {
               <ArrowRight className="h-3 w-3 group-hover:translate-x-0.5 transition-transform" />
             </span>
           </Link>
+          )}
+          {canCreateAlerts && (
           <Link
             to="/admin/jobs-create"
             className="group flex flex-col gap-3 p-4 rounded-[10px] border border-border bg-muted/20 hover:bg-muted/40 hover:border-primary/40 transition-all cursor-pointer"
@@ -255,6 +269,8 @@ function AdminIndexComponent() {
               <ArrowRight className="h-3 w-3 group-hover:translate-x-0.5 transition-transform" />
             </span>
           </Link>
+          )}
+          {canReadAlerts && (
           <Link
             to="/admin/alerts"
             className="group flex flex-col gap-3 p-4 rounded-[10px] border border-border bg-muted/20 hover:bg-muted/40 hover:border-primary/40 transition-all cursor-pointer"
@@ -271,6 +287,8 @@ function AdminIndexComponent() {
               <ArrowRight className="h-3 w-3 group-hover:translate-x-0.5 transition-transform" />
             </span>
           </Link>
+          )}
+          {canReadAgencies && (
           <Link
             to="/admin/agencies"
             className="group flex flex-col gap-3 p-4 rounded-[10px] border border-border bg-muted/20 hover:bg-muted/40 hover:border-primary/40 transition-all cursor-pointer"
@@ -287,6 +305,8 @@ function AdminIndexComponent() {
               <ArrowRight className="h-3 w-3 group-hover:translate-x-0.5 transition-transform" />
             </span>
           </Link>
+          )}
+          {canReadBlog && (
           <Link
             to="/admin/blog"
             className="group flex flex-col gap-3 p-4 rounded-[10px] border border-border bg-muted/20 hover:bg-muted/40 hover:border-primary/40 transition-all cursor-pointer"
@@ -303,6 +323,8 @@ function AdminIndexComponent() {
               <ArrowRight className="h-3 w-3 group-hover:translate-x-0.5 transition-transform" />
             </span>
           </Link>
+          )}
+          {canReadUsers && (
           <Link
             to="/admin/users"
             className="group flex flex-col gap-3 p-4 rounded-[10px] border border-border bg-muted/20 hover:bg-muted/40 hover:border-primary/40 transition-all cursor-pointer"
@@ -319,6 +341,7 @@ function AdminIndexComponent() {
               <ArrowRight className="h-3 w-3 group-hover:translate-x-0.5 transition-transform" />
             </span>
           </Link>
+          )}
         </div>
       </div>
 

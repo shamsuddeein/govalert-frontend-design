@@ -63,6 +63,7 @@ export interface ApiJob {
   seo_title?: string | null;
   seo_description?: string | null;
   application_tracks?: Array<{ label: string; url: string; steps?: string; method?: string }>;
+  registration_paused?: boolean;
   requirements?: string[];
   related_jobs?: Array<{
     ref: string;
@@ -278,6 +279,30 @@ export async function restoreSession(): Promise<string | null> {
 // into a single refresh call and all retry cleanly.
 let refreshPromise: Promise<string | null> | null = null;
 
+async function fetchWithAuthRefresh(url: string, options: RequestInit = {}): Promise<Response> {
+  const exec = () =>
+    fetch(url, {
+      ...options,
+      credentials: options.credentials ?? "include",
+      headers: {
+        ...getAuthHeaders(),
+        ...((options.headers as Record<string, string>) || {}),
+      },
+    });
+
+  const first = await exec();
+  if (first.status !== 401) return first;
+
+  if (!refreshPromise) {
+    refreshPromise = api.refreshToken().finally(() => {
+      refreshPromise = null;
+    });
+  }
+  const newToken = await refreshPromise;
+  if (!newToken) return first;
+  return exec();
+}
+
 // ─── Request helper ────────────────────────────────────────────────────────────
 
 async function request<T>(
@@ -396,6 +421,8 @@ export function validateAndSanitizeJob(data: any): ApiJob | null {
     positions_summary: typeof data.positions_summary === "string" && data.positions_summary.trim() ? cleanVisibleCopy(data.positions_summary.trim()) : null,
     seo_title: typeof data.seo_title === "string" && data.seo_title.trim() ? cleanVisibleCopy(data.seo_title.trim()) : null,
     seo_description: typeof data.seo_description === "string" && data.seo_description.trim() ? cleanVisibleCopy(data.seo_description.trim()) : null,
+    application_tracks: Array.isArray(data.application_tracks) ? cleanVisibleValue(data.application_tracks) : undefined,
+    registration_paused: typeof data.registration_paused === "boolean" ? data.registration_paused : undefined,
     requirements: Array.isArray(data.requirements) ? cleanVisibleValue(data.requirements) : [],
     related_jobs: Array.isArray(data.related_jobs) ? cleanVisibleValue(data.related_jobs) : [],
   };
@@ -802,10 +829,8 @@ export const api = {
 
   changePassword: async (old_password: string, new_password: string): Promise<{ ok: boolean; error?: string }> => {
     try {
-      const response = await fetch(`${AUTH_BASE}/password/change/`, {
+      const response = await fetchWithAuthRefresh(`${AUTH_BASE}/password/change/`, {
         method: "POST",
-        credentials: "include",
-        headers: getAuthHeaders(),
         body: JSON.stringify({ old_password, new_password }),
       });
       const data = await response.json().catch(() => null);
@@ -887,10 +912,8 @@ export const api = {
 
   deleteMyAccount: async (): Promise<{ ok: boolean; detail?: string }> => {
     try {
-      const response = await fetch(`${AUTH_BASE}/me/`, {
+      const response = await fetchWithAuthRefresh(`${AUTH_BASE}/me/`, {
         method: "DELETE",
-        credentials: "include",
-        headers: getAuthHeaders(),
       });
       const data = await response.json().catch(() => null);
       if (!response.ok) {
@@ -915,7 +938,9 @@ export const api = {
   // POST, from a user click, performs the unsubscribe.
   confirmUnsubscribe: async (token: string, email?: string): Promise<{ ok: boolean; detail?: string }> => {
     try {
-      const response = await fetch(`${API_BASE}/unsubscribe`, {
+      const params = new URLSearchParams({ token });
+      if (email) params.set("email", email);
+      const response = await fetch(`${API_BASE}/keyword-subscriptions/unsubscribe?${params.toString()}`, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
@@ -925,22 +950,20 @@ export const api = {
       if (!response.ok) {
         return { ok: false, detail: data?.detail || "This unsubscribe link is invalid or expired." };
       }
-      return { ok: Boolean(data?.ok ?? true), detail: data?.detail };
+      return { ok: true, detail: data?.detail };
     } catch {
       return { ok: false, detail: "Could not reach the server. Please try again." };
     }
   },
 
   subscribeKeyword: async (email: string, queryText: string): Promise<{ detail: string; email: string; query_text: string }> => {
-    const response = await fetch(`${API_BASE}/keyword-subscriptions/`, {
+    const response = await fetchWithAuthRefresh(`${API_BASE}/keyword-subscriptions/`, {
       method: "POST",
-      credentials: "include",
-      headers: getAuthHeaders(),
       body: JSON.stringify({ email, query_text: queryText }),
     });
-    const data = await response.json();
+    const data = await response.json().catch(() => null);
     if (!response.ok) {
-      throw new Error(data.detail || data.email?.[0] || data.query_text?.[0] || "Failed to subscribe.");
+      throw new Error(data?.detail || data?.email?.[0] || data?.query_text?.[0] || "Failed to subscribe.");
     }
     return data;
   },
@@ -955,15 +978,17 @@ export const api = {
     }
   },
 
-  subscribePush: async (payload: { endpoint?: string; keys?: Record<string, any> }): Promise<any> => {
+  subscribePush: async (payload: { endpoint?: string; keys?: Record<string, any> }): Promise<{ ok: boolean; detail?: string } | null> => {
     try {
-      const response = await fetch(`${API_BASE}/push/subscribe/`, {
+      const response = await fetchWithAuthRefresh(`${API_BASE}/push/subscribe/`, {
         method: "POST",
-        credentials: "include",
-        headers: getAuthHeaders(),
         body: JSON.stringify(payload),
       });
-      return await response.json();
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        return { ok: false, detail: data?.detail || `Push subscribe failed (${response.status})` };
+      }
+      return { ok: true, ...(data && typeof data === "object" ? data : {}) };
     } catch (e) {
       console.warn("Failed to register Web Push payload:", e);
       return null;

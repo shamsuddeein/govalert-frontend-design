@@ -16,6 +16,13 @@ import { jobMatchesState, stateFromSlug } from "../lib/stateHubs";
 
 export const Route = createFileRoute("/jobs-by-state/$state")({
   loader: async ({ params }) => {
+    if (String(params.state || "").trim().toLowerCase() === "federal") {
+      throw redirect({
+        to: "/jobs",
+        search: { location: "Federal" } as any,
+        statusCode: 301,
+      });
+    }
     const canonical = stateFromSlug(params.state);
     if (!canonical) throw notFound();
     if (params.state !== canonical.slug) {
