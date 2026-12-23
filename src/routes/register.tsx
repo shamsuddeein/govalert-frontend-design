@@ -63,6 +63,7 @@ function RegisterPage() {
     const wrap = googleWrapRef.current;
     if (!wrap) return;
     const check = () => {
+      if (wrap.querySelector("[data-google-fallback]")) { setGoogleReady(true); return; }
       const iframe = wrap.querySelector("iframe");
       if (!iframe) {
         setGoogleReady(false);

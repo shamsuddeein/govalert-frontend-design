@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 declare global {
   interface Window {
@@ -57,6 +57,15 @@ export function GoogleAuthButton({ onCredential, text = "continue_with", disable
   const containerRef = useRef<HTMLDivElement>(null);
   const callbackRef = useRef(onCredential);
   const lastWidthRef = useRef<number>(0);
+  const [fallback, setFallback] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const iframe = containerRef.current?.querySelector("iframe");
+      const rect = iframe?.getBoundingClientRect();
+      if (!rect || rect.width <= 10 || rect.height <= 10) setFallback(true);
+    }, 4000);
+    return () => clearTimeout(t);
+  }, []);
 
   useEffect(() => {
     callbackRef.current = onCredential;
@@ -126,7 +135,12 @@ export function GoogleAuthButton({ onCredential, text = "continue_with", disable
 
   return (
     <div className={`w-full flex justify-center my-3 min-h-[44px] max-w-full overflow-hidden ${disabled ? "opacity-50 pointer-events-none" : ""}`}>
-      <div ref={containerRef} className="w-full flex justify-center max-w-full [&_iframe]:!max-w-full [&_iframe]:!box-border" />
+      <div ref={containerRef} className="w-full flex justify-center max-w-full [&_iframe]:!max-w-full [&_iframe]:!box-border" style={fallback ? { display: "none" } : undefined} />
+      {fallback ? (
+        <button type="button" data-google-fallback="true" disabled={disabled} onClick={() => triggerGoogleSignIn(callbackRef.current)} className="w-full max-w-[400px] min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full border border-border bg-background text-sm font-semibold text-foreground hover:bg-muted transition-colors cursor-pointer">
+          <span aria-hidden="true" className="font-bold">G</span> Continue with Google
+        </button>
+      ) : null}
     </div>
   );
 }
