@@ -44,6 +44,7 @@ export const SAME_SITE_ORIGINS = new Set([
 ]);
 
 export const MEDIA_RECONCILIATION_MARKER = "media-usages-reconciled-v1";
+export const MEDIA_SCHEMA_MARKER = "media-schema-reconcile-v1-2026-12-23";
 
 export type DbLike = Pick<Client, "execute" | "batch" | "transaction">;
 type Queryable = Pick<Client, "execute"> | Pick<Transaction, "execute">;
@@ -1142,6 +1143,19 @@ export class TursoMediaStorageAdapter implements MediaStorageAdapter {
   public async ensureSchema(): Promise<void> {
     if (!this.schemaReadyPromise) {
       this.schemaReadyPromise = (async () => {
+        // Cold-start fast path: marker present means the table creation +
+        // additive-column reconciliation below already ran against this
+        // database (marker is written last). One SELECT replaces dozens of
+        // sequential CREATE/PRAGMA/index round trips on the first media
+        // request of every cold instance. Bump the marker version whenever
+        // the schema ensured below changes.
+        const marker = await this.dbClient
+          .execute({
+            sql: "SELECT name FROM content_migrations WHERE name = ? LIMIT 1",
+            args: [MEDIA_SCHEMA_MARKER],
+          })
+          .catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
+        if (marker.rows.length > 0) return;
         await this.dbClient.execute(`CREATE TABLE IF NOT EXISTS media_assets (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           kind TEXT NOT NULL,
@@ -1175,6 +1189,12 @@ export class TursoMediaStorageAdapter implements MediaStorageAdapter {
           applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         )`);
         await reconcileAdditiveSchemaColumns(this.dbClient);
+        await this.dbClient
+          .execute({
+            sql: "INSERT INTO content_migrations (name, detail, applied_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(name) DO NOTHING",
+            args: [MEDIA_SCHEMA_MARKER, "media schema ensured"],
+          })
+          .catch(() => undefined);
       })().catch((err) => {
         this.schemaReadyPromise = null;
         throw err;

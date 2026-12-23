@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { createClient } from "@libsql/client";
-import { TursoMediaStorageAdapter } from "./media-storage";
+import { MEDIA_SCHEMA_MARKER, TursoMediaStorageAdapter } from "./media-storage";
 import {
   R2MediaHttpClient,
   buildR2ObjectKey,
@@ -282,5 +282,34 @@ describe("media adapter R2 modes", () => {
       /SHA-256 metadata mismatch/,
     );
     expect(r2.puts).toHaveLength(putsBefore);
+  });
+
+  it("ensureSchema fast path: second cold instance runs one marker SELECT, no DDL", async () => {
+    const db = createClient({ url: ":memory:" });
+    const first = new TursoMediaStorageAdapter(db, { storageMode: "turso", r2Client: null });
+    await first.ensureSchema();
+    const marker = await db.execute({
+      sql: "SELECT name FROM content_migrations WHERE name = ? LIMIT 1",
+      args: [MEDIA_SCHEMA_MARKER],
+    });
+    expect(marker.rows.length).toBe(1);
+
+    const sqls: string[] = [];
+    const counting = {
+      execute: async (arg: any) => {
+        sqls.push(typeof arg === "string" ? arg : String(arg.sql));
+        return db.execute(arg);
+      },
+      batch: db.batch.bind(db),
+      transaction: db.transaction.bind(db),
+    };
+    const second = new TursoMediaStorageAdapter(counting as any, {
+      storageMode: "turso",
+      r2Client: null,
+    });
+    await second.ensureSchema();
+    expect(sqls).toHaveLength(1);
+    expect(sqls[0]).toContain("content_migrations");
+    expect(sqls[0]).not.toMatch(/CREATE|PRAGMA|ALTER/i);
   });
 });
