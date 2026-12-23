@@ -2773,6 +2773,15 @@ export const adminApi = {
     return res;
   },
 
+  r2Backfill: async (params: { dryRun: boolean; limit: number }): Promise<AdminR2BackfillResult> => {
+    const res = await adminRequest<AdminR2BackfillResult>("/media/r2-backfill", {
+      method: "POST",
+      body: JSON.stringify({ dry_run: params.dryRun, limit: params.limit }),
+    });
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
   quarantineMedia: async (id: number, reason: string) => {
     const res = await adminRequest<{ detail: string; asset: Record<string, unknown> }>(`/media/${id}`, {
       method: "DELETE",
@@ -3766,6 +3775,35 @@ export interface AdminMediaAsset {
 
 export interface AdminMediaDetail extends AdminMediaAsset {
   usages: AdminMediaUsageRecord[];
+}
+
+export interface AdminR2BackfillItem {
+  id: number;
+  kind: string;
+  ownerKey: string;
+  mimeType: string;
+  byteSize: number;
+  sha256: string | null;
+  storageProvider: string;
+  objectKey: string | null;
+  publicUrl: string | null;
+  migrationVerifiedAt: string | null;
+}
+
+export interface AdminR2BackfillResult {
+  dryRun: boolean;
+  totalAssets: number;
+  verifiedAssets: number;
+  pendingAssets: number;
+  totalBytes: number;
+  storageMode: string;
+  deliveryMode: string;
+  r2Configured: boolean;
+  selected: number;
+  items?: AdminR2BackfillItem[];
+  migrated?: Array<{ kind: string; ownerKey: string; publicUrl: string | null }>;
+  skipped?: Array<{ kind: string; ownerKey: string }>;
+  failures?: Array<{ kind: string; ownerKey: string; error: string }>;
 }
 
 export interface AdminCmsPageRecord {
