@@ -48,6 +48,70 @@ const SENSITIVE_PREFIXES = [
   "/api/v1/auth",
 ];
 
+
+const TRACKING_PARAMS = new Set(["fbclid", "gclid", "msclkid", "ref", "source"]);
+const STATIC_PUBLIC_PATHS = new Set([
+  "/about",
+  "/contact",
+  "/faq",
+  "/privacy",
+  "/terms",
+  "/telegram",
+  "/shamsuddeen",
+]);
+const LISTING_PUBLIC_PATHS = new Set([
+  "/",
+  "/jobs",
+  "/agencies",
+  "/blog",
+  "/closing-soon",
+  "/latest-recruitment-in-nigeria",
+  "/healthcare-jobs",
+  "/university-jobs",
+  "/institutions",
+  "/jobs-by-state",
+  "/verification",
+]);
+
+/**
+ * Tiered CDN policy for public SSR HTML. Browsers still revalidate
+ * (max-age=0); Vercel's edge keeps a ready copy. Detail pages get five
+ * fresh minutes because deadlines/status can change, listings two minutes
+ * because new jobs should surface quickly, and static information an hour.
+ * Stale-while-revalidate means the first visitor after the fresh window
+ * still gets an instant page while Vercel refreshes it in the background.
+ * Non-tracking query strings (search/filter/preview-like variants) stay on
+ * the short tier so filtered or personalised variants never go stale long.
+ */
+export function publicPageCacheControl(
+  pathname: string,
+  searchParams?: URLSearchParams,
+): string {
+  const path = pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname;
+  const hasContentQuery = searchParams
+    ? [...searchParams.keys()].some(
+        (key) => !key.toLowerCase().startsWith("utm_") && !TRACKING_PARAMS.has(key.toLowerCase()),
+      )
+    : false;
+  if (hasContentQuery) {
+    return "public, max-age=0, s-maxage=60, stale-while-revalidate=300";
+  }
+  if (STATIC_PUBLIC_PATHS.has(path)) {
+    return "public, max-age=0, s-maxage=3600, stale-while-revalidate=86400";
+  }
+  if (LISTING_PUBLIC_PATHS.has(path) || path.startsWith("/jobs-by-state/")) {
+    return "public, max-age=0, s-maxage=120, stale-while-revalidate=900";
+  }
+  if (/^\/(jobs|agencies|blog|verification)\/[^/]+$/.test(path)) {
+    return "public, max-age=0, s-maxage=300, stale-while-revalidate=3600";
+  }
+  return "public, max-age=0, s-maxage=60, stale-while-revalidate=300";
+}
+
+export function publicPageCdnCacheControl(cacheControl: string): string {
+  return cacheControl.replace("public, max-age=0, ", "public, ");
+}
+
 export function isSensitivePath(pathname: string): boolean {
   const path = pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname;
   return SENSITIVE_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
@@ -84,6 +148,7 @@ export function applySecurityHeaders(response: Response, requestUrl?: string): R
   let pathname = "/";
   let isHttps = false;
   let previewRequest = false;
+  let searchParams: URLSearchParams | undefined;
   try {
     const raw = requestUrl || "https://localhost/";
     const isAbsolute = /^[a-zA-Z][a-zA-Z\d+\-.]*:/.test(raw);
@@ -91,6 +156,7 @@ export function applySecurityHeaders(response: Response, requestUrl?: string): R
     pathname = url.pathname;
     isHttps = isAbsolute && url.protocol === "https:";
     previewRequest = isPreviewRequest(url);
+    searchParams = url.searchParams;
   } catch {
     // Keep defaults.
   }
@@ -139,13 +205,17 @@ export function applySecurityHeaders(response: Response, requestUrl?: string): R
     !headers.has("set-cookie") &&
     !hasPrivateOrNoStore
   ) {
-    // Public SSR pages were re-rendered on every mobile visit (TTFB ~1.1s,
-    // X-Vercel-Cache: MISS). Short CDN cache + stale-while-revalidate keeps
-    // job data fresh within a minute while repeat visits load instantly.
-    headers.set(
-      "cache-control",
-      "public, max-age=0, s-maxage=60, stale-while-revalidate=300",
-    );
+    // Public SSR pages were re-rendered on most mobile visits because the
+    // old 60s edge TTL expired between visits and each Vercel region caches
+    // separately. Tiered s-maxage + stale-while-revalidate keeps repeat
+    // visits instant while bounding how stale deadlines/listings can be.
+    // Preserve a stricter/longer policy already set by the SSR entry.
+    if (!existingCacheControl.includes("s-maxage")) {
+      const cacheControl = publicPageCacheControl(pathname, searchParams);
+      headers.set("cache-control", cacheControl);
+      headers.set("cdn-cache-control", publicPageCdnCacheControl(cacheControl));
+      headers.set("vercel-cdn-cache-control", publicPageCdnCacheControl(cacheControl));
+    }
   }
   headers.delete("x-powered-by");
 
