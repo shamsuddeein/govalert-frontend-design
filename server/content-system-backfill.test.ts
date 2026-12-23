@@ -489,3 +489,43 @@ describe("Phase 2 Gate 1: Covers, Logos & Blogs Backfill v2", () => {
     dbClient.close();
   }, 25000);
 });
+
+describe("cold-start marker fast path", () => {
+  it("skips schema ensures and backfills when every marker is already applied", async () => {
+    const { dbClient, contentMod } = await setupIsolatedBackfillModule("fastpath");
+    for (const marker of contentMod.CONTENT_MIGRATION_MARKERS) {
+      await dbClient.execute({
+        sql: "INSERT INTO content_migrations (name, detail, applied_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(name) DO NOTHING",
+        args: [marker, marker === contentMod.MIGRATION_NAME ? "already applied detail" : "done"],
+      });
+    }
+    const res = await contentMod.ensureContentMigrated();
+    expect(res.migrated).toBe(false);
+    expect(res.detail).toBe("already applied detail");
+    // Full path would have backfilled covers/blogs into media_assets.
+    const mediaCount = Number(
+      (await dbClient.execute("SELECT COUNT(*) AS c FROM media_assets")).rows[0].c,
+    );
+    expect(mediaCount).toBe(0);
+    dbClient.close();
+  }, 25000);
+
+  it("falls through to the full path when a marker is missing", async () => {
+    const { dbClient, contentMod } = await setupIsolatedBackfillModule("fastpath-missing");
+    for (const marker of contentMod.CONTENT_MIGRATION_MARKERS) {
+      if (marker === contentMod.BACKFILL_V12_NYSC_GUIDE_LINK_MARKER) continue;
+      await dbClient.execute({
+        sql: "INSERT INTO content_migrations (name, detail, applied_at) VALUES (?, 'done', CURRENT_TIMESTAMP) ON CONFLICT(name) DO NOTHING",
+        args: [marker],
+      });
+    }
+    const res = await contentMod.ensureContentMigrated();
+    expect(res.migrated).toBe(true);
+    const v12 = await dbClient.execute({
+      sql: "SELECT name FROM content_migrations WHERE name = ? LIMIT 1",
+      args: [contentMod.BACKFILL_V12_NYSC_GUIDE_LINK_MARKER],
+    });
+    expect(v12.rows.length).toBe(1);
+    dbClient.close();
+  }, 25000);
+});

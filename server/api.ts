@@ -2847,12 +2847,15 @@ let startupPatchesPromise: Promise<void> | null = null;
 function ensureStartupDataPatches(): Promise<void> {
   if (!startupPatchesPromise) {
     startupPatchesPromise = (async () => {
-      await ensureRuntimeTablesOnce();
+      // Cold-start fast path: marker present means runtime tables and
+      // patches already ran (marker is written last), so one SELECT
+      // replaces the runtime-table creation batch on every cold instance.
       const done = await client.execute({
         sql: "SELECT name FROM content_migrations WHERE name = ? LIMIT 1",
         args: [STARTUP_PATCH_MARKER],
       }).catch(() => ({ rows: [] as any[] }));
       if (done.rows.length > 0) return;
+      await ensureRuntimeTablesOnce();
 
       await ensurePrivateSectorCategory();
       await ensureNyscAgency();
