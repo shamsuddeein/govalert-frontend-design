@@ -510,6 +510,22 @@ describe("cold-start marker fast path", () => {
     dbClient.close();
   }, 25000);
 
+  it("ensureContentSchema fast path: marker present skips DDL entirely", async () => {
+    const { dbClient, contentMod } = await setupIsolatedBackfillModule("schema-fastpath");
+    await dbClient.execute("DROP TABLE IF EXISTS media_assets");
+    await dbClient.execute({
+      sql: "INSERT INTO content_migrations (name, detail, applied_at) VALUES (?, 'done', CURRENT_TIMESTAMP) ON CONFLICT(name) DO NOTHING",
+      args: [contentMod.CONTENT_SCHEMA_MARKER],
+    });
+    await contentMod.ensureContentSchema();
+    const tables = await dbClient.execute(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'media_assets'",
+    );
+    // Full path would have recreated media_assets; fast path must not.
+    expect(tables.rows.length).toBe(0);
+    dbClient.close();
+  }, 25000);
+
   it("falls through to the full path when a marker is missing", async () => {
     const { dbClient, contentMod } = await setupIsolatedBackfillModule("fastpath-missing");
     for (const marker of contentMod.CONTENT_MIGRATION_MARKERS) {
