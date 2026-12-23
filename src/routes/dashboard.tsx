@@ -672,10 +672,10 @@ function DashboardPage() {
                   />
                   <button
                     type="submit"
-                    disabled={addingKeyword || !newKeyword.trim() || !profileForm.email}
+                    disabled={addingKeyword || loadingJobs || !authChecked || !newKeyword.trim() || !profileForm.email}
                     className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-primary px-6 text-xs font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50 cursor-pointer"
                   >
-                    {addingKeyword ? "Adding…" : "Add alert"}
+                    {addingKeyword ? "Adding…" : loadingJobs || !authChecked || !profileForm.email ? "Checking account…" : "Add alert"}
                   </button>
                 </form>
 

@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Nav, Footer } from "../components/layout";
 import { User, Mail, Lock, ArrowRight, Eye, EyeOff, CheckCircle2, Bell } from "lucide-react";
 import { toast } from "sonner";
@@ -53,32 +53,6 @@ function RegisterPage() {
   const [googleLoading, setGoogleLoading] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [agreeError, setAgreeError] = useState(false);
-  // GoogleAuthButton renders an empty box until Google's script loads and
-  // injects its iframe; if the script is blocked it never appears. Only
-  // show the button area and the "or with email" divider once the real
-  // button is in the DOM, so there is no orphan divider or empty space.
-  const googleWrapRef = useRef<HTMLDivElement>(null);
-  const [googleReady, setGoogleReady] = useState(false);
-  useEffect(() => {
-    const wrap = googleWrapRef.current;
-    if (!wrap) return;
-    const check = () => {
-      if (wrap.querySelector("[data-google-fallback]")) { setGoogleReady(true); return; }
-      const iframe = wrap.querySelector("iframe");
-      if (!iframe) {
-        setGoogleReady(false);
-        return;
-      }
-      const rect = iframe.getBoundingClientRect();
-      setGoogleReady(rect.width > 10 && rect.height > 10);
-    };
-    check();
-    const timer = setInterval(check, 400);
-    const stopTimer = setTimeout(() => clearInterval(timer), 15000);
-    const observer = new MutationObserver(check);
-    observer.observe(wrap, { childList: true, subtree: true });
-    return () => { observer.disconnect(); clearInterval(timer); clearTimeout(stopTimer); };
-  }, []);
 
   const goToNextPath = () => {
     const [pathname, query = ""] = nextPath.split("?");
@@ -227,23 +201,13 @@ function RegisterPage() {
             </p>
           </div>
 
-          <div
-            ref={googleWrapRef}
-            className="w-full flex justify-center"
-            // Height 0 (not display:none) keeps the width measurable so
-            // Google still renders its button at the right size.
-            style={googleReady ? undefined : { height: 44, overflow: "hidden", opacity: 0 }}
-          >
-            <GoogleAuthButton onCredential={handleGoogleCredential} text="signup_with" disabled={googleLoading || loading} />
-          </div>
+          <GoogleAuthButton onCredential={handleGoogleCredential} text="signup_with" disabled={googleLoading || loading} />
 
-          {googleReady ? (
-            <div className="my-4 flex w-full items-center gap-3" aria-hidden="true">
-              <span className="h-px flex-1 bg-border" />
-              <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">or with email</span>
-              <span className="h-px flex-1 bg-border" />
-            </div>
-          ) : null}
+          <div className="my-4 flex w-full items-center gap-3" aria-hidden="true">
+            <span className="h-px flex-1 bg-border" />
+            <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">or with email</span>
+            <span className="h-px flex-1 bg-border" />
+          </div>
 
           <form onSubmit={handleSubmit} className="space-y-3.5">
             <div className="flex flex-col gap-1.5">
