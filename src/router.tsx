@@ -22,7 +22,9 @@ export const getRouter = () => {
     routeTree,
     context: { queryClient },
     scrollRestoration: true,
-    defaultPreloadStaleTime: 0,
+    defaultPreload: "intent",
+    defaultPreloadDelay: 80,
+    defaultPreloadStaleTime: 20_000,
     // Show pending UI quickly instead of leaving the previous page
     // visible at the new URL while a loader runs (stale-page flash).
     defaultPendingMs: 200,

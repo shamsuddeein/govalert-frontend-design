@@ -22,7 +22,7 @@ export const Route = createFileRoute("/blog/")({
     try {
       const data = await fetchBlogListForSsr();
       if (data && Array.isArray(data.results) && data.results.length > 0) {
-        initialPosts = mergePosts(mapApiPosts(data.results), (await import("../lib/blogData")).blogPosts);
+        initialPosts = mergePosts(mapApiPosts(data.results));
       }
     } catch {
       // Client fetch fallback
@@ -57,21 +57,28 @@ function classifyBlogCategory(rawCategory: string | undefined, slug: string): "t
   return (rawCategory || "").toLowerCase().includes("tech") ? "tech" : "recruitment";
 }
 
-function mapApiPosts(results: any[], fallbackPosts: BlogPost[] = []): Array<BlogPost & { _isCanonicalRow?: boolean }> {
+function mapApiPosts(results: any[]): Array<BlogPost & { _isCanonicalRow?: boolean }> {
   return results.map((p: any) => {
     const rawSlug = String(p.slug || "");
     const slug = BLOG_SLUG_REDIRECTS[rawSlug] ?? rawSlug;
-    const fb = fallbackPosts.find((s) => s.slug === slug);
-    const bodyText = p.body || p.content || fb?.content || "";
-    const cat = classifyBlogCategory(p.category || fb?.category, slug);
+    const bodyText = p.body || p.content || "";
+    const cat = classifyBlogCategory(p.category, slug);
+    const readTime =
+      p.readTime ||
+      p.read_time ||
+      (typeof p.readingTime === "number"
+        ? `${p.readingTime} min read`
+        : typeof p.reading_time === "number"
+          ? `${p.reading_time} min read`
+          : formatReadTime(bodyText));
     return {
       id: p.id,
       slug,
-      title: p.title || fb?.title || slug,
-      excerpt: p.excerpt || fb?.excerpt || getExcerpt(bodyText, ""),
-      date: formatBlogDate(p.publishedDate || p.published_date || p.createdAt || p.created_at, fb?.date ?? ""),
-      published_date: p.publishedDate ?? p.published_date ?? p.createdAt ?? p.created_at ?? fb?.published_date,
-      readTime: formatReadTime(bodyText),
+      title: p.title || slug,
+      excerpt: p.excerpt || getExcerpt(bodyText, ""),
+      date: formatBlogDate(p.publishedDate || p.published_date || p.createdAt || p.created_at, p.date ?? ""),
+      published_date: p.publishedDate ?? p.published_date ?? p.createdAt ?? p.created_at,
+      readTime,
       author: p.author || "Shamsuddeen Yusuf",
       category: cat,
       category_display: cat === "tech" ? "Tech Guides" : "Recruitment Guides",
@@ -137,20 +144,18 @@ function BlogIndexPage() {
   const [posts, setPosts] = useState<BlogPost[]>(() => initialPosts ?? mergePosts([]));
   const [activeCategory, setActiveCategory] = useState<CategoryFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [visibleCount, setVisibleCount] = useState(9);
 
   useEffect(() => {
     if (initialPosts !== null) return;
     async function loadPosts() {
       try {
-        const fallbackPosts = (await import("../lib/blogData")).blogPosts;
         const res = await api.getBlogPosts();
         if (res && res.results && res.results.length > 0) {
-          setPosts(mergePosts(mapApiPosts(res.results, fallbackPosts), fallbackPosts));
-        } else {
-          setPosts(mergePosts([], fallbackPosts));
+          setPosts(mergePosts(mapApiPosts(res.results)));
         }
       } catch {
-        try { setPosts(mergePosts([], (await import("../lib/blogData")).blogPosts)); } catch {}
+        // SSR loader provides full merged list; ignore transient client fallback failure
       }
     }
     loadPosts();
@@ -178,6 +183,12 @@ function BlogIndexPage() {
       return true;
     });
   }, [posts, activeCategory, searchQuery]);
+
+  const displayedPosts = useMemo(() => {
+    if (searchQuery.trim()) return filteredPosts;
+    return filteredPosts.slice(0, visibleCount);
+  }, [filteredPosts, visibleCount, searchQuery]);
+  const remainingCount = Math.max(0, filteredPosts.length - displayedPosts.length);
 
   const breadcrumbSchema = {
     "@context": "https://schema.org",
@@ -291,8 +302,9 @@ function BlogIndexPage() {
             )}
           </div>
         ) : (
+          <div className="space-y-6">
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredPosts.map((post, index) => {
+            {displayedPosts.map((post, index) => {
               const isTech = (post.category || "").toLowerCase().includes("tech");
               const categoryTag = isTech ? "Tech Guides" : "Recruitment Guides";
 
@@ -343,6 +355,27 @@ function BlogIndexPage() {
                 </Link>
               );
             })}
+          </div>
+          {remainingCount > 0 && (
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setVisibleCount((prev) => prev + 9)}
+                className="min-h-[44px] px-5 py-2.5 rounded-full border border-border bg-card text-xs font-semibold text-foreground hover:bg-muted transition-colors cursor-pointer"
+              >
+                Show {Math.min(9, remainingCount)} more guides ({remainingCount} remaining)
+              </button>
+              {remainingCount > 9 && (
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount(filteredPosts.length)}
+                  className="min-h-[44px] px-4 py-2.5 rounded-full text-xs font-semibold text-primary hover:underline cursor-pointer"
+                >
+                  Show all ({filteredPosts.length})
+                </button>
+              )}
+            </div>
+          )}
           </div>
         )}
 

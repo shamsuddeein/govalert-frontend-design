@@ -67,8 +67,135 @@ export const fetchBlogPostForSsr = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     const slug = data.slug;
     if (!slug) return null;
-    const qs = data.previewToken ? `?preview_token=${encodeURIComponent(data.previewToken)}` : "";
-    return callApi(`/api/v1/blog/${encodeURIComponent(slug)}${qs}`);
+    if (data.previewToken) {
+      const qs = `?preview_token=${encodeURIComponent(data.previewToken)}`;
+      return callApi(`/api/v1/blog/${encodeURIComponent(slug)}${qs}`);
+    }
+
+    const [{ BLOG_SLUG_REDIRECTS }, { formatBlogDate }, { formatReadTime }, blogMod, dbDetail, dbList] =
+      await Promise.all([
+        import("./blogSlugRedirects"),
+        import("./formatDate"),
+        import("./readTime"),
+        import("./blogData"),
+        callApi(`/api/v1/blog/${encodeURIComponent(slug)}`),
+        callApi(`/api/v1/blog/`),
+      ]);
+
+    const fb = blogMod.blogPosts.find((p) => p.slug === slug);
+    let resolvedPost: Record<string, any> | null = null;
+    if (dbDetail && dbDetail.title) {
+      const contentText = String(dbDetail.body || dbDetail.content || fb?.content || "");
+      const category = String(dbDetail.category || fb?.category || "recruitment");
+      resolvedPost = {
+        ...dbDetail,
+        slug: dbDetail.slug || slug,
+        meta_description: dbDetail.metaDescription || dbDetail.meta_description || dbDetail.excerpt || "",
+        date: formatBlogDate(
+          dbDetail.publishedDate || dbDetail.published_date || dbDetail.createdAt || dbDetail.created_at,
+          fb?.date ?? "",
+        ),
+        published_date:
+          dbDetail.publishedDate || dbDetail.published_date || dbDetail.createdAt || dbDetail.created_at || fb?.published_date,
+        readTime: dbDetail.readTime || dbDetail.read_time || formatReadTime(contentText),
+        category,
+        category_display:
+          dbDetail.category_display || (category.toLowerCase().includes("tech") ? "Tech Guides" : "Recruitment Guides"),
+        content: contentText,
+      };
+    } else if (fb) {
+      const contentText = fb.content || fb.excerpt || "";
+      resolvedPost = {
+        ...fb,
+        meta_description: fb.meta_description || fb.excerpt || "",
+        readTime: fb.readTime || formatReadTime(contentText),
+        author: fb.author || "Shamsuddeen Yusuf",
+        category: fb.category || "recruitment",
+        category_display:
+          fb.category_display || (fb.category === "tech" ? "Tech Guides" : "Recruitment Guides"),
+      };
+    }
+
+    if (!resolvedPost) return null;
+
+    const dbResults = Array.isArray(dbList?.results) ? dbList.results : [];
+    const seen = new Set<string>();
+    const pool: Array<Record<string, any>> = [];
+    const addCandidate = (p: Record<string, any>, isStatic: boolean) => {
+      const rawSlug = String(p.slug || "");
+      const canonical = BLOG_SLUG_REDIRECTS[rawSlug] ?? rawSlug;
+      if (!canonical || canonical === resolvedPost!.slug || seen.has(canonical)) return;
+      seen.add(canonical);
+      const cat = String(p.category || "recruitment");
+      const isTech =
+        cat.toLowerCase().includes("tech") ||
+        canonical === "free-ai-course-dubai-s-one-million-prompters-is-open-certificate-included";
+      const readTime =
+        p.readTime ||
+        p.read_time ||
+        (typeof p.readingTime === "number" ? `${p.readingTime} min read` : undefined) ||
+        formatReadTime(String(p.content || p.body || ""));
+      pool.push({
+        id: typeof p.id === "number" ? p.id : undefined,
+        slug: canonical,
+        title: String(p.title || canonical),
+        excerpt: String(p.excerpt || ""),
+        meta_description: p.meta_description || p.metaDescription,
+        date: isStatic
+          ? String(p.date || "")
+          : formatBlogDate(p.publishedDate || p.published_date || p.createdAt || p.created_at, ""),
+        published_date: p.publishedDate || p.published_date || p.createdAt || p.created_at,
+        created_at: p.createdAt || p.created_at,
+        readTime,
+        author: String(p.author || "Shamsuddeen Yusuf"),
+        category: isTech ? "tech" : cat,
+        category_display: isTech ? "Tech Guides" : "Recruitment Guides",
+        content: "",
+      });
+    };
+
+    for (const r of dbResults) addCandidate(r, false);
+    for (const s of blogMod.blogPosts) addCandidate(s as unknown as Record<string, any>, true);
+
+    const STOP = new Set([
+      "the", "and", "for", "with", "your", "you", "how", "what", "when",
+      "from", "that", "this", "are", "into", "nigeria", "nigerian", "recruitment", "jobs", "job", "guide", "guides",
+    ]);
+    const tokens = (str: string) =>
+      new Set(
+        str
+          .toLowerCase()
+          .replace(/[^a-z0-9\s-]/g, " ")
+          .split(/[\s-]+/)
+          .filter((w) => w.length > 3 && !STOP.has(w)),
+      );
+    const isTechPost = (p: Record<string, any>) =>
+      String(p.category || "").toLowerCase().includes("tech") ||
+      p.slug === "free-ai-course-dubai-s-one-million-prompters-is-open-certificate-included";
+    const curTokens = tokens(`${resolvedPost.title} ${resolvedPost.excerpt || ""} ${String(resolvedPost.slug).replace(/-/g, " ")}`);
+
+    const relatedPosts = pool
+      .map((p) => {
+        let score = 0;
+        if (isTechPost(p) === isTechPost(resolvedPost!)) score += 2;
+        if (p.category_display && resolvedPost!.category_display && p.category_display === resolvedPost!.category_display) {
+          score += 4;
+        }
+        if ((p.category || "") === (resolvedPost!.category || "")) score += 2;
+        for (const w of tokens(`${p.title} ${p.excerpt || ""} ${String(p.slug).replace(/-/g, " ")}`)) {
+          if (curTokens.has(w)) score += 1;
+        }
+        const when = Date.parse(String(p.published_date || p.created_at || p.date || ""));
+        return { p, score, when: Number.isNaN(when) ? 0 : when };
+      })
+      .sort((a, b) => b.score - a.score || b.when - a.when)
+      .slice(0, 3)
+      .map((x) => x.p);
+
+    return cleanVisibleValue({
+      ...resolvedPost,
+      _related_posts: relatedPosts,
+    });
   });
 
 export const fetchAgencyDetailForSsr = createServerFn({ method: "GET" })
@@ -76,7 +203,45 @@ export const fetchAgencyDetailForSsr = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     const key = data.key;
     if (!key) return null;
-    return callApi(`/api/v1/agencies/${encodeURIComponent(key)}`);
+    const [raw, statusMod] = await Promise.all([
+      callApi(`/api/v1/agencies/${encodeURIComponent(key)}`),
+      import("./agencyStatusUpdates"),
+    ]);
+    if (raw) {
+      if (!raw.status_hub_disabled) {
+        const slug = String(raw.slug || key).toLowerCase();
+        const statusHub = raw.status_hub ?? statusMod.getAgencyStatusUpdate(slug);
+        const relatedLinks =
+          raw.related_status_links !== undefined
+            ? raw.related_status_links
+            : statusHub
+              ? statusMod.getRelatedAgencyStatusLinks(slug)
+              : [];
+        return {
+          ...raw,
+          status_hub: statusHub,
+          related_status_links: relatedLinks,
+        };
+      }
+      return raw;
+    }
+
+    const lowerKey = key.toLowerCase();
+    const fallback = statusMod.STATIC_AGENCY_FALLBACKS[lowerKey];
+    const hub = statusMod.getAgencyStatusUpdate(lowerKey);
+    if (!fallback || !hub) return null;
+    return {
+      id: 0,
+      name: fallback.name,
+      acronym: fallback.acronym,
+      slug: lowerKey,
+      description: fallback.description,
+      category: fallback.category,
+      portal_url: fallback.portalUrl,
+      jobs_available: 0,
+      status_hub: hub,
+      related_status_links: statusMod.getRelatedAgencyStatusLinks(lowerKey),
+    };
   });
 
 export const fetchAgencyJobsForSsr = createServerFn({ method: "GET" })
@@ -137,7 +302,84 @@ export const fetchAgenciesListForSsr = createServerFn({ method: "GET" }).handler
 
 export const fetchBlogListForSsr = createServerFn({ method: "GET" }).handler(
   async () => {
-    return callApi(`/api/v1/blog/`);
+    const [dbRes, blogMod, { BLOG_SLUG_REDIRECTS }, { formatReadTime }, { formatBlogDate }] =
+      await Promise.all([
+        callApi(`/api/v1/blog/`),
+        import("./blogData"),
+        import("./blogSlugRedirects"),
+        import("./readTime"),
+        import("./formatDate"),
+      ]);
+
+    const dbResults = Array.isArray(dbRes?.results) ? dbRes.results : [];
+    const staticBySlug = new Map(blogMod.blogPosts.map((p) => [p.slug, p]));
+    const bySlug = new Map<string, Record<string, any>>();
+
+    for (const p of dbResults) {
+      const rawSlug = String(p?.slug || "");
+      const slug = BLOG_SLUG_REDIRECTS[rawSlug] ?? rawSlug;
+      if (!slug) continue;
+      const fb = staticBySlug.get(slug);
+      const isCanonical = rawSlug === slug;
+      const existing = bySlug.get(slug);
+      if (existing && existing._isCanonical && !isCanonical) continue;
+
+      const catRaw = String(p.category || fb?.category || "");
+      const isTech =
+        slug === "free-ai-course-dubai-s-one-million-prompters-is-open-certificate-included" ||
+        catRaw.toLowerCase().includes("tech");
+      const readTime =
+        p.readTime ||
+        p.read_time ||
+        (typeof p.readingTime === "number" ? `${p.readingTime} min read` : undefined) ||
+        fb?.readTime ||
+        formatReadTime(String(p.body || p.content || fb?.content || ""));
+
+      bySlug.set(slug, {
+        id: p.id,
+        slug,
+        title: p.title || fb?.title || slug,
+        excerpt: p.excerpt || fb?.excerpt || "",
+        metaDescription: p.metaDescription || p.meta_description || fb?.meta_description,
+        publishedDate: p.publishedDate || p.published_date || p.createdAt || p.created_at || fb?.published_date,
+        date: formatBlogDate(p.publishedDate || p.published_date || p.createdAt || p.created_at, fb?.date ?? ""),
+        readTime,
+        author: p.author || "Shamsuddeen Yusuf",
+        category: isTech ? "tech" : "recruitment",
+        category_display: isTech ? "Tech Guides" : "Recruitment Guides",
+        coverImageUrl: p.coverImageUrl || p.cover_image_url || p.coverImage || p.cover_image || undefined,
+        _isCanonical: isCanonical,
+      });
+    }
+
+    for (const fb of blogMod.blogPosts) {
+      if (bySlug.has(fb.slug)) continue;
+      const isTech =
+        fb.slug === "free-ai-course-dubai-s-one-million-prompters-is-open-certificate-included" ||
+        String(fb.category || "").toLowerCase().includes("tech");
+      bySlug.set(fb.slug, {
+        slug: fb.slug,
+        title: fb.title,
+        excerpt: fb.excerpt || "",
+        metaDescription: fb.meta_description,
+        publishedDate: fb.published_date || fb.created_at || fb.date,
+        date: fb.date,
+        readTime: fb.readTime || formatReadTime(fb.content),
+        author: fb.author || "Shamsuddeen Yusuf",
+        category: isTech ? "tech" : "recruitment",
+        category_display: isTech ? "Tech Guides" : "Recruitment Guides",
+      });
+    }
+
+    const merged = Array.from(bySlug.values())
+      .map(({ _isCanonical, ...rest }) => rest)
+      .sort((a, b) => {
+        const ta = Date.parse(String(a.publishedDate || a.date || ""));
+        const tb = Date.parse(String(b.publishedDate || b.date || ""));
+        return (Number.isNaN(tb) ? 0 : tb) - (Number.isNaN(ta) ? 0 : ta);
+      });
+
+    return { results: merged, count: merged.length };
   },
 );
 
