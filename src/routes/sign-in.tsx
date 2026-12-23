@@ -49,9 +49,11 @@ function SignInPage() {
       setGoogleReady(rect.width > 10 && rect.height > 10);
     };
     check();
+    const timer = setInterval(check, 400);
+    const stopTimer = setTimeout(() => clearInterval(timer), 15000);
     const observer = new MutationObserver(check);
     observer.observe(wrap, { childList: true, subtree: true });
-    return () => observer.disconnect();
+    return () => { observer.disconnect(); clearInterval(timer); clearTimeout(stopTimer); };
   }, []);
 
   const goToNextPath = () => {
@@ -205,7 +207,7 @@ function SignInPage() {
             </div>
           ) : null}
 
-          <div ref={googleWrapRef} className="w-full flex justify-center" style={googleReady ? undefined : { height: 0, overflow: "hidden" }}>
+          <div ref={googleWrapRef} className="w-full flex justify-center" style={googleReady ? undefined : { height: 44, overflow: "hidden", opacity: 0 }}>
             <GoogleAuthButton onCredential={handleGoogleCredential} text="signin_with" disabled={googleLoading || loading} />
           </div>
 
