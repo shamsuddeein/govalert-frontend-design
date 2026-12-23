@@ -1,7 +1,7 @@
 import { createFileRoute, Link, notFound, redirect, useRouter } from "@tanstack/react-router";
 import React, { useState, useEffect, useMemo } from "react";
 import { Nav, Footer, Divider } from "../components/layout";
-import { KeywordSubscriptionForm, StatusBadge, type Status } from "../components/jobs/JobShared";
+import { KeywordSubscriptionForm, StatusBadge, TelegramJobButton, type Status } from "../components/jobs/JobShared";
 import { Breadcrumb } from "../components/Breadcrumb";
 import { BackButton } from "../components/BackButton";
 import { safeFormatDate, closingLabel, daysLeftLabel, isJobClosed, unconfirmedApplyBefore , urgencyClass } from "../lib/formatDate";
@@ -963,6 +963,14 @@ function JobDetailPage() {
           </p>
         )}
 
+        <TelegramJobButton
+          title={job.title}
+          agencyName={job.agency_name}
+          agencyAcronym={job.agency_acronym}
+          category={job.category}
+          jobSlug={canonicalSlug}
+        />
+
         {cover && (
           <img
             src={cover.url}
@@ -1126,15 +1134,13 @@ function JobDetailPage() {
                   <span>Applications closed</span>
                 </button>
               ) : registrationPaused ? (
-                <a
-                  href="https://t.me/RecruitmentAlertch"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-primary px-6 text-[15px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary"
+                <button
+                  type="button"
+                  disabled
+                  className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center rounded-full bg-muted px-6 text-[15px] font-semibold text-muted-foreground border border-border cursor-not-allowed select-none"
                 >
-                  <span>Get alert on Telegram</span>
-                  <span aria-hidden="true">›</span>
-                </a>
+                  <span>Registration not yet open</span>
+                </button>
               ) : isUnbackedExternalForm ? (
                 <Link
                   to="/agencies/$agencyShort"
@@ -1197,7 +1203,8 @@ function JobDetailPage() {
                 <KeywordSubscriptionForm
                   queryText={job.agency_acronym}
                   headline={`Get a ${job.agency_acronym} alert when registration opens.`}
-                  description="Join Telegram above for alerts now. Sign up free to save this keyword too."
+                  description="Use the Telegram button at the top for updates now. Sign up free to save this keyword too."
+                  showTelegramLink={false}
                 />
                 {primaryActionHref && (
                   <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
@@ -1324,15 +1331,6 @@ function JobDetailPage() {
         </div>
 
           <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1">
-            <a
-              href="https://t.me/RecruitmentAlertch"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-[44px] items-center gap-1.5 text-[14px] font-semibold text-primary hover:underline underline-offset-4 cursor-pointer font-sans"
-            >
-              <span>Get alerts on Telegram</span>
-              <span aria-hidden="true">›</span>
-            </a>
             <Link
               to="/agencies/$agencyShort"
               params={{ agencyShort: job.agency_slug || job.agency_acronym.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "agencies" }}
