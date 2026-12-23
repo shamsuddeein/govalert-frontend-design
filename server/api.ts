@@ -15,8 +15,6 @@ import {
 import {
   AGENCY_STATUS_LINK_LABELS,
   getAgencyStatusUpdate,
-  getRelatedAgencyStatusLinks,
-  type AgencyStatusUpdate,
 } from "../src/lib/agencyStatusUpdates";
 import { blogPosts as staticBlogPosts } from "../src/lib/blogData";
 import { structuredJobDescriptions } from "../src/lib/jobStructuredContent";
@@ -193,14 +191,12 @@ import {
   ensureContentSchema,
   extractRasterFromSvgWrapper,
   getMedia,
-  getMediaMeta,
   mediaStorage,
   storeMedia,
   parseUploadedImage,
   MEDIA_KINDS,
   type MediaKind,
 } from "./content-system";
-import { getCachedOrLoad, invalidateReadCache } from "./read-cache";
 import {
   MediaKeyConflictError,
   MediaValidationError,
@@ -2687,18 +2683,6 @@ function ensureStartupDataPatches(): Promise<void> {
   return startupPatchesPromise;
 }
 
-let phase4SchemaPromiseLocal: Promise<void> | null = null;
-const ensurePhase4Schema = (): Promise<void> => {
-  if (!phase4SchemaPromiseLocal) {
-    phase4SchemaPromiseLocal = reconcileAdditiveSchemaColumns(client)
-      .then(() => undefined)
-      .catch(() => {
-        phase4SchemaPromiseLocal = null;
-      });
-  }
-  return phase4SchemaPromiseLocal;
-};
-
 async function handleApiRequestInternal(request: Request): Promise<Response | null> {
   const url = new URL(request.url);
   const pathname = url.pathname.replace(/\/$/, "") || "/";
@@ -2752,28 +2736,6 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
     if (!(MEDIA_KINDS as readonly string[]).includes(kind) || !key) {
       return jsonResponse({ error: "Unknown media." }, 404);
     }
-    const cacheControl = url.searchParams.has("v")
-      ? "public, max-age=31536000, immutable"
-      : "public, max-age=86400";
-    const ifNoneMatch = request.headers.get("if-none-match");
-    if (ifNoneMatch) {
-      const meta = await getMediaMeta(kind, key);
-      if (!meta) return jsonResponse({ error: "Media not found." }, 404);
-      if (meta.mimeType && meta.mimeType !== "image/svg+xml" && meta.updatedAt) {
-        const fastEtag = `"${crypto.createHash("sha1").update(`${meta.mimeType}:${meta.updatedAt}`).digest("hex").slice(0, 16)}"`;
-        if (ifNoneMatch === fastEtag) {
-          return new Response(null, {
-            status: 304,
-            headers: {
-              ETag: fastEtag,
-              "Cache-Control": cacheControl,
-              "X-Content-Type-Options": "nosniff",
-              "Content-Security-Policy": "default-src 'none'; sandbox",
-            },
-          });
-        }
-      }
-    }
     const media = await getMedia(kind, key);
     if (!media) return jsonResponse({ error: "Media not found." }, 404);
     const wantsOg = url.searchParams.get("og") === "1";
@@ -2793,7 +2755,10 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       }
     }
     const etag = `"${crypto.createHash("sha1").update(`${serveMime}:${media.updatedAt || media.dataBase64.slice(0, 64)}`).digest("hex").slice(0, 16)}"`;
-    if (ifNoneMatch === etag) {
+    const cacheControl = url.searchParams.has("v")
+      ? "public, max-age=31536000, immutable"
+      : "public, max-age=86400";
+    if (request.headers.get("if-none-match") === etag) {
       return new Response(null, {
         status: 304,
         headers: {
@@ -3116,6 +3081,18 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
 
 
   // First-party analytics collector (privacy safe, no raw IP or PII; schema reconciled once per cold start)
+  let phase4SchemaPromiseLocal: Promise<void> | null = null;
+  const ensurePhase4Schema = (): Promise<void> => {
+    if (!phase4SchemaPromiseLocal) {
+      phase4SchemaPromiseLocal = reconcileAdditiveSchemaColumns(client)
+        .then(() => undefined)
+        .catch(() => {
+          phase4SchemaPromiseLocal = null;
+        });
+    }
+    return phase4SchemaPromiseLocal;
+  };
+
   if (pathname === "/api/v1/analytics/collect" && method === "POST") {
     const ua = request.headers.get("user-agent") || "";
     if (/bot|crawler|spider|headless|lighthouse|pingdom|uptimerobot/i.test(ua)) {
@@ -3630,76 +3607,60 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         search,
       });
 
-      // Compute summary facets from cached lightweight projection (read-only)
-      const facetData = await getCachedOrLoad("institutions:facets", 60_000, async () => {
-        const facetRes = await client.execute(
-          "SELECT name, category, ownership, state, official_website, agency_slug, source_url FROM institutions WHERE review_status = 'approved'",
-        );
-        const allApprovedFacets = facetRes.rows as any[];
-        const counts: Record<string, number> = {};
-        const tier_counts: Record<string, number> = { A: 0, B: 0, C: 0 };
-        const stateSet = new Set<string>();
-        for (const r of allApprovedFacets) {
-          counts[r.category] = (counts[r.category] || 0) + 1;
-          tier_counts[publishingTier(r)]++;
-          const canonicalState = normalizeInstitutionState(r.state);
-          if (canonicalState) stateSet.add(canonicalState);
-        }
-        return {
-          total: allApprovedFacets.length,
-          counts,
-          tier_counts,
-          states: normalizeInstitutionStates(stateSet),
-        };
-      });
+      // Compute summary facets from lightweight column projection (read-only)
+      const facetRes = await client.execute(
+        "SELECT name, category, ownership, state, official_website, agency_slug, source_url FROM institutions WHERE review_status = 'approved'",
+      );
+      const allApprovedFacets = facetRes.rows as any[];
+      const counts: Record<string, number> = {};
+      const tier_counts: Record<string, number> = { A: 0, B: 0, C: 0 };
+      const stateSet = new Set<string>();
+      for (const r of allApprovedFacets) {
+        counts[r.category] = (counts[r.category] || 0) + 1;
+        tier_counts[publishingTier(r)]++;
+        const canonicalState = normalizeInstitutionState(r.state);
+        if (canonicalState) stateSet.add(canonicalState);
+      }
 
-      const isDefaultUnfilteredPage = !search && !category && !state && !tierFilter && page <= 5;
-      const loadPage = async () => {
-        let pagedResults: any[] = [];
-        let matchedCount = 0;
+      let pagedResults: any[] = [];
+      let matchedCount = 0;
 
-        if (tierFilter && ["A", "B", "C"].includes(tierFilter)) {
-          const matchedRes = await client.execute({
-            sql: `SELECT * FROM institutions ${whereSql} ORDER BY category_order, name`,
-            args,
-          });
-          const tierFiltered = (matchedRes.rows as any[])
-            .map((r) => ({ ...r, publishing_tier: publishingTier(r) }))
-            .filter((r) => r.publishing_tier === tierFilter);
-          matchedCount = tierFiltered.length;
-          pagedResults = tierFiltered.slice(offset, offset + pageSize);
-        } else {
-          const [countRes, pageRes] = await Promise.all([
-            client.execute({ sql: `SELECT COUNT(*) AS c FROM institutions ${whereSql}`, args }),
-            client.execute({
-              sql: `SELECT * FROM institutions ${whereSql} ORDER BY category_order, name LIMIT ? OFFSET ?`,
-              args: [...args, pageSize, offset],
-            }),
-          ]);
-          matchedCount = Number((countRes.rows[0] as any)?.c || 0);
-          pagedResults = (pageRes.rows as any[]).map((r) => ({
-            ...r,
-            publishing_tier: publishingTier(r),
-          }));
-        }
-        return { pagedResults, matchedCount };
-      };
-
-      const { pagedResults, matchedCount } = isDefaultUnfilteredPage
-        ? await getCachedOrLoad(`institutions:page:${page}:${pageSize}`, 60_000, loadPage)
-        : await loadPage();
+      if (tierFilter && ["A", "B", "C"].includes(tierFilter)) {
+        const matchedRes = await client.execute({
+          sql: `SELECT * FROM institutions ${whereSql} ORDER BY category_order, name`,
+          args,
+        });
+        const tierFiltered = (matchedRes.rows as any[])
+          .map((r) => ({ ...r, publishing_tier: publishingTier(r) }))
+          .filter((r) => r.publishing_tier === tierFilter);
+        matchedCount = tierFiltered.length;
+        pagedResults = tierFiltered.slice(offset, offset + pageSize);
+      } else {
+        const [countRes, pageRes] = await Promise.all([
+          client.execute({ sql: `SELECT COUNT(*) AS c FROM institutions ${whereSql}`, args }),
+          client.execute({
+            sql: `SELECT * FROM institutions ${whereSql} ORDER BY category_order, name LIMIT ? OFFSET ?`,
+            args: [...args, pageSize, offset],
+          }),
+        ]);
+        matchedCount = Number((countRes.rows[0] as any)?.c || 0);
+        pagedResults = (pageRes.rows as any[]).map((r) => ({
+          ...r,
+          publishing_tier: publishingTier(r),
+        }));
+      }
 
       return jsonResponse(
         {
           results: pagedResults,
           count: matchedCount,
-          total: facetData.total,
+          total: allApprovedFacets.length,
           page,
           page_size: pageSize,
           total_pages: Math.max(1, Math.ceil(matchedCount / pageSize)),
-          counts: facetData.counts,
-          tier_counts: facetData.tier_counts,
-          states: facetData.states,
+          counts,
+          tier_counts,
+          states: normalizeInstitutionStates(stateSet),
           categories: INSTITUTION_CATEGORIES,
         },
         200,
@@ -4280,86 +4241,58 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
   if (pathname === "/api/v1/agencies" && method === "GET") {
     try {
       const today = lagosToday();
-      const payload = await getCachedOrLoad(`agencies:list:${today}`, 30_000, async () => {
-        const [allAgencies, allPortals, allAlerts] = await Promise.all([
-          db
-            .select({
-              id: agencies.id,
-              name: agencies.name,
-              acronym: agencies.acronym,
-              slug: agencies.slug,
-              logoUrl: agencies.logoUrl,
-              logoNeedsDarkChip: agencies.logoNeedsDarkChip,
-              logoIsWide: agencies.logoIsWide,
-              description: agencies.description,
-              category: agencies.category,
-              officialDomains: agencies.officialDomains,
-            })
-            .from(agencies)
-            .where(eq(agencies.isActive, true)),
-          db
-            .select({
-              agencyId: portals.agencyId,
-              url: portals.url,
-              isActive: portals.isActive,
-              status: portals.status,
-              healthStatus: portals.healthStatus,
-            })
-            .from(portals),
-          db
-            .select({
-              agencyId: alerts.agencyId,
-              eventType: alerts.eventType,
-              closingDate: alerts.closingDate,
-            })
-            .from(alerts)
-            .where(eq(alerts.status, "APPROVED")),
-        ]);
+      const [allAgencies, allPortals, allAlerts] = await Promise.all([
+        db.select().from(agencies).where(eq(agencies.isActive, true)),
+        db.select({
+          agencyId: portals.agencyId,
+          url: portals.url,
+          isActive: portals.isActive,
+          status: portals.status,
+          healthStatus: portals.healthStatus,
+        }).from(portals),
+        db.select({
+          agencyId: alerts.agencyId,
+          eventType: alerts.eventType,
+          closingDate: alerts.closingDate,
+        }).from(alerts).where(eq(alerts.status, "APPROVED")),
+      ]);
 
-        const portalsByAgency = new Map<number, typeof allPortals>();
-        for (const p of allPortals) {
-          if (p.agencyId == null) continue;
-          const list = portalsByAgency.get(p.agencyId) || [];
-          list.push(p);
-          portalsByAgency.set(p.agencyId, list);
-        }
-        const openCounts = new Map<number, number>();
-        for (const a of allAlerts) {
-          if (a.agencyId == null || isClosedAlert(a.eventType, a.closingDate, today)) continue;
-          openCounts.set(a.agencyId, (openCounts.get(a.agencyId) || 0) + 1);
-        }
+      const portalsByAgency = new Map<number, typeof allPortals>();
+      for (const p of allPortals) {
+        if (p.agencyId == null) continue;
+        const list = portalsByAgency.get(p.agencyId) || [];
+        list.push(p);
+        portalsByAgency.set(p.agencyId, list);
+      }
+      const openCounts = new Map<number, number>();
+      for (const a of allAlerts) {
+        if (a.agencyId == null || isClosedAlert(a.eventType, a.closingDate, today)) continue;
+        openCounts.set(a.agencyId, (openCounts.get(a.agencyId) || 0) + 1);
+      }
 
-        const results = allAgencies.map((agency) => {
-          const agencyPortals = portalsByAgency.get(agency.id) || [];
-          const mainPortal =
-            agencyPortals.find(
-              (p) =>
-                p.isActive &&
-                (p.status?.toLowerCase() === "online" || p.healthStatus?.toLowerCase() === "online"),
-            ) ||
-            agencyPortals.find((p) => p.isActive) ||
-            agencyPortals[0];
+      const results = allAgencies.map((agency) => {
+        const agencyPortals = portalsByAgency.get(agency.id) || [];
+        const mainPortal = agencyPortals.find(p => p.isActive && (p.status?.toLowerCase() === "online" || p.healthStatus?.toLowerCase() === "online"))
+          || agencyPortals.find(p => p.isActive)
+          || agencyPortals[0];
 
-          return {
-            id: agency.id,
-            name: agency.name,
-            acronym: agency.acronym,
-            slug: agency.slug,
-            logo_url: publicAgencyLogoUrl(agency.logoUrl),
-            logo_needs_dark_chip: Boolean(agency.logoNeedsDarkChip),
-            logo_is_wide: Boolean(agency.logoIsWide),
-            description: agency.description || "Official Nigerian government institution.",
-            category: agency.category,
-            portal_url: mainPortal ? mainPortal.url : "",
-            jobs_available: openCounts.get(agency.id) || 0,
-            official_domains: parseOfficialDomains(agency.officialDomains),
-          };
-        });
-
-        return { results, count: results.length };
+        return {
+          id: agency.id,
+          name: agency.name,
+          acronym: agency.acronym,
+          slug: agency.slug,
+          logo_url: publicAgencyLogoUrl(agency.logoUrl),
+          logo_needs_dark_chip: Boolean(agency.logoNeedsDarkChip),
+          logo_is_wide: Boolean(agency.logoIsWide),
+          description: agency.description || "Official Nigerian government institution.",
+          category: agency.category,
+          portal_url: mainPortal ? mainPortal.url : "",
+          jobs_available: openCounts.get(agency.id) || 0,
+          official_domains: parseOfficialDomains(agency.officialDomains),
+        };
       });
 
-      return jsonResponse(payload);
+      return jsonResponse({ results, count: results.length });
     } catch (err: any) {
       console.error("Error in /api/v1/agencies:", err);
       return jsonResponse({ error: "Failed to fetch agencies" }, 500);
@@ -4405,7 +4338,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         || agencyPortals.find(p => p.isActive)
         || agencyPortals[0];
 
-      let statusHubPayload: ReturnType<typeof mapDbStatusHubRowToPublic> | AgencyStatusUpdate | null = null;
+      let statusHubPayload: ReturnType<typeof mapDbStatusHubRowToPublic> | null = null;
       let statusHubDisabled = false;
       let relatedStatusLinks: Array<{ slug: string; label: string }> | undefined = undefined;
       try {
@@ -4416,9 +4349,8 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         const hubRow = hubRes.rows[0] as Record<string, unknown> | undefined;
         if (hubRow) {
           if (Number(hubRow.is_active ?? 1) === 1) {
-            const dbHub = mapDbStatusHubRowToPublic(hubRow);
-            statusHubPayload = dbHub;
-            const relSlugs = dbHub.relatedSlugs || [];
+            statusHubPayload = mapDbStatusHubRowToPublic(hubRow);
+            const relSlugs = statusHubPayload.relatedSlugs || [];
             if (relSlugs.length > 0) {
               const allActiveHubs = await client
                 .execute(
@@ -4459,14 +4391,9 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
             statusHubDisabled = true;
             relatedStatusLinks = [];
           }
-        } else {
-          statusHubPayload = getAgencyStatusUpdate(agency.slug);
-          relatedStatusLinks = statusHubPayload ? getRelatedAgencyStatusLinks(agency.slug) : [];
         }
       } catch {
-        statusHubPayload = statusHubPayload ?? getAgencyStatusUpdate(agency.slug);
-        relatedStatusLinks =
-          relatedStatusLinks ?? (statusHubPayload ? getRelatedAgencyStatusLinks(agency.slug) : []);
+        // Fallback smoothly to code-based status hubs if DB table unavailable
       }
 
       return jsonResponse({
@@ -4511,119 +4438,66 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       const page = pageRaw ? parseInt(pageRaw, 10) : 1;
       const pageSize = Math.min(100, sizeRaw ? parseInt(sizeRaw, 10) : 100);
 
-      const todayStr = lagosToday();
-      const cachedJobsBase = await getCachedOrLoad(`jobs:approved-base:${todayStr}`, 15_000, async () => {
-        const [rawRows, closingWindowSetting] = await Promise.all([
-          db
-            .select({
-              id: alerts.id,
-              title: alerts.title,
-              positions: alerts.positions,
-              deadline: alerts.deadline,
-              status: alerts.status,
-              eventType: alerts.eventType,
-              sourceUrl: alerts.sourceUrl,
-              trustScore: alerts.trustScore,
-              isVerified: alerts.isVerified,
-              verifiedAt: alerts.verifiedAt,
-              createdAt: alerts.createdAt,
-              locationState: alerts.locationState,
-              location: alerts.location,
-              closingDate: alerts.closingDate,
-              agencyName: agencies.name,
-              agencyAcronym: agencies.acronym,
-              agencySlug: agencies.slug,
-              agencyCategory: agencies.category,
-              agencyLogoUrl: agencies.logoUrl,
-              agencyLogoNeedsDarkChip: agencies.logoNeedsDarkChip,
-              agencyLogoIsWide: agencies.logoIsWide,
-              coverImageUrl: alerts.coverImageUrl,
-              seoTitle: alerts.seoTitle,
-              seoDescription: alerts.seoDescription,
-              positionsSummary: alerts.positionsSummary,
-              applicationTracksJson: alerts.applicationTracksJson,
-              description: alerts.description,
-              portalStatus: portals.status,
-              portalLastChecked: portals.lastCheckedAt,
-              portalUptime: portals.uptimePercentage,
-              portalLocationState: portals.locationState,
-            })
-            .from(alerts)
-            .leftJoin(agencies, eq(alerts.agencyId, agencies.id))
-            .leftJoin(portals, eq(alerts.portalId, portals.id))
-            .where(eq(alerts.status, "APPROVED"))
-            .orderBy(desc(alerts.createdAt)),
-          settingsFlagsStore.getSetting("site.closing_soon_window_days").catch(() => null),
-        ]);
+      const query = db
+        .select({
+          id: alerts.id,
+          title: alerts.title,
+          positions: alerts.positions,
+          deadline: alerts.deadline,
+          status: alerts.status,
+          eventType: alerts.eventType,
+          sourceUrl: alerts.sourceUrl,
+          trustScore: alerts.trustScore,
+          isVerified: alerts.isVerified,
+          verifiedAt: alerts.verifiedAt,
+          createdAt: alerts.createdAt,
+          locationState: alerts.locationState,
+          location: alerts.location,
+          closingDate: alerts.closingDate,
+          agencyName: agencies.name,
+          agencyAcronym: agencies.acronym,
+          agencySlug: agencies.slug,
+          agencyCategory: agencies.category,
+          agencyLogoUrl: agencies.logoUrl,
+          agencyLogoNeedsDarkChip: agencies.logoNeedsDarkChip,
+          agencyLogoIsWide: agencies.logoIsWide,
+          coverImageUrl: alerts.coverImageUrl,
+          seoTitle: alerts.seoTitle,
+          seoDescription: alerts.seoDescription,
+          positionsSummary: alerts.positionsSummary,
+          applicationTracksJson: alerts.applicationTracksJson,
+          description: alerts.description,
+          portalStatus: portals.status,
+          portalLastChecked: portals.lastCheckedAt,
+          portalUptime: portals.uptimePercentage,
+          portalLocationState: portals.locationState,
+        })
+        .from(alerts)
+        .leftJoin(agencies, eq(alerts.agencyId, agencies.id))
+        .leftJoin(portals, eq(alerts.portalId, portals.id))
+        .where(eq(alerts.status, "APPROVED"))
+        .orderBy(desc(alerts.createdAt));
 
-        const closingSoonDays =
-          typeof closingWindowSetting?.value === "number" &&
-          closingWindowSetting.value >= 1 &&
-          closingWindowSetting.value <= 30
-            ? closingWindowSetting.value
-            : 14;
-
-        // Deduplicate approved listings sharing the exact same source URL or
-        // agency + normalized title (keeps newest/highest-id row, preferring open over closed).
-        const dedupedByKey = new Map<string, (typeof rawRows)[number]>();
-        for (const r of rawRows) {
-          const normUrl = String(r.sourceUrl || "").trim().toLowerCase().replace(/\/+$/, "");
-          const normTitle = `${r.agencySlug || r.agencyAcronym || ""}|${String(r.title || "").trim().toLowerCase().replace(/\s+/g, " ")}`;
-          const key = normUrl || normTitle || String(r.id);
-          const existing = dedupedByKey.get(key);
-          if (!existing) {
+      const rawRows = await query;
+      // Deduplicate approved listings sharing the exact same source URL or
+      // agency + normalized title (keeps newest/highest-id row, preferring open over closed).
+      const dedupedByKey = new Map<string, (typeof rawRows)[number]>();
+      for (const r of rawRows) {
+        const normUrl = String(r.sourceUrl || "").trim().toLowerCase().replace(/\/+$/, "");
+        const normTitle = `${r.agencySlug || r.agencyAcronym || ""}|${String(r.title || "").trim().toLowerCase().replace(/\s+/g, " ")}`;
+        const key = normUrl || normTitle || String(r.id);
+        const existing = dedupedByKey.get(key);
+        if (!existing) {
+          dedupedByKey.set(key, r);
+        } else {
+          const existingClosed = isClosedAlert(existing.eventType, existing.closingDate);
+          const curClosed = isClosedAlert(r.eventType, r.closingDate);
+          if (existingClosed && !curClosed) {
             dedupedByKey.set(key, r);
-          } else {
-            const existingClosed = isClosedAlert(existing.eventType, existing.closingDate);
-            const curClosed = isClosedAlert(r.eventType, r.closingDate);
-            if (existingClosed && !curClosed) {
-              dedupedByKey.set(key, r);
-            }
           }
         }
-
-        // Compute registrationPaused once and drop the bulky raw description body from cached rows.
-        const rows = Array.from(dedupedByKey.values()).map(({ description, ...rest }) => ({
-          ...rest,
-          registrationPaused: isRegistrationPaused(description),
-        }));
-
-        const withinDays = (iso: string | null, days: number) => {
-          if (!iso) return false;
-          const diff = (Date.parse(iso) - Date.parse(todayStr)) / 86400000;
-          return diff >= 0 && diff <= days;
-        };
-        const counts = {
-          total: rows.filter((r) => ["verified", "closed"].includes(publicJobStatus(r))).length,
-          open: rows.filter((r) => publicJobStatus(r) === "verified").length,
-          closed: rows.filter((r) => publicJobStatus(r) === "closed").length,
-          verified: rows.filter((r) => publicJobStatus(r) === "verified").length,
-          likely: rows.filter((r) => publicJobStatus(r) === "likely").length,
-          closing_soon: rows.filter(
-            (r) =>
-              publicJobStatus(r) === "verified" &&
-              withinDays(isoClosingDate(r.closingDate), closingSoonDays),
-          ).length,
-          new_opening: rows.filter(
-            (r) =>
-              publicJobStatus(r) === "verified" &&
-              r.createdAt &&
-              (Date.now() - Date.parse(r.createdAt)) / 86400000 <= 7,
-          ).length,
-        };
-        const publicRows = rows.filter((r) => ["verified", "closed"].includes(publicJobStatus(r)));
-        const facets = {
-          categories: facetCounts(publicRows.map((r) => r.agencyCategory)),
-          locations: facetCounts(
-            publicRows.map((r) => normalizeLocationLabel(r.locationState || r.portalLocationState)),
-          ),
-          agencies: facetCounts(publicRows.map((r) => r.agencyAcronym)),
-        };
-
-        return { rows, closingSoonDays, counts, facets };
-      });
-
-      const { rows, closingSoonDays, counts, facets } = cachedJobsBase;
+      }
+      const rows = Array.from(dedupedByKey.values());
       let filtered = rows;
 
       if (agencyFilter) {
@@ -4653,10 +4527,18 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         // Their direct page stays reachable with its warning.
         filtered = filtered.filter((r) => ["verified", "closed"].includes(publicJobStatus(r)));
       }
+      const closingWindowSetting = await settingsFlagsStore
+        .getSetting("site.closing_soon_window_days")
+        .catch(() => null);
+      const closingSoonDays =
+        typeof closingWindowSetting?.value === "number" && closingWindowSetting.value >= 1 && closingWindowSetting.value <= 30
+          ? closingWindowSetting.value
+          : 14;
       if (statusFilter) {
+        const today = lagosToday();
         const inDays = (iso: string | null, days: number) => {
           if (!iso) return false;
-          const diff = (Date.parse(iso) - Date.parse(todayStr)) / 86400000;
+          const diff = (Date.parse(iso) - Date.parse(today)) / 86400000;
           return diff >= 0 && diff <= days;
         };
         filtered = filtered.filter((r) => {
@@ -4726,6 +4608,34 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         filtered = [...filtered].sort(compareUrgency);
       }
       const total = filtered.length;
+      // Truthful counts/facets from the same approved rows, so the UI
+      // filter options and headline numbers can never drift from the
+      // listings (hardcoded category/state lists hid real values such
+      // as "Judiciary & Legal" and most states).
+      const todayStr = lagosToday();
+      const withinDays = (iso: string | null, days: number) => {
+        if (!iso) return false;
+        const diff = (Date.parse(iso) - Date.parse(todayStr)) / 86400000;
+        return diff >= 0 && diff <= days;
+      };
+      const counts = {
+        total: rows.filter((r) => ["verified", "closed"].includes(publicJobStatus(r))).length,
+        open: rows.filter((r) => publicJobStatus(r) === "verified").length,
+        closed: rows.filter((r) => publicJobStatus(r) === "closed").length,
+        verified: rows.filter((r) => publicJobStatus(r) === "verified").length,
+        likely: rows.filter((r) => publicJobStatus(r) === "likely").length,
+        closing_soon: rows.filter((r) => publicJobStatus(r) === "verified" && withinDays(isoClosingDate(r.closingDate), closingSoonDays)).length,
+        new_opening: rows.filter((r) => publicJobStatus(r) === "verified" && r.createdAt && (Date.now() - Date.parse(r.createdAt)) / 86400000 <= 7).length,
+      };
+      // Facets must match the public list: unconfirmed (likely/updating)
+      // listings are excluded from the default list, so counting them in
+      // filter facets inflated sums past the public total (FPE case).
+      const publicRows = rows.filter((r) => ["verified", "closed"].includes(publicJobStatus(r)));
+      const facets = {
+        categories: facetCounts(publicRows.map((r) => r.agencyCategory)),
+        locations: facetCounts(publicRows.map((r) => normalizeLocationLabel(r.locationState || r.portalLocationState))),
+        agencies: facetCounts(publicRows.map((r) => r.agencyAcronym)),
+      };
       const pageRows = filtered.slice((page - 1) * pageSize, page * pageSize);
 
       const results = pageRows.map((row) => ({
@@ -4756,7 +4666,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         seo_title: row.seoTitle || null,
         seo_description: row.seoDescription || null,
         application_tracks: parseApplicationTracks(row.applicationTracksJson),
-        registration_paused: row.registrationPaused,
+        registration_paused: isRegistrationPaused(row.description),
       }));
 
       return jsonResponse({ results, count: total, counts, facets });
@@ -4972,42 +4882,8 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
   // ─── 6. Blog Posts ─────────────────────────────────────────────────────────
   if (pathname === "/api/v1/blog" && method === "GET") {
     try {
-      const payload = await getCachedOrLoad("blog:public-list", 30_000, async () => {
-        const rows = await db
-          .select({
-            id: blogPosts.id,
-            title: blogPosts.title,
-            slug: blogPosts.slug,
-            excerpt: blogPosts.excerpt,
-            category: blogPosts.category,
-            author: blogPosts.author,
-            readTime: blogPosts.readTime,
-            isPublished: blogPosts.isPublished,
-            createdAt: blogPosts.createdAt,
-            updatedAt: blogPosts.updatedAt,
-            metaDescription: blogPosts.metaDescription,
-            publishedDate: blogPosts.publishedDate,
-            readingTime: blogPosts.readingTime,
-            coverImageUrl: blogPosts.coverImageUrl,
-            workflowStatus: blogPosts.workflowStatus,
-            bodyLength: sql<number>`LENGTH(COALESCE(${blogPosts.content}, ${blogPosts.body}, ''))`,
-          })
-          .from(blogPosts)
-          .where(eq(blogPosts.isPublished, true))
-          .orderBy(desc(blogPosts.createdAt));
-
-        const results = rows.map(({ bodyLength, ...post }) => {
-          const estMinutes = Math.max(1, Math.round((Number(bodyLength || 0) || 4000) / 1100));
-          const readTime = post.readTime || (post.readingTime ? `${post.readingTime} min read` : `${estMinutes} min read`);
-          return {
-            ...post,
-            readTime,
-            readingTime: post.readingTime ?? estMinutes,
-          };
-        });
-        return { results, count: results.length };
-      });
-      return jsonResponse(payload);
+      const posts = await db.select().from(blogPosts).where(eq(blogPosts.isPublished, true)).orderBy(desc(blogPosts.createdAt));
+      return jsonResponse({ results: posts, count: posts.length });
     } catch (err: any) {
       return serverError(err);
     }
@@ -7416,17 +7292,16 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           return jsonResponse({ detail: "Authentication credentials were not provided." }, 401);
         }
 
-        const [userRes, webUser] = await Promise.all([
-          client.execute({
-            sql: "SELECT id, username, email, first_name, last_name, is_staff, is_superuser FROM auth_user WHERE id = ? LIMIT 1",
-            args: [authUser.id],
-          }),
-          getOrCreateWebUser(authUser.id, authUser.email),
-        ]);
+        const userRes = await client.execute({
+          sql: "SELECT * FROM auth_user WHERE id = ? LIMIT 1",
+          args: [authUser.id],
+        });
         const user: any = userRes.rows[0];
         if (!user) {
           return jsonResponse({ detail: "User not found." }, 404);
         }
+
+        const webUser: any = await getOrCreateWebUser(Number(user.id), String(user.email));
         const safeParseArr = (raw: unknown): string[] => {
           try {
             const p = raw ? JSON.parse(String(raw)) : [];
@@ -14170,49 +14045,43 @@ if (
     try {
       const staffAuth = await getAuthUser(request, "admin").catch(() => null);
       const isStaff = Boolean(staffAuth?.isStaff);
-
-      const loadSiteConfig = async (staffMode: boolean) => {
-        const [cfg, chromeRes, seoVerification] = await Promise.all([
-          settingsFlagsStore.getPublicSiteConfig({ isStaff: staffMode }),
-          client
-            .execute({
-              sql: "SELECT * FROM cms_pages WHERE page_key = 'site_chrome' LIMIT 1",
-              args: [],
-            })
-            .catch(() => null),
-          getPublicSeoVerification(client).catch(() => ({
-            google: "kR7UcDpncxOJecVqCmw0GrzlmRq77nWrG8Nd_UsTjjk",
-            bing: "",
-          })),
-        ]);
-
-        let siteChromeContent = getDefaultCmsPage("site_chrome")?.content ?? {};
-        try {
-          const chromeRow = chromeRes?.rows?.[0] as Record<string, unknown> | undefined;
-          if (chromeRow && Number(chromeRow.is_active ?? 1) === 1) {
-            const merged = mergeCmsPageWithFallback("site_chrome", mapDbCmsPageRowToApi(chromeRow));
-            if (merged) siteChromeContent = merged.content;
-          }
-        } catch {
-          // Fallback to code default site_chrome if cms_pages payload invalid
+      const cfg = await settingsFlagsStore.getPublicSiteConfig({ isStaff });
+      let siteChromeContent = getDefaultCmsPage("site_chrome")?.content ?? {};
+      try {
+        const chromeRes = await client.execute({
+          sql: "SELECT * FROM cms_pages WHERE page_key = 'site_chrome' LIMIT 1",
+          args: [],
+        });
+        const chromeRow = chromeRes.rows[0] as Record<string, unknown> | undefined;
+        if (chromeRow && Number(chromeRow.is_active ?? 1) === 1) {
+          const merged = mergeCmsPageWithFallback("site_chrome", mapDbCmsPageRowToApi(chromeRow));
+          if (merged) siteChromeContent = merged.content;
         }
-
-        return {
+      } catch {
+        // Fallback to code default site_chrome if cms_pages table does not exist yet
+      }
+      let seoVerification = {
+        google: "kR7UcDpncxOJecVqCmw0GrzlmRq77nWrG8Nd_UsTjjk",
+        bing: "",
+      };
+      try {
+        seoVerification = await getPublicSeoVerification(client);
+      } catch {
+        // Fallback default verification codes
+      }
+      return jsonResponse(
+        {
           ...cfg,
           site_chrome: siteChromeContent,
           seo_verification: seoVerification,
-        };
-      };
-
-      const body = isStaff
-        ? await loadSiteConfig(true)
-        : await getCachedOrLoad("site-config:public", 30_000, () => loadSiteConfig(false));
-
-      return jsonResponse(body, 200, {
-        "Cache-Control": isStaff
-          ? "private, no-store"
-          : "public, max-age=30, s-maxage=60, stale-while-revalidate=300",
-      });
+        },
+        200,
+        {
+          "Cache-Control": isStaff
+            ? "private, no-store"
+            : "public, max-age=60, s-maxage=300, stale-while-revalidate=600",
+        },
+      );
     } catch (err: any) {
       return serverError(err);
     }
@@ -15615,88 +15484,12 @@ const ALLOWED_CORS_ORIGINS = new Set([
   "https://recruitmentalert.com.ng",
 ]);
 
-function invalidateReadCachesForMutation(pathname: string): void {
-  if (
-    pathname === "/api/v1/analytics/collect" ||
-    pathname.startsWith("/api/v1/auth/") ||
-    pathname.startsWith("/api/auth/") ||
-    pathname.startsWith("/api/v1/me/") ||
-    pathname.startsWith("/api/me/") ||
-    pathname.startsWith("/api/v1/keyword-subscriptions")
-  ) {
-    return;
-  }
-
-  if (pathname.startsWith("/api/v1/admin/blog")) {
-    invalidateReadCache("blog:");
-    return;
-  }
-  if (
-    pathname.startsWith("/api/v1/admin/agencies") ||
-    pathname.startsWith("/api/v1/admin/status-hubs") ||
-    pathname.startsWith("/api/v1/admin/portals")
-  ) {
-    invalidateReadCache("agencies:", "jobs:");
-    return;
-  }
-  if (pathname.startsWith("/api/v1/admin/alerts") || pathname.startsWith("/api/v1/admin/jobs")) {
-    invalidateReadCache("jobs:", "agencies:");
-    return;
-  }
-  if (pathname.startsWith("/api/v1/admin/institutions")) {
-    invalidateReadCache("institutions:");
-    return;
-  }
-  if (pathname.startsWith("/api/v1/admin/cms")) {
-    invalidateReadCache("cms:", "site-config:");
-    return;
-  }
-  if (
-    pathname.startsWith("/api/v1/admin/settings") ||
-    pathname.startsWith("/api/v1/admin/feature-flags") ||
-    pathname.startsWith("/api/v1/admin/seo")
-  ) {
-    settingsFlagsStore.invalidatePublicSiteConfigCache();
-    invalidateReadCache("site-config:");
-    return;
-  }
-  if (pathname.startsWith("/api/v1/admin/media")) {
-    invalidateReadCache("jobs:", "agencies:", "blog:");
-    return;
-  }
-  if (pathname.startsWith("/api/v1/admin/redirects")) {
-    redirectManager.invalidateCache();
-    return;
-  }
-  if (
-    pathname.startsWith("/api/v1/admin/taxonomies") ||
-    pathname.startsWith("/api/v1/admin/domains")
-  ) {
-    invalidateReadCache("jobs:", "agencies:");
-    return;
-  }
-  if (
-    pathname.startsWith("/api/v1/automation/") ||
-    pathname === "/api/v1/internal/cron/tick" ||
-    pathname.startsWith("/api/v1/admin/parity") ||
-    pathname.startsWith("/api/v1/admin/backups") ||
-    pathname.startsWith("/api/v1/admin/system")
-  ) {
-    settingsFlagsStore.invalidatePublicSiteConfigCache();
-    redirectManager.invalidateCache();
-    invalidateReadCache("jobs:", "agencies:", "blog:", "institutions:", "site-config:", "cms:");
-  }
-}
-
 export async function handleApiRequest(request: Request): Promise<Response | null> {
   const response = await handleApiRequestInternal(request);
   if (!response) return response;
   const url = new URL(request.url);
   const pathname = url.pathname.replace(/\/$/, "") || "/";
   const method = request.method.toUpperCase();
-  if (method !== "GET" && method !== "HEAD" && response.status >= 200 && response.status < 300) {
-    invalidateReadCachesForMutation(pathname);
-  }
   const origin = request.headers.get("origin") || "";
   const headers = new Headers(response.headers);
   headers.delete("access-control-allow-origin");
@@ -15726,7 +15519,7 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
         pathname.startsWith("/api/v1/institutions") ||
         pathname.startsWith("/api/v1/cms"))
     ) {
-      headers.set("cache-control", "public, max-age=15, s-maxage=30, stale-while-revalidate=120");
+      headers.set("cache-control", "public, max-age=30, s-maxage=60, stale-while-revalidate=300");
     }
   }
   return new Response(response.body, {

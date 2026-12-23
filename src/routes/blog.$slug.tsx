@@ -44,31 +44,44 @@ export const Route = createFileRoute("/blog/$slug")({
     } catch {
       raw = null;
     }
+    const fb = await import("../lib/blogData").then((m) => m.blogPosts.find((p) => p.slug === params.slug));
     if (!raw || !raw.title) {
-      if (!previewRequested) throw notFound();
-      return { initialPost: null, initialRelated: null as BlogPost[] | null, previewRequested };
+      if (!fb && !previewRequested) throw notFound();
+      if (fb && !previewRequested) {
+        const contentText = fb.content || fb.excerpt || "";
+        return {
+          initialPost: {
+            ...fb,
+            meta_description: fb.meta_description || fb.excerpt || "",
+            readTime: fb.readTime || formatReadTime(contentText),
+            author: fb.author || "Shamsuddeen Yusuf",
+            category: fb.category || "recruitment",
+            category_display:
+              fb.category_display || (fb.category === "tech" ? "Tech Guides" : "Recruitment Guides"),
+          } satisfies BlogPost,
+          previewRequested,
+        };
+      }
+      return { initialPost: null, previewRequested };
     }
-    const contentText = raw.body || raw.content || "";
+    const contentText = raw.body || raw.content || fb?.content || "";
     const initialPost: BlogPost = {
       id: raw.id,
       slug: raw.slug || params.slug,
       title: raw.title,
       excerpt: raw.excerpt || "",
       meta_description: raw.metaDescription || raw.meta_description || raw.excerpt || "",
-      date: raw.date || formatBlogDate(raw.publishedDate || raw.published_date || raw.createdAt || raw.created_at, ""),
-      published_date: raw.publishedDate || raw.published_date || raw.createdAt || raw.created_at,
+      date: formatBlogDate(raw.publishedDate || raw.published_date || raw.createdAt || raw.created_at, fb?.date ?? ""),
+      published_date: raw.publishedDate || raw.published_date || raw.createdAt || raw.created_at || fb?.published_date,
       updated_at: raw.updatedAt || raw.updated_at || undefined,
-      readTime: raw.readTime || formatReadTime(contentText),
+      readTime: formatReadTime(contentText),
       author: raw.author || "Shamsuddeen Yusuf",
       category: raw.category || "recruitment",
       category_display: raw.category_display || (raw.category === "tech" ? "Tech Guides" : "Recruitment Guides"),
       content: contentText,
       cover_image: raw.coverImageUrl || raw.cover_image_url || raw.coverImage || raw.cover_image || undefined,
     };
-    const initialRelated: BlogPost[] | null = Array.isArray(raw._related_posts)
-      ? (raw._related_posts as BlogPost[])
-      : null;
-    return { initialPost, initialRelated, previewRequested };
+    return { initialPost, previewRequested };
   },
   component: BlogPostDetailPage,
 });
@@ -443,41 +456,47 @@ function renderMarkdownContent(content: string) {
 function BlogPostDetailPage() {
   const { slug } = Route.useParams();
   const { preview, preview_token: previewToken } = Route.useSearch();
-  const { initialPost, initialRelated, previewRequested } = Route.useLoaderData();
+  const { initialPost, previewRequested } = Route.useLoaderData();
+  const [fallback, setFallback] = useState<{ slug: string; post: BlogPost } | null>(null);
+  const activeFallback = fallback?.slug === slug ? fallback.post : undefined;
   const isStaffPreview = preview === 1 || preview === "1";
   const isPreviewMode = isStaffPreview || Boolean(previewToken) || previewRequested;
-  const [post, setPost] = useState<BlogPost | null>(isPreviewMode ? null : initialPost ?? null);
-  const [loading, setLoading] = useState(isPreviewMode || !initialPost);
+  const [post, setPost] = useState<BlogPost | null>(isPreviewMode ? null : initialPost ?? activeFallback ?? null);
+  const [loading, setLoading] = useState(isPreviewMode || !(initialPost ?? activeFallback));
   const [isDraftPreview, setIsDraftPreview] = useState(false);
-  const [allPosts, setAllPosts] = useState<BlogPost[]>(initialRelated ?? []);
+  const [allPosts, setAllPosts] = useState<BlogPost[]>([]);
 
   useEffect(() => {
     let cancelled = false;
+    const nextFallback = activeFallback;
+    if (fallback && fallback.slug !== slug) setFallback(null);
     setIsDraftPreview(false);
-    setPost(isPreviewMode ? null : initialPost ?? null);
-    setAllPosts(initialRelated ?? []);
-    setLoading(isPreviewMode || !initialPost);
-
-    const shouldFetchDetail = isPreviewMode || !initialPost;
-    const shouldFetchList = initialRelated === null;
-    if (!shouldFetchDetail && !shouldFetchList) {
-      return () => {
-        cancelled = true;
-      };
-    }
+    setPost(isPreviewMode ? null : initialPost ?? nextFallback ?? null);
+    setLoading(isPreviewMode || !(initialPost ?? nextFallback));
 
     async function loadData() {
       try {
+        let resolvedFallback = nextFallback;
+        if (!isPreviewMode && !initialPost && !resolvedFallback) {
+          const fb = (await import("../lib/blogData")).blogPosts.find((p) => p.slug === slug);
+          if (fb && !cancelled) {
+            resolvedFallback = fb;
+            setFallback({ slug, post: fb });
+            setPost(fb);
+          }
+        }
+        const shouldFetchDetail = isPreviewMode || !(initialPost || resolvedFallback);
         const [detailRes, listRes] = await Promise.all([
+          // Static posts have no DB row unless backfilled or previewing a staff draft.
           shouldFetchDetail
             ? api.getBlogPostDetail(slug, { preview: isStaffPreview, previewToken: previewToken || undefined })
             : Promise.resolve(null),
-          shouldFetchList ? api.getBlogPosts() : Promise.resolve(null),
+          api.getBlogPosts(),
         ]);
         if (cancelled) return;
 
         if (detailRes && detailRes.title) {
-          const contentText = detailRes.body || detailRes.content || "";
+          const contentText = detailRes.body || detailRes.content || resolvedFallback?.content || "";
           setIsDraftPreview(
             Boolean(detailRes._draft_preview || detailRes.is_published === false || detailRes.isPublished === false),
           );
@@ -489,18 +508,20 @@ function BlogPostDetailPage() {
             meta_description: detailRes.meta_description || detailRes.metaDescription || detailRes.excerpt || "",
             date: formatBlogDate(
               detailRes.publishedDate || detailRes.published_date || detailRes.createdAt || detailRes.created_at,
-              "",
+              resolvedFallback?.date ?? "",
             ),
             published_date:
-              detailRes.publishedDate || detailRes.published_date || detailRes.createdAt || detailRes.created_at,
+              detailRes.publishedDate || detailRes.published_date || detailRes.createdAt || detailRes.created_at || resolvedFallback?.published_date,
             updated_at: detailRes.updatedAt || detailRes.updated_at || undefined,
-            readTime: detailRes.readTime || detailRes.read_time || formatReadTime(contentText),
+            readTime: formatReadTime(contentText),
             author: detailRes.author || "Shamsuddeen Yusuf",
             category: detailRes.category || "recruitment",
             category_display: detailRes.category_display || (detailRes.category === "tech" ? "Tech Guides" : "Recruitment Guides"),
             content: contentText,
             cover_image: detailRes.coverImageUrl || detailRes.cover_image_url || detailRes.coverImage || detailRes.cover_image || undefined,
           });
+        } else if (!isPreviewMode && resolvedFallback && !initialPost) {
+          setPost(resolvedFallback);
         }
 
         if (listRes && listRes.results && listRes.results.length > 0) {
@@ -511,10 +532,6 @@ function BlogPostDetailPage() {
             if (!canonicalSlug || seenSlugs.has(canonicalSlug)) continue;
             seenSlugs.add(canonicalSlug);
             const contentText = p.body || p.content || "";
-            const readTime =
-              p.readTime ||
-              p.read_time ||
-              (typeof p.readingTime === "number" ? `${p.readingTime} min read` : formatReadTime(contentText));
             mapped.push({
               id: p.id,
               slug: canonicalSlug,
@@ -522,7 +539,7 @@ function BlogPostDetailPage() {
               excerpt: p.excerpt || "",
               meta_description: p.meta_description || p.metaDescription,
               date: formatBlogDate(p.publishedDate || p.published_date || p.createdAt || p.created_at, ""),
-              readTime,
+              readTime: formatReadTime(contentText),
               author: p.author || "Shamsuddeen Yusuf",
               category: p.category || "recruitment",
               category_display: p.category_display || (p.category === "tech" ? "Tech Guides" : "Recruitment Guides"),
@@ -532,7 +549,7 @@ function BlogPostDetailPage() {
           setAllPosts(mapped);
         }
       } catch {
-        // Fallback already handled via SSR loader
+        // Fallback to static post data
       }
     }
     void loadData().finally(() => {
@@ -541,7 +558,7 @@ function BlogPostDetailPage() {
     return () => {
       cancelled = true;
     };
-  }, [slug, initialPost, initialRelated, isPreviewMode, isStaffPreview, previewToken]);
+  }, [slug, initialPost, isPreviewMode, isStaffPreview, previewToken]);
 
   const relatedPosts = useMemo(() => {
     if (!post) return [];
@@ -618,11 +635,6 @@ function BlogPostDetailPage() {
     ],
   };
 
-  const renderedMarkdown = useMemo(
-    () => renderMarkdownContent(post?.content || post?.body || ""),
-    [post?.content, post?.body],
-  );
-
   if (loading) {
     return (
       <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans selection:bg-secondary/25">
@@ -651,7 +663,6 @@ function BlogPostDetailPage() {
     );
   }
 
-  const resolvedCover = post.cover_image || blogCoverUrl(post.slug) || undefined;
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans selection:bg-secondary/25">
       <SeoHead
@@ -662,8 +673,13 @@ function BlogPostDetailPage() {
         publishedTime={normalizeDatePosted(post.published_date)}
         modifiedTime={normalizeDatePosted(post.updated_at || post.published_date)}
         noindex={Boolean(isDraftPreview || isPreviewMode)}
-        ogImage={resolvedCover ? toAbsoluteSiteUrl(resolvedCover) : undefined}
-        preloadImage={resolvedCover}
+        ogImage={
+          post.cover_image
+            ? toAbsoluteSiteUrl(post.cover_image)
+            : blogCoverUrl(post.slug)
+              ? toAbsoluteSiteUrl(blogCoverUrl(post.slug))
+              : undefined
+        }
         jsonLd={[blogArticleSchema, breadcrumbSchema]}
       />
       <Nav />
@@ -751,7 +767,7 @@ function BlogPostDetailPage() {
 
         {/* Article Body */}
         <article className="py-8 font-sans max-w-[680px] mx-auto text-[17px] leading-[1.7]">
-          {renderedMarkdown}
+          {renderMarkdownContent(post.content || post.body || "")}
         </article>
 
         {/* Next-step CTA on every post so no article is a dead end */}

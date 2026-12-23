@@ -53,49 +53,11 @@ export function SiteAnalytics(){
   const gaId = gaMeasurementId();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const blocked = isAnalyticsBlockedPath(pathname);
-  const [thirdPartyReady, setThirdPartyReady] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
-    if (blocked || thirdPartyReady) return;
-    let done = false;
-    let timeoutId: number | null = null;
-    let idleId: number | null = null;
-    const win = window as Window & {
-      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
-      cancelIdleCallback?: (id: number) => void;
-    };
-
-    const activate = () => {
-      if (done) return;
-      done = true;
-      setThirdPartyReady(true);
-      cleanup();
-    };
-
-    const cleanup = () => {
-      window.removeEventListener("pointerdown", activate);
-      window.removeEventListener("keydown", activate);
-      window.removeEventListener("touchstart", activate);
-      window.removeEventListener("scroll", activate);
-      if (timeoutId !== null) window.clearTimeout(timeoutId);
-      if (idleId !== null && typeof win.cancelIdleCallback === "function") {
-        win.cancelIdleCallback(idleId);
-      }
-    };
-
-    window.addEventListener("pointerdown", activate, { passive: true, once: true });
-    window.addEventListener("keydown", activate, { passive: true, once: true });
-    window.addEventListener("touchstart", activate, { passive: true, once: true });
-    window.addEventListener("scroll", activate, { passive: true, once: true });
-
-    if (typeof win.requestIdleCallback === "function") {
-      idleId = win.requestIdleCallback(activate, { timeout: 1800 });
-    } else {
-      timeoutId = window.setTimeout(activate, 1400);
-    }
-
-    return cleanup;
-  }, [blocked, thirdPartyReady]);
+    setHydrated(true);
+  }, []);
 
   useEffect(()=>{
     if (blocked) return;
@@ -136,8 +98,8 @@ export function SiteAnalytics(){
   return <>
     <Analytics beforeSend={scrubBeforeSend as any} />
     <SpeedInsights beforeSend={scrubBeforeSend as any} />
-    {thirdPartyReady && gaId && <script async src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`} />}
-    {thirdPartyReady && (
+    {hydrated && gaId && <script async src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`} />}
+    {hydrated && (
       <script
         async
         src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7757656673728578"

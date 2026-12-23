@@ -1709,26 +1709,6 @@ export class TursoMediaStorageAdapter implements MediaStorageAdapter {
     return stored;
   }
 
-  public async getMeta(
-    kind: string,
-    ownerKey: string,
-    options?: { includeQuarantined?: boolean },
-    q: Queryable = this.dbClient,
-  ): Promise<{ mimeType: string; updatedAt: string; sha256: string } | null> {
-    if (q === this.dbClient) await this.ensureSchema();
-    const sql = options?.includeQuarantined
-      ? "SELECT mime_type, updated_at, sha256 FROM media_assets WHERE kind = ? AND owner_key = ? LIMIT 1"
-      : "SELECT mime_type, updated_at, sha256 FROM media_assets WHERE kind = ? AND owner_key = ? AND deleted_at IS NULL LIMIT 1";
-    const res = await q.execute({ sql, args: [kind, ownerKey] });
-    const row = res.rows[0] as Record<string, unknown> | undefined;
-    if (!row) return null;
-    return {
-      mimeType: String(row.mime_type || ""),
-      updatedAt: String(row.updated_at || ""),
-      sha256: String(row.sha256 || ""),
-    };
-  }
-
   public async get(
     kind: string,
     ownerKey: string,

@@ -27,8 +27,6 @@ export const agencies = sqliteTable(
   (table) => [
     index("idx_agencies_slug").on(table.slug),
     index("idx_agencies_category").on(table.category),
-    index("idx_agencies_active").on(table.isActive, table.name),
-    index("idx_agencies_acronym").on(table.acronym),
   ]
 );
 
@@ -277,9 +275,7 @@ export const blogPosts = sqliteTable("blog_posts", {
   reviewedBy: text("reviewed_by"),
   reviewedAt: text("reviewed_at"),
   scheduledPublishAt: text("scheduled_publish_at"),
-}, (table) => [
-  index("idx_blog_posts_published_created").on(table.isPublished, table.createdAt),
-]);
+});
 
 export const previewTokens = sqliteTable(
   "preview_tokens",
@@ -410,7 +406,7 @@ export const institutions = sqliteTable("institutions", {
   isPublished: integer("is_published", { mode: "boolean" }).notNull().default(false),
   createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
   updatedAt: text("updated_at").default(sql`(CURRENT_TIMESTAMP)`),
-}, (t) => [index("idx_institutions_category").on(t.categoryOrder), index("idx_institutions_state").on(t.state), index("idx_institutions_review").on(t.reviewStatus), index("idx_institutions_review_order").on(t.reviewStatus, t.categoryOrder, t.name)]);
+}, (t) => [index("idx_institutions_category").on(t.categoryOrder), index("idx_institutions_state").on(t.state), index("idx_institutions_review").on(t.reviewStatus)]);
 
 // ─── Runtime Authentication, User & Notification Tables ───────────────────────
 

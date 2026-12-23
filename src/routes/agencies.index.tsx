@@ -30,15 +30,9 @@ export const Route = createFileRoute("/agencies/")({
 function AgenciesIndexPage() {
   const { initialAgencies } = Route.useLoaderData();
   const [search, setSearch] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [category, setCategory] = useState("");
   const [hiringOnly, setHiringOnly] = useState(false);
   const [visibleCount, setVisibleCount] = useState(24);
-
-  useEffect(() => {
-    const id = setTimeout(() => setDebouncedSearch(search), 180);
-    return () => clearTimeout(id);
-  }, [search]);
 
   const [agencies, setAgencies] = useState<ApiAgency[]>(initialAgencies ?? []);
   const [loading, setLoading] = useState(initialAgencies === null);
@@ -81,8 +75,8 @@ function AgenciesIndexPage() {
     if (hiringOnly) {
       result = result.filter((a) => (a.jobs_available || 0) > 0);
     }
-    if (debouncedSearch.trim()) {
-      const q = debouncedSearch.toLowerCase();
+    if (search.trim()) {
+      const q = search.toLowerCase();
       result = result.filter((a) => {
         const desc = getAgencyProfileDescription({
           slug: a.slug,
@@ -113,11 +107,10 @@ function AgenciesIndexPage() {
       return (a.name || "").localeCompare(b.name || "");
     });
     return result;
-  }, [debouncedSearch, category, hiringOnly, agencies]);
+  }, [search, category, hiringOnly, agencies]);
 
   const handleClearFilters = () => {
     setSearch("");
-    setDebouncedSearch("");
     setCategory("");
     setHiringOnly(false);
   };

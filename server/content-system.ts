@@ -292,14 +292,6 @@ export async function getMedia(
   };
 }
 
-export async function getMediaMeta(
-  kind: string,
-  ownerKey: string,
-): Promise<{ mimeType: string; updatedAt: string; sha256: string } | null> {
-  await ensureContentSchema();
-  return mediaStorage.getMeta(kind, ownerKey, { includeQuarantined: false });
-}
-
 // Validate an admin-uploaded image (data URL from the browser file picker):
 // raster-only MIME allowlist, size limits, magic-byte verification, binary
 // dimensions, and SHA-256 checksum.
