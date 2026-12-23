@@ -435,8 +435,8 @@ function AdminAgenciesComponent() {
                   <th className="p-3.5 whitespace-nowrap">Status</th>
                   <th className="p-3.5 whitespace-nowrap">Vetted Score</th>
                   <th className="p-3.5 whitespace-nowrap">Jobs Available</th>
-                  <th className="p-3.5 whitespace-nowrap">Subscribers</th>
-                  <th className="p-3.5 whitespace-nowrap">Last Updated</th>
+                  <th className="hidden p-3.5 whitespace-nowrap xl:table-cell">Subscribers</th>
+                  <th className="hidden p-3.5 whitespace-nowrap 2xl:table-cell">Last Updated</th>
                   <th className={`p-3 md:p-3.5 text-right whitespace-nowrap ${STICKY_ACTIONS_TH_CLASS}`}>Action</th>
                 </tr>
               </thead>
@@ -496,10 +496,10 @@ function AdminAgenciesComponent() {
                     <td className="p-3.5 font-mono text-foreground font-semibold whitespace-nowrap">
                       {agency.alert_count ?? agency.portal_count ?? 0}
                     </td>
-                    <td className="p-3.5 font-mono text-muted-foreground font-semibold whitespace-nowrap">
+                    <td className="hidden p-3.5 font-mono text-muted-foreground font-semibold whitespace-nowrap xl:table-cell">
                       {agency.subscriber_count ?? 0}
                     </td>
-                    <td className="p-3.5 font-mono text-muted-foreground whitespace-nowrap">
+                    <td className="hidden p-3.5 font-mono text-muted-foreground whitespace-nowrap 2xl:table-cell">
                       {safeFormatDate(agency.updated_at || agency.created_at, "-")}
                     </td>
                     <td className={`p-2.5 md:p-3.5 text-right whitespace-nowrap ${STICKY_ACTIONS_TD_CLASS}`}>
