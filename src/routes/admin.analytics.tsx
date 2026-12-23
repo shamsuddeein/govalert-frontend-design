@@ -376,11 +376,11 @@ function Page() {
                 <h2 className="text-xl font-semibold sm:text-2xl">Daily page views</h2>
                 {daily.length > 0 ? (
                   <div className="mt-5 overflow-x-auto pb-1">
-                    <div className="flex w-max min-w-full items-end justify-start gap-1 border-b px-1 sm:gap-2">
+                    <div className="flex min-w-full items-end justify-start gap-1 border-b px-1 sm:gap-2">
                       {series.map((d) => (
                         <div
                           key={d.day}
-                          className="flex w-9 shrink-0 flex-col items-center justify-end sm:w-11"
+                          className="flex min-w-9 flex-1 flex-col items-center justify-end sm:min-w-11"
                           title={`${d.day}: ${d.pageviews} views, ${d.visitors} visitors`}
                         >
                           <span

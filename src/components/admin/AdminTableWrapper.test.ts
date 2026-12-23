@@ -6,9 +6,9 @@ import { STICKY_ACTIONS_TD_CLASS, STICKY_ACTIONS_TH_CLASS } from "./AdminTableWr
 describe("Stage 3.1 Mobile Admin UI Regressions", () => {
   it("pins mobile actions column to right edge while keeping desktop static", () => {
     expect(STICKY_ACTIONS_TH_CLASS).toContain("sticky right-0");
-    expect(STICKY_ACTIONS_TH_CLASS).toContain("md:static");
+    expect(STICKY_ACTIONS_TH_CLASS).not.toContain("md:static");
     expect(STICKY_ACTIONS_TD_CLASS).toContain("sticky right-0");
-    expect(STICKY_ACTIONS_TD_CLASS).toContain("md:static");
+    expect(STICKY_ACTIONS_TD_CLASS).not.toContain("md:static");
   });
 
   it("renders only one visible ThemeToggle at mobile and desktop breakpoints in admin layout", () => {

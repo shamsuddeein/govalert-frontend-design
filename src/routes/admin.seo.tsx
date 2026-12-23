@@ -347,13 +347,13 @@ function AdminSeoPage() {
         <form onSubmit={handleSaveSeo} className="space-y-6">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             <div className="rounded-2xl border border-border bg-card p-4">
-              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Indexed URLs</p>
-              <p className="mt-1 text-2xl font-bold tabular-nums">{config.last_sitemap_url_count}</p>
+              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Sitemap URLs</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums">{config.last_sitemap_generated_at ? config.last_sitemap_url_count : "—"}</p>
               <p className="mt-1 text-xs text-muted-foreground">
                 Last generated:{" "}
                 {config.last_sitemap_generated_at
                   ? new Date(config.last_sitemap_generated_at).toLocaleString()
-                  : "On next crawl"}
+                  : "Not generated from admin yet"}
               </p>
             </div>
             <div className="rounded-2xl border border-border bg-card p-4 flex flex-col justify-between gap-2">

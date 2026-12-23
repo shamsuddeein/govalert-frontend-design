@@ -615,7 +615,7 @@ export const isAdminAuthenticated = (): boolean => Boolean(memoryAdminAccessToke
 
 // Shared in-flight refresh promise so concurrent admin 401s coalesce cleanly
 let adminRefreshPromise: Promise<boolean> | null = null;
-const ADMIN_FETCH_TIMEOUT_MS = 10_000;
+const ADMIN_FETCH_TIMEOUT_MS = 15_000;
 
 async function fetchWithAdminTimeout(url: string, init: RequestInit): Promise<Response> {
   if (init.signal || typeof AbortController === "undefined") {
@@ -635,7 +635,8 @@ async function fetchWithAdminTimeout(url: string, init: RequestInit): Promise<Re
 async function adminRequest<T>(
   endpoint: string,
   options: RequestInit = {},
-  isRetry = false
+  isRetry = false,
+  networkRetry = 0
 ): Promise<T | null> {
   const token = getAdminAccessToken();
   const headers: Record<string, string> = {
@@ -684,6 +685,13 @@ async function adminRequest<T>(
   } catch (err: unknown) {
     const apiErr = err as { status?: number; message?: string; name?: string } | null;
     if (apiErr?.status) throw err;
+    const method = String(options.method || "GET").toUpperCase();
+    if (method === "GET" && networkRetry < 1) {
+      // Cold serverless/Turso starts can exceed one timeout. GET is idempotent,
+      // so retry once on the warm instance instead of showing false zeroes.
+      await new Promise((resolve) => setTimeout(resolve, 750));
+      return adminRequest<T>(endpoint, options, isRetry, networkRetry + 1);
+    }
     console.warn(`Network error calling Admin API endpoint ${endpoint}:`, err);
     throw {
       status: 0,

@@ -12874,36 +12874,37 @@ if (
 
   if (pathname === "/api/v1/admin/users/stats" && method === "GET") {
     try {
-      const [authUserRes, tgUserRes, kwSubRes] = await Promise.all([
-        client.execute("SELECT id, is_active, date_joined FROM auth_user").catch(() => ({ rows: [] })),
-        client.execute("SELECT telegram_id, state, joined_at FROM users").catch(() => ({ rows: [] })),
-        client.execute("SELECT id, is_active FROM keyword_subscriptions").catch(() => ({ rows: [] })),
-      ]);
-
-      const webUsers = authUserRes.rows as any[];
-      const tgUsers = tgUserRes.rows as any[];
-      const kwSubs = kwSubRes.rows as any[];
-
-      const totalWeb = webUsers.length;
-      const activeWeb = webUsers.filter((u) => Boolean(u.is_active)).length;
-
       const todayInLagos = lagosToday();
-      const newWebToday = webUsers.filter((u) => lagosDateOf(u.date_joined) === todayInLagos).length;
-
-      const totalTg = tgUsers.length;
-      const activeTg = tgUsers.filter((u) => u.state === "ACTIVE").length;
-
-      const totalKw = kwSubs.length;
-      const activeKw = kwSubs.filter((u) => Boolean(u.is_active)).length;
-
+      const [authUserRes, tgUserRes, kwSubRes] = await Promise.all([
+        client.execute({
+          sql: `SELECT COUNT(*) AS total,
+                       COALESCE(SUM(CASE WHEN is_active THEN 1 ELSE 0 END), 0) AS active,
+                       COALESCE(SUM(CASE WHEN substr(date_joined, 1, 10) = ? THEN 1 ELSE 0 END), 0) AS new_today
+                FROM auth_user`,
+          args: [todayInLagos],
+        }).catch(() => ({ rows: [{ total: 0, active: 0, new_today: 0 }] })),
+        client.execute(
+          `SELECT COUNT(*) AS total,
+                  COALESCE(SUM(CASE WHEN state = 'ACTIVE' THEN 1 ELSE 0 END), 0) AS active
+           FROM users`,
+        ).catch(() => ({ rows: [{ total: 0, active: 0 }] })),
+        client.execute(
+          `SELECT COUNT(*) AS total,
+                  COALESCE(SUM(CASE WHEN is_active THEN 1 ELSE 0 END), 0) AS active
+           FROM keyword_subscriptions`,
+        ).catch(() => ({ rows: [{ total: 0, active: 0 }] })),
+      ]);
+      const web = authUserRes.rows[0] as any;
+      const tg = tgUserRes.rows[0] as any;
+      const kw = kwSubRes.rows[0] as any;
       return jsonResponse({
-        total_web_users: totalWeb,
-        active_web_users: activeWeb,
-        new_web_users_today: newWebToday,
-        total_telegram_subscribers: totalTg,
-        active_telegram_subscribers: activeTg,
-        total_keyword_subscribers: totalKw,
-        active_keyword_subscriptions: activeKw,
+        total_web_users: Number(web?.total || 0),
+        active_web_users: Number(web?.active || 0),
+        new_web_users_today: Number(web?.new_today || 0),
+        total_telegram_subscribers: Number(tg?.total || 0),
+        active_telegram_subscribers: Number(tg?.active || 0),
+        total_keyword_subscribers: Number(kw?.total || 0),
+        active_keyword_subscriptions: Number(kw?.active || 0),
         visitor_stats: {
           active_online_visitors: null,
           visitors_today: null,

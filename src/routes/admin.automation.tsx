@@ -87,26 +87,29 @@ function AdminAutomationPage() {
       return;
     }
     setLoading(true);
+    // Fallbacks mirror server allowlists so a slow section cannot blank the form.
+    setAllowedScopes((prev) => prev.length ? prev : ["jobs:write", "blog:write", "media:upload", "settings:read", "institutions:read", "taxonomies:read", "analytics:read"]);
+    setValidEvents((prev) => prev.length ? prev : ["job.published", "job.expired", "blog.published", "agency.status_changed"]);
     try {
-      const [keysRes, hooksRes, specRes] = await Promise.all([
+      const [keysRes, hooksRes, specRes] = await Promise.allSettled([
         adminApi.getApiKeys(),
         adminApi.getWebhooks(),
         adminApi.getOpenApiSpec(),
       ]);
-      if (keysRes) {
-        setKeys(keysRes.keys);
-        setAllowedScopes(keysRes.allowed_scopes);
+      if (keysRes.status === "fulfilled" && keysRes.value) {
+        setKeys(keysRes.value.keys);
+        if (keysRes.value.allowed_scopes?.length) setAllowedScopes(keysRes.value.allowed_scopes);
       }
-      if (hooksRes) {
-        setWebhooks(hooksRes.webhooks);
-        setDeliveries(hooksRes.deliveries);
-        setValidEvents(hooksRes.valid_events);
+      if (hooksRes.status === "fulfilled" && hooksRes.value) {
+        setWebhooks(hooksRes.value.webhooks);
+        setDeliveries(hooksRes.value.deliveries);
+        if (hooksRes.value.valid_events?.length) setValidEvents(hooksRes.value.valid_events);
       }
-      if (specRes) {
-        setOpenApiJson(JSON.stringify(specRes, null, 2));
+      if (specRes.status === "fulfilled" && specRes.value) {
+        setOpenApiJson(JSON.stringify(specRes.value, null, 2));
       }
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Could not load automation settings.");
+      const failed = [keysRes, hooksRes, specRes].filter((r) => r.status === "rejected");
+      if (failed.length) toast.error("Some automation sections could not load. Refresh to retry.");
     } finally {
       setLoading(false);
     }
