@@ -686,6 +686,18 @@ export async function reconcileAdditiveSchemaColumns(
     if (!ensuredIndexes.includes("idx_agencies_active_slug")) {
       ensuredIndexes.push("idx_agencies_active_slug");
     }
+    await dbClient.execute(
+      "CREATE INDEX IF NOT EXISTS idx_agencies_active ON agencies(is_active, name)",
+    );
+    if (!ensuredIndexes.includes("idx_agencies_active")) {
+      ensuredIndexes.push("idx_agencies_active");
+    }
+    await dbClient.execute(
+      "CREATE INDEX IF NOT EXISTS idx_agencies_acronym ON agencies(acronym)",
+    );
+    if (!ensuredIndexes.includes("idx_agencies_acronym")) {
+      ensuredIndexes.push("idx_agencies_acronym");
+    }
   }
 
   // Upgrade content_versions CHECK constraint to allow 'agency_status_hub' atomically without losing history rows
@@ -829,6 +841,12 @@ export async function reconcileAdditiveSchemaColumns(
     );
     if (!ensuredIndexes.includes("idx_blog_scheduled_publish")) {
       ensuredIndexes.push("idx_blog_scheduled_publish");
+    }
+    await dbClient.execute(
+      "CREATE INDEX IF NOT EXISTS idx_blog_posts_published_created ON blog_posts(is_published, created_at DESC)",
+    );
+    if (!ensuredIndexes.includes("idx_blog_posts_published_created")) {
+      ensuredIndexes.push("idx_blog_posts_published_created");
     }
   }
 
@@ -1172,6 +1190,12 @@ export async function reconcileAdditiveSchemaColumns(
     );
     if (!ensuredIndexes.includes("idx_institutions_published")) {
       ensuredIndexes.push("idx_institutions_published");
+    }
+    await dbClient.execute(
+      "CREATE INDEX IF NOT EXISTS idx_institutions_review_order ON institutions(review_status, category_order, name)",
+    );
+    if (!ensuredIndexes.includes("idx_institutions_review_order")) {
+      ensuredIndexes.push("idx_institutions_review_order");
     }
   }
 

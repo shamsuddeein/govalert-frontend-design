@@ -1,5 +1,5 @@
 import { createFileRoute, Link, notFound, redirect, useRouter } from "@tanstack/react-router";
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { Nav, Footer, Divider } from "../components/layout";
 import { KeywordSubscriptionForm, StatusBadge, type Status } from "../components/jobs/JobShared";
 import { Breadcrumb } from "../components/Breadcrumb";
@@ -352,9 +352,12 @@ export const Route = createFileRoute("/jobs/$jobId")({
   loader: async ({ params, deps }) => {
     const previewToken = deps.previewToken || "";
     const previewRequested = deps.preview === 1 || deps.preview === "1" || Boolean(previewToken);
-    const raw = await fetchJobDetailForSsr({
-      data: { ref: extractJobRef(params.jobId), previewToken: previewToken || undefined },
-    });
+    const [raw, list] = await Promise.all([
+      fetchJobDetailForSsr({
+        data: { ref: extractJobRef(params.jobId), previewToken: previewToken || undefined },
+      }),
+      previewRequested ? Promise.resolve(null) : fetchJobsListForSsr().catch(() => null),
+    ]);
     const initialJob = raw ? validateAndSanitizeJob(raw) : null;
     if (!initialJob && !previewRequested) throw notFound();
     if (initialJob) {
@@ -363,19 +366,11 @@ export const Route = createFileRoute("/jobs/$jobId")({
         throw redirect({ to: "/jobs/$jobId", params: { jobId: canonicalSlug }, statusCode: 301 });
       }
     }
-    // The "More alerts" rows ride the same loader so they are in the
-    // first HTML too. null means the list load missed and the client
-    // derives them instead; an empty array means none are open.
+    // The "More alerts" rows ride the same parallel loader so they are in
+    // the first HTML too without paying an extra sequential round-trip.
     let initialRelated: RelatedJob[] | null = null;
-    if (initialJob) {
-      try {
-        const list = await fetchJobsListForSsr();
-        if (list && Array.isArray(list.results)) {
-          initialRelated = deriveRelatedJobs(list.results, initialJob.ref, initialJob);
-        }
-      } catch {
-        // Related alerts are a nicety; never block the page on them.
-      }
+    if (initialJob && list && Array.isArray(list.results)) {
+      initialRelated = deriveRelatedJobs(list.results, initialJob.ref, initialJob);
     }
     return { initialJob, initialRelated, previewRequested };
   },
@@ -522,6 +517,15 @@ function JobDetailPage() {
       status: job.status || "",
     });
   }, [job?.ref, job?.title, job?.category, job?.status]);
+
+  const renderedDescription = useMemo(() => {
+    if (!job) return null;
+    const dbDesc = job.description || "";
+    const structured = dbDesc.includes("## ")
+      ? dbDesc
+      : structuredJobDescriptions[job.ref] || dbDesc;
+    return renderFormattedDescription(sanitizeEarlyOfficialLinks(structured));
+  }, [job?.ref, job?.description]);
 
   if (loading) {
     return (
@@ -1008,7 +1012,7 @@ function JobDetailPage() {
         {/* RECRUITMENT DETAILS SECTION */}
         <section>
           <h2 className="text-[22px] font-bold tracking-tight text-foreground">Recruitment Details</h2>
-          {renderFormattedDescription(displayDescription)}
+          {renderedDescription}
 
           {showSeparatePositionsRequirements && positionItems.length >= 2 ? (
             <>

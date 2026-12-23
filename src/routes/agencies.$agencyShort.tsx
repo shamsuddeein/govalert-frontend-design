@@ -39,25 +39,13 @@ type AgencyMappedJob = ReturnType<typeof mapAgencyJob>;
 
 export const Route = createFileRoute("/agencies/$agencyShort")({
   loader: async ({ params }) => {
-    const raw = await fetchAgencyDetailForSsr({ data: { key: params.agencyShort } });
-    let agency = raw ? validateAndSanitizeAgency(raw) : null;
+    const [raw, jobsBySlug] = await Promise.all([
+      fetchAgencyDetailForSsr({ data: { key: params.agencyShort } }),
+      fetchAgencyJobsForSsr({ data: { agency: params.agencyShort } }).catch(() => null),
+    ]);
+    const agency = raw ? validateAndSanitizeAgency(raw) : null;
     if (!agency) {
-      const mod = await import("../lib/agencyStatusUpdates");
-      const fallback = mod.STATIC_AGENCY_FALLBACKS[params.agencyShort.toLowerCase()];
-      const hub = mod.getAgencyStatusUpdate(params.agencyShort);
-      if (!fallback || !hub) throw notFound();
-      agency = {
-        id: 0,
-        name: fallback.name,
-        acronym: fallback.acronym,
-        slug: params.agencyShort.toLowerCase(),
-        description: fallback.description,
-        category: fallback.category,
-        portal_url: fallback.portalUrl,
-        jobs_available: 0,
-        status_hub: hub,
-        related_status_links: mod.getRelatedAgencyStatusLinks(params.agencyShort),
-      };
+      throw notFound();
     }
     if (params.agencyShort !== agency.slug) {
       throw redirect({
@@ -67,25 +55,19 @@ export const Route = createFileRoute("/agencies/$agencyShort")({
       });
     }
     let initialJobs: AgencyMappedJob[] = [];
-    try {
-      const jobsData = await fetchAgencyJobsForSsr({ data: { agency: agency.acronym } });
-      if (jobsData && Array.isArray(jobsData.results)) {
-        initialJobs = jobsData.results.map(mapAgencyJob);
-      }
-    } catch {
-      // Jobs retry on client
-    }
-    if (!agency.status_hub_disabled) {
+    if (jobsBySlug && Array.isArray(jobsBySlug.results) && jobsBySlug.results.length > 0) {
+      initialJobs = jobsBySlug.results.map(mapAgencyJob);
+    } else if (
+      agency.acronym &&
+      agency.acronym.toLowerCase() !== params.agencyShort.toLowerCase()
+    ) {
       try {
-        const mod = await import("../lib/agencyStatusUpdates");
-        // Database agency_status_hubs record wins when present; static
-        // agencyStatusUpdates.ts supplies fallback copy only when DB has no row.
-        agency.status_hub = agency.status_hub ?? mod.getAgencyStatusUpdate(agency.slug);
-        if (agency.status_hub && agency.related_status_links === undefined) {
-          agency.related_status_links = mod.getRelatedAgencyStatusLinks(agency.slug);
+        const jobsData = await fetchAgencyJobsForSsr({ data: { agency: agency.acronym } });
+        if (jobsData && Array.isArray(jobsData.results)) {
+          initialJobs = jobsData.results.map(mapAgencyJob);
         }
       } catch {
-        // Optional static fallback
+        // Jobs retry on client
       }
     }
     return { initialAgency: agency, initialJobs };
@@ -99,7 +81,7 @@ function AgencyProfilePage() {
 
   const [agency, setAgency] = useState<ApiAgency | null>(initialAgency);
   const [allJobs, setAllJobs] = useState<AgencyMappedJob[]>(initialJobs);
-  const [fallbackHub, setFallbackHub] = useState<{
+  const [fallbackHub] = useState<{
     statusHub: AgencyStatusUpdate | null;
     relatedLinks: Array<{ slug: string; label: string }>;
   }>({ statusHub: null, relatedLinks: [] });
@@ -118,17 +100,6 @@ function AgencyProfilePage() {
     try {
       const agencyData = await api.getAgency(targetKey);
       if (agencyData) {
-        if (!agencyData.status_hub_disabled) {
-          try {
-            const mod = await import("../lib/agencyStatusUpdates");
-            agencyData.status_hub = agencyData.status_hub ?? mod.getAgencyStatusUpdate(agencyData.slug);
-            if (agencyData.status_hub && agencyData.related_status_links === undefined) {
-              agencyData.related_status_links = mod.getRelatedAgencyStatusLinks(agencyData.slug);
-            }
-          } catch {
-            // Optional fallback
-          }
-        }
         setAgency(agencyData);
         const jobsData = await api.getJobs({ agency: agencyData.acronym });
         if (jobsData && jobsData.results) {
@@ -155,31 +126,6 @@ function AgencyProfilePage() {
     fetchAgencyData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agencyShort, initialAgency, initialJobs]);
-
-  useEffect(() => {
-    if (!agency || agency.status_hub_disabled || (agency.status_hub !== undefined && agency.related_status_links !== undefined)) {
-      return;
-    }
-    let cancelled = false;
-    import("../lib/agencyStatusUpdates")
-      .then((mod) => {
-        if (cancelled) return;
-        const hub = agency.status_hub !== undefined ? agency.status_hub : mod.getAgencyStatusUpdate(agency.slug);
-        setFallbackHub({
-          statusHub: hub,
-          relatedLinks:
-            agency.related_status_links !== undefined
-              ? agency.related_status_links
-              : hub
-                ? mod.getRelatedAgencyStatusLinks(agency.slug)
-                : [],
-        });
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [agency]);
 
   if (loading) {
     return (

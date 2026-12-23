@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Nav, Footer } from "../components/layout";
 import { api, ApiJob, validateAndSanitizeJob } from "../lib/api";
 import { searchMatches } from "../lib/jobFilters";
@@ -768,26 +768,37 @@ export function Index() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const allCategories = Array.from(
-    new Set(jobs.map((j) => j.category).filter((c): c is string => Boolean(c && c !== "General"))),
-  ).sort();
+  const allCategories = useMemo(
+    () =>
+      Array.from(
+        new Set(jobs.map((j) => j.category).filter((c): c is string => Boolean(c && c !== "General"))),
+      ).sort(),
+    [jobs],
+  );
 
-  const filteredJobs = jobs.filter((job) => {
-    const matchesSearch = searchMatches(searchQuery, [
-      job.title,
-      job.agency,
-      job.agencyShort,
-      job.category,
-      job.locationState,
-      job.positions,
-    ]);
-    const matchesCategory = !selectedCategory || job.category === selectedCategory;
-    return matchesSearch && matchesCategory;
-  });
+  const filteredJobs = useMemo(
+    () =>
+      jobs.filter((job) => {
+        const matchesSearch = searchMatches(searchQuery, [
+          job.title,
+          job.agency,
+          job.agencyShort,
+          job.category,
+          job.locationState,
+          job.positions,
+        ]);
+        const matchesCategory = !selectedCategory || job.category === selectedCategory;
+        return matchesSearch && matchesCategory;
+      }),
+    [jobs, searchQuery, selectedCategory],
+  );
 
-  const closingSoonJobs = selectClosingSoonJobs(jobs, 3);
+  const closingSoonJobs = useMemo(() => selectClosingSoonJobs(jobs, 3), [jobs]);
 
-  const closingSoonIds = new Set(closingSoonJobs.map((j) => j.id));
+  const closingSoonIds = useMemo(
+    () => new Set(closingSoonJobs.map((j) => j.id)),
+    [closingSoonJobs],
+  );
 
   const organizationSchema = {
     "@context": "https://schema.org",

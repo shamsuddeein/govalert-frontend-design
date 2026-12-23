@@ -680,9 +680,25 @@ function normalizeReason(reason: unknown): string {
 export class SettingsFlagsStore {
   private readonly dbClient: DbLike;
   private schemaReadyPromise: Promise<void> | null = null;
+  private publicSiteConfigCache: {
+    value: { settings: Record<string, SettingPrimitiveValue>; flags: Record<string, boolean> };
+    expiresAt: number;
+  } | null = null;
+  private publicSiteConfigInFlight: Promise<{
+    settings: Record<string, SettingPrimitiveValue>;
+    flags: Record<string, boolean>;
+  }> | null = null;
+  private publicConfigEpoch = 0;
+  private static readonly PUBLIC_CONFIG_TTL_MS = 30_000;
 
   constructor(dbClient: DbLike) {
     this.dbClient = dbClient;
+  }
+
+  public invalidatePublicSiteConfigCache(): void {
+    this.publicConfigEpoch += 1;
+    this.publicSiteConfigCache = null;
+    this.publicSiteConfigInFlight = null;
   }
 
   public async ensureSchema(): Promise<void> {
@@ -920,6 +936,7 @@ export class SettingsFlagsStore {
 
       const saved = await this.getSetting(def.key, tx);
       await tx.commit();
+      this.invalidatePublicSiteConfigCache();
       return { setting: saved, previousValue, changed: true };
     } catch (err) {
       await tx.rollback().catch(() => {});
@@ -1056,6 +1073,7 @@ export class SettingsFlagsStore {
 
       const saved = await this.getSetting(def.key, tx);
       await tx.commit();
+      this.invalidatePublicSiteConfigCache();
       return { setting: saved, previousValue, rolledBackFromVersion: params.targetVersion };
     } catch (err) {
       await tx.rollback().catch(() => {});
@@ -1230,6 +1248,7 @@ export class SettingsFlagsStore {
 
       const saved = await this.getFeatureFlag(def.key, tx);
       await tx.commit();
+      this.invalidatePublicSiteConfigCache();
       return { flag: saved, changed: true };
     } catch (err) {
       await tx.rollback().catch(() => {});
@@ -1364,6 +1383,7 @@ export class SettingsFlagsStore {
 
       const saved = await this.getFeatureFlag(def.key, tx);
       await tx.commit();
+      this.invalidatePublicSiteConfigCache();
       return { flag: saved, rolledBackFromVersion: params.targetVersion };
     } catch (err) {
       await tx.rollback().catch(() => {});
@@ -1380,6 +1400,60 @@ export class SettingsFlagsStore {
     settings: Record<string, SettingPrimitiveValue>;
     flags: Record<string, boolean>;
   }> {
+    if (!context.isStaff) {
+      const now = Date.now();
+      if (this.publicSiteConfigCache && this.publicSiteConfigCache.expiresAt > now) {
+        return this.publicSiteConfigCache.value;
+      }
+      if (this.publicSiteConfigInFlight) {
+        return this.publicSiteConfigInFlight;
+      }
+
+      const startEpoch = this.publicConfigEpoch;
+      let loadPromise!: Promise<{
+        settings: Record<string, SettingPrimitiveValue>;
+        flags: Record<string, boolean>;
+      }>;
+      loadPromise = (async () => {
+        try {
+          const [allSettings, allFlags] = await Promise.all([
+            this.listSettings(),
+            this.listFeatureFlags(),
+          ]);
+
+          const settings: Record<string, SettingPrimitiveValue> = {};
+          for (const s of allSettings) {
+            if (s.publicReadable) {
+              settings[s.key] = s.value;
+            }
+          }
+
+          const flags: Record<string, boolean> = {};
+          for (const f of allFlags) {
+            if (f.publicReadable) {
+              flags[f.key] = evaluateFeatureFlag(f, { isStaff: false });
+            }
+          }
+
+          const value = { settings, flags };
+          if (this.publicConfigEpoch === startEpoch) {
+            this.publicSiteConfigCache = {
+              value,
+              expiresAt: Date.now() + SettingsFlagsStore.PUBLIC_CONFIG_TTL_MS,
+            };
+          }
+          return value;
+        } finally {
+          if (this.publicSiteConfigInFlight === loadPromise) {
+            this.publicSiteConfigInFlight = null;
+          }
+        }
+      })();
+
+      this.publicSiteConfigInFlight = loadPromise;
+      return loadPromise;
+    }
+
     const [allSettings, allFlags] = await Promise.all([
       this.listSettings(),
       this.listFeatureFlags(),

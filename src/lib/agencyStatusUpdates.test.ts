@@ -170,11 +170,11 @@ describe("getAgencyStatusUpdate", () => {
     expect(getAgencyStatusUpdate(undefined)).toBeNull();
   });
 
-  it("prioritizes DB agency_status_hubs over static agencyStatusUpdates fallback in agencies route", () => {
+  it("prioritizes DB agency_status_hubs over static agencyStatusUpdates fallback on server without bundling fallback in client route", () => {
+    const ssrSrc = readFileSync(new URL("./ssr-data.ts", import.meta.url), "utf8");
     const routeSrc = readFileSync(new URL("../routes/agencies.$agencyShort.tsx", import.meta.url), "utf8");
-    expect(routeSrc).toContain("agency.status_hub ?? mod.getAgencyStatusUpdate(agency.slug)");
-    expect(routeSrc).toContain("agencyData.status_hub ?? mod.getAgencyStatusUpdate(agencyData.slug)");
-    expect(routeSrc).not.toContain("mod.getAgencyStatusUpdate(agency.slug) ?? agency.status_hub");
-    expect(routeSrc).not.toContain("mod.getAgencyStatusUpdate(agencyData.slug) ?? agencyData.status_hub");
+    expect(ssrSrc).toContain("raw.status_hub ?? statusMod.getAgencyStatusUpdate(slug)");
+    expect(ssrSrc).not.toContain("statusMod.getAgencyStatusUpdate(slug) ?? raw.status_hub");
+    expect(routeSrc).not.toContain('import("../lib/agencyStatusUpdates")');
   });
 });
