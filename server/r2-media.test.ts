@@ -124,6 +124,10 @@ describe("R2 SigV4 HTTP client", () => {
     expect(putHeaders.Authorization).not.toContain("super-secret-value");
     expect(putHeaders["cache-control"]).toContain("immutable");
     expect(putHeaders["x-amz-meta-sha256"]).toBe(sha256);
+    // HEAD verification must not accept gzip: compressed content-length on
+    // text objects (SVG) would not match the stored byte length.
+    const headHeaders = calls[1].init?.headers as Record<string, string>;
+    expect(headHeaders["accept-encoding"]).toBe("identity");
   });
 
   it("refuses upload when bytes do not match metadata sha", async () => {
@@ -238,5 +242,45 @@ describe("media adapter R2 modes", () => {
     const meta = await dual.getMeta("logo", "backfill-me");
     expect(meta?.publicUrl).toBe(migrated.publicUrl);
     expect(meta?.byteSize).toBe(Buffer.from(PNG_1X1_B64, "base64").length);
+  });
+
+  it("backfill repairs wrong byte-size metadata from stored bytes but still refuses recorded SHA mismatch", async () => {
+    const db = createClient({ url: ":memory:" });
+    const r2 = fakeR2();
+    const turso = new TursoMediaStorageAdapter(db, { storageMode: "turso", r2Client: r2 });
+    await turso.put({
+      kind: "blog-cover",
+      ownerKey: "legacy-svg-wrapper",
+      mimeType: "image/png",
+      dataBase64: PNG_1X1_B64,
+    });
+    const actualBytes = Buffer.from(PNG_1X1_B64, "base64");
+    const actualSha = crypto.createHash("sha256").update(actualBytes).digest("hex");
+    // Legacy row: byte_size held a different (served) size and sha was absent.
+    await db.execute({
+      sql: "UPDATE media_assets SET byte_size = ?, sha256 = NULL WHERE kind = ? AND owner_key = ?",
+      args: [actualBytes.length + 5000, "blog-cover", "legacy-svg-wrapper"],
+    });
+    const dual = new TursoMediaStorageAdapter(db, { storageMode: "dual", r2Client: r2 });
+    const migrated = await dual.migrateExistingToR2("blog-cover", "legacy-svg-wrapper");
+    expect(migrated.byteSize).toBe(actualBytes.length);
+    expect(migrated.sha256).toBe(actualSha);
+    expect(migrated.migrationVerifiedAt).toBeTruthy();
+
+    await turso.put({
+      kind: "blog-cover",
+      ownerKey: "sha-mismatch",
+      mimeType: "image/png",
+      dataBase64: PNG_1X1_B64,
+    });
+    await db.execute({
+      sql: "UPDATE media_assets SET sha256 = ? WHERE kind = ? AND owner_key = ?",
+      args: ["0".repeat(64), "blog-cover", "sha-mismatch"],
+    });
+    const putsBefore = r2.puts.length;
+    await expect(dual.migrateExistingToR2("blog-cover", "sha-mismatch")).rejects.toThrow(
+      /SHA-256 metadata mismatch/,
+    );
+    expect(r2.puts).toHaveLength(putsBefore);
   });
 });

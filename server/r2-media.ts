@@ -253,7 +253,9 @@ export class R2MediaHttpClient implements R2MediaClient {
     const head = await this.headObject(objectKey);
     if (!head) throw new Error("R2 PUT verification failed: object not found after upload.");
     if (head.byteSize !== input.bytes.length) {
-      throw new Error("R2 PUT verification failed: object size mismatch.");
+      throw new Error(
+        `R2 PUT verification failed: object size mismatch (expected ${input.bytes.length}, HEAD reported ${head.byteSize}).`,
+      );
     }
     if (head.mimeType.toLowerCase() !== input.mimeType.toLowerCase()) {
       throw new Error("R2 PUT verification failed: object content type mismatch.");
@@ -276,7 +278,14 @@ export class R2MediaHttpClient implements R2MediaClient {
     mimeType: string;
     sha256: string | null;
   } | null> {
-    const response = await this.request({ method: "HEAD", objectKey });
+    // Identity encoding: text objects (SVG) can be gzip-compressed in
+    // transit, which makes HEAD content-length the compressed size and
+    // fails verification against the stored byte length.
+    const response = await this.request({
+      method: "HEAD",
+      objectKey,
+      headers: { "accept-encoding": "identity" },
+    });
     if (response.status === 404) return null;
     if (!response.ok) throw new Error(`R2 HEAD failed with HTTP ${response.status}.`);
     return {

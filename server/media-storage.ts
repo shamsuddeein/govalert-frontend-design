@@ -1085,10 +1085,19 @@ export class TursoMediaStorageAdapter implements MediaStorageAdapter {
     await q.execute({
       sql: `UPDATE media_assets
             SET object_key = ?, public_url = ?, migrated_at = COALESCE(migrated_at, ?),
-                migration_verified_at = ?,
+                migration_verified_at = ?, byte_size = ?, sha256 = ?,
                 storage_provider = CASE WHEN ? = 'r2' THEN 'r2' ELSE storage_provider END
             WHERE id = ?`,
-      args: [object.objectKey, object.publicUrl, now, now, this.storageMode, asset.id],
+      args: [
+        object.objectKey,
+        object.publicUrl,
+        now,
+        now,
+        object.byteSize,
+        object.sha256,
+        this.storageMode,
+        asset.id,
+      ],
     });
   }
 
@@ -1108,8 +1117,12 @@ export class TursoMediaStorageAdapter implements MediaStorageAdapter {
     if (asset.sha256 && asset.sha256.toLowerCase() !== sha256) {
       throw new Error(`Media asset ${kind}/${ownerKey} SHA-256 metadata mismatch; refusing migration.`);
     }
-    if (asset.byteSize && asset.byteSize !== bytes.length) {
-      throw new Error(`Media asset ${kind}/${ownerKey} byte-size metadata mismatch; refusing migration.`);
+    // Recorded byte_size can be wrong for legacy SVG-wrapper assets (it held
+    // the served raster size, not the stored bytes). The stored bytes are the
+    // source of truth: a recorded SHA-256 mismatch above still refuses, and
+    // markR2Migrated repairs byte_size/sha256 from the verified object.
+    if (bytes.length === 0) {
+      throw new Error(`Media asset ${kind}/${ownerKey} has empty stored bytes; refusing migration.`);
     }
     const object = await this.uploadToR2({
       kind: asset.kind,
