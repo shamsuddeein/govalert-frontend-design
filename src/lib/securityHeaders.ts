@@ -100,10 +100,14 @@ export function publicPageCacheControl(
     return "public, max-age=0, s-maxage=3600, stale-while-revalidate=86400";
   }
   if (LISTING_PUBLIC_PATHS.has(path) || path.startsWith("/jobs-by-state/")) {
-    return "public, max-age=0, s-maxage=120, stale-while-revalidate=900";
+    // Long SWR: low traffic means many edge PoPs go cold between visits;
+    // stale serves instantly while revalidation refreshes behind it, so a
+    // visitor almost never waits on a cold function. Freshness still
+    // updates seconds after the first stale hit triggers revalidation.
+    return "public, max-age=0, s-maxage=120, stale-while-revalidate=86400";
   }
   if (/^\/(jobs|agencies|blog|verification)\/[^/]+$/.test(path)) {
-    return "public, max-age=0, s-maxage=300, stale-while-revalidate=3600";
+    return "public, max-age=0, s-maxage=300, stale-while-revalidate=86400";
   }
   return "public, max-age=0, s-maxage=60, stale-while-revalidate=300";
 }

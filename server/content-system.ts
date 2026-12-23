@@ -1552,9 +1552,57 @@ export async function runGscLinkFixBackfill(dbClient: Pick<Client, "execute"> = 
   return { blogLinks: Number(res.rowsAffected || 0) };
 }
 
+/**
+ * Every one-time marker ensureContentMigrated checks, including job-fact
+ * corrections. Cold-start fast path: one SELECT for all markers; when every
+ * marker is present the schema ensures, corrections and backfills are all
+ * already applied, so skip their ~16 sequential Turso round trips on the
+ * first request of every cold instance. Any missing marker (new backfill
+ * deploy) or unreadable table (fresh DB) falls through to the full path.
+ */
+export const CONTENT_MIGRATION_MARKERS = [
+  MIGRATION_NAME,
+  BACKFILL_V2_MARKER,
+  BACKFILL_V3_AGENCY_MARKER,
+  BACKFILL_V4_STATUS_HUBS_MARKER,
+  BACKFILL_V5_LOGO_COVER_MARKER,
+  BACKFILL_V6_CMS_PAGES_MARKER,
+  BACKFILL_V8_JAMB_MOCK_CLOSED_MARKER,
+  BACKFILL_V9_PAGE_AUDIT_MARKER,
+  BACKFILL_V10_GSC_LINK_MARKER,
+  BACKFILL_V11_NYSC_NAME_NOT_FOUND_MARKER,
+  BACKFILL_V12_NYSC_GUIDE_LINK_MARKER,
+  ...jobFactCorrections.map((correction) => correction.version),
+] as const;
+
+async function readAppliedContentMarkers(): Promise<Map<string, string> | null> {
+  try {
+    const placeholders = CONTENT_MIGRATION_MARKERS.map(() => "?").join(",");
+    const res = await client.execute({
+      sql: `SELECT name, detail FROM content_migrations WHERE name IN (${placeholders})`,
+      args: [...CONTENT_MIGRATION_MARKERS],
+    });
+    return new Map(
+      res.rows.map((row) => [String((row as any).name), String((row as any).detail || "")]),
+    );
+  } catch {
+    return null;
+  }
+}
+
 export function ensureContentMigrated(_origin?: string): Promise<{ migrated: boolean; detail: string }> {
   if (!migrationPromise) {
     migrationPromise = (async () => {
+      const appliedMarkers = await readAppliedContentMarkers();
+      if (
+        appliedMarkers &&
+        CONTENT_MIGRATION_MARKERS.every((marker) => appliedMarkers.has(marker))
+      ) {
+        return {
+          migrated: false,
+          detail: appliedMarkers.get(MIGRATION_NAME) || "already applied",
+        };
+      }
       await ensureContentSchema();
       await applyJobFactCorrections();
       const done = await client.execute({

@@ -20,10 +20,10 @@ describe("security headers", () => {
     expect(res.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
     expect(res.headers.get("strict-transport-security")).toContain("max-age=63072000");
     expect(res.headers.get("cache-control")).toBe(
-      "public, max-age=0, s-maxage=120, stale-while-revalidate=900",
+      "public, max-age=0, s-maxage=120, stale-while-revalidate=86400",
     );
     expect(res.headers.get("cdn-cache-control")).toBe(
-      "public, s-maxage=120, stale-while-revalidate=900",
+      "public, s-maxage=120, stale-while-revalidate=86400",
     );
   });
 
@@ -33,7 +33,10 @@ describe("security headers", () => {
     expect(publicPageCacheControl("/agencies/fuoye")).toContain("s-maxage=300");
     expect(publicPageCacheControl("/blog/some-guide")).toContain("s-maxage=300");
     expect(publicPageCacheControl("/about")).toContain("s-maxage=3600");
+    expect(publicPageCacheControl("/")).toContain("stale-while-revalidate=86400");
+    expect(publicPageCacheControl("/jobs/fuoye-recruitment-2026-0064-ga")).toContain("stale-while-revalidate=86400");
     expect(publicPageCacheControl("/jobs", new URLSearchParams("q=nurse"))).toContain("s-maxage=60");
+    expect(publicPageCacheControl("/jobs", new URLSearchParams("q=nurse"))).toContain("stale-while-revalidate=300");
     expect(publicPageCacheControl("/jobs/fuoye-recruitment-2026-0064-ga", new URLSearchParams("utm_source=facebook"))).toContain("s-maxage=300");
   });
 
