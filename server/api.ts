@@ -200,7 +200,7 @@ import {
   MEDIA_KINDS,
   type MediaKind,
 } from "./content-system";
-import { mediaDeliveryMode } from "./r2-media";
+import { mediaDeliveryMode, mediaStorageMode, r2ClientFromEnv } from "./r2-media";
 import { getCachedOrLoad, invalidateReadCache } from "./read-cache";
 import {
   MediaKeyConflictError,
@@ -6299,6 +6299,127 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         );
       }
       return jsonResponse(result);
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  // R2 backfill: dry-run by default. Apply uploads/verifies objects using
+  // server env credentials and records metadata; Turso bytes are retained
+  // and delivery mode is never changed here.
+  if (pathname === "/api/v1/admin/media/r2-backfill" && method === "POST") {
+    try {
+      const body = await request.json().catch(() => ({}));
+      const dryRun = body.dry_run !== false;
+      const limit = Math.max(1, Math.min(25, parseInt(String(body.limit || 5), 10) || 5));
+      const kindParam = body.kind ? String(body.kind).trim() : null;
+      if (kindParam && !isMediaKind(kindParam)) {
+        return jsonResponse({ error: `Invalid media kind: ${kindParam}` }, 400);
+      }
+      const explicitKeys = Array.isArray(body.keys)
+        ? body.keys.slice(0, 25).map((entry: any) => ({
+            kind: String(entry?.kind || "").trim(),
+            ownerKey: String(entry?.owner_key || entry?.ownerKey || "").trim(),
+          })).filter((entry: any) => isMediaKind(entry.kind) && entry.ownerKey)
+        : [];
+      await mediaStorage.ensureSchema();
+      let rows: Array<Record<string, unknown>>;
+      if (explicitKeys.length > 0) {
+        rows = [];
+        for (const entry of explicitKeys) {
+          const res = await client.execute({
+            sql: `SELECT id, kind, owner_key, mime_type, byte_size, sha256, storage_provider,
+                         object_key, public_url, migration_verified_at
+                  FROM media_assets
+                  WHERE kind = ? AND owner_key = ? AND deleted_at IS NULL LIMIT 1`,
+            args: [entry.kind, entry.ownerKey],
+          });
+          if (res.rows[0]) rows.push(res.rows[0] as Record<string, unknown>);
+        }
+      } else {
+        const clauses = ["deleted_at IS NULL", "(migration_verified_at IS NULL OR public_url IS NULL)"];
+        const args: Array<string | number> = [];
+        if (kindParam) {
+          clauses.push("kind = ?");
+          args.push(kindParam);
+        }
+        const res = await client.execute({
+          sql: `SELECT id, kind, owner_key, mime_type, byte_size, sha256, storage_provider,
+                       object_key, public_url, migration_verified_at
+                FROM media_assets
+                WHERE ${clauses.join(" AND ")}
+                ORDER BY kind, owner_key LIMIT ?`,
+          args: [...args, limit],
+        });
+        rows = res.rows as Array<Record<string, unknown>>;
+      }
+      const items = rows.map((row) => ({
+        id: Number(row.id),
+        kind: String(row.kind),
+        ownerKey: String(row.owner_key),
+        mimeType: String(row.mime_type),
+        byteSize: Number(row.byte_size || 0),
+        sha256: row.sha256 ? String(row.sha256) : null,
+        storageProvider: String(row.storage_provider || "turso"),
+        objectKey: row.object_key ? String(row.object_key) : null,
+        publicUrl: row.public_url ? String(row.public_url) : null,
+        migrationVerifiedAt: row.migration_verified_at ? String(row.migration_verified_at) : null,
+      }));
+      const totalsRes = await client.execute(
+        `SELECT COUNT(*) AS total,
+                SUM(CASE WHEN migration_verified_at IS NOT NULL AND public_url IS NOT NULL THEN 1 ELSE 0 END) AS verified,
+                COALESCE(SUM(byte_size), 0) AS total_bytes
+         FROM media_assets WHERE deleted_at IS NULL`,
+      );
+      const totals = totalsRes.rows[0] as Record<string, unknown> | undefined;
+      const summary = {
+        totalAssets: Number(totals?.total || 0),
+        verifiedAssets: Number(totals?.verified || 0),
+        pendingAssets: Number(totals?.total || 0) - Number(totals?.verified || 0),
+        totalBytes: Number(totals?.total_bytes || 0),
+        storageMode: mediaStorageMode(),
+        deliveryMode: mediaDeliveryMode(),
+        r2Configured: Boolean(r2ClientFromEnv()),
+      };
+      if (dryRun) {
+        return jsonResponse({ dryRun: true, ...summary, selected: items.length, items });
+      }
+      if (mediaStorageMode() === "turso") {
+        return jsonResponse({ error: "Refusing apply: MEDIA_STORAGE_MODE is turso. Set dual first." }, 409);
+      }
+      if (!r2ClientFromEnv()) {
+        return jsonResponse({ error: "Refusing apply: R2 credentials are not configured in server env." }, 409);
+      }
+      const actor = currentStaffAuth?.username || "admin";
+      const migrated: Array<{ kind: string; ownerKey: string; publicUrl: string | null }> = [];
+      const skipped: Array<{ kind: string; ownerKey: string }> = [];
+      const failures: Array<{ kind: string; ownerKey: string; error: string }> = [];
+      for (const item of items) {
+        if (item.migrationVerifiedAt && item.publicUrl) {
+          skipped.push({ kind: item.kind, ownerKey: item.ownerKey });
+          continue;
+        }
+        try {
+          const asset = await mediaStorage.migrateExistingToR2(item.kind, item.ownerKey);
+          migrated.push({ kind: item.kind, ownerKey: item.ownerKey, publicUrl: asset.publicUrl });
+        } catch (err: any) {
+          failures.push({
+            kind: item.kind,
+            ownerKey: item.ownerKey,
+            error: err instanceof Error ? err.message : "unknown error",
+          });
+        }
+      }
+      await recordAdminAudit(
+        "MEDIA_R2_BACKFILL",
+        `migrated:${migrated.length} skipped:${skipped.length} failures:${failures.length} keys:${migrated.map((m) => `${m.kind}/${m.ownerKey}`).join(",")}`,
+        actor,
+        clientIp(request),
+      );
+      return jsonResponse(
+        { dryRun: false, ...summary, selected: items.length, migrated, skipped, failures },
+        failures.length > 0 ? 207 : 200,
+      );
     } catch (err: any) {
       return serverError(err);
     }

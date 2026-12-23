@@ -376,6 +376,13 @@ check("media HEAD returns headers without body",
     (await headCoverRes?.text()) === "",
   `status=${headCoverRes?.status}, length=${headCoverRes?.headers.get("content-length")}`);
 
+const r2Dry = await api("/api/v1/admin/media/r2-backfill", jsonInit("POST", { dry_run: true, limit: 5 }, token));
+const r2ApplyRefused = await api("/api/v1/admin/media/r2-backfill", jsonInit("POST", { dry_run: false, limit: 1 }, token));
+check("R2 backfill dry-run manifest + apply refused in turso mode",
+  r2Dry.status === 200 && r2Dry.json?.dryRun === true && r2Dry.json?.storageMode === "turso" &&
+    Array.isArray(r2Dry.json?.items) && r2ApplyRefused.status === 409,
+  `dry=${r2Dry.status}/${r2Dry.json?.selected} apply=${r2ApplyRefused.status}`);
+
 // 24. Agency logo upload enforces the 250 KB cap (prevents 1.68 MB uncompressed uploads).
 const bigPngBuf = Buffer.alloc(300 * 1024, 0);
 Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(bigPngBuf, 0);
