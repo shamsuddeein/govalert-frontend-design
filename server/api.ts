@@ -109,6 +109,14 @@ import {
   updateOutboundWebhook,
 } from "./automation-comms-service";
 import {
+  checkAlertOfficialLinksById,
+  checkPortalHealthById,
+  ensureMonitoringTables,
+  listLinkCheckReport,
+  runAlertLinkCheckBatch,
+  runPortalHealthBatch,
+} from "./portal-monitoring-service";
+import {
   ADMIN_ACCESS_COOKIE,
   ADMIN_ACCESS_TTL_SECONDS,
   ADMIN_REFRESH_COOKIE,
@@ -12389,6 +12397,208 @@ if (
     }
   }
 
+  // GET /api/v1/admin/portals/:id
+  if (pathname.match(/^\/api\/v1\/admin\/portals\/(\d+)$/) && method === "GET") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/portals\/(\d+)$/)![1], 10);
+    try {
+      const [p] = await db
+        .select({
+          id: portals.id,
+          agencyId: portals.agencyId,
+          name: portals.name,
+          url: portals.url,
+          status: portals.status,
+          healthStatus: portals.healthStatus,
+          consecutiveFailures: portals.consecutiveFailures,
+          lastCheckedAt: portals.lastCheckedAt,
+          lastSuccessfulCheckAt: portals.lastSuccessfulCheckAt,
+          lastChangeDetectedAt: portals.lastChangeDetectedAt,
+          responseTimeMs: portals.responseTimeMs,
+          uptimePercentage: portals.uptimePercentage,
+          scrapeMethod: portals.scrapeMethod,
+          checkIntervalMinutes: portals.checkIntervalMinutes,
+          priority: portals.priority,
+          isActive: portals.isActive,
+          locationState: portals.locationState,
+          notes: portals.notes,
+          createdAt: portals.createdAt,
+          agencyAcronym: agencies.acronym,
+          agencyName: agencies.name,
+        })
+        .from(portals)
+        .leftJoin(agencies, eq(portals.agencyId, agencies.id))
+        .where(eq(portals.id, id))
+        .limit(1);
+      if (!p) return jsonResponse({ error: "Portal not found" }, 404);
+      return jsonResponse({
+        id: p.id,
+        agency: p.agencyId || 0,
+        name: p.name,
+        agency_acronym: p.agencyAcronym || "MDA",
+        agency_name: p.agencyName || "Agency",
+        url: p.url,
+        scrape_method: p.scrapeMethod || "REQUESTS",
+        check_interval_minutes: p.checkIntervalMinutes || 30,
+        poll_interval: p.checkIntervalMinutes || 30,
+        priority: p.priority || "MEDIUM",
+        is_active: p.isActive ?? true,
+        health_status: p.lastCheckedAt ? (p.healthStatus || "UNKNOWN") : "UNKNOWN",
+        status: p.lastCheckedAt ? (p.status || "unknown") : "unknown",
+        location_state: p.locationState || "Federal",
+        consecutive_failures: p.consecutiveFailures || 0,
+        last_checked_at: p.lastCheckedAt || null,
+        last_successful_check_at: p.lastSuccessfulCheckAt || null,
+        last_change_detected_at: p.lastChangeDetectedAt || null,
+        uptime_percentage: p.lastCheckedAt && p.uptimePercentage != null ? `${p.uptimePercentage}%` : null,
+        response_time_ms: p.lastCheckedAt ? (p.responseTimeMs ?? null) : null,
+        notes: p.notes || "",
+        created_at: p.createdAt || "",
+      });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  // GET /api/v1/admin/portals/:id/history
+  if (pathname.match(/^\/api\/v1\/admin\/portals\/(\d+)\/history$/) && method === "GET") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/portals\/(\d+)\/history$/)![1], 10);
+    try {
+      await ensureMonitoringTables(client);
+      const histRes = await client.execute({
+        sql: `SELECT id, portal_id, content_hash, status_code, response_time_ms,
+                     scrape_method_used, has_change, triggered_alert, created_at
+              FROM snapshots
+              WHERE portal_id = ?
+              ORDER BY created_at DESC, id DESC
+              LIMIT 30`,
+        args: [id],
+      });
+      return jsonResponse(
+        histRes.rows.map((r) => ({
+          id: Number(r.id),
+          portal: Number(r.portal_id),
+          content_hash: String(r.content_hash || ""),
+          status_code: r.status_code == null ? null : Number(r.status_code),
+          response_time_ms: r.response_time_ms == null ? null : Number(r.response_time_ms),
+          scrape_method_used: String(r.scrape_method_used || "REQUESTS"),
+          has_change: Number(r.has_change || 0) === 1,
+          triggered_alert: Number(r.triggered_alert || 0) === 1,
+          created_at: String(r.created_at || ""),
+          timestamp: String(r.created_at || ""),
+        })),
+      );
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  // POST /api/v1/admin/portals/:id/trigger-check (SSRF-safe portal reachability check)
+  if (pathname.match(/^\/api\/v1\/admin\/portals\/(\d+)\/trigger-check$/) && method === "POST") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/portals\/(\d+)\/trigger-check$/)![1], 10);
+    try {
+      const actor = currentStaffAuth?.username || "admin";
+      const outcome = await checkPortalHealthById(client, id, { checkedBy: actor });
+      if (!outcome) return jsonResponse({ error: "Portal not found" }, 404);
+      await recordAdminAudit(
+        "PORTAL_CHECK_TRIGGERED",
+        `portal:${id} status=${outcome.portalStatus} http=${outcome.probe.httpStatus ?? "none"} ms=${outcome.probe.responseTimeMs}`,
+        actor,
+        clientIp(request),
+      );
+      return jsonResponse({
+        detail: `Portal checked: ${outcome.portalStatus} (${outcome.probe.httpStatus ?? outcome.probe.status}).`,
+        has_change: outcome.hasChange,
+        status: outcome.portalStatus,
+        health_status: outcome.healthStatus,
+        snapshot: outcome.snapshot,
+      });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  // POST /api/v1/admin/portals/trigger-check-all (bounded active portal sweep)
+  if (pathname === "/api/v1/admin/portals/trigger-check-all" && method === "POST") {
+    try {
+      const actor = currentStaffAuth?.username || "admin";
+      const body = await request.json().catch(() => ({}));
+      const limit = Number((body as Record<string, unknown>)?.limit || 15);
+      const summary = await runPortalHealthBatch(client, { limit, checkedBy: actor });
+      await recordAdminAudit(
+        "PORTALS_BATCH_CHECK_TRIGGERED",
+        `checked=${summary.checked} online=${summary.online} maintenance=${summary.maintenance} offline=${summary.offline} ssrf_blocked=${summary.blocked_ssrf}`,
+        actor,
+        clientIp(request),
+      );
+      return jsonResponse({
+        detail: `Checked ${summary.checked} active portal(s): ${summary.online} online, ${summary.maintenance} degraded, ${summary.offline} offline.`,
+        total_active_portals: summary.checked,
+        triggered_count: summary.checked,
+        ...summary,
+      });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  // GET /api/v1/admin/link-checks (report-only official/portal link checker log)
+  if (pathname === "/api/v1/admin/link-checks" && method === "GET") {
+    try {
+      const statusFilter = url.searchParams.get("status") || "all";
+      const entityTypeFilter = url.searchParams.get("entity_type") || "all";
+      const limit = Number(url.searchParams.get("limit") || 50);
+      const report = await listLinkCheckReport(client, {
+        status: statusFilter,
+        entityType: entityTypeFilter,
+        limit,
+      });
+      return jsonResponse(report);
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  // POST /api/v1/admin/link-checks/run (bounded report-only sweep of published official links)
+  if (pathname === "/api/v1/admin/link-checks/run" && method === "POST") {
+    try {
+      const actor = currentStaffAuth?.username || "admin";
+      const body = await request.json().catch(() => ({}));
+      const limit = Number((body as Record<string, unknown>)?.limit || 20);
+      const summary = await runAlertLinkCheckBatch(client, { limit, checkedBy: actor });
+      await recordAdminAudit(
+        "LINK_CHECKS_BATCH_RUN",
+        `alerts=${summary.alerts_scanned} urls=${summary.urls_checked} ok=${summary.ok} broken=${summary.broken} ssrf_blocked=${summary.blocked_ssrf}`,
+        actor,
+        clientIp(request),
+      );
+      return jsonResponse({
+        detail: `Checked ${summary.urls_checked} URL(s) across ${summary.alerts_scanned} listing(s) (report-only): ${summary.ok} OK, ${summary.broken} issue(s), ${summary.blocked_ssrf} blocked.`,
+        ...summary,
+      });
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
+  // POST /api/v1/admin/alerts/:id/check-links (single-alert report-only official link verify)
+  if (pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)\/check-links$/) && method === "POST") {
+    const id = parseInt(pathname.match(/^\/api\/v1\/admin\/alerts\/(\d+)\/check-links$/)![1], 10);
+    try {
+      const actor = currentStaffAuth?.username || "admin";
+      const out = await checkAlertOfficialLinksById(client, id, { checkedBy: actor });
+      if (!out) return jsonResponse({ error: "Alert not found" }, 404);
+      await recordAdminAudit(
+        "ALERT_LINK_CHECK_RUN",
+        `alert:${id} urls=${out.checked}`,
+        actor,
+        clientIp(request),
+      );
+      return jsonResponse(out);
+    } catch (err: any) {
+      return serverError(err);
+    }
+  }
+
   if (pathname === "/api/v1/admin/system-health" && method === "GET") {
     try {
       const today = lagosToday();
@@ -14918,6 +15128,14 @@ if (
         portals_degraded: Number(pRow.degraded ?? 0),
         generated_at: new Date().toISOString(),
       };
+    },
+    portal_health_checks: async (payload) => {
+      const limit = Number(payload.limit || 15);
+      return runPortalHealthBatch(client, { limit, checkedBy: "ScheduledPortalMonitor" });
+    },
+    link_check_official_urls: async (payload) => {
+      const limit = Number(payload.limit || 20);
+      return runAlertLinkCheckBatch(client, { limit, checkedBy: "ScheduledLinkChecker" });
     },
     job_scheduled_publish: async () => {
       const [requireCover, verifiedThreshold, requireIndependentReviewer] = await Promise.all([

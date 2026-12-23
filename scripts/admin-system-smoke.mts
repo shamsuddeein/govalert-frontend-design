@@ -3894,6 +3894,79 @@ check(
   `mfa=${g54MfaEnable.status} verify=${g54AdminVerify.status} roleBlk=${g54AdminResetBlockedByRole.status} self=${g54SelfResetBlocked.status} stepBlk=${g54NoStepUpBlocked.status} reset=${g54ResetOk.status} oldSess=${g54OldSessionRevoked.status} relogin=${g54ReloginAfterReset.status}/${g54ReloginAfterReset.json?.mfa_required} seoCreate=${g54SeoAlertCreate.status}:${g54SeoAlertId} emBlk=${g54SeoEmDashBlk.status} pub=${g54PublicJobRes.status}/${g54PublicJobRes.json?.seo_title} patch=${g54SeoPatchRes.status}/${g54PublicJobAfterPatch.json?.seo_title}`,
 );
 
+// 57. Phase 5 Gate 5: Active portal monitoring + SSRF-safe report-only link checker & scheduled tasks
+const g55SsrfPortalIns = await db.execute({
+  sql: "INSERT INTO portals (name, url, agency_id, is_active, status) VALUES ('Gate5 SSRF Portal', 'https://127.0.0.1/ssrf-portal', 1, 1, 'unknown')",
+  args: [],
+});
+const g55SsrfPortalId = Number(g55SsrfPortalIns.lastInsertRowid);
+const g55SsrfAlertIns = await db.execute({
+  sql: "INSERT INTO alerts (title, source_url, agency_id, status, is_verified, trust_score) VALUES ('Gate5 Report-Only SSRF Alert', 'https://169.254.169.254/latest/meta-data', 1, 'APPROVED', 1, 95)",
+  args: [],
+});
+const g55SsrfAlertId = Number(g55SsrfAlertIns.lastInsertRowid);
+
+const g55CmPortalBatchBlk = await api("/api/v1/admin/portals/trigger-check-all", {
+  method: "POST",
+  headers: { cookie: cmCookies, "content-type": "application/json" },
+  body: "{}",
+});
+const g55CmLinkBatchBlk = await api("/api/v1/admin/link-checks/run", {
+  method: "POST",
+  headers: { cookie: cmCookies, "content-type": "application/json" },
+  body: "{}",
+});
+const g55PortalCheckRes = await api(`/api/v1/admin/portals/${g55SsrfPortalId}/trigger-check`, {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+});
+const g55PortalHistRes = await api(`/api/v1/admin/portals/${g55SsrfPortalId}/history`, {
+  headers: { cookie: phaseBCookies },
+});
+const g55AlertLinkRes = await api(`/api/v1/admin/alerts/${g55SsrfAlertId}/check-links`, {
+  method: "POST",
+  headers: { cookie: phaseBCookies, "content-type": "application/json" },
+});
+const g55AlertRowAfter = (
+  await db.execute({
+    sql: "SELECT status, is_verified FROM alerts WHERE id = ?",
+    args: [g55SsrfAlertId],
+  })
+).rows[0];
+const g55LinkReportRes = await api("/api/v1/admin/link-checks?status=broken", {
+  headers: { cookie: cmCookies },
+});
+const g55SchedulesRes = await api("/api/v1/admin/ops/schedules", {
+  headers: { cookie: phaseBCookies },
+});
+const g55SchedKeys = new Set(
+  ((g55SchedulesRes.json?.schedules || []) as Array<{ taskKey?: string }>).map((s) => String(s.taskKey || "")),
+);
+
+await db.execute({ sql: "DELETE FROM portals WHERE id = ?", args: [g55SsrfPortalId] }).catch(() => {});
+await db.execute({ sql: "DELETE FROM alerts WHERE id = ?", args: [g55SsrfAlertId] }).catch(() => {});
+
+check(
+  "Phase 5 Gate 5: portal health + SSRF-safe report-only link checks enforce RBAC, record snapshots, keep alerts APPROVED, and seed monitoring schedules",
+  g55CmPortalBatchBlk.status === 403 &&
+  g55CmLinkBatchBlk.status === 403 &&
+  g55PortalCheckRes.status === 200 &&
+  g55PortalCheckRes.json?.status === "maintenance" &&
+  g55PortalHistRes.status === 200 &&
+  Array.isArray(g55PortalHistRes.json) &&
+  g55PortalHistRes.json.length >= 1 &&
+  g55AlertLinkRes.status === 200 &&
+  g55AlertLinkRes.json?.rows?.[0]?.status === "blocked_ssrf" &&
+  String(g55AlertRowAfter?.status) === "APPROVED" &&
+  Number(g55AlertRowAfter?.is_verified) === 1 &&
+  g55LinkReportRes.status === 200 &&
+  Number(g55LinkReportRes.json?.summary?.blocked_ssrf || 0) >= 2 &&
+  g55SchedulesRes.status === 200 &&
+  g55SchedKeys.has("portal-health-monitor") &&
+  g55SchedKeys.has("official-link-check-sweep"),
+  `cmBlk=${g55CmPortalBatchBlk.status}/${g55CmLinkBatchBlk.status} portalChk=${g55PortalCheckRes.status}:${g55PortalCheckRes.json?.status} hist=${g55PortalHistRes.status} alertLink=${g55AlertLinkRes.status}:${g55AlertLinkRes.json?.rows?.[0]?.status} alertStatus=${g55AlertRowAfter?.status} rep=${g55LinkReportRes.status}:ssrf=${g55LinkReportRes.json?.summary?.blocked_ssrf} sched=${g55SchedKeys.has("portal-health-monitor")}/${g55SchedKeys.has("official-link-check-sweep")}`,
+);
+
 db.close();
 staticServer.close();
 try {

@@ -997,4 +997,29 @@ describe("database SQL migrations", () => {
     expect(second.reconciliation.addedColumns).toEqual([]);
     legacy.close();
   });
+
+  it("applies 0023 link_checks table and indexes idempotently across fresh and repeated runs", async () => {
+    const db = createClient({ url: ":memory:" });
+    const first = await applySqlMigrations(db);
+    expect(first.filesApplied).toContain("0023_phase5_gate5_link_checks.sql");
+
+    const cols = await getColumnNames(db, "link_checks");
+    expect(cols.has("entity_type")).toBe(true);
+    expect(cols.has("entity_id")).toBe(true);
+    expect(cols.has("target_url")).toBe(true);
+    expect(cols.has("check_kind")).toBe(true);
+    expect(cols.has("status")).toBe(true);
+    expect(cols.has("final_url")).toBe(true);
+    expect(cols.has("redirect_count")).toBe(true);
+
+    const idxRes = await db.execute("PRAGMA index_list(link_checks)");
+    const idxNames = idxRes.rows.map((r) => String(r.name || ""));
+    expect(idxNames).toEqual(
+      expect.arrayContaining(["idx_link_checks_entity", "idx_link_checks_status"]),
+    );
+
+    const second = await applySqlMigrations(db);
+    expect(second.reconciliation.addedColumns).toEqual([]);
+    db.close();
+  });
 });

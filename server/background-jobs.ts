@@ -7,6 +7,8 @@ export const SUPPORTED_JOB_TYPES = [
   "expired_invites_cleanup",
   "session_rate_limit_prune",
   "portal_health_digest",
+  "portal_health_checks",
+  "link_check_official_urls",
   "job_scheduled_publish",
   "blog_scheduled_publish",
   "job_auto_expire",
@@ -140,6 +142,26 @@ export const DEFAULT_SCHEDULED_TASKS: readonly DefaultScheduledTaskSpec[] = [
     intervalMinutes: 1440,
     enabled: true,
     payload: {},
+  },
+  {
+    taskKey: "portal-health-monitor",
+    name: "Active Portal Health Monitoring Sweep",
+    description:
+      "Performs SSRF-safe bounded HTTPS checks across active agency portals and records snapshot latency, change hashes, and health status.",
+    jobType: "portal_health_checks",
+    intervalMinutes: 360,
+    enabled: true,
+    payload: { limit: 15 },
+  },
+  {
+    taskKey: "official-link-check-sweep",
+    name: "Report-Only Official Link Checker",
+    description:
+      "Checks published recruitment official/apply URLs cleanly (report-only; never auto-unpublishes listings) and logs broken or redirected targets.",
+    jobType: "link_check_official_urls",
+    intervalMinutes: 720,
+    enabled: true,
+    payload: { limit: 20 },
   },
   {
     taskKey: "scheduled-publish-jobs",

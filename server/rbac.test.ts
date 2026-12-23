@@ -404,4 +404,19 @@ describe("admin RBAC roles & permissions", () => {
       expect(hasAdminPermission(nonSuper, "roles:manage")).toBe(false);
     }
   });
+
+  it("enforces Gate 5 portal monitoring and link-check RBAC routes", () => {
+    expect(resolveAdminRoutePermission("/api/v1/admin/portals/1/history", "GET")).toBe("portals:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/portals/1/trigger-check", "POST")).toBe("portals:write");
+    expect(resolveAdminRoutePermission("/api/v1/admin/portals/trigger-check-all", "POST")).toBe("portals:write");
+    expect(resolveAdminRoutePermission("/api/v1/admin/link-checks", "GET")).toBe("alerts:read");
+    expect(resolveAdminRoutePermission("/api/v1/admin/link-checks/run", "POST")).toBe("portals:write");
+    expect(resolveAdminRoutePermission("/api/v1/admin/alerts/9/check-links", "POST")).toBe("alerts:edit");
+
+    expect(hasAdminPermission("editor", "portals:write")).toBe(false);
+    expect(hasAdminPermission("read_only", "portals:write")).toBe(false);
+    expect(hasAdminPermission("content_manager", "portals:write")).toBe(false);
+    expect(hasAdminPermission("administrator", "portals:write")).toBe(true);
+    expect(hasAdminPermission("super_admin", "portals:write")).toBe(true);
+  });
 });

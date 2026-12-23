@@ -13,6 +13,10 @@ import {
   AlertTriangle,
   Loader2,
   CalendarClock,
+  Globe,
+  Link2,
+  ShieldAlert,
+  ExternalLink,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -20,7 +24,10 @@ import {
   getAdminUser,
   type AdminBackgroundJobRecord,
   type AdminBackgroundJobStats,
+  type AdminLinkCheckReport,
+  type AdminPortal,
   type AdminScheduledTaskRecord,
+  type AdminSnapshot,
 } from "../lib/adminApi";
 import { safeFormatDateTime } from "../lib/formatDate";
 import { AccessibleModal } from "../components/AccessibleModal";
@@ -62,7 +69,12 @@ function AdminOperationsPage() {
     user?.role === "super_admin" ||
     user?.role === "administrator" ||
     Boolean(user?.permissions?.includes("jobs:manage"));
+  const canManagePortals =
+    user?.role === "super_admin" ||
+    user?.role === "administrator" ||
+    Boolean(user?.permissions?.includes("portals:write"));
 
+  const [activeTab, setActiveTab] = useState<"queue" | "monitoring">("queue");
   const [jobs, setJobs] = useState<AdminBackgroundJobRecord[]>([]);
   const [stats, setStats] = useState<AdminBackgroundJobStats>(EMPTY_STATS);
   const [schedules, setSchedules] = useState<AdminScheduledTaskRecord[]>([]);
@@ -72,6 +84,8 @@ function AdminOperationsPage() {
     "expired_invites_cleanup",
     "session_rate_limit_prune",
     "portal_health_digest",
+    "portal_health_checks",
+    "link_check_official_urls",
     "job_scheduled_publish",
     "blog_scheduled_publish",
     "job_auto_expire",
@@ -99,6 +113,20 @@ function AdminOperationsPage() {
   } | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [updatingScheduleKey, setUpdatingScheduleKey] = useState<string | null>(null);
+
+  // Portal monitoring & report-only link checker state
+  const [portalsList, setPortalsList] = useState<AdminPortal[]>([]);
+  const [linkReport, setLinkReport] = useState<AdminLinkCheckReport>({
+    summary: { total: 0, ok: 0, broken: 0, blocked_ssrf: 0 },
+    results: [],
+  });
+  const [linkStatusFilter, setLinkStatusFilter] = useState<"broken" | "all" | "ok">("broken");
+  const [monitoringLoading, setMonitoringLoading] = useState(false);
+  const [checkingPortalId, setCheckingPortalId] = useState<number | null>(null);
+  const [runningBatchType, setRunningBatchType] = useState<"portals" | "links" | null>(null);
+  const [historyPortal, setHistoryPortal] = useState<AdminPortal | null>(null);
+  const [portalSnapshots, setPortalSnapshots] = useState<AdminSnapshot[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -131,6 +159,84 @@ function AdminOperationsPage() {
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  const loadMonitoring = useCallback(async () => {
+    setMonitoringLoading(true);
+    try {
+      const [pRows, lReport] = await Promise.all([
+        adminApi.getPortals(),
+        adminApi.getLinkChecks({ status: linkStatusFilter, limit: 60 }),
+      ]);
+      setPortalsList(pRows);
+      setLinkReport(lReport);
+    } catch (err) {
+      toast.error((err as { message?: string })?.message || "Failed to load portal & link monitoring.");
+    } finally {
+      setMonitoringLoading(false);
+    }
+  }, [linkStatusFilter]);
+
+  useEffect(() => {
+    if (activeTab === "monitoring") {
+      void loadMonitoring();
+    }
+  }, [activeTab, loadMonitoring]);
+
+  const handleCheckSinglePortal = async (portal: AdminPortal) => {
+    if (!canManagePortals) return;
+    setCheckingPortalId(portal.id);
+    try {
+      const res = await adminApi.triggerPortalCheck(portal.id);
+      toast.success(res.detail || `Checked ${portal.name}.`);
+      await loadMonitoring();
+    } catch (err) {
+      toast.error((err as { message?: string })?.message || "Failed to check portal.");
+    } finally {
+      setCheckingPortalId(null);
+    }
+  };
+
+  const handleCheckAllPortals = async () => {
+    if (!canManagePortals) return;
+    setRunningBatchType("portals");
+    try {
+      const res = await adminApi.triggerCheckAllPortals();
+      toast.success(res.detail || `Checked ${res.triggered_count} active portal(s).`);
+      await loadMonitoring();
+    } catch (err) {
+      toast.error((err as { message?: string })?.message || "Failed to run portal batch check.");
+    } finally {
+      setRunningBatchType(null);
+    }
+  };
+
+  const handleRunLinkCheckBatch = async () => {
+    if (!canManagePortals) return;
+    setRunningBatchType("links");
+    try {
+      const res = await adminApi.runLinkChecksBatch(20);
+      toast.success(res.detail || `Checked ${res.urls_checked} URL(s).`);
+      await loadMonitoring();
+    } catch (err) {
+      toast.error((err as { message?: string })?.message || "Failed to run official link checker.");
+    } finally {
+      setRunningBatchType(null);
+    }
+  };
+
+  const openPortalHistory = async (portal: AdminPortal) => {
+    setHistoryPortal(portal);
+    setHistoryLoading(true);
+    try {
+      const rows = await adminApi.getPortalHistory(portal.id);
+      setPortalSnapshots(rows);
+    } catch {
+      setPortalSnapshots([]);
+      toast.error("Failed to load portal snapshot history.");
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
 
   const handleRunWorker = async () => {
     if (!canManage) return;
@@ -256,16 +362,42 @@ function AdminOperationsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setActiveTab("queue")}
+              className={cn(
+                "px-3 py-1.5 rounded-md font-medium transition-colors",
+                activeTab === "queue"
+                  ? "bg-card text-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              Queue &amp; Schedules
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("monitoring")}
+              className={cn(
+                "px-3 py-1.5 rounded-md font-medium transition-colors",
+                activeTab === "monitoring"
+                  ? "bg-card text-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              Portal &amp; Link Monitor
+            </button>
+          </div>
           <button
             type="button"
-            onClick={() => void loadAll()}
-            disabled={loading}
+            onClick={() => void (activeTab === "queue" ? loadAll() : loadMonitoring())}
+            disabled={loading || monitoringLoading}
             className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-border bg-card hover:bg-muted transition-colors"
           >
-            <RefreshCw className={cn("w-3.5 h-3.5", loading && "animate-spin")} />
+            <RefreshCw className={cn("w-3.5 h-3.5", (loading || monitoringLoading) && "animate-spin")} />
             Refresh
           </button>
-          {canManage && (
+          {activeTab === "queue" && canManage && (
             <>
               <button
                 type="button"
@@ -290,8 +422,41 @@ function AdminOperationsPage() {
               </button>
             </>
           )}
+          {activeTab === "monitoring" && canManagePortals && (
+            <>
+              <button
+                type="button"
+                onClick={() => void handleCheckAllPortals()}
+                disabled={runningBatchType !== null}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-border bg-card hover:bg-muted transition-colors disabled:opacity-60"
+              >
+                {runningBatchType === "portals" ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Globe className="w-3.5 h-3.5" />
+                )}
+                Check Due Portals
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleRunLinkCheckBatch()}
+                disabled={runningBatchType !== null}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-[#0e311d] text-white hover:bg-[#144328] disabled:opacity-60 transition-colors"
+              >
+                {runningBatchType === "links" ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Link2 className="w-3.5 h-3.5" />
+                )}
+                Run Link Check Batch
+              </button>
+            </>
+          )}
         </div>
       </div>
+
+      {activeTab === "queue" && (
+        <>
 
       {error && (
         <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-700 dark:text-red-300 flex items-center gap-2">
@@ -559,6 +724,263 @@ function AdminOperationsPage() {
           </table>
         </AdminTableScrollContainer>
       </section>
+      </>
+      )}
+
+      {activeTab === "monitoring" && (
+        <div className="space-y-6">
+          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2.5">
+            <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
+            <div>
+              <strong>Report-Only Trust Monitor:</strong> Outbound checks validate DNS &amp; manual redirects against private/internal IP SSRF blocks. Broken or unreachable official links are flagged here for editorial review and <strong>never auto-unpublish or modify live listings</strong>.
+            </div>
+          </div>
+
+          {/* Summary Strip */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="rounded-xl border border-border bg-card p-3.5 shadow-xs">
+              <p className="text-[11px] uppercase tracking-wider text-muted-foreground font-medium">Active Portals Online</p>
+              <p className="text-2xl font-bold mt-1 text-emerald-600 dark:text-emerald-300">
+                {portalsList.filter((p) => p.status === "online").length}
+                <span className="text-xs font-normal text-muted-foreground ml-1">/ {portalsList.length}</span>
+              </p>
+            </div>
+            <div className="rounded-xl border border-border bg-card p-3.5 shadow-xs">
+              <p className="text-[11px] uppercase tracking-wider text-muted-foreground font-medium">Official Links Checked</p>
+              <p className="text-2xl font-bold mt-1 text-foreground">{linkReport.summary.total}</p>
+            </div>
+            <div className="rounded-xl border border-border bg-card p-3.5 shadow-xs">
+              <p className="text-[11px] uppercase tracking-wider text-muted-foreground font-medium">Broken / Degraded</p>
+              <p className="text-2xl font-bold mt-1 text-rose-600 dark:text-rose-300">{linkReport.summary.broken}</p>
+            </div>
+            <div className="rounded-xl border border-border bg-card p-3.5 shadow-xs">
+              <p className="text-[11px] uppercase tracking-wider text-muted-foreground font-medium">SSRF Blocked URLs</p>
+              <p className="text-2xl font-bold mt-1 text-amber-600 dark:text-amber-300">{linkReport.summary.blocked_ssrf}</p>
+            </div>
+          </div>
+
+          {/* Report-Only Link Checker Table */}
+          <section className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
+            <div className="px-4 py-3 border-b border-border flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold flex items-center gap-2">
+                <Link2 className="w-4 h-4 text-[#0e311d] dark:text-[#d3ab56]" />
+                Official URL Link Checks (Report-Only)
+              </h2>
+              <div className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5 text-xs">
+                {(["broken", "ok", "all"] as const).map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => setLinkStatusFilter(f)}
+                    className={cn(
+                      "px-2.5 py-1 rounded-md font-medium capitalize transition-colors",
+                      linkStatusFilter === f ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {f === "broken" ? "Issues Only" : f}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <AdminTableScrollContainer>
+              <table className="w-full text-sm text-left">
+                <thead className="bg-muted/40 text-xs uppercase text-muted-foreground border-b border-border">
+                  <tr>
+                    <th className="px-4 py-2.5 font-medium">Entity</th>
+                    <th className="px-4 py-2.5 font-medium">Target URL</th>
+                    <th className="px-4 py-2.5 font-medium">Result</th>
+                    <th className="px-4 py-2.5 font-medium">Latency</th>
+                    <th className="px-4 py-2.5 font-medium">Checked</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {linkReport.results.map((row) => (
+                    <tr key={row.id} className="hover:bg-muted/20">
+                      <td className="px-4 py-3 text-xs">
+                        <div className="font-medium text-foreground">
+                          {row.entity_ref ? `${row.entity_ref} · ` : ""}
+                          {row.entity_title || `${row.entity_type} #${row.entity_id}`}
+                        </div>
+                        <div className="text-muted-foreground">
+                          {row.agency_acronym ? `${row.agency_acronym} · ` : ""}
+                          {row.check_kind}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-xs font-mono max-w-xs truncate">
+                        <a
+                          href={row.target_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-[#0e311d] dark:text-[#d3ab56] hover:underline"
+                        >
+                          <span className="truncate max-w-[240px]">{row.target_url}</span>
+                          <ExternalLink className="w-3 h-3 shrink-0" />
+                        </a>
+                      </td>
+                      <td className="px-4 py-3 text-xs">
+                        <span
+                          className={cn(
+                            "inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border",
+                            row.status === "ok"
+                              ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20"
+                              : row.status === "blocked_ssrf"
+                                ? "bg-amber-500/10 text-amber-800 dark:text-amber-300 border-amber-500/20"
+                                : "bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/20",
+                          )}
+                        >
+                          {row.status} {row.http_status ? `(${row.http_status})` : ""}
+                        </span>
+                        {row.error_message && (
+                          <div className="text-[11px] text-muted-foreground mt-0.5 max-w-xs truncate">
+                            {row.error_message}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-xs font-mono">{row.response_time_ms}ms</td>
+                      <td className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">
+                        {safeFormatDateTime(row.checked_at)}
+                      </td>
+                    </tr>
+                  ))}
+                  {linkReport.results.length === 0 && !monitoringLoading && (
+                    <tr>
+                      <td colSpan={5} className="px-4 py-8 text-center text-muted-foreground text-xs">
+                        No link checks recorded for this filter yet.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </AdminTableScrollContainer>
+          </section>
+
+          {/* Portal Health Table */}
+          <section className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
+            <div className="px-4 py-3 border-b border-border flex items-center justify-between">
+              <h2 className="text-sm font-semibold flex items-center gap-2">
+                <Globe className="w-4 h-4 text-[#0e311d] dark:text-[#d3ab56]" />
+                Agency Portal Health Status
+              </h2>
+              <span className="text-xs text-muted-foreground">{portalsList.length} portal(s)</span>
+            </div>
+            <AdminTableScrollContainer>
+              <table className="w-full text-sm text-left">
+                <thead className="bg-muted/40 text-xs uppercase text-muted-foreground border-b border-border">
+                  <tr>
+                    <th className="px-4 py-2.5 font-medium">Portal</th>
+                    <th className="px-4 py-2.5 font-medium">Health</th>
+                    <th className="px-4 py-2.5 font-medium">Latency / Failures</th>
+                    <th className="px-4 py-2.5 font-medium">Last Checked</th>
+                    <th className={STICKY_ACTIONS_TH_CLASS}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {portalsList.map((portal) => (
+                    <tr key={portal.id} className="hover:bg-muted/20">
+                      <td className="px-4 py-3 text-xs">
+                        <div className="font-medium text-foreground">
+                          {portal.agency_acronym} · {portal.name}
+                        </div>
+                        <div className="font-mono text-[11px] text-muted-foreground truncate max-w-xs">
+                          {portal.url}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-xs">
+                        <span
+                          className={cn(
+                            "inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border",
+                            portal.status === "online"
+                              ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20"
+                              : portal.status === "maintenance"
+                                ? "bg-amber-500/10 text-amber-800 dark:text-amber-300 border-amber-500/20"
+                                : portal.status === "offline"
+                                  ? "bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/20"
+                                  : "bg-zinc-500/10 text-zinc-600 dark:text-zinc-300 border-zinc-500/20",
+                          )}
+                        >
+                          {portal.status}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-xs font-mono">
+                        {portal.response_time_ms != null ? `${portal.response_time_ms}ms` : "—"} · fails:{" "}
+                        {portal.consecutive_failures}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">
+                        {portal.last_checked_at ? safeFormatDateTime(portal.last_checked_at) : "Never"}
+                      </td>
+                      <td className={STICKY_ACTIONS_TD_CLASS}>
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => void openPortalHistory(portal)}
+                            className="px-2 py-1 text-[11px] rounded-md border border-border hover:bg-muted"
+                          >
+                            History
+                          </button>
+                          {canManagePortals && (
+                            <button
+                              type="button"
+                              disabled={checkingPortalId === portal.id}
+                              onClick={() => void handleCheckSinglePortal(portal)}
+                              className="px-2 py-1 text-[11px] font-medium rounded-md border border-border bg-background hover:bg-muted disabled:opacity-60"
+                            >
+                              {checkingPortalId === portal.id ? "Checking..." : "Check Now"}
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                  {portalsList.length === 0 && !monitoringLoading && (
+                    <tr>
+                      <td colSpan={5} className="px-4 py-8 text-center text-muted-foreground text-xs">
+                        No portals registered yet.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </AdminTableScrollContainer>
+          </section>
+        </div>
+      )}
+
+      {/* Portal Snapshot History Modal */}
+      <AccessibleModal
+        isOpen={Boolean(historyPortal)}
+        onClose={() => setHistoryPortal(null)}
+        title={historyPortal ? `Portal Snapshots — ${historyPortal.name}` : "Portal Snapshots"}
+      >
+        {historyLoading ? (
+          <div className="py-6 flex items-center justify-center text-xs text-muted-foreground gap-2">
+            <Loader2 className="w-4 h-4 animate-spin" /> Loading snapshots...
+          </div>
+        ) : portalSnapshots.length === 0 ? (
+          <p className="text-xs text-muted-foreground py-4">No snapshots recorded yet.</p>
+        ) : (
+          <div className="space-y-2 max-h-80 overflow-y-auto text-xs">
+            {portalSnapshots.map((snap) => (
+              <div
+                key={snap.id}
+                className="flex items-center justify-between gap-3 rounded-lg border border-border p-2.5 bg-muted/30"
+              >
+                <div>
+                  <span className="font-mono font-semibold">HTTP {snap.status_code ?? 0}</span>
+                  <span className="text-muted-foreground ml-2">{snap.response_time_ms ?? 0}ms</span>
+                  {snap.has_change && (
+                    <span className="ml-2 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300">
+                      Content Changed
+                    </span>
+                  )}
+                </div>
+                <span className="text-muted-foreground font-mono text-[11px]">
+                  {safeFormatDateTime(snap.created_at)}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </AccessibleModal>
 
       {/* Enqueue Job Modal */}
       <AccessibleModal

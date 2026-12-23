@@ -1118,3 +1118,26 @@ export const notificationTemplates = sqliteTable(
   (t) => [index("idx_notification_templates_channel").on(t.channel, t.isActive, t.templateKey)],
 );
 
+export const linkChecks = sqliteTable(
+  "link_checks",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    entityType: text("entity_type").notNull().default("alert"),
+    entityId: integer("entity_id").notNull(),
+    targetUrl: text("target_url").notNull(),
+    checkKind: text("check_kind").notNull().default("official_link"),
+    status: text("status").notNull(),
+    httpStatus: integer("http_status"),
+    finalUrl: text("final_url"),
+    redirectCount: integer("redirect_count").notNull().default(0),
+    responseTimeMs: integer("response_time_ms").notNull().default(0),
+    errorMessage: text("error_message"),
+    checkedBy: text("checked_by").notNull().default("system"),
+    checkedAt: text("checked_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (t) => [
+    index("idx_link_checks_entity").on(t.entityType, t.entityId, t.checkedAt, t.id),
+    index("idx_link_checks_status").on(t.status, t.checkedAt, t.id),
+  ],
+);
+

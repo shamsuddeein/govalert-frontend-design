@@ -416,6 +416,35 @@ export interface AdminSnapshot {
   timestamp: string;
 }
 
+export interface AdminLinkCheckRecord {
+  id: number;
+  entity_type: "alert" | "portal" | "agency_hub";
+  entity_id: number;
+  entity_title?: string | null;
+  entity_ref?: string | null;
+  agency_acronym?: string | null;
+  target_url: string;
+  check_kind: "official_link" | "portal_health";
+  status: string;
+  http_status: number | null;
+  final_url: string | null;
+  redirect_count: number;
+  response_time_ms: number;
+  error_message: string | null;
+  checked_by: string;
+  checked_at: string;
+}
+
+export interface AdminLinkCheckReport {
+  summary: {
+    total: number;
+    ok: number;
+    broken: number;
+    blocked_ssrf: number;
+  };
+  results: AdminLinkCheckRecord[];
+}
+
 export interface AdminPortal {
   id: number;
   agency: number;
@@ -1593,6 +1622,33 @@ export const adminApi = {
       "/portals/trigger-check-all/",
       { method: "POST" }
     ) as Promise<{ detail: string; total_active_portals: number; triggered_count: number }>;
+  },
+
+  getLinkChecks: async (params?: { status?: string; entity_type?: string; limit?: number }): Promise<AdminLinkCheckReport> => {
+    const q = new URLSearchParams();
+    if (params?.status) q.set("status", params.status);
+    if (params?.entity_type) q.set("entity_type", params.entity_type);
+    if (params?.limit) q.set("limit", String(params.limit));
+    const res = await adminRequest<AdminLinkCheckReport>(`/link-checks/?${q.toString()}`);
+    return res || { summary: { total: 0, ok: 0, broken: 0, blocked_ssrf: 0 }, results: [] };
+  },
+
+  runLinkChecksBatch: async (limit = 20): Promise<{ detail: string; alerts_scanned: number; urls_checked: number; ok: number; broken: number; blocked_ssrf: number }> => {
+    const res = await adminRequest<{ detail: string; alerts_scanned: number; urls_checked: number; ok: number; broken: number; blocked_ssrf: number }>(
+      "/link-checks/run/",
+      { method: "POST", body: JSON.stringify({ limit }) }
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
+  },
+
+  checkAlertLinks: async (alertId: number): Promise<{ checked: number; rows: Array<{ target_url: string; status: string; http_status: number | null; error_message: string | null }> }> => {
+    const res = await adminRequest<{ checked: number; rows: Array<{ target_url: string; status: string; http_status: number | null; error_message: string | null }> }>(
+      `/alerts/${alertId}/check-links/`,
+      { method: "POST" }
+    );
+    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
+    return res;
   },
 
   // User Management

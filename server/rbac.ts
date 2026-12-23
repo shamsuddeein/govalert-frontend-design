@@ -462,6 +462,7 @@ export function resolveAdminRoutePermission(
   }
   if (/^\/api\/v1\/admin\/alerts\/\d+\/clone$/.test(pathname) && m === "POST") return "alerts:create";
   if (/^\/api\/v1\/admin\/alerts\/\d+$/.test(pathname) && m === "PATCH") return "alerts:edit";
+  if (/^\/api\/v1\/admin\/alerts\/\d+\/check-links$/.test(pathname) && m === "POST") return "alerts:edit";
   if (/^\/api\/v1\/admin\/alerts\/\d+\/submit-review$/.test(pathname) && m === "POST") return "alerts:edit";
   if (/^\/api\/v1\/admin\/alerts\/\d+$/.test(pathname) && m === "DELETE") return "alerts:delete";
   if (/^\/api\/v1\/admin\/alerts\/\d+\/(approve|publish|schedule)$/.test(pathname) && m === "POST") {
@@ -547,6 +548,8 @@ export function resolveAdminRoutePermission(
   if (/^\/api\/v1\/admin\/portals\/(\d+\/trigger-check|trigger-check-all)$/.test(pathname) && m === "POST") {
     return "portals:write";
   }
+  if (pathname === "/api/v1/admin/link-checks" && m === "GET") return "alerts:read";
+  if (pathname === "/api/v1/admin/link-checks/run" && m === "POST") return "portals:write";
 
   // Blog
   if (pathname === "/api/v1/admin/blog" && m === "GET") return "blog:read";
