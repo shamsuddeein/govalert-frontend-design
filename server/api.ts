@@ -630,6 +630,188 @@ function missingEssentials(a: { title?: unknown; sourceUrl?: unknown; closingDat
   if (!String(a.description || "").trim() && !String(a.intro || "").trim()) missing.push("description/intro");
   return missing;
 }
+
+// ─── Admin dashboard summary loaders ────────────────────────────────────
+// The dashboard used to fire five separate admin API calls (plus layout
+// auth + alert-stats poll), each paying serverless + auth/RBAC + Turso
+// round-trips. These loaders run server-side in parallel behind one
+// /admin/bootstrap request. Aggregate components are cached 30s in-process
+// (staff-only counts/recent titles, never personalised) and invalidated by
+// any successful admin mutation; see invalidateReadCachesForMutation.
+const ADMIN_SUMMARY_CACHE_MS = 30_000;
+
+async function loadAdminAlertStats() {
+  return getCachedOrLoad("admin:alert-stats", ADMIN_SUMMARY_CACHE_MS, async () => {
+    const allAlerts = await db
+      .select({
+        status: alerts.status,
+        verifiedAt: alerts.verifiedAt,
+        updatedAt: alerts.updatedAt,
+        createdAt: alerts.createdAt,
+      })
+      .from(alerts);
+    const pending = allAlerts.filter((a) => a.status === "PENDING");
+    const approved = allAlerts.filter((a) => a.status === "APPROVED");
+    const rejected = allAlerts.filter((a) => a.status === "REJECTED");
+    const today = lagosToday();
+    const approvedToday = approved.filter(
+      (a) => lagosDateOf(a.verifiedAt) === today || (lagosDateOf(a.updatedAt) === today && lagosDateOf(a.createdAt) === today),
+    );
+    const rejectedToday = rejected.filter((a) => lagosDateOf(a.updatedAt) === today);
+    let oldestPendingAgeHours = 0;
+    if (pending.length > 0) {
+      const oldestTime = pending.reduce((min, a) => {
+        const raw = String(a.createdAt || "").trim();
+        const norm = raw ? (/(Z|[+-]\d{2}:?\d{2})$/.test(raw) ? raw : `${raw.replace(" ", "T")}Z`) : "";
+        const t = norm ? Date.parse(norm) : Date.now();
+        return !Number.isNaN(t) && t < min ? t : min;
+      }, Date.now());
+      oldestPendingAgeHours = Math.max(0, Math.round((Date.now() - oldestTime) / (1000 * 3600)));
+    }
+    return {
+      pending_count: pending.length,
+      approved_today: approvedToday.length,
+      rejected_today: rejectedToday.length,
+      approved_total: approved.length,
+      rejected_total: rejected.length,
+      held_count: allAlerts.filter((a) => a.status === "HELD").length,
+      superseded_count: allAlerts.filter((a) => a.status === "SUPERSEDED").length,
+      avg_review_time_minutes: null,
+      oldest_pending_age_hours: oldestPendingAgeHours,
+    };
+  });
+}
+
+async function loadAdminUserStats() {
+  return getCachedOrLoad("admin:user-stats", ADMIN_SUMMARY_CACHE_MS, async () => {
+    const todayInLagos = lagosToday();
+    const [authUserRes, tgUserRes, kwSubRes] = await Promise.all([
+      client.execute({
+        sql: `SELECT COUNT(*) AS total,
+                     COALESCE(SUM(CASE WHEN is_active THEN 1 ELSE 0 END), 0) AS active,
+                     COALESCE(SUM(CASE WHEN substr(date_joined, 1, 10) = ? THEN 1 ELSE 0 END), 0) AS new_today
+              FROM auth_user`,
+        args: [todayInLagos],
+      }).catch(() => ({ rows: [{ total: 0, active: 0, new_today: 0 }] })),
+      client.execute(
+        `SELECT COUNT(*) AS total,
+                COALESCE(SUM(CASE WHEN state = 'ACTIVE' THEN 1 ELSE 0 END), 0) AS active
+         FROM users`,
+      ).catch(() => ({ rows: [{ total: 0, active: 0 }] })),
+      client.execute(
+        `SELECT COUNT(*) AS total,
+                COALESCE(SUM(CASE WHEN is_active THEN 1 ELSE 0 END), 0) AS active
+         FROM keyword_subscriptions`,
+      ).catch(() => ({ rows: [{ total: 0, active: 0 }] })),
+    ]);
+    const web = authUserRes.rows[0] as any;
+    const tg = tgUserRes.rows[0] as any;
+    const kw = kwSubRes.rows[0] as any;
+    return {
+      total_web_users: Number(web?.total || 0),
+      active_web_users: Number(web?.active || 0),
+      new_web_users_today: Number(web?.new_today || 0),
+      total_telegram_subscribers: Number(tg?.total || 0),
+      active_telegram_subscribers: Number(tg?.active || 0),
+      total_keyword_subscribers: Number(kw?.total || 0),
+      active_keyword_subscriptions: Number(kw?.active || 0),
+      visitor_stats: {
+        active_online_visitors: null,
+        visitors_today: null,
+        page_views_today: null,
+        all_time_visitors: null,
+        has_data: false,
+      },
+    };
+  });
+}
+
+async function loadAdminContentAudit() {
+  return getCachedOrLoad("admin:content-audit", ADMIN_SUMMARY_CACHE_MS, async () => {
+    // Only the columns the audit reads; the old handler selected every
+    // column of every alert/agency (full descriptions included).
+    const [all, agencyRows] = await Promise.all([
+      db.select({
+        id: alerts.id,
+        status: alerts.status,
+        eventType: alerts.eventType,
+        title: alerts.title,
+        sourceUrl: alerts.sourceUrl,
+        closingDate: alerts.closingDate,
+        deadline: alerts.deadline,
+        originalPublishedDate: alerts.originalPublishedDate,
+        description: alerts.description,
+        intro: alerts.intro,
+        trustScore: alerts.trustScore,
+        isVerified: alerts.isVerified,
+        verifiedAt: alerts.verifiedAt,
+        agencyId: alerts.agencyId,
+      }).from(alerts),
+      db.select({ id: agencies.id, acronym: agencies.acronym, logoUrl: agencies.logoUrl }).from(agencies),
+    ]);
+    const agencyById = new Map(agencyRows.map((a: any) => [a.id, a]));
+    const issues: any[] = [];
+    const seenSource = new Map<string, number>();
+    const today = lagosToday();
+    for (const a of all.filter((x: any) => x.status === "APPROVED")) {
+      const ref = formatRef(a.id);
+      const agency: any = a.agencyId ? agencyById.get(a.agencyId) : null;
+      const closed = isClosedAlert(a.eventType, a.closingDate, today);
+      if (!closed && !isPubliclyVerified(a)) issues.push({ ref, risk: "medium", issue: "Unconfirmed listing: excluded from public open jobs until verification evidence is complete" });
+      if (agencyLogoIsInitialsFallback(agency?.acronym, agency?.logoUrl)) issues.push({ ref, risk: "medium", issue: "Agency has no official logo (initials fallback)" });
+      const missing = missingEssentials(a);
+      if (missing.length) issues.push({ ref, risk: closed ? "medium" : "high", issue: `Missing essential: ${missing.join(", ")}` });
+      try { const u = new URL(a.sourceUrl); if (u.pathname === "/" || u.pathname === "") issues.push({ ref, risk: closed ? "medium" : "high", issue: "Source URL is an agency homepage, not the exact announcement" }); } catch { issues.push({ ref, risk: "high", issue: "Source URL is not a valid URL" }); }
+      const isoClose = isoClosingDate(a.closingDate);
+      if (isoClose && isoClose < today && a.eventType !== "RECRUITMENT_CLOSED") issues.push({ ref, risk: "medium", issue: "Closing date passed (shown closed automatically; confirm event type)" });
+      if ((a.trustScore ?? 0) >= 90 && !isPubliclyVerified(a) && !isClosedAlert(a.eventType, a.closingDate, today)) issues.push({ ref, risk: "high", issue: "Trust score 90+ but verification evidence incomplete, public label downgraded to likely" });
+      const src = String(a.sourceUrl || "").trim().toLowerCase().replace(/\/+$/, "");
+      if (src && seenSource.has(src)) issues.push({ ref, risk: "medium", issue: `Duplicate source URL with ${formatRef(seenSource.get(src)!)}` });
+      if (src) seenSource.set(src, a.id);
+    }
+    return {
+      checked_at: new Date().toISOString(),
+      published: all.filter((x: any) => x.status === "APPROVED" && ["verified", "closed"].includes(publicJobStatus(x))).length,
+      approved_total: all.filter((x: any) => x.status === "APPROVED").length,
+      issues,
+      note: "Internal evidence audit. External source reachability is checked in hunt runs; some official sites block automated checks (403) while working in a browser.",
+    };
+  });
+}
+
+async function loadAdminAgencyCount(): Promise<number> {
+  return getCachedOrLoad("admin:agency-count", ADMIN_SUMMARY_CACHE_MS, async () => {
+    const res = await client.execute("SELECT COUNT(*) AS total FROM agencies");
+    return Number((res.rows[0] as any)?.total || 0);
+  });
+}
+
+async function loadAdminRecentAlerts() {
+  return getCachedOrLoad("admin:recent-alerts", ADMIN_SUMMARY_CACHE_MS, async () => {
+    const rows = await db
+      .select({
+        id: alerts.id,
+        title: alerts.title,
+        status: alerts.status,
+        createdAt: alerts.createdAt,
+        agencyName: agencies.name,
+        agencyAcronym: agencies.acronym,
+      })
+      .from(alerts)
+      .leftJoin(agencies, eq(alerts.agencyId, agencies.id))
+      .orderBy(desc(alerts.createdAt))
+      .limit(5);
+    return rows.map((a) => ({
+      id: a.id,
+      title: a.title,
+      status: a.status,
+      created_at: a.createdAt,
+      agency_name: a.agencyName || "Federal Agency",
+      agency: { name: a.agencyName || "Federal Agency", acronym: a.agencyAcronym || "MDA" },
+    }));
+  });
+}
+
 // Telegram delivery record + duplicate prevention, stored in the
 // existing audit_logs table (no schema change). A broadcast is only
 // reported sent when Telegram returned a message id; that record also
@@ -3115,6 +3297,49 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
   }
 
 
+  // Admin dashboard bootstrap: one request replaces the dashboard's five
+  // parallel calls (user stats, alert stats, full agencies list for a
+  // count, all alerts for latest 5, content audit). Each section is
+  // permission-filtered server-side; a section the role cannot read is
+  // null/empty, never leaked. Partial failure returns the sections that
+  // loaded plus an errors map instead of failing the whole dashboard.
+  if (pathname === "/api/v1/admin/bootstrap" && method === "GET") {
+    const staffAuth = currentStaffAuth;
+    if (!staffAuth) return jsonResponse({ detail: "Authentication required" }, 401);
+    const can = (perm: string) => staffAuth.permissions.includes(perm as never);
+    const sections = await Promise.allSettled([
+      can("users:read") ? loadAdminUserStats() : Promise.resolve(null),
+      can("alerts:read") ? loadAdminAlertStats() : Promise.resolve(null),
+      can("agencies:read") ? loadAdminAgencyCount() : Promise.resolve(null),
+      can("alerts:read") ? loadAdminRecentAlerts() : Promise.resolve([]),
+      can("dashboard:read") ? loadAdminContentAudit() : Promise.resolve(null),
+    ]);
+    const names = ["user_stats", "alert_stats", "agency_count", "recent_alerts", "content_audit"] as const;
+    const body: Record<string, unknown> = {
+      user: {
+        id: staffAuth.id,
+        username: staffAuth.username,
+        email: staffAuth.email,
+        is_staff: true,
+        is_superuser: staffAuth.isSuperuser,
+        role: staffAuth.role,
+        role_label: ADMIN_ROLE_LABELS[staffAuth.role],
+        permissions: staffAuth.permissions,
+      },
+      errors: {},
+    };
+    sections.forEach((section, i) => {
+      if (section.status === "fulfilled") {
+        body[names[i]] = section.value;
+      } else {
+        body[names[i]] = names[i] === "recent_alerts" ? [] : null;
+        (body.errors as Record<string, string>)[names[i]] = "Section failed to load.";
+        console.error(`Admin bootstrap section ${names[i]} failed:`, redactPreviewToken(section.reason));
+      }
+    });
+    return jsonResponse(body, 200, { "Cache-Control": "private, no-store" });
+  }
+
   // First-party analytics collector (privacy safe, no raw IP or PII; schema reconciled once per cold start)
   if (pathname === "/api/v1/analytics/collect" && method === "POST") {
     const ua = request.headers.get("user-agent") || "";
@@ -4940,32 +5165,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
     const staffAuth = await requireStaffAuth(request);
     if (staffAuth instanceof Response) return staffAuth;
     try {
-      const all = await db.select().from(alerts);
-      const agencyRows = await db.select().from(agencies);
-      const agencyById = new Map(agencyRows.map((a: any) => [a.id, a]));
-      const issues: any[] = [];
-      const seenSource = new Map<string, number>();
-      const today = lagosToday();
-      for (const a of all.filter((x: any) => x.status === "APPROVED")) {
-        const ref = formatRef(a.id);
-        const agency: any = a.agencyId ? agencyById.get(a.agencyId) : null;
-        const closed = isClosedAlert(a.eventType, a.closingDate, today);
-        // Unconfirmed listings are excluded from the public list; say so
-        // plainly instead of counting them as published. Never invent a
-        // missing date/source to clear an issue.
-        if (!closed && !isPubliclyVerified(a)) issues.push({ ref, risk: "medium", issue: "Unconfirmed listing: excluded from public open jobs until verification evidence is complete" });
-        if (agencyLogoIsInitialsFallback(agency?.acronym, agency?.logoUrl)) issues.push({ ref, risk: "medium", issue: "Agency has no official logo (initials fallback)" });
-        const missing = missingEssentials(a);
-        if (missing.length) issues.push({ ref, risk: closed ? "medium" : "high", issue: `Missing essential: ${missing.join(", ")}` });
-        try { const u = new URL(a.sourceUrl); if (u.pathname === "/" || u.pathname === "") issues.push({ ref, risk: closed ? "medium" : "high", issue: "Source URL is an agency homepage, not the exact announcement" }); } catch { issues.push({ ref, risk: "high", issue: "Source URL is not a valid URL" }); }
-        const isoClose = isoClosingDate(a.closingDate);
-        if (isoClose && isoClose < today && a.eventType !== "RECRUITMENT_CLOSED") issues.push({ ref, risk: "medium", issue: "Closing date passed (shown closed automatically; confirm event type)" });
-        if ((a.trustScore ?? 0) >= 90 && !isPubliclyVerified(a) && !isClosedAlert(a.eventType, a.closingDate, today)) issues.push({ ref, risk: "high", issue: "Trust score 90+ but verification evidence incomplete, public label downgraded to likely" });
-        const src = String(a.sourceUrl || "").trim().toLowerCase().replace(/\/+$/, "");
-        if (src && seenSource.has(src)) issues.push({ ref, risk: "medium", issue: `Duplicate source URL with ${formatRef(seenSource.get(src)!)}` });
-        if (src) seenSource.set(src, a.id);
-      }
-      return jsonResponse({ checked_at: new Date().toISOString(), published: all.filter((x: any) => x.status === "APPROVED" && ["verified", "closed"].includes(publicJobStatus(x))).length, approved_total: all.filter((x: any) => x.status === "APPROVED").length, issues, note: "Internal evidence audit. External source reachability is checked in hunt runs; some official sites block automated checks (403) while working in a browser." });
+      return jsonResponse(await loadAdminContentAudit());
     } catch (err: any) { return serverError(err); }
   }
 
@@ -8862,45 +9062,7 @@ if (
   // ─── 9. Admin Alerts Review Queue & Stats ──────────────────────────────────
   if (pathname === "/api/v1/admin/alerts/stats" && method === "GET") {
     try {
-      const allAlerts = await db
-        .select({
-          status: alerts.status,
-          verifiedAt: alerts.verifiedAt,
-          updatedAt: alerts.updatedAt,
-          createdAt: alerts.createdAt,
-        })
-        .from(alerts);
-      const pending = allAlerts.filter((a) => a.status === "PENDING");
-      const approved = allAlerts.filter((a) => a.status === "APPROVED");
-      const rejected = allAlerts.filter((a) => a.status === "REJECTED");
-      const today = lagosToday();
-      const approvedToday = approved.filter(
-        (a) => lagosDateOf(a.verifiedAt) === today || (lagosDateOf(a.updatedAt) === today && lagosDateOf(a.createdAt) === today),
-      );
-      const rejectedToday = rejected.filter((a) => lagosDateOf(a.updatedAt) === today);
-
-      let oldestPendingAgeHours = 0;
-      if (pending.length > 0) {
-        const oldestTime = pending.reduce((min, a) => {
-          const raw = String(a.createdAt || "").trim();
-          const norm = raw ? (/(Z|[+-]\d{2}:?\d{2})$/.test(raw) ? raw : `${raw.replace(" ", "T")}Z`) : "";
-          const t = norm ? Date.parse(norm) : Date.now();
-          return !Number.isNaN(t) && t < min ? t : min;
-        }, Date.now());
-        oldestPendingAgeHours = Math.max(0, Math.round((Date.now() - oldestTime) / (1000 * 3600)));
-      }
-
-      return jsonResponse({
-        pending_count: pending.length,
-        approved_today: approvedToday.length,
-        rejected_today: rejectedToday.length,
-        approved_total: approved.length,
-        rejected_total: rejected.length,
-        held_count: allAlerts.filter((a) => a.status === "HELD").length,
-        superseded_count: allAlerts.filter((a) => a.status === "SUPERSEDED").length,
-        avg_review_time_minutes: null, // no review-time records are kept yet
-        oldest_pending_age_hours: oldestPendingAgeHours,
-      });
+      return jsonResponse(await loadAdminAlertStats());
     } catch (err: any) {
       return serverError(err);
     }
@@ -9038,6 +9200,23 @@ if (
         recruitment_event: null,
       }));
 
+      // Optional pagination: dashboard/notifications ask page_size=5 and
+      // must not download every alert with full description/evidence.
+      // Callers without page_size keep the full list (alert queue tabs).
+      const pageSizeRaw = parseInt(url.searchParams.get("page_size") || "", 10);
+      if (Number.isFinite(pageSizeRaw) && pageSizeRaw > 0) {
+        const pageSize = Math.min(100, pageSizeRaw);
+        const pageRaw = parseInt(url.searchParams.get("page") || "1", 10);
+        const page = Number.isFinite(pageRaw) && pageRaw > 0 ? pageRaw : 1;
+        const start = (page - 1) * pageSize;
+        return jsonResponse({
+          results: formatted.slice(start, start + pageSize),
+          count: formatted.length,
+          page,
+          page_size: pageSize,
+          total_pages: Math.max(1, Math.ceil(formatted.length / pageSize)),
+        });
+      }
       return jsonResponse({ results: formatted, count: formatted.length });
     } catch (err: any) {
       return serverError(err);
@@ -12874,45 +13053,7 @@ if (
 
   if (pathname === "/api/v1/admin/users/stats" && method === "GET") {
     try {
-      const todayInLagos = lagosToday();
-      const [authUserRes, tgUserRes, kwSubRes] = await Promise.all([
-        client.execute({
-          sql: `SELECT COUNT(*) AS total,
-                       COALESCE(SUM(CASE WHEN is_active THEN 1 ELSE 0 END), 0) AS active,
-                       COALESCE(SUM(CASE WHEN substr(date_joined, 1, 10) = ? THEN 1 ELSE 0 END), 0) AS new_today
-                FROM auth_user`,
-          args: [todayInLagos],
-        }).catch(() => ({ rows: [{ total: 0, active: 0, new_today: 0 }] })),
-        client.execute(
-          `SELECT COUNT(*) AS total,
-                  COALESCE(SUM(CASE WHEN state = 'ACTIVE' THEN 1 ELSE 0 END), 0) AS active
-           FROM users`,
-        ).catch(() => ({ rows: [{ total: 0, active: 0 }] })),
-        client.execute(
-          `SELECT COUNT(*) AS total,
-                  COALESCE(SUM(CASE WHEN is_active THEN 1 ELSE 0 END), 0) AS active
-           FROM keyword_subscriptions`,
-        ).catch(() => ({ rows: [{ total: 0, active: 0 }] })),
-      ]);
-      const web = authUserRes.rows[0] as any;
-      const tg = tgUserRes.rows[0] as any;
-      const kw = kwSubRes.rows[0] as any;
-      return jsonResponse({
-        total_web_users: Number(web?.total || 0),
-        active_web_users: Number(web?.active || 0),
-        new_web_users_today: Number(web?.new_today || 0),
-        total_telegram_subscribers: Number(tg?.total || 0),
-        active_telegram_subscribers: Number(tg?.active || 0),
-        total_keyword_subscribers: Number(kw?.total || 0),
-        active_keyword_subscriptions: Number(kw?.active || 0),
-        visitor_stats: {
-          active_online_visitors: null,
-          visitors_today: null,
-          page_views_today: null,
-          all_time_visitors: null,
-          has_data: false,
-        },
-      });
+      return jsonResponse(await loadAdminUserStats());
     } catch (err: any) {
       return serverError(err);
     }
@@ -15617,6 +15758,11 @@ const ALLOWED_CORS_ORIGINS = new Set([
 ]);
 
 function invalidateReadCachesForMutation(pathname: string): void {
+  // Dashboard summary components are aggregate staff-only data cached 30s;
+  // any successful admin write can change counts/audit/recent alerts.
+  if (pathname.startsWith("/api/v1/admin/")) {
+    invalidateReadCache("admin:");
+  }
   if (
     pathname === "/api/v1/analytics/collect" ||
     pathname.startsWith("/api/v1/auth/") ||
