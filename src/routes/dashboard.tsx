@@ -23,6 +23,9 @@ function parseTab(raw: unknown): DashboardTab | null {
   return null;
 }
 
+import { Pagination } from "../components/Pagination";
+import { pageSlice } from "../lib/pagination";
+
 export const Route = createFileRoute("/dashboard")({
   validateSearch: (search: Record<string, unknown>): { tab?: DashboardTab } => {
     const tab = parseTab(search.tab);
@@ -75,6 +78,10 @@ function DashboardPage() {
   const [loadingJobs, setLoadingJobs] = useState(true);
   const [authChecked, setAuthChecked] = useState(false);
   const [notifications, setNotifications] = useState<ApiWebNotification[]>([]);
+  const [savedPage, setSavedPage] = useState(1);
+  const [watchersPage, setWatchersPage] = useState(1);
+  const [notificationsPage, setNotificationsPage] = useState(1);
+  const [notificationsTotal, setNotificationsTotal] = useState(0);
   const [unreadNotifCount, setUnreadNotifCount] = useState(0);
 
   // Profile Form State
@@ -130,7 +137,7 @@ function DashboardPage() {
       const [profileRes, jobsRes, notifRes, watchersRes] = await Promise.all([
         api.getMe(),
         api.getSavedJobs(),
-        api.getNotifications(),
+        api.getNotifications({ page: 1, page_size: 100 }),
         api.getMyKeywordWatchers(),
       ]);
 
@@ -152,6 +159,7 @@ function DashboardPage() {
       if (watchersRes) setKeywordWatchers(watchersRes);
       if (notifRes) {
         setNotifications(notifRes.results || []);
+        setNotificationsTotal(typeof (notifRes as { count?: number }).count === "number" ? (notifRes as { count: number }).count : (notifRes.results || []).length);
         setUnreadNotifCount(
           typeof notifRes.unread_count === "number"
             ? notifRes.unread_count
@@ -524,7 +532,7 @@ function DashboardPage() {
                   </div>
                 ) : savedJobs.length > 0 ? (
                   <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:grid-cols-2">
-                    {savedJobs.map((job) => {
+                    {pageSlice(savedJobs, savedPage, 20).map((job) => {
                       const ref = job.ref || job.id;
                       const agency = job.agency_name || job.agency;
                       const badgeStatus: Status = isJobClosed(job.status, job.closing_date)
@@ -608,6 +616,7 @@ function DashboardPage() {
                     </Link>
                   </div>
                 )}
+                <Pagination label="Saved jobs pagination" itemLabel="saved jobs" page={savedPage} total={savedJobs.length} pageSize={20} onPageChange={setSavedPage} />
               </section>
             )}
 
@@ -681,7 +690,7 @@ function DashboardPage() {
 
                 {keywordWatchers.length > 0 ? (
                   <div className="space-y-3">
-                    {keywordWatchers.map((w) => (
+                    {pageSlice(keywordWatchers, watchersPage, 20).map((w) => (
                       <div
                         key={w.id}
                         className="flex items-center justify-between gap-4 rounded-[16px] border border-border bg-card p-4"
@@ -720,6 +729,7 @@ function DashboardPage() {
                     </Link>
                   </div>
                 )}
+                <Pagination label="Keyword alerts pagination" itemLabel="keyword alerts" page={watchersPage} total={keywordWatchers.length} pageSize={20} onPageChange={setWatchersPage} />
               </section>
             )}
 
@@ -748,7 +758,7 @@ function DashboardPage() {
 
                 {notifications.length > 0 ? (
                   <div className="space-y-3">
-                    {notifications.map((notif) => {
+                    {pageSlice(notifications, notificationsPage, 20).map((notif) => {
                       const isUnread = !notif.is_read;
                       return (
                         <button
@@ -803,6 +813,8 @@ function DashboardPage() {
                     </p>
                   </div>
                 )}
+                <Pagination label="Notifications pagination" itemLabel="notifications" page={notificationsPage} total={notifications.length} pageSize={20} onPageChange={setNotificationsPage} />
+                {notificationsTotal > notifications.length && <p className="text-xs text-muted-foreground">Showing latest {notifications.length} of {notificationsTotal} notifications.</p>}
               </section>
             )}
 

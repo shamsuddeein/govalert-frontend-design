@@ -972,7 +972,7 @@ export async function retryNotificationDelivery(
 
 export async function listNotificationQueueAndStats(
   client: Client,
-  params: { status?: string; channel?: string; limit?: number } = {},
+  params: { status?: string; channel?: string; limit?: number; offset?: number } = {},
 ): Promise<{
   stats: {
     total: number;
@@ -984,6 +984,9 @@ export async function listNotificationQueueAndStats(
     optedOut: number;
   };
   deliveries: Array<Record<string, unknown>>;
+  count: number;
+  limit: number;
+  offset: number;
 }> {
   const countsRes = await client.execute(`
     SELECT COUNT(*) AS total,
@@ -1007,14 +1010,20 @@ export async function listNotificationQueueAndStats(
     args.push(params.channel);
   }
   const limit = Math.max(1, Math.min(100, Math.trunc(params.limit ?? 50)));
-  args.push(limit);
+  const offset = Math.max(0, Math.trunc(params.offset ?? 0));
+  const filteredCountRes = await client.execute({
+    sql: `SELECT COUNT(*) AS count FROM notification_deliveries nd ${where.length ? `WHERE ${where.join(" AND ")}` : ""}`,
+    args: [...args],
+  });
+  const count = Number((filteredCountRes.rows[0] as Record<string, unknown> | undefined)?.count ?? 0);
+  args.push(limit, offset);
   const rowsRes = await client.execute({
     sql: `SELECT nd.*, a.title AS alert_title
           FROM notification_deliveries nd
           LEFT JOIN alerts a ON a.id = nd.alert_id
           ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
           ORDER BY nd.id DESC
-          LIMIT ?`,
+          LIMIT ? OFFSET ?`,
     args,
   });
 
@@ -1029,6 +1038,9 @@ export async function listNotificationQueueAndStats(
       optedOut: Number(c.opted_out ?? 0),
     },
     deliveries: rowsRes.rows as Array<Record<string, unknown>>,
+    count,
+    limit,
+    offset,
   };
 }
 
@@ -1711,10 +1723,13 @@ export async function cancelTelegramQueueItem(
 
 export async function listTelegramQueue(
   client: Client,
-  params: { status?: string; limit?: number } = {},
+  params: { status?: string; limit?: number; offset?: number } = {},
 ): Promise<{
   stats: { draft: number; approved: number; sent: number; failed: number; cancelled: number };
   items: Array<Record<string, unknown>>;
+  count: number;
+  limit: number;
+  offset: number;
 }> {
   const countsRes = await client.execute(`
     SELECT SUM(CASE WHEN status = 'draft' THEN 1 ELSE 0 END) AS draft,
@@ -1727,14 +1742,21 @@ export async function listTelegramQueue(
   const c = (countsRes.rows[0] ?? {}) as Record<string, unknown>;
   const where = params.status && params.status !== "all" ? "WHERE tq.status = ?" : "";
   const limit = Math.max(1, Math.min(100, Math.trunc(params.limit ?? 50)));
-  const args = params.status && params.status !== "all" ? [params.status, limit] : [limit];
+  const offset = Math.max(0, Math.trunc(params.offset ?? 0));
+  const filterArgs = params.status && params.status !== "all" ? [params.status] : [];
+  const filteredCountRes = await client.execute({
+    sql: `SELECT COUNT(*) AS count FROM telegram_queue tq ${where}`,
+    args: filterArgs,
+  });
+  const count = Number((filteredCountRes.rows[0] as Record<string, unknown> | undefined)?.count ?? 0);
+  const args = [...filterArgs, limit, offset];
   const rowsRes = await client.execute({
     sql: `SELECT tq.*, a.title AS alert_title, a.cover_image_url
           FROM telegram_queue tq
           LEFT JOIN alerts a ON a.id = tq.alert_id
           ${where}
           ORDER BY tq.id DESC
-          LIMIT ?`,
+          LIMIT ? OFFSET ?`,
     args,
   });
   return {
@@ -1746,6 +1768,9 @@ export async function listTelegramQueue(
       cancelled: Number(c.cancelled ?? 0),
     },
     items: rowsRes.rows as Array<Record<string, unknown>>,
+    count,
+    limit,
+    offset,
   };
 }
 
@@ -2270,10 +2295,13 @@ export async function markSocialDraftPosted(
 
 export async function listSocialDrafts(
   client: Client,
-  params: { platform?: string; status?: string; limit?: number } = {},
+  params: { platform?: string; status?: string; limit?: number; offset?: number } = {},
 ): Promise<{
   stats: { draft: number; approved: number; posted: number; rejected: number };
   drafts: Array<Record<string, unknown>>;
+  count: number;
+  limit: number;
+  offset: number;
 }> {
   const countsRes = await client.execute(`
     SELECT SUM(CASE WHEN status = 'draft' THEN 1 ELSE 0 END) AS draft,
@@ -2294,7 +2322,13 @@ export async function listSocialDrafts(
     args.push(params.status);
   }
   const limit = Math.max(1, Math.min(100, Math.trunc(params.limit ?? 50)));
-  args.push(limit);
+  const offset = Math.max(0, Math.trunc(params.offset ?? 0));
+  const filteredCountRes = await client.execute({
+    sql: `SELECT COUNT(*) AS count FROM social_drafts sd ${where.length ? `WHERE ${where.join(" AND ")}` : ""}`,
+    args: [...args],
+  });
+  const count = Number((filteredCountRes.rows[0] as Record<string, unknown> | undefined)?.count ?? 0);
+  args.push(limit, offset);
   const rowsRes = await client.execute({
     sql: `SELECT sd.*, a.title AS alert_title, ag.name AS agency_name
           FROM social_drafts sd
@@ -2302,7 +2336,7 @@ export async function listSocialDrafts(
           LEFT JOIN agencies ag ON ag.id = a.agency_id
           ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
           ORDER BY sd.id DESC
-          LIMIT ?`,
+          LIMIT ? OFFSET ?`,
     args,
   });
   return {
@@ -2313,5 +2347,8 @@ export async function listSocialDrafts(
       rejected: Number(c.rejected ?? 0),
     },
     drafts: rowsRes.rows as Array<Record<string, unknown>>,
+    count,
+    limit,
+    offset,
   };
 }

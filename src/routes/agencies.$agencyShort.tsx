@@ -17,6 +17,8 @@ import { jobSlug } from "../lib/jobSlug";
 import { ShareButtons } from "../components/ShareButtons";
 import { isRegistrationPaused } from "../lib/pausedRegistration";
 import { mediaSrc } from "../lib/mediaSrc";
+import { Pagination } from "../components/Pagination";
+import { pageSlice } from "../lib/pagination";
 
 function mapAgencyJob(j: Partial<ApiJob> & { id?: string | number; registration_paused?: boolean }) {
   return {
@@ -88,6 +90,9 @@ function AgencyProfilePage() {
   }>({ statusHub: null, relatedLinks: [] });
   const [loading, setLoading] = useState(!initialAgency);
   const [error, setError] = useState<string | null>(null);
+  const [openPage, setOpenPage] = useState(1);
+  const [unconfirmedPage, setUnconfirmedPage] = useState(1);
+  const [closedPage, setClosedPage] = useState(1);
 
   const fetchAgencyData = async () => {
     setLoading(true);
@@ -550,8 +555,9 @@ function AgencyProfilePage() {
             {candidateHub ? `${agency.acronym} candidate alerts` : registrationPaused ? "Listed roles, registration not yet open" : openJobs.length > 0 ? "Active Recruitments" : `Get ${agency.acronym} alerts`}{openJobs.length > 0 ? ` (${openJobs.length})` : ""}
           </h2>
           {openJobs.length > 0 ? (
+            <>
             <div className="mt-3 flex flex-col divide-y divide-border border-t border-b border-border">
-              {openJobs.map((job) => (
+              {pageSlice(openJobs, openPage, 20).map((job) => (
                 <Link
                   key={job.id}
                   to="/jobs/$jobId"
@@ -581,6 +587,8 @@ function AgencyProfilePage() {
                 </Link>
               ))}
             </div>
+            <Pagination label="Agency open jobs pagination" itemLabel="open jobs" page={openPage} total={openJobs.length} pageSize={20} onPageChange={setOpenPage} />
+            </>
           ) : (
             <div className="mt-5 flex flex-col items-center justify-center rounded-[16px] bg-muted/60 dark:bg-card border border-border/70 p-6 sm:p-10 text-center space-y-5">
               <div className="space-y-1.5 max-w-md">
@@ -739,7 +747,7 @@ function AgencyProfilePage() {
               <h2 className="text-[20px] font-bold tracking-tight text-foreground">Check the source first ({unconfirmedJobs.length})</h2>
               <p className="mt-1 text-sm text-muted-foreground">We have not confirmed these from the official source yet, so they are not counted as open. Confirm on the official portal before you apply, and never pay anybody.</p>
               <div className="mt-4 flex flex-col divide-y divide-border border-t border-b border-border">
-                {unconfirmedJobs.map((job) => (
+                {pageSlice(unconfirmedJobs, unconfirmedPage, 20).map((job) => (
                   <Link key={job.id} to="/jobs/$jobId" params={{ jobId: jobSlug(job.title, job.id) }} className="group flex flex-col justify-between py-5 cursor-pointer md:flex-row md:items-center gap-3">
                     <div className="flex-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-3 mb-2"><div className="font-mono text-[11px] text-muted-foreground uppercase">REF: {job.id}</div><StatusBadge status={job.status} /></div>
@@ -749,6 +757,7 @@ function AgencyProfilePage() {
                   </Link>
                 ))}
               </div>
+                          <Pagination label="Agency unconfirmed jobs pagination" itemLabel="unconfirmed jobs" page={unconfirmedPage} total={unconfirmedJobs.length} pageSize={20} onPageChange={setUnconfirmedPage} />
             </section>
           </>
         )}
@@ -765,7 +774,7 @@ function AgencyProfilePage() {
                 We leave these up so you can still see them. You cannot apply.
               </p>
               <div className="mt-4 flex flex-col divide-y divide-border border-t border-b border-border">
-                {closedJobs.map((job) => (
+                {pageSlice(closedJobs, closedPage, 20).map((job) => (
                   <Link
                     key={job.id}
                     to="/jobs/$jobId"
@@ -790,6 +799,7 @@ function AgencyProfilePage() {
                   </Link>
                 ))}
               </div>
+                          <Pagination label="Agency closed jobs pagination" itemLabel="closed jobs" page={closedPage} total={closedJobs.length} pageSize={20} onPageChange={setClosedPage} />
             </section>
           </>
         )}

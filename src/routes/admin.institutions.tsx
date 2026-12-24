@@ -34,6 +34,9 @@ import {
   STICKY_ACTIONS_TD_CLASS,
   STICKY_ACTIONS_TH_CLASS,
 } from "../components/admin/AdminTableWrapper";
+import { Pagination } from "../components/Pagination";
+import { FormSteps, FormStepFooter } from "../components/FormSteps";
+import { pageSlice } from "../lib/pagination";
 import { ConfirmDialog } from "../components/admin/ConfirmDialog";
 import { AccessibleModal } from "../components/AccessibleModal";
 
@@ -69,6 +72,8 @@ function AdminInstitutionsPage() {
   const [tier, setTier] = useState("");
   const [reviewStatus, setReviewStatus] = useState("");
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
+  const [dupPage, setDupPage] = useState(1);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [importing, setImporting] = useState(false);
   const [confirmImportOpen, setConfirmImportOpen] = useState(false);
@@ -93,6 +98,34 @@ function AdminInstitutionsPage() {
   const [fNotes, setFNotes] = useState("");
   const [fStatus, setFStatus] = useState<"approved" | "pending" | "rejected">("pending");
   const [fPublished, setFPublished] = useState(false);
+  const [formStep, setFormStep] = useState(0);
+  const [formStepError, setFormStepError] = useState("");
+  const INSTITUTION_STEPS = [
+    { id: "identity", label: "Identity" },
+    { id: "location", label: "Location" },
+    { id: "website", label: "Website and status" },
+    { id: "review", label: "Review" },
+  ];
+  const validateInstitutionStep = (target: number): string => {
+    if (target === 0 && !fName.trim()) return "Institution name is required.";
+    if (target === 2) {
+      if (!fSourceUrl.trim()) return "Verified HTTPS source URL is required.";
+      for (const [label, value] of [["Source URL", fSourceUrl], ["Official website", fWebsite], ["Recruitment portal URL", fRecruitUrl]] as const) {
+        if (!value.trim()) continue;
+        try {
+          const url = new URL(value.trim());
+          if (url.protocol !== "https:") return `${label} must start with https://`;
+        } catch { return `${label} is not a valid URL.`; }
+      }
+    }
+    return "";
+  };
+  const goNextInstitutionStep = () => {
+    const error = validateInstitutionStep(formStep);
+    if (error) { setFormStepError(error); toast.error(error); return; }
+    setFormStepError("");
+    setFormStep((value) => Math.min(3, value + 1));
+  };
 
   // Delete confirm
   const [deleteTarget, setDeleteTarget] = useState<AdminInstitutionRecord | null>(null);
@@ -120,7 +153,7 @@ function AdminInstitutionsPage() {
         tier: tier || undefined,
         review_status: reviewStatus || undefined,
         page,
-        page_size: 50,
+        page_size: pageSize,
       });
       setData(res);
     } catch (err: unknown) {
@@ -128,7 +161,7 @@ function AdminInstitutionsPage() {
     } finally {
       setLoading(false);
     }
-  }, [search, category, stateFilter, tier, reviewStatus, page]);
+  }, [search, category, stateFilter, tier, reviewStatus, page, pageSize]);
 
   const loadDuplicates = useCallback(async () => {
     setLoadingDups(true);
@@ -190,6 +223,8 @@ function AdminInstitutionsPage() {
     setFNotes("");
     setFStatus("pending");
     setFPublished(false);
+    setFormStep(0);
+    setFormStepError("");
     setModalOpen(true);
   };
 
@@ -211,11 +246,21 @@ function AdminInstitutionsPage() {
     setFNotes(row.accreditation_notes || "");
     setFStatus(row.review_status);
     setFPublished(Boolean(row.is_published));
+    setFormStep(0);
+    setFormStepError("");
     setModalOpen(true);
   };
 
   const handleSaveInstitution = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (formStep < 3) { goNextInstitutionStep(); return; }
+    const firstError = [0, 2].map((target) => ({ target, error: validateInstitutionStep(target) })).find((item) => item.error);
+    if (firstError) {
+      setFormStep(firstError.target);
+      setFormStepError(firstError.error);
+      toast.error(firstError.error);
+      return;
+    }
     if (!canWrite) return;
     setSavingForm(true);
     try {
@@ -682,35 +727,7 @@ function AdminInstitutionsPage() {
                 </table>
               </AdminTableScrollContainer>
 
-              {data && (
-                <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-border bg-muted/20 text-xs text-muted-foreground">
-                  <span>
-                    Showing {(data.page - 1) * data.page_size + 1}–
-                    {Math.min(data.page * data.page_size, data.count)} of {data.count.toLocaleString()} matching {data.count === 1 ? "record" : "records"}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={page <= 1}
-                      onClick={() => setPage((p) => Math.max(1, p - 1))}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded border border-border bg-background text-foreground hover:bg-muted disabled:opacity-40 cursor-pointer"
-                    >
-                      <ChevronLeft className="h-3.5 w-3.5" /> Previous
-                    </button>
-                    <span className="font-mono">
-                      Page {data.page} / {data.total_pages}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={page >= data.total_pages}
-                      onClick={() => setPage((p) => Math.min(data.total_pages, p + 1))}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded border border-border bg-background text-foreground hover:bg-muted disabled:opacity-40 cursor-pointer"
-                    >
-                      Next <ChevronRight className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-              )}
+              {data && (<div className="px-4 py-3 border-t border-border bg-muted/20"><Pagination label="Institutions pagination" itemLabel="institutions" page={page} total={data.count} pageSize={pageSize} pageSizeOptions={[25, 50, 100]} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }} disabled={loading} /></div>)}
             </div>
           )}
         </>
@@ -727,7 +744,7 @@ function AdminInstitutionsPage() {
               No duplicate institution groups detected.
             </div>
           ) : (
-            dupGroups.map((group) => (
+            pageSlice(dupGroups, dupPage, 25).map((group) => (
               <div key={group.group_key} className="bg-card border border-border rounded-[8px] p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
@@ -784,6 +801,7 @@ function AdminInstitutionsPage() {
         </div>
       )}
 
+      <Pagination label="Duplicate groups pagination" itemLabel="duplicate groups" page={dupPage} total={dupGroups.length} pageSize={25} onPageChange={setDupPage} disabled={loadingDups} />
       {tab === "quality" && (
         <div className="space-y-5">
           {loadingQuality || !qualityReport ? (
@@ -888,8 +906,10 @@ function AdminInstitutionsPage() {
           onClose={() => setModalOpen(false)}
           maxWidth="max-w-2xl"
         >
-          <form onSubmit={handleSaveInstitution} className="space-y-3 text-xs">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <form onSubmit={handleSaveInstitution} noValidate className="space-y-3 text-xs">
+            <FormSteps steps={INSTITUTION_STEPS} currentStep={formStep} onStepChange={(next) => { setFormStep(next); setFormStepError(""); }} />
+            {formStepError && <p role="alert" className="rounded-[6px] bg-destructive/10 px-3 py-2 text-destructive">{formStepError}</p>}
+            <div className={`grid grid-cols-1 sm:grid-cols-2 gap-3 ${formStep === 0 ? "" : "hidden"}`}>
               <div className="sm:col-span-2">
                 <label className="block font-medium text-muted-foreground mb-1">Institution Name *</label>
                 <input
@@ -942,6 +962,8 @@ function AdminInstitutionsPage() {
                   className="w-full rounded-[6px] border border-border bg-background px-3 py-2"
                 />
               </div>
+            </div>
+            <div className={`grid grid-cols-1 sm:grid-cols-2 gap-3 ${formStep === 1 ? "" : "hidden"}`}>
               <div>
                 <label className="block font-medium text-muted-foreground mb-1">State</label>
                 <input
@@ -981,6 +1003,8 @@ function AdminInstitutionsPage() {
                   className="w-full rounded-[6px] border border-border bg-background px-3 py-2 font-mono"
                 />
               </div>
+            </div>
+            <div className={`grid grid-cols-1 sm:grid-cols-2 gap-3 ${formStep === 2 ? "" : "hidden"}`}>
               <div className="sm:col-span-2">
                 <label className="block font-medium text-muted-foreground mb-1">Verified HTTPS Source URL *</label>
                 <input
@@ -1046,6 +1070,17 @@ function AdminInstitutionsPage() {
               </div>
             </div>
 
+            {formStep === 3 && (
+              <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div><dt className="font-semibold text-muted-foreground">Name</dt><dd>{fName || "Not entered"}{fAbbr ? ` (${fAbbr})` : ""}</dd></div>
+                <div><dt className="font-semibold text-muted-foreground">Category</dt><dd>{fCategory}</dd></div>
+                <div><dt className="font-semibold text-muted-foreground">Location</dt><dd>{[fCity, fLga, fState].filter(Boolean).join(", ") || "Not entered"}</dd></div>
+                <div><dt className="font-semibold text-muted-foreground">Linked agency</dt><dd>{fAgencySlug || "None"}</dd></div>
+                <div className="sm:col-span-2"><dt className="font-semibold text-muted-foreground">Source</dt><dd className="break-all">{fSourceUrl || "Not entered"}</dd></div>
+                <div><dt className="font-semibold text-muted-foreground">Website</dt><dd className="break-all">{fWebsite || "Not entered"}</dd></div>
+                <div><dt className="font-semibold text-muted-foreground">Review status</dt><dd>{fStatus}{fPublished ? ", publish page" : ", do not publish page"}</dd></div>
+              </dl>
+            )}
             <div className="flex justify-end gap-2 pt-3 border-t border-border">
               <button
                 type="button"
@@ -1054,14 +1089,8 @@ function AdminInstitutionsPage() {
               >
                 Cancel
               </button>
-              <button
-                type="submit"
-                disabled={savingForm}
-                className="px-4 py-2 rounded-[6px] bg-primary text-primary-foreground font-semibold hover:bg-primary/90 disabled:opacity-50 cursor-pointer"
-              >
-                {savingForm ? "Saving…" : editingRow ? "Save Changes" : "Create Institution"}
-              </button>
             </div>
+            <FormStepFooter currentStep={formStep} totalSteps={INSTITUTION_STEPS.length} onBack={() => { setFormStep((value) => Math.max(0, value - 1)); setFormStepError(""); }} onNext={goNextInstitutionStep} submitLabel={editingRow ? "Save Changes" : "Create Institution"} submitting={savingForm} />
           </form>
         </AccessibleModal>
       )}

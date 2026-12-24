@@ -21,6 +21,7 @@ import { adminApi, getAdminUser, AdminAgency, AdminPortal } from "../lib/adminAp
 import { cn } from "../lib/utils";
 import { ImageUpload, composeJobDescription } from "../components/admin/ImageUpload";
 import { agencyLogoIsInitialsFallback } from "../lib/logoFallback";
+import { FormSteps, FormStepFooter } from "../components/FormSteps";
 
 export const Route = createFileRoute("/admin/jobs-create")({
   component: AdminJobsCreate,
@@ -119,6 +120,14 @@ function AdminJobsCreate() {
   const [loadingPortals, setLoadingPortals] = useState(false);
   const [loadingAgencies, setLoadingAgencies] = useState<boolean>(true);
   const [submitting, setSubmitting] = useState<boolean>(false);
+  const [step, setStep] = useState(0);
+  const [stepError, setStepError] = useState("");
+  const JOB_STEPS = [
+    { id: "agency", label: "Agency" },
+    { id: "details", label: "Job details" },
+    { id: "publishing", label: "Publishing" },
+    { id: "review", label: "Review" },
+  ];
 
   // Form State
   const [isCustomAgency, setIsCustomAgency] = useState<boolean>(false);
@@ -213,8 +222,58 @@ function AdminJobsCreate() {
 
   const selectedAgency = agencies.find((a) => a.id === Number(selectedAgencyId));
 
+  const validateStep = (target: number): string => {
+    if (target === 0) {
+      if (!isCustomAgency && !selectedAgencyId) return "Please select an agency or switch to Custom / External Agency.";
+      if (isCustomAgency && !customAgencyName.trim()) return "Please enter the Custom Agency Name.";
+    }
+    if (target === 1) {
+      if (!title.trim()) return "Job title / headline is required.";
+      if (!sourceUrl.trim()) return "Official source URL is required, link the exact announcement page.";
+      try {
+        const u = new URL(sourceUrl.trim());
+        if ((u.pathname === "/" || u.pathname === "") && !u.search) return "That is an agency homepage, not the exact announcement page.";
+      } catch { return "Official source URL is not a valid URL."; }
+      if (applyUrl.trim()) {
+        try { new URL(applyUrl.trim()); } catch { return "Apply URL is not a valid URL."; }
+      }
+    }
+    if (target === 2 && status === "APPROVED") {
+      const missing: string[] = [];
+      if (!closingDate && !deadline.trim()) missing.push("closing date/deadline");
+      if (!advertDate) missing.push("advert published date");
+      if (!intro.trim() && !composedDescription.trim()) missing.push("intro/description");
+      if (!whoCanApply.trim()) missing.push("who can apply");
+      if (!howToApply.trim()) missing.push("how to apply");
+      if (missing.length) return `Cannot publish, missing: ${missing.join(", ")}. Go back and complete them, or save as PENDING draft.`;
+    }
+    return "";
+  };
+
+  const goNext = () => {
+    const error = validateStep(step);
+    if (error) {
+      setStepError(error);
+      toast.error(error);
+      return;
+    }
+    setStepError("");
+    setStep((value) => Math.min(3, value + 1));
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (step < 3) {
+      goNext();
+      return;
+    }
+    const firstError = [0, 1, 2].map((target) => ({ target, error: validateStep(target) })).find((item) => item.error);
+    if (firstError) {
+      setStep(firstError.target);
+      setStepError(firstError.error);
+      toast.error(firstError.error);
+      return;
+    }
 
     if (!canCreateAlerts) {
       toast.error("Your role does not have permission to create job alerts.");
@@ -330,33 +389,21 @@ function AdminJobsCreate() {
           >
             Cancel
           </Link>
-          <button
-            onClick={handleSubmit}
-            disabled={submitting || loadingAgencies || !canCreateAlerts}
-            title={!canCreateAlerts ? "Your role has read-only access and cannot create job alerts." : undefined}
-            className="px-5 py-2 bg-[#0a5c38] dark:bg-[#3fb68e] text-white dark:text-zinc-950 font-semibold rounded-[8px] text-xs flex items-center gap-2 shadow-sm hover:opacity-90 transition-all cursor-pointer disabled:opacity-50"
-          >
-            {submitting ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                <span>Publishing...</span>
-              </>
-            ) : (
-              <>
-                <Send className="h-4 w-4" />
-                <span>{status === "APPROVED" ? "Publish Job Post" : "Save Draft"}</span>
-              </>
-            )}
-          </button>
         </div>
       </div>
 
       {/* Main Grid: Form (Left) & Preview (Right) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Form Column */}
-        <form onSubmit={handleSubmit} className="lg:col-span-7 space-y-6">
+        <form onSubmit={handleSubmit} noValidate className="lg:col-span-7 space-y-6">
+          <FormSteps steps={JOB_STEPS} currentStep={step} onStepChange={(next) => { setStep(next); setStepError(""); }} />
+          {stepError && (
+            <div role="alert" tabIndex={-1} className="rounded-[10px] border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+              {stepError}
+            </div>
+          )}
           {/* Section 1: Agency & Target */}
-          <details open className="bg-card border border-border rounded-[10px] p-5 shadow-sm [&>*:not(summary)]:mt-4">
+          <details open className={`bg-card border border-border rounded-[10px] p-5 shadow-sm [&>*:not(summary)]:mt-4 ${step === 0 ? "" : "hidden"}`}>
             <summary className="flex items-center justify-between border-b border-border pb-3 cursor-pointer list-none min-h-[44px]">
               <div className="flex items-center gap-2 text-sm font-bold text-foreground">
                 <Building2 className="h-4 w-4 text-[#0a5c38] dark:text-[#3fb68e]" />
@@ -506,7 +553,7 @@ function AdminJobsCreate() {
           )}
 
           {/* Section 2: Event Type & Job Details */}
-          <details open className="bg-card border border-border rounded-[10px] p-5 shadow-sm [&>*:not(summary)]:mt-4">
+          <details open className={`bg-card border border-border rounded-[10px] p-5 shadow-sm [&>*:not(summary)]:mt-4 ${step === 1 ? "" : "hidden"}`}>
             <summary className="flex items-center gap-2 text-sm font-bold text-foreground border-b border-border pb-3 cursor-pointer list-none min-h-[44px]">
               <Briefcase className="h-4 w-4 text-[#0a5c38] dark:text-[#3fb68e]" />
               <span>2. Event Classification & Job Content</span>
@@ -674,7 +721,7 @@ function AdminJobsCreate() {
           </details>
 
           {/* Section 3: Publishing Options & Dispatch */}
-          <details open className="bg-card border border-border rounded-[10px] p-5 shadow-sm [&>*:not(summary)]:mt-4">
+          <details open className={`bg-card border border-border rounded-[10px] p-5 shadow-sm [&>*:not(summary)]:mt-4 ${step === 2 ? "" : "hidden"}`}>
             <summary className="flex items-center gap-2 text-sm font-bold text-foreground border-b border-border pb-3 cursor-pointer list-none min-h-[44px]">
               <ShieldCheck className="h-4 w-4 text-[#0a5c38] dark:text-[#3fb68e]" />
               <span>3. Trust Score & Publishing Controls</span>
@@ -808,11 +855,24 @@ function AdminJobsCreate() {
           </details>
 
           {/* Final review — publishing checklist (Owner rule 2026-12-12) */}
-          <div className="bg-card border border-border rounded-[10px] p-5 space-y-3 shadow-sm">
+          <div className={`bg-card border border-border rounded-[10px] p-5 space-y-3 shadow-sm ${step === 3 ? "" : "hidden"}`}>
             <div className="flex items-center gap-2 text-sm font-bold text-foreground border-b border-border pb-3">
               <CheckCircle2 className="h-4 w-4 text-[#0a5c38] dark:text-[#3fb68e]" />
               <span>4. Final Review Before Publishing</span>
             </div>
+            <dl className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
+              <div><dt className="font-semibold text-muted-foreground">Agency</dt><dd className="break-words">{isCustomAgency ? customAgencyName || "Not entered" : selectedAgency?.name || "Not selected"}</dd></div>
+              <div><dt className="font-semibold text-muted-foreground">Title</dt><dd className="break-words">{title || "Not entered"}</dd></div>
+              <div><dt className="font-semibold text-muted-foreground">Event</dt><dd>{EVENT_TYPES.find((t) => t.id === eventType)?.label || eventType}</dd></div>
+              <div><dt className="font-semibold text-muted-foreground">Status</dt><dd>{status}{status === "APPROVED" && notifySubscribers ? " with subscriber notification" : ""}</dd></div>
+              <div><dt className="font-semibold text-muted-foreground">Advert date</dt><dd>{advertDate || "Not entered"}</dd></div>
+              <div><dt className="font-semibold text-muted-foreground">Closing date</dt><dd>{closingDate || deadline || "Not entered"}</dd></div>
+              <div className="sm:col-span-2"><dt className="font-semibold text-muted-foreground">Official source</dt><dd className="break-all">{sourceUrl || "Not entered"}</dd></div>
+              <div className="sm:col-span-2"><dt className="font-semibold text-muted-foreground">Apply URL</dt><dd className="break-all">{applyUrl || "Same as source or not entered"}</dd></div>
+              <div><dt className="font-semibold text-muted-foreground">Location</dt><dd>{[location, locationState].filter(Boolean).join(", ") || "Not entered"}</dd></div>
+              <div><dt className="font-semibold text-muted-foreground">Cover</dt><dd>{coverDataUrl ? "Cover attached" : "No cover attached"}</dd></div>
+              <div><dt className="font-semibold text-muted-foreground">Evidence notes</dt><dd>{evidenceNotes.trim() ? "Added" : "Not added"}</dd></div>
+            </dl>
             <ul className="text-xs space-y-1.5 font-sans">
               {[
                 ["Agency selected", Boolean(isCustomAgency ? customAgencyName.trim() : selectedAgencyId)],
@@ -833,6 +893,14 @@ function AdminJobsCreate() {
             </ul>
             <p className="text-[11px] text-muted-foreground">APPROVED is blocked until essentials are complete. A trust score alone never labels a listing verified, evidence does.</p>
           </div>
+          <FormStepFooter
+            currentStep={step}
+            totalSteps={JOB_STEPS.length}
+            onBack={() => { setStep((value) => Math.max(0, value - 1)); setStepError(""); }}
+            onNext={goNext}
+            submitLabel={status === "APPROVED" ? "Publish Job Post" : "Save Draft"}
+            submitting={submitting}
+          />
         </form>
 
         {/* Right Column: Live Card Preview */}

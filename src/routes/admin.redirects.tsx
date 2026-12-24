@@ -25,6 +25,7 @@ import {
   STICKY_ACTIONS_TD_CLASS,
   STICKY_ACTIONS_TH_CLASS,
 } from "../components/admin/AdminTableWrapper";
+import { Pagination } from "../components/Pagination";
 
 export const Route = createFileRoute("/admin/redirects")({
   component: AdminRedirectsPage,
@@ -46,6 +47,10 @@ function AdminRedirectsPage() {
 
   // Filters
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+  const [filteredCount, setFilteredCount] = useState(0);
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
   const [typeFilter, setTypeFilter] = useState<"all" | "path" | "blog_slug">("all");
 
@@ -70,11 +75,15 @@ function AdminRedirectsPage() {
     setError("");
     try {
       const res = await adminApi.getRedirects({
-        search: search.trim() || undefined,
+        search: debouncedSearch.trim() || undefined,
         status: statusFilter,
         type: typeFilter,
+        page,
+        page_size: pageSize,
       });
       setRedirects(res.results || []);
+      setFilteredCount(res.count ?? res.results?.length ?? 0);
+      if (res.page && res.page !== page) setPage(res.page);
       setTotalCount(res.total || 0);
       setActiveCount(res.active_count || 0);
       setLegacyCount(res.legacy_count || 0);
@@ -90,7 +99,12 @@ function AdminRedirectsPage() {
     } finally {
       setLoading(false);
     }
-  }, [search, statusFilter, typeFilter]);
+  }, [debouncedSearch, statusFilter, typeFilter, page, pageSize]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search), 250);
+    return () => clearTimeout(timer);
+  }, [search]);
 
   useEffect(() => {
     setUser(getAdminUser());
@@ -287,7 +301,7 @@ function AdminRedirectsPage() {
           <input
             type="search"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
             placeholder="Filter by source, target, or note…"
             aria-label="Filter redirects"
             className="w-full min-h-[40px] rounded-[8px] border border-border bg-background pl-9 pr-3 py-2 text-sm text-foreground"
@@ -296,7 +310,7 @@ function AdminRedirectsPage() {
 
         <select
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as "all" | "active" | "inactive")}
+          onChange={(e) => { setStatusFilter(e.target.value as "all" | "active" | "inactive"); setPage(1); }}
           aria-label="Filter by status"
           className="min-h-[40px] rounded-[8px] border border-border bg-background px-3 py-2 text-sm text-foreground"
         >
@@ -307,7 +321,7 @@ function AdminRedirectsPage() {
 
         <select
           value={typeFilter}
-          onChange={(e) => setTypeFilter(e.target.value as "all" | "path" | "blog_slug")}
+          onChange={(e) => { setTypeFilter(e.target.value as "all" | "path" | "blog_slug"); setPage(1); }}
           aria-label="Filter by type"
           className="min-h-[40px] rounded-[8px] border border-border bg-background px-3 py-2 text-sm text-foreground"
         >
@@ -430,6 +444,9 @@ function AdminRedirectsPage() {
             </tbody>
           </table>
           </AdminTableScrollContainer>
+          <div className="px-4 pb-4">
+            <Pagination label="Redirects pagination" itemLabel="redirects" page={page} total={filteredCount} pageSize={pageSize} pageSizeOptions={[25, 50, 100]} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }} disabled={loading} />
+          </div>
         </div>
       )}
 

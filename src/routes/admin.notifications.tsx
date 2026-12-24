@@ -36,6 +36,7 @@ import {
   STICKY_ACTIONS_TD_CLASS,
   STICKY_ACTIONS_TH_CLASS,
 } from "../components/admin/AdminTableWrapper";
+import { Pagination } from "../components/Pagination";
 import { cn } from "../lib/utils";
 
 export const Route = createFileRoute("/admin/notifications")({
@@ -114,6 +115,12 @@ function AdminNotificationsSocialPage() {
     email_digest_enabled: true,
     telegram_configured: false,
   });
+  const [notifPage, setNotifPage] = useState(1);
+  const [notifTotal, setNotifTotal] = useState(0);
+  const [tgPage, setTgPage] = useState(1);
+  const [tgTotal, setTgTotal] = useState(0);
+  const [socialPage, setSocialPage] = useState(1);
+  const [socialTotal, setSocialTotal] = useState(0);
   const [notifStatusFilter, setNotifStatusFilter] = useState("all");
   const [notifChannelFilter, setNotifChannelFilter] = useState("all");
   const [draining, setDraining] = useState(false);
@@ -162,11 +169,15 @@ function AdminNotificationsSocialPage() {
           ? adminApi.getNotificationQueue({
               status: notifStatusFilter,
               channel: notifChannelFilter,
-              limit: 50,
+              limit: 25,
+              offset: (notifPage - 1) * 25,
             })
           : Promise.resolve({
               stats: EMPTY_NOTIF_STATS,
               deliveries: [] as AdminNotificationDeliveryRecord[],
+              count: 0,
+              limit: 25,
+              offset: 0,
               posture: {
                 resend_configured: false,
                 email_digest_enabled: true,
@@ -174,21 +185,28 @@ function AdminNotificationsSocialPage() {
               },
             }),
         canReadTelegram
-          ? adminApi.getTelegramQueue({ status: tgStatusFilter, limit: 50 })
+          ? adminApi.getTelegramQueue({ status: tgStatusFilter, limit: 25, offset: (tgPage - 1) * 25 })
           : Promise.resolve({
               stats: EMPTY_TG_STATS,
               items: [] as AdminTelegramQueueRecord[],
+              count: 0,
+              limit: 25,
+              offset: 0,
               telegram_configured: false,
             }),
         canReadSocial
           ? adminApi.getSocialDrafts({
               platform: socialPlatformFilter,
               status: socialStatusFilter,
-              limit: 50,
+              limit: 25,
+              offset: (socialPage - 1) * 25,
             })
           : Promise.resolve({
               stats: EMPTY_SOCIAL_STATS,
               drafts: [] as AdminSocialDraftRecord[],
+              count: 0,
+              limit: 25,
+              offset: 0,
             }),
         adminApi.getAlerts({ status: "APPROVED", page: 1, page_size: 50 }).catch(() => ({ results: [] as AdminAlert[] })),
         canReadNotifs
@@ -197,11 +215,14 @@ function AdminNotificationsSocialPage() {
       ]);
       setNotifStats(notifRes.stats);
       setDeliveries(notifRes.deliveries);
+      setNotifTotal(notifRes.count ?? notifRes.deliveries.length);
       setPosture(notifRes.posture);
       setTgStats(tgRes.stats);
       setTgItems(tgRes.items);
+      setTgTotal(tgRes.count ?? tgRes.items.length);
       setSocialStats(socialRes.stats);
       setSocialDrafts(socialRes.drafts);
+      setSocialTotal(socialRes.count ?? socialRes.drafts.length);
       setApprovedAlerts(alertsRes.results || []);
       if (tplRes) setTemplates(tplRes.templates);
       setLoadedOnce(true);
@@ -210,7 +231,7 @@ function AdminNotificationsSocialPage() {
     } finally {
       setLoading(false);
     }
-  }, [canReadNotifs, canReadTelegram, canReadSocial, notifStatusFilter, notifChannelFilter, tgStatusFilter, socialPlatformFilter, socialStatusFilter]);
+  }, [canReadNotifs, canReadTelegram, canReadSocial, notifStatusFilter, notifChannelFilter, tgStatusFilter, socialPlatformFilter, socialStatusFilter, notifPage, tgPage, socialPage]);
 
   useEffect(() => {
     void loadAll();
@@ -459,7 +480,7 @@ function AdminNotificationsSocialPage() {
           <div className="flex flex-wrap items-center gap-2">
             <select
               value={notifChannelFilter}
-              onChange={(e) => setNotifChannelFilter(e.target.value)}
+              onChange={(e) => { setNotifChannelFilter(e.target.value); setNotifPage(1); }}
               className="px-3 py-1.5 bg-card border border-border rounded-[6px] text-xs"
             >
               <option value="all">All Channels</option>
@@ -468,7 +489,7 @@ function AdminNotificationsSocialPage() {
             </select>
             <select
               value={notifStatusFilter}
-              onChange={(e) => setNotifStatusFilter(e.target.value)}
+              onChange={(e) => { setNotifStatusFilter(e.target.value); setNotifPage(1); }}
               className="px-3 py-1.5 bg-card border border-border rounded-[6px] text-xs"
             >
               <option value="all">All Statuses</option>
@@ -554,6 +575,7 @@ function AdminNotificationsSocialPage() {
               </tbody>
             </table>
           </AdminTableScrollContainer>
+          <Pagination label="Notification queue pagination" itemLabel="deliveries" page={notifPage} total={notifTotal} pageSize={25} onPageChange={setNotifPage} disabled={loading} />
         </div>
       )}
 
@@ -607,7 +629,7 @@ function AdminNotificationsSocialPage() {
           <div className="flex items-center gap-2">
             <select
               value={tgStatusFilter}
-              onChange={(e) => setTgStatusFilter(e.target.value)}
+              onChange={(e) => { setTgStatusFilter(e.target.value); setTgPage(1); }}
               className="px-3 py-1.5 bg-card border border-border rounded-[6px] text-xs"
             >
               <option value="all">All Statuses</option>
@@ -734,6 +756,7 @@ function AdminNotificationsSocialPage() {
               </tbody>
             </table>
           </AdminTableScrollContainer>
+          <Pagination label="Telegram queue pagination" itemLabel="Telegram items" page={tgPage} total={tgTotal} pageSize={25} onPageChange={setTgPage} disabled={loading} />
         </div>
       )}
 
@@ -786,7 +809,7 @@ function AdminNotificationsSocialPage() {
           <div className="flex flex-wrap items-center gap-2">
             <select
               value={socialPlatformFilter}
-              onChange={(e) => setSocialPlatformFilter(e.target.value)}
+              onChange={(e) => { setSocialPlatformFilter(e.target.value); setSocialPage(1); }}
               className="px-3 py-1.5 bg-card border border-border rounded-[6px] text-xs"
             >
               <option value="all">All Platforms</option>
@@ -796,7 +819,7 @@ function AdminNotificationsSocialPage() {
             </select>
             <select
               value={socialStatusFilter}
-              onChange={(e) => setSocialStatusFilter(e.target.value)}
+              onChange={(e) => { setSocialStatusFilter(e.target.value); setSocialPage(1); }}
               className="px-3 py-1.5 bg-card border border-border rounded-[6px] text-xs"
             >
               <option value="all">All Statuses</option>
@@ -936,6 +959,7 @@ function AdminNotificationsSocialPage() {
               </tbody>
             </table>
           </AdminTableScrollContainer>
+          <Pagination label="Social drafts pagination" itemLabel="social drafts" page={socialPage} total={socialTotal} pageSize={25} onPageChange={setSocialPage} disabled={loading} />
         </div>
       )}
 

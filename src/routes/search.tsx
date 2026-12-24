@@ -19,6 +19,7 @@ import { BLOG_SLUG_REDIRECTS } from "../lib/blogSlugRedirects";
 import { SITE_SELF_DESCRIPTION } from "../lib/siteCopy";
 import { searchAgencyHubs, searchGuides } from "../lib/siteSearch";
 import { trackSearchTerm } from "../lib/analytics";
+import { Pagination } from "../components/Pagination";
 
 function mapSearchGuides(results: Array<Record<string, unknown>>): BlogPost[] {
   const seen = new Set<string>();
@@ -68,6 +69,7 @@ interface SearchQuery {
   location?: string;
   status?: string;
   sort?: SortKey;
+  page?: number;
 }
 
 export const Route = createFileRoute("/search")({
@@ -85,6 +87,8 @@ export const Route = createFileRoute("/search")({
     if (location) out.location = location;
     if (status) out.status = status;
     if (ALLOWED_SORTS.has(sortRaw as SortKey) && sortRaw !== "deadline") out.sort = sortRaw as SortKey;
+    const page = Math.max(1, parseInt(String(search.page ?? "1"), 10) || 1);
+    if (page > 1) out.page = page;
     return out;
   },
   loaderDeps: ({ search }) => ({
@@ -94,6 +98,7 @@ export const Route = createFileRoute("/search")({
     location: search.location ?? "",
     status: search.status ?? "",
     sort: (search.sort ?? "deadline") as SortKey,
+    page: search.page ?? 1,
   }),
   loader: async ({ deps }) => {
     let initialJobs: Job[] | null = null;
@@ -112,7 +117,8 @@ export const Route = createFileRoute("/search")({
             location: deps.location,
             status: deps.status === "all" ? "" : deps.status || "open",
             ordering: sortToOrdering(deps.sort),
-            pageSize: 50,
+            page: deps.page,
+            pageSize: 20,
           },
         }),
         fetchAgenciesListForSsr(),
@@ -161,8 +167,9 @@ function SearchPage() {
       location: rawSearch.location ?? "",
       status: rawSearch.status ?? "",
       sort: (rawSearch.sort ?? "deadline") as SortKey,
+      page: rawSearch.page ?? 1,
     }),
-    [rawSearch.q, rawSearch.agency, rawSearch.category, rawSearch.location, rawSearch.status, rawSearch.sort],
+    [rawSearch.q, rawSearch.agency, rawSearch.category, rawSearch.location, rawSearch.status, rawSearch.sort, rawSearch.page],
   );
   const navigate = useNavigate({ from: "/search" });
 
@@ -183,7 +190,9 @@ function SearchPage() {
   const [facets, setFacets] = useState<JobListFacets | null>(initialFacets);
   const [loading, setLoading] = useState(initialJobs === null);
 
-  const PAGE_SIZE = 50;
+  const PAGE_SIZE = 20;
+  const [page, setPage] = useState(searchParams.page);
+  const prevFiltersRef = useRef<string | null>(null);
   const fetchSeq = useRef(0);
   const hasInteractedRef = useRef(false);
 
@@ -256,6 +265,7 @@ function SearchPage() {
       status: string;
       agency: string;
       sort: SortKey;
+      page?: number;
     }) => {
       const params = override ?? {
         q: debouncedKeyword,
@@ -275,7 +285,7 @@ function SearchPage() {
           status: params.status === "all" ? undefined : params.status || "open",
           agency: params.agency || undefined,
           sortBy: params.sort,
-          page: 1,
+          page: params.page ?? page,
           pageSize: PAGE_SIZE,
         });
 
@@ -297,12 +307,19 @@ function SearchPage() {
         if (seq === fetchSeq.current) setLoading(false);
       }
     },
-    [debouncedKeyword, category, location, status, agency, sortBy],
+    [debouncedKeyword, category, location, status, agency, sortBy, page],
   );
 
   // Sync filters to URL and run search; always increment fetchSeq when restoring
   // initialJobs so an in-flight filtered request can NEVER overwrite a reset.
   useEffect(() => {
+    const filterKey = [debouncedKeyword, category, location, status, agency, sortBy].join("|");
+    if (prevFiltersRef.current !== null && prevFiltersRef.current !== filterKey && page !== 1) {
+      prevFiltersRef.current = filterKey;
+      setPage(1);
+      return;
+    }
+    prevFiltersRef.current = filterKey;
     const isInitialMatch =
       initialJobs !== null &&
       debouncedKeyword === initialDeps.q &&
@@ -310,7 +327,8 @@ function SearchPage() {
       location === initialDeps.location &&
       status === initialDeps.status &&
       agency === initialDeps.agency &&
-      sortBy === initialDeps.sort;
+      sortBy === initialDeps.sort &&
+      page === initialDeps.page;
 
     if (isInitialMatch && !hasInteractedRef.current) {
       setResults(initialJobs);
@@ -329,6 +347,7 @@ function SearchPage() {
     if (location) clean.location = location;
     if (status) clean.status = status;
     if (sortBy !== "deadline") clean.sort = sortBy;
+    if (page > 1) clean.page = page;
     navigate({
       search: clean,
       replace: true,
@@ -347,7 +366,7 @@ function SearchPage() {
 
     fetchResults();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debouncedKeyword, category, location, status, agency, sortBy]);
+  }, [debouncedKeyword, category, location, status, agency, sortBy, page]);
 
   // Explicit reset: invalidates any in-flight request AND always restores or refetches
   // even when React inputs are already empty (eliminating the CRIT-03 stale-lock bug).
@@ -361,6 +380,8 @@ function SearchPage() {
     setStatus("");
     setAgency("");
     setSortBy("deadline");
+    setPage(1);
+    prevFiltersRef.current = null;
 
     navigate({
       search: {},
@@ -383,7 +404,7 @@ function SearchPage() {
       if (initialFacets) setFacets(initialFacets);
       setLoading(false);
     } else {
-      fetchResults({ q: "", category: "", location: "", status: "", agency: "", sort: "deadline" });
+      fetchResults({ q: "", category: "", location: "", status: "", agency: "", sort: "deadline", page: 1 });
     }
   };
 
@@ -811,10 +832,13 @@ function SearchPage() {
           </div>
         ) : results.length > 0 ? (
           status === "closed" ? (
-            <div className="flex flex-col divide-y divide-border border-t border-b border-border">
-              {results.map((job) => (
-                <JobListRow key={job.id} job={job} headingLevel="h2" showLocation />
-              ))}
+            <div className="space-y-10">
+              <div className="flex flex-col divide-y divide-border border-t border-b border-border">
+                {results.map((job) => (
+                  <JobListRow key={job.id} job={job} headingLevel="h2" showLocation />
+                ))}
+              </div>
+              <Pagination label="Search results pagination" itemLabel="jobs" page={page} total={totalCount} pageSize={PAGE_SIZE} onPageChange={(next) => { setPage(next); if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" }); }} disabled={loading} />
             </div>
           ) : (
             <div className="space-y-10">
@@ -835,23 +859,7 @@ function SearchPage() {
                 />
               )}
 
-              {totalCount > results.length && (
-                <div className="pt-2">
-                  <Link
-                    to="/jobs"
-                    search={{
-                      q: debouncedKeyword || undefined,
-                      category: category || undefined,
-                      location: location || undefined,
-                      status: status || undefined,
-                      agency: agency || undefined,
-                    } as any}
-                    className="inline-flex min-h-[44px] items-center rounded-full border border-border bg-card px-5 text-sm font-semibold text-primary hover:bg-muted transition-colors"
-                  >
-                    Showing {results.length} of {totalCount} matching {totalCount === 1 ? "job" : "jobs"} · View all in Directory <span aria-hidden="true" className="ml-1">›</span>
-                  </Link>
-                </div>
-              )}
+              <Pagination label="Search results pagination" itemLabel="jobs" page={page} total={totalCount} pageSize={PAGE_SIZE} onPageChange={(next) => { setPage(next); if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" }); }} disabled={loading} />
 
               {closedResults.length > 0 && (
                 <section aria-label="Closed jobs" className="pt-2">

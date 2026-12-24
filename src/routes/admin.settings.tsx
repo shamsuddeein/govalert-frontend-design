@@ -845,7 +845,7 @@ function AdminSettingsPage() {
         isOpen={Boolean(historyTarget)}
         onClose={() => setHistoryTarget(null)}
         title={historyTarget ? `Version History: ${historyTarget.label}` : "Version History"}
-        description="Append-only change history. Rollbacks create a new version without rewriting history."
+        description="Latest 50 changes. Append-only history. Rollbacks create a new version without rewriting history."
         maxWidth="max-w-2xl"
       >
         {historyLoading ? (

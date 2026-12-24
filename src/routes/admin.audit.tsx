@@ -25,6 +25,8 @@ import {
   STICKY_ACTIONS_TD_CLASS,
   STICKY_ACTIONS_TH_CLASS,
 } from "../components/admin/AdminTableWrapper";
+import { Pagination } from "../components/Pagination";
+import { pageSlice } from "../lib/pagination";
 import { ContentHistoryModal } from "../components/admin/ContentHistoryModal";
 
 export const Route = createFileRoute("/admin/audit")({
@@ -45,6 +47,8 @@ function AdminAuditPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+  const [versionsPage, setVersionsPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
 
@@ -85,7 +89,7 @@ function AdminAuditPage() {
     try {
       const res = await adminApi.getAuditLogs({
         page,
-        page_size: 25,
+        page_size: pageSize,
         search: debouncedSearch || undefined,
         action: actionFilter || undefined,
         actor: actorFilter || undefined,
@@ -104,7 +108,7 @@ function AdminAuditPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, debouncedSearch, actionFilter, actorFilter, entityTypeFilter, hasDiffOnly]);
+  }, [page, pageSize, debouncedSearch, actionFilter, actorFilter, entityTypeFilter, hasDiffOnly]);
 
   const loadRecentVersions = useCallback(async () => {
     setVersionsLoading(true);
@@ -384,31 +388,7 @@ function AdminAuditPage() {
               </AdminTableScrollContainer>
             )}
 
-            {totalPages > 1 && (
-              <div className="flex items-center justify-between px-4 py-3 border-t border-border text-xs text-muted-foreground">
-                <span>
-                  Page {page} of {totalPages} ({totalCount} total events)
-                </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={page <= 1}
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    className="px-3 py-1 rounded-[6px] border border-border bg-background font-semibold disabled:opacity-40 cursor-pointer"
-                  >
-                    Previous
-                  </button>
-                  <button
-                    type="button"
-                    disabled={page >= totalPages}
-                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                    className="px-3 py-1 rounded-[6px] border border-border bg-background font-semibold disabled:opacity-40 cursor-pointer"
-                  >
-                    Next
-                  </button>
-                </div>
-              </div>
-            )}
+            <div className="px-4 py-3 border-t border-border"><Pagination label="Audit log pagination" itemLabel="events" page={page} total={totalCount} pageSize={pageSize} pageSizeOptions={[25, 50, 100]} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }} disabled={loading} /></div>
           </div>
         </>
       ) : (
@@ -450,6 +430,7 @@ function AdminAuditPage() {
                 No content versions recorded yet.
               </div>
             ) : (
+              <>
               <AdminTableScrollContainer>
                 <table className="w-full min-w-[1150px] text-left border-collapse text-xs">
                   <thead>
@@ -466,7 +447,7 @@ function AdminAuditPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {versions.map((v) => (
+                    {pageSlice(versions, versionsPage, 25).map((v) => (
                       <tr key={v.id} className="hover:bg-muted/20">
                         <td className="py-2.5 px-4 font-mono text-[11px] text-muted-foreground whitespace-nowrap">
                           {safeFormatDateTime(v.createdAt, v.createdAt)}
@@ -503,6 +484,9 @@ function AdminAuditPage() {
                   </tbody>
                 </table>
               </AdminTableScrollContainer>
+              <Pagination label="Content versions pagination" itemLabel="versions" page={versionsPage} total={versions.length} pageSize={25} onPageChange={setVersionsPage} disabled={versionsLoading} />
+              {versions.length >= 50 && <p className="text-xs text-muted-foreground">Showing latest 50 versions returned by the server.</p>}
+              </>
             )}
           </div>
         </div>

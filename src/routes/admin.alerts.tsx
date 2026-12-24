@@ -42,6 +42,8 @@ import {
   STICKY_ACTIONS_TD_CLASS,
   STICKY_ACTIONS_TH_CLASS,
 } from "../components/admin/AdminTableWrapper";
+import { Pagination } from "../components/Pagination";
+import { FormSteps, FormStepFooter } from "../components/FormSteps";
 import { ImageUpload } from "../components/admin/ImageUpload";
 import { ContentHistoryModal } from "../components/admin/ContentHistoryModal";
 import { SharePreviewModal } from "../components/admin/SharePreviewModal";
@@ -83,6 +85,9 @@ function AdminAlertsComponent() {
   const [activeTab, setActiveTab] = useState<TabStatus>("PENDING");
   const [stats, setStats] = useState<AdminAlertStats | null>(null);
   const [alerts, setAlerts] = useState<AdminAlert[]>([]);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+  const [totalCount, setTotalCount] = useState(0);
   const [loading, setLoading] = useState<boolean>(true);
   const [editingAlert, setEditingAlert] = useState<AdminAlert | null>(null);
   const [deletingAlert, setDeletingAlert] = useState<AdminAlert | null>(null);
@@ -140,11 +145,12 @@ function AdminAlertsComponent() {
     }
   };
 
-  const loadAlerts = async (status: TabStatus) => {
+  const loadAlerts = async (status: TabStatus, nextPage = page, nextPageSize = pageSize) => {
     setLoading(true);
     try {
-      const res = await adminApi.getAlerts({ status });
+      const res = await adminApi.getAlerts({ status, page: nextPage, page_size: nextPageSize });
       setAlerts((res.results || []).filter((a) => a.status === status));
+      setTotalCount(res.count ?? res.results?.length ?? 0);
     } catch (err: any) {
       toast.error(err?.message || "Failed to load alerts.");
     } finally {
@@ -154,8 +160,9 @@ function AdminAlertsComponent() {
 
   useEffect(() => {
     loadStats();
-    loadAlerts(activeTab);
-  }, [activeTab]);
+    loadAlerts(activeTab, page, pageSize);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, page, pageSize]);
 
   const handleRefresh = () => {
     loadStats();
@@ -276,7 +283,7 @@ function AdminAlertsComponent() {
           return (
             <button
               key={tab}
-              onClick={() => setActiveTab(tab)}
+              onClick={() => { setActiveTab(tab); setPage(1); }}
               className={cn(
                 "px-4 py-2 rounded-[6px] font-sans text-xs font-semibold tracking-wider transition-all flex items-center gap-2 cursor-pointer",
                 isActive
@@ -358,6 +365,8 @@ function AdminAlertsComponent() {
           }}
         />
       )}
+
+      <Pagination label="Alerts pagination" itemLabel="alerts" page={page} total={totalCount} pageSize={pageSize} pageSizeOptions={[25, 50, 100]} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }} disabled={loading} />
 
       {/* Edit Modal */}
       {editingAlert && (
@@ -1067,6 +1076,34 @@ function EditAlertModal({
   const [confirmPublishOpen, setConfirmPublishOpen] = useState(false);
   const [coverExceptionChecked, setCoverExceptionChecked] = useState(false);
   const [exceptionReason, setExceptionReason] = useState(alert.exception_reason || "");
+  const [formStep, setFormStep] = useState(0);
+  const [formStepError, setFormStepError] = useState("");
+  const ALERT_EDIT_STEPS = [
+    { id: "basics", label: "Basics" },
+    { id: "source", label: "Source and dates" },
+    { id: "review", label: "Cover and review" },
+  ];
+  const validateAlertStep = (target: number): string => {
+    if (target === 0 && !formData.title.trim()) return "Title is required.";
+    if (target === 1) {
+      if (!formData.source_url.trim()) return "Official source URL is required.";
+      try {
+        const url = new URL(formData.source_url.trim());
+        if ((url.pathname === "/" || url.pathname === "") && !url.search) return "That is an agency homepage, not the exact announcement page.";
+      } catch { return "Official source URL is not a valid URL."; }
+      if (formData.apply_url.trim()) {
+        try { new URL(formData.apply_url.trim()); } catch { return "Apply URL is not a valid URL."; }
+      }
+      if (Number(formData.trust_score) < 0 || Number(formData.trust_score) > 100) return "Trust score must be between 0 and 100.";
+    }
+    return "";
+  };
+  const goNextAlertStep = () => {
+    const error = validateAlertStep(formStep);
+    if (error) { setFormStepError(error); toast.error(error); return; }
+    setFormStepError("");
+    setFormStep((value) => Math.min(2, value + 1));
+  };
 
   const loadChecklist = async () => {
     setLoadingChecklist(true);
@@ -1169,6 +1206,14 @@ function EditAlertModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (formStep < 2) { goNextAlertStep(); return; }
+    const firstError = [0, 1].map((target) => ({ target, error: validateAlertStep(target) })).find((item) => item.error);
+    if (firstError) {
+      setFormStep(firstError.target);
+      setFormStepError(firstError.error);
+      toast.error(firstError.error);
+      return;
+    }
     setSaving(true);
     try {
       await adminApi.updateAlert(alert.id, { ...formData, cover_data_url: coverDataUrl || undefined });
@@ -1190,7 +1235,10 @@ function EditAlertModal({
       description="Update alert fields, dates, or cover image, then save or publish live."
       maxWidth="max-w-2xl"
     >
-        <form onSubmit={handleSubmit} className="space-y-4 text-xs font-sans pt-1">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4 text-xs font-sans pt-1">
+          <FormSteps steps={ALERT_EDIT_STEPS} currentStep={formStep} onStepChange={(next) => { setFormStep(next); setFormStepError(""); }} />
+          {formStepError && <p role="alert" className="rounded-[6px] bg-destructive/10 px-3 py-2 text-destructive">{formStepError}</p>}
+          {formStep === 0 && (<>
           <div className="space-y-1">
             <label className="font-semibold text-muted-foreground block">Title / Headline</label>
             <input
@@ -1298,6 +1346,8 @@ function EditAlertModal({
             />
           </div>
 
+          </>)}
+          {formStep === 1 && (<>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-1">
               <label className="font-semibold text-muted-foreground block">Status</label>
@@ -1424,6 +1474,14 @@ function EditAlertModal({
             </div>
           </div>
 
+          </>)}
+          {formStep === 2 && (<>
+          <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div className="sm:col-span-2"><dt className="font-semibold text-muted-foreground">Title</dt><dd>{formData.title || "Not entered"}</dd></div>
+            <div><dt className="font-semibold text-muted-foreground">Status</dt><dd>{formData.status}</dd></div>
+            <div><dt className="font-semibold text-muted-foreground">Closing date</dt><dd>{formData.closing_date || formData.deadline || "Not entered"}</dd></div>
+            <div className="sm:col-span-2"><dt className="font-semibold text-muted-foreground">Official source</dt><dd className="break-all">{formData.source_url || "Not entered"}</dd></div>
+          </dl>
           <ImageUpload
             kind="cover"
             label="Cover image"
@@ -1548,7 +1606,8 @@ function EditAlertModal({
             ) : null}
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-border">
+          </>)}
+          <div className={`flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-border ${formStep === 2 ? "" : "hidden"}`}>
             <button
               type="button"
               onClick={onClose}
@@ -1581,14 +1640,8 @@ function EditAlertModal({
               {publishing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
               Publish + Telegram
             </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="px-4 py-2 bg-[#0e311d] hover:bg-[#0e311d]/90 text-white dark:bg-[#d3ab56] dark:hover:bg-[#d3ab56]/90 dark:text-[#0c1015] font-semibold rounded-[6px] text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-            >
-              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save Changes"}
-            </button>
           </div>
+          <FormStepFooter currentStep={formStep} totalSteps={ALERT_EDIT_STEPS.length} onBack={() => { setFormStep((value) => Math.max(0, value - 1)); setFormStepError(""); }} onNext={goNextAlertStep} submitLabel="Save Changes" submitting={saving} />
         </form>
         {confirmPublishOpen && (
           <ConfirmDialog

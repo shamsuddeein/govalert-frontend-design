@@ -433,7 +433,7 @@ function Page() {
 
               <div className="mt-8 grid min-w-0 gap-8 sm:mt-10 md:grid-cols-3 md:gap-8">
                 <section className="min-w-0">
-                  <h2 className="text-xl font-semibold sm:text-2xl">Sources</h2>
+                  <h2 className="text-xl font-semibold sm:text-2xl">Top 10 sources</h2>
                   {(data.sources || []).map((s) => (
                     <div
                       key={s.source}
@@ -448,7 +448,7 @@ function Page() {
                 </section>
 
                 <section className="min-w-0">
-                  <h2 className="text-xl font-semibold sm:text-2xl">Top pages</h2>
+                  <h2 className="text-xl font-semibold sm:text-2xl">Top 15 pages</h2>
                   {(data.pages || []).map((s) => (
                     <div
                       key={s.path}
@@ -461,7 +461,7 @@ function Page() {
                 </section>
 
                 <section className="min-w-0">
-                  <h2 className="text-xl font-semibold sm:text-2xl">Top search terms</h2>
+                  <h2 className="text-xl font-semibold sm:text-2xl">Top 20 search terms</h2>
                   {searchTerms.length === 0 ? (
                     <p className="mt-3 text-sm text-muted-foreground">No sanitized search terms recorded in this range.</p>
                   ) : (

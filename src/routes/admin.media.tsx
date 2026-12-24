@@ -37,6 +37,7 @@ import {
   STICKY_ACTIONS_TD_CLASS,
   STICKY_ACTIONS_TH_CLASS,
 } from "../components/admin/AdminTableWrapper";
+import { Pagination } from "../components/Pagination";
 
 export const Route = createFileRoute("/admin/media")({
   component: AdminMediaPage,
@@ -121,7 +122,7 @@ function AdminMediaPage() {
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [offset, setOffset] = useState(0);
-  const limit = 24;
+  const [limit, setLimit] = useState(24);
 
   const [loading, setLoading] = useState(true);
   const [reconciling, setReconciling] = useState(false);
@@ -915,31 +916,7 @@ function AdminMediaPage() {
           </table>
         </AdminTableScrollContainer>
 
-        {total > limit && (
-          <div className="px-4 py-3 border-t border-border flex items-center justify-between text-xs text-muted-foreground">
-            <span>
-              Showing {offset + 1}–{Math.min(offset + limit, total)} of {total}
-            </span>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                disabled={offset === 0}
-                onClick={() => setOffset(Math.max(0, offset - limit))}
-                className="px-2.5 py-1 rounded border border-border hover:bg-muted disabled:opacity-40"
-              >
-                Previous
-              </button>
-              <button
-                type="button"
-                disabled={offset + limit >= total}
-                onClick={() => setOffset(offset + limit)}
-                className="px-2.5 py-1 rounded border border-border hover:bg-muted disabled:opacity-40"
-              >
-                Next
-              </button>
-            </div>
-          </div>
-        )}
+        <div className="px-4 py-3 border-t border-border"><Pagination label="Media pagination" itemLabel="media assets" page={Math.floor(offset / limit) + 1} total={total} pageSize={limit} pageSizeOptions={[24, 48, 96]} onPageChange={(next) => setOffset((next - 1) * limit)} onPageSizeChange={(size) => { setLimit(size); setOffset(0); }} disabled={loading} /></div>
       </section>
 
       {/* Preview & Usage Modal */}
@@ -1016,6 +993,9 @@ function AdminMediaPage() {
             <div>
               <div className="font-semibold mb-1.5">
                 Tracked Live References ({selectedDetail.usageCount})
+                {selectedDetail.usageCount > selectedDetail.usages.length && selectedDetail.usages.length > 0 ? (
+                  <span className="block text-[11px] font-normal text-muted-foreground">Showing first {selectedDetail.usages.length} references.</span>
+                ) : null}
               </div>
               {detailLoading ? (
                 <div className="flex items-center gap-2 text-muted-foreground">

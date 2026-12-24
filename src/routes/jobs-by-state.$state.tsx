@@ -12,6 +12,9 @@ import { validateAndSanitizeJob, type ApiJob } from "../lib/api";
 import { isJobClosed } from "../lib/formatDate";
 import { jobSlug } from "../lib/jobSlug";
 import { fetchJobsListForSsr, fetchTaxonomiesForSsr } from "../lib/ssr-data";
+import { useState } from "react";
+import { Pagination } from "../components/Pagination";
+import { pageSlice } from "../lib/pagination";
 import { jobMatchesState, stateFromSlug } from "../lib/stateHubs";
 
 export const Route = createFileRoute("/jobs-by-state/$state")({
@@ -78,6 +81,7 @@ function JobsByStateDetailPage() {
   const openJobs = jobs
     .filter((job) => !isJobClosed(job.status, job.closing_date))
     .map((job) => mapApiJobToJob(job) as Job);
+  const [page, setPage] = useState(1);
   const closedJobs = jobs
     .filter((job) => isJobClosed(job.status, job.closing_date))
     .map((job) => mapApiJobToJob(job) as Job);
@@ -174,7 +178,7 @@ function JobsByStateDetailPage() {
           <h2 id="state-open-jobs" className="text-2xl font-bold tracking-tight">Open adverts in {displayState}</h2>
           {openJobs.length > 0 ? (
             <div className="mt-4 divide-y divide-border border-y border-border">
-              {openJobs.map((job) => (
+              {pageSlice(openJobs, page, 20).map((job) => (
                 <JobListRow key={job.id} job={job} headingLevel="h3" showLocation />
               ))}
             </div>
@@ -189,6 +193,7 @@ function JobsByStateDetailPage() {
               </div>
             </div>
           )}
+                  <Pagination label="State jobs pagination" itemLabel="jobs" page={page} total={openJobs.length} pageSize={20} onPageChange={setPage} />
         </section>
 
         {closedJobs.length > 0 ? (

@@ -39,6 +39,8 @@ import {
   STICKY_ACTIONS_TH_CLASS,
 } from "../components/admin/AdminTableWrapper";
 import { cn } from "../lib/utils";
+import { Pagination } from "../components/Pagination";
+import { pageSlice } from "../lib/pagination";
 
 export const Route = createFileRoute("/admin/operations")({
   component: AdminOperationsPage,
@@ -85,6 +87,11 @@ function AdminOperationsPage() {
     "backup_snapshot_record",
     "full_backup_upload",
   ]);
+  const [jobsPage, setJobsPage] = useState(1);
+  const [jobsPageSize, setJobsPageSize] = useState(25);
+  const [jobsTotal, setJobsTotal] = useState(0);
+  const [portalsPage, setPortalsPage] = useState(1);
+  const [linksPage, setLinksPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");
   const [loading, setLoading] = useState(true);
@@ -129,12 +136,13 @@ function AdminOperationsPage() {
         adminApi.getOpsJobs({
           status: statusFilter,
           jobType: typeFilter,
-          limit: 50,
-          offset: 0,
+          limit: jobsPageSize,
+          offset: (jobsPage - 1) * jobsPageSize,
         }),
         adminApi.getOpsSchedules(),
       ]);
       setJobs(jobsRes.jobs);
+      setJobsTotal(jobsRes.total ?? jobsRes.jobs.length);
       setStats(jobsRes.stats);
       setScheduler(jobsRes.scheduler ?? null);
       if (jobsRes.supported_job_types.length > 0) {
@@ -148,7 +156,7 @@ function AdminOperationsPage() {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, typeFilter]);
+  }, [statusFilter, typeFilter, jobsPage, jobsPageSize]);
 
   useEffect(() => {
     void loadAll();
@@ -159,7 +167,7 @@ function AdminOperationsPage() {
     try {
       const [pRows, lReport] = await Promise.all([
         adminApi.getPortals(),
-        adminApi.getLinkChecks({ status: linkStatusFilter, limit: 60 }),
+        adminApi.getLinkChecks({ status: linkStatusFilter, limit: 100 }),
       ]);
       setPortalsList(pRows);
       setLinkReport(lReport);
@@ -623,13 +631,13 @@ function AdminOperationsPage() {
         <div className="px-4 py-3 border-b border-border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <h2 className="text-sm font-semibold flex items-center gap-2">
             <Clock className="w-4 h-4 text-[#0e311d] dark:text-[#d3ab56]" />
-            Job Queue History ({jobs.length})
+            Job Queue History ({jobsTotal})
           </h2>
           <div className="flex flex-wrap items-center gap-2">
             <select
               aria-label="Filter by status"
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
+              onChange={(e) => { setStatusFilter(e.target.value); setJobsPage(1); }}
               className="text-xs rounded-lg border border-border bg-background px-2.5 py-1.5"
             >
               <option value="all">All Statuses</option>
@@ -643,7 +651,7 @@ function AdminOperationsPage() {
             <select
               aria-label="Filter by job type"
               value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value)}
+              onChange={(e) => { setTypeFilter(e.target.value); setJobsPage(1); }}
               className="text-xs rounded-lg border border-border bg-background px-2.5 py-1.5"
             >
               <option value="all">All Job Types</option>
@@ -755,6 +763,9 @@ function AdminOperationsPage() {
             </tbody>
           </table>
         </AdminTableScrollContainer>
+        <div className="px-4 pb-4">
+          <Pagination label="Job queue pagination" itemLabel="jobs" page={jobsPage} total={jobsTotal} pageSize={jobsPageSize} pageSizeOptions={[25, 50, 100]} onPageChange={setJobsPage} onPageSizeChange={(size) => { setJobsPageSize(size); setJobsPage(1); }} disabled={loading} />
+        </div>
       </section>
       </>
       )}
@@ -803,7 +814,7 @@ function AdminOperationsPage() {
                   <button
                     key={f}
                     type="button"
-                    onClick={() => setLinkStatusFilter(f)}
+                    onClick={() => { setLinkStatusFilter(f); setLinksPage(1); }}
                     className={cn(
                       "px-2.5 py-1 rounded-md font-medium capitalize transition-colors",
                       linkStatusFilter === f ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
@@ -826,7 +837,7 @@ function AdminOperationsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {linkReport.results.map((row) => (
+                  {pageSlice(linkReport.results, linksPage, 25).map((row) => (
                     <tr key={row.id} className="hover:bg-muted/20">
                       <td className="px-4 py-3 text-xs">
                         <div className="font-medium text-foreground">
@@ -884,6 +895,10 @@ function AdminOperationsPage() {
                 </tbody>
               </table>
             </AdminTableScrollContainer>
+            <div className="px-4 pb-4">
+              <Pagination label="Link checks pagination" itemLabel="link checks" page={linksPage} total={linkReport.results.length} pageSize={25} onPageChange={setLinksPage} disabled={monitoringLoading} />
+              {linkReport.summary.total > linkReport.results.length && <p className="mt-2 text-xs text-muted-foreground">Showing latest {linkReport.results.length} of {linkReport.summary.total} checked links for this filter.</p>}
+            </div>
           </section>
 
           {/* Portal Health Table */}
@@ -907,7 +922,7 @@ function AdminOperationsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {portalsList.map((portal) => (
+                  {pageSlice(portalsList, portalsPage, 25).map((portal) => (
                     <tr key={portal.id} className="hover:bg-muted/20">
                       <td className="px-4 py-3 text-xs">
                         <div className="font-medium text-foreground">
@@ -973,6 +988,9 @@ function AdminOperationsPage() {
                 </tbody>
               </table>
             </AdminTableScrollContainer>
+            <div className="px-4 pb-4">
+              <Pagination label="Portals pagination" itemLabel="portals" page={portalsPage} total={portalsList.length} pageSize={25} onPageChange={setPortalsPage} disabled={monitoringLoading} />
+            </div>
           </section>
         </div>
       )}
@@ -991,6 +1009,7 @@ function AdminOperationsPage() {
           <p className="text-xs text-muted-foreground py-4">No snapshots recorded yet.</p>
         ) : (
           <div className="space-y-2 max-h-80 overflow-y-auto text-xs">
+            <p className="text-muted-foreground">Latest {portalSnapshots.length} snapshots.</p>
             {portalSnapshots.map((snap) => (
               <div
                 key={snap.id}

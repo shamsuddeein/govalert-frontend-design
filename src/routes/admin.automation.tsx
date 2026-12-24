@@ -15,6 +15,8 @@ import {
   Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { Pagination } from "../components/Pagination";
+import { pageSlice } from "../lib/pagination";
 import {
   adminApi,
   getAdminUser,
@@ -54,6 +56,9 @@ function AdminAutomationPage() {
   const [allowedScopes, setAllowedScopes] = useState<string[]>([]);
   const [webhooks, setWebhooks] = useState<AdminOutboundWebhookRecord[]>([]);
   const [deliveries, setDeliveries] = useState<AdminWebhookDeliveryRecord[]>([]);
+  const [keysPage, setKeysPage] = useState(1);
+  const [hooksPage, setHooksPage] = useState(1);
+  const [deliveriesPage, setDeliveriesPage] = useState(1);
   const [validEvents, setValidEvents] = useState<string[]>([]);
   const [openApiJson, setOpenApiJson] = useState<string>("");
 
@@ -425,7 +430,7 @@ function AdminAutomationPage() {
                     </td>
                   </tr>
                 ) : (
-                  keys.map((k) => (
+                  pageSlice(keys, keysPage, 25).map((k) => (
                     <tr key={k.id}>
                       <td className="p-3">
                         <div className="font-semibold">{k.name}</div>
@@ -467,6 +472,8 @@ function AdminAutomationPage() {
               </tbody>
             </table>
           </div>
+          <Pagination label="API keys pagination" itemLabel="API keys" page={keysPage} total={keys.length} pageSize={25} onPageChange={setKeysPage} disabled={loading} />
+          {keys.length >= 100 && <p className="text-xs text-muted-foreground">Showing first 100 API keys returned by the server.</p>}
         </div>
       ) : tab === "webhooks" ? (
         <div className="space-y-6">
@@ -565,7 +572,7 @@ function AdminAutomationPage() {
                     </td>
                   </tr>
                 ) : (
-                  webhooks.map((w) => (
+                  pageSlice(webhooks, hooksPage, 25).map((w) => (
                     <tr key={w.id}>
                       <td className="p-3">
                         <div className="font-semibold">{w.name}</div>
@@ -629,6 +636,8 @@ function AdminAutomationPage() {
               </tbody>
             </table>
           </div>
+          <Pagination label="Webhooks pagination" itemLabel="webhooks" page={hooksPage} total={webhooks.length} pageSize={25} onPageChange={setHooksPage} disabled={loading} />
+          {webhooks.length >= 100 && <p className="text-xs text-muted-foreground">Showing first 100 webhooks returned by the server.</p>}
 
           <div className="rounded-xl border border-border bg-card p-4 space-y-3 text-xs">
             <h3 className="text-sm font-semibold">Recent Webhook Delivery Attempts ({deliveries.length})</h3>
@@ -647,7 +656,7 @@ function AdminAutomationPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {deliveries.map((d) => (
+                    {pageSlice(deliveries, deliveriesPage, 25).map((d) => (
                       <tr key={d.id}>
                         <td className="p-2.5 font-mono">{d.event_type}</td>
                         <td className="p-2.5 truncate max-w-xs">{d.webhook_name || d.target_url}</td>
@@ -680,6 +689,8 @@ function AdminAutomationPage() {
                 </table>
               </div>
             )}
+            <Pagination label="Webhook deliveries pagination" itemLabel="deliveries" page={deliveriesPage} total={deliveries.length} pageSize={25} onPageChange={setDeliveriesPage} disabled={loading} />
+            {deliveries.length >= 50 && <p className="text-xs text-muted-foreground">Showing latest 50 delivery attempts returned by the server.</p>}
           </div>
         </div>
       ) : (

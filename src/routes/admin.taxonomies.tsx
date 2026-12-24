@@ -10,6 +10,8 @@ import {
 } from "../lib/adminApi";
 import { ConfirmDialog } from "../components/admin/ConfirmDialog";
 import { AccessibleModal } from "../components/AccessibleModal";
+import { Pagination } from "../components/Pagination";
+import { FormSteps, FormStepFooter } from "../components/FormSteps";
 
 export const Route = createFileRoute("/admin/taxonomies")({
   component: AdminTaxonomiesPage,
@@ -40,7 +42,11 @@ function AdminTaxonomiesPage() {
 
   const [activeType, setActiveType] = useState<AdminTaxonomyType>("job_category");
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [rows, setRows] = useState<AdminTaxonomyRecord[]>([]);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
+  const [totalCount, setTotalCount] = useState(0);
   const [countsByType, setCountsByType] = useState<Record<string, number>>({});
   const [stateOptions, setStateOptions] = useState<AdminTaxonomyRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -56,6 +62,24 @@ function AdminTaxonomiesPage() {
   const [fSeoDesc, setFSeoDesc] = useState("");
   const [fOrder, setFOrder] = useState("100");
   const [fActive, setFActive] = useState(true);
+  const [formStep, setFormStep] = useState(0);
+  const [formStepError, setFormStepError] = useState("");
+  const TAXONOMY_STEPS = [
+    { id: "details", label: "Details" },
+    { id: "seo", label: "SEO and review" },
+  ];
+  const validateTaxonomyStep = (): string => {
+    if (!fName.trim()) return "Display name is required.";
+    if (activeType === "lga" && !fParentSlug.trim()) return "Parent state is required for an LGA.";
+    if (fSlug.trim() && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(fSlug.trim())) return "Slug must use lowercase letters, numbers and hyphens only.";
+    return "";
+  };
+  const goNextTaxonomyStep = () => {
+    const error = validateTaxonomyStep();
+    if (error) { setFormStepError(error); toast.error(error); return; }
+    setFormStepError("");
+    setFormStep(1);
+  };
   const [deleteTarget, setDeleteTarget] = useState<AdminTaxonomyRecord | null>(null);
   const [lgaImportText, setLgaImportText] = useState("");
   const [importingLgas, setImportingLgas] = useState(false);
@@ -109,14 +133,18 @@ function AdminTaxonomiesPage() {
       const [res, statesRes] = await Promise.all([
         adminApi.getTaxonomies({
           type: activeType,
-          search: search.trim() || undefined,
+          search: debouncedSearch.trim() || undefined,
           active: "all",
+          page,
+          page_size: pageSize,
         }),
         adminApi.getTaxonomies({ type: "state", active: "active" }),
       ]);
       if (res) {
         setRows(res.results);
         setCountsByType(res.counts_by_type);
+        setTotalCount(res.count ?? res.results.length);
+        if (res.page && res.page !== page) setPage(res.page);
       }
       if (statesRes) setStateOptions(statesRes.results);
     } catch (err: unknown) {
@@ -124,7 +152,12 @@ function AdminTaxonomiesPage() {
     } finally {
       setLoading(false);
     }
-  }, [activeType, search]);
+  }, [activeType, debouncedSearch, page, pageSize]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search), 250);
+    return () => window.clearTimeout(timer);
+  }, [search]);
 
   useEffect(() => {
     void loadData();
@@ -140,6 +173,8 @@ function AdminTaxonomiesPage() {
     setFSeoDesc("");
     setFOrder("100");
     setFActive(true);
+    setFormStep(0);
+    setFormStepError("");
     setModalOpen(true);
   };
 
@@ -153,11 +188,21 @@ function AdminTaxonomiesPage() {
     setFSeoDesc(row.seo_description || "");
     setFOrder(String(row.sort_order));
     setFActive(row.is_active);
+    setFormStep(0);
+    setFormStepError("");
     setModalOpen(true);
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (formStep < 1) { goNextTaxonomyStep(); return; }
+    const error = validateTaxonomyStep();
+    if (error) {
+      setFormStep(0);
+      setFormStepError(error);
+      toast.error(error);
+      return;
+    }
     if (!canWrite) return;
     setSaving(true);
     try {
@@ -244,7 +289,7 @@ function AdminTaxonomiesPage() {
           <button
             key={t.id}
             type="button"
-            onClick={() => setActiveType(t.id)}
+            onClick={() => { setActiveType(t.id); setPage(1); }}
             className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
               activeType === t.id
                 ? "bg-primary text-primary-foreground font-semibold"
@@ -260,8 +305,8 @@ function AdminTaxonomiesPage() {
         <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-800 dark:text-amber-300 space-y-2">
           <p>
             LGA coverage: <strong>{countsByType.lga ?? 0} of 774</strong> Nigerian LGAs are in the
-            taxonomy. The bundled seed is a partial starter set, not the full official list.
-            Import the remaining LGAs only from an authoritative dataset; do not invent names.
+            taxonomy. {(countsByType.lga ?? 0) >= 774 ? "Coverage is complete. " : "Coverage is partial. "}
+            Import LGAs only from an authoritative dataset; do not invent names.
           </p>
           {canWrite && (
             <div className="space-y-2">
@@ -291,7 +336,7 @@ function AdminTaxonomiesPage() {
         <input
           type="text"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => { setSearch(e.target.value); setPage(1); }}
           placeholder="Filter by name, slug, or description…"
           className="pl-9 pr-4 h-[40px] w-full rounded-[6px] border border-border bg-card text-xs"
         />
@@ -371,6 +416,19 @@ function AdminTaxonomiesPage() {
         </div>
       )}
 
+      {!loading && totalCount > 0 && (
+        <Pagination
+          label="Taxonomies pagination"
+          itemLabel="entries"
+          page={page}
+          total={totalCount}
+          pageSize={pageSize}
+          pageSizeOptions={[25, 50, 100]}
+          onPageChange={setPage}
+          onPageSizeChange={(size) => { setPageSize(size); setPage(1); }}
+        />
+      )}
+
       {modalOpen && (
         <AccessibleModal
           isOpen={modalOpen}
@@ -378,7 +436,10 @@ function AdminTaxonomiesPage() {
           onClose={() => setModalOpen(false)}
           maxWidth="max-w-lg"
         >
-          <form onSubmit={handleSave} className="space-y-3 text-xs">
+          <form onSubmit={handleSave} noValidate className="space-y-3 text-xs">
+            <FormSteps steps={TAXONOMY_STEPS} currentStep={formStep} onStepChange={(next) => { setFormStep(next); setFormStepError(""); }} />
+            {formStepError && <p role="alert" className="rounded-[6px] bg-destructive/10 px-3 py-2 text-destructive">{formStepError}</p>}
+            {formStep === 0 && (<>
             <div>
               <label className="block font-medium text-muted-foreground mb-1">Display Name *</label>
               <input
@@ -438,6 +499,8 @@ function AdminTaxonomiesPage() {
                 className="w-full rounded-[6px] border border-border bg-background px-3 py-2"
               />
             </div>
+            </>)}
+            {formStep === 1 && (<>
             <div>
               <label className="block font-medium text-muted-foreground mb-1">SEO Title (optional)</label>
               <input
@@ -465,6 +528,13 @@ function AdminTaxonomiesPage() {
               />
               <span>Active in public filters &amp; hubs</span>
             </label>
+            <dl className="grid grid-cols-2 gap-2 rounded-[6px] border border-border bg-muted/20 p-3">
+              <div><dt className="font-semibold text-muted-foreground">Name</dt><dd>{fName || "Not entered"}</dd></div>
+              <div><dt className="font-semibold text-muted-foreground">Slug</dt><dd>{fSlug || "Generated on save"}</dd></div>
+              {activeType === "lga" && <div><dt className="font-semibold text-muted-foreground">Parent state</dt><dd>{stateOptions.find((st) => st.slug === fParentSlug)?.name || fParentSlug || "Not selected"}</dd></div>}
+              <div><dt className="font-semibold text-muted-foreground">Active</dt><dd>{fActive ? "Yes" : "No"}</dd></div>
+            </dl>
+            </>)}
             <div className="flex justify-end gap-2 pt-3 border-t border-border">
               <button
                 type="button"
@@ -473,14 +543,8 @@ function AdminTaxonomiesPage() {
               >
                 Cancel
               </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="px-4 py-2 rounded-[6px] bg-primary text-primary-foreground font-semibold hover:bg-primary/90 disabled:opacity-50 cursor-pointer"
-              >
-                {saving ? "Saving…" : editing ? "Save Changes" : "Create Entry"}
-              </button>
             </div>
+            <FormStepFooter currentStep={formStep} totalSteps={TAXONOMY_STEPS.length} onBack={() => { setFormStep(0); setFormStepError(""); }} onNext={goNextTaxonomyStep} submitLabel={editing ? "Save Changes" : "Create Entry"} submitting={saving} />
           </form>
         </AccessibleModal>
       )}

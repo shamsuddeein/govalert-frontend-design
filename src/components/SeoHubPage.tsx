@@ -1,4 +1,7 @@
 import { Link } from "@tanstack/react-router";
+import { useState } from "react";
+import { Pagination } from "./Pagination";
+import { pageSlice } from "../lib/pagination";
 import { Footer, Nav } from "./layout";
 import { SeoHead } from "./SeoHead";
 import {
@@ -94,6 +97,7 @@ export function SeoHubPage({
         ? cmsPage.content.guideSlug || null
         : defaultCopy.guideSlug,
   };
+  const [page, setPage] = useState(1);
   const matchingJobs = jobs.filter((job) => matchesSeoHub(kind, job));
   const openJobs = matchingJobs.filter((job) => !isJobClosed(job.status, job.closing_date));
   const closedJobs = matchingJobs.filter((job) => isJobClosed(job.status, job.closing_date));
@@ -180,7 +184,7 @@ export function SeoHubPage({
           <h2 id="open-adverts" className="text-2xl font-bold tracking-tight">Open adverts</h2>
           {openJobs.length > 0 ? (
             <div className="mt-4 divide-y divide-border border-y border-border">
-              {openJobs.map((job) => (
+              {pageSlice(openJobs, page, 20).map((job) => (
                 <JobListRow key={job.ref} job={mapApiJobToJob(job) as Job} headingLevel="h3" showLocation />
               ))}
             </div>
@@ -192,6 +196,7 @@ export function SeoHubPage({
               </p>
             </div>
           )}
+                  <Pagination label="Hub jobs pagination" itemLabel="jobs" page={page} total={openJobs.length} pageSize={20} onPageChange={setPage} />
         </section>
 
         <section className="mx-auto grid w-full max-w-[1184px] gap-10 px-4 pb-12 sm:px-6 lg:grid-cols-2">
