@@ -72,47 +72,37 @@ export const fetchBlogPostForSsr = createServerFn({ method: "GET" })
       return callApi(`/api/v1/blog/${encodeURIComponent(slug)}${qs}`);
     }
 
-    const [{ BLOG_SLUG_REDIRECTS }, { formatBlogDate }, { formatReadTime }, blogMod, dbDetail, dbList] =
+    // Phase 5 cutover stage 1 (24 Dec 2026): blog content is DB-only.
+    // Parity was READY_FOR_CUTOVER and the first full encrypted backup
+    // was uploaded before this static-registry merge was removed.
+    const [{ BLOG_SLUG_REDIRECTS }, { formatBlogDate }, { formatReadTime }, dbDetail, dbList] =
       await Promise.all([
         import("./blogSlugRedirects"),
         import("./formatDate"),
         import("./readTime"),
-        import("./blogData"),
         callApi(`/api/v1/blog/${encodeURIComponent(slug)}`),
         callApi(`/api/v1/blog/`),
       ]);
 
-    const fb = blogMod.blogPosts.find((p) => p.slug === slug);
     let resolvedPost: Record<string, any> | null = null;
     if (dbDetail && dbDetail.title) {
-      const contentText = String(dbDetail.body || dbDetail.content || fb?.content || "");
-      const category = String(dbDetail.category || fb?.category || "recruitment");
+      const contentText = String(dbDetail.body || dbDetail.content || "");
+      const category = String(dbDetail.category || "recruitment");
       resolvedPost = {
         ...dbDetail,
         slug: dbDetail.slug || slug,
         meta_description: dbDetail.metaDescription || dbDetail.meta_description || dbDetail.excerpt || "",
         date: formatBlogDate(
           dbDetail.publishedDate || dbDetail.published_date || dbDetail.createdAt || dbDetail.created_at,
-          fb?.date ?? "",
+          "",
         ),
         published_date:
-          dbDetail.publishedDate || dbDetail.published_date || dbDetail.createdAt || dbDetail.created_at || fb?.published_date,
+          dbDetail.publishedDate || dbDetail.published_date || dbDetail.createdAt || dbDetail.created_at,
         readTime: dbDetail.readTime || dbDetail.read_time || formatReadTime(contentText),
         category,
         category_display:
           dbDetail.category_display || (category.toLowerCase().includes("tech") ? "Tech Guides" : "Recruitment Guides"),
         content: contentText,
-      };
-    } else if (fb) {
-      const contentText = fb.content || fb.excerpt || "";
-      resolvedPost = {
-        ...fb,
-        meta_description: fb.meta_description || fb.excerpt || "",
-        readTime: fb.readTime || formatReadTime(contentText),
-        author: fb.author || "Shamsuddeen Yusuf",
-        category: fb.category || "recruitment",
-        category_display:
-          fb.category_display || (fb.category === "tech" ? "Tech Guides" : "Recruitment Guides"),
       };
     }
 
@@ -155,7 +145,6 @@ export const fetchBlogPostForSsr = createServerFn({ method: "GET" })
     };
 
     for (const r of dbResults) addCandidate(r, false);
-    for (const s of blogMod.blogPosts) addCandidate(s as unknown as Record<string, any>, true);
 
     const STOP = new Set([
       "the", "and", "for", "with", "your", "you", "how", "what", "when",
@@ -209,18 +198,12 @@ export const fetchAgencyDetailForSsr = createServerFn({ method: "GET" })
     ]);
     if (raw) {
       if (!raw.status_hub_disabled) {
-        const slug = String(raw.slug || key).toLowerCase();
-        const statusHub = raw.status_hub ?? statusMod.getAgencyStatusUpdate(slug);
-        const relatedLinks =
-          raw.related_status_links !== undefined
-            ? raw.related_status_links
-            : statusHub
-              ? statusMod.getRelatedAgencyStatusLinks(slug)
-              : [];
+        // DB-only status hub (cutover stage 1). The static registry
+        // below remains only for NASIMS, which has no DB agency row yet.
         return {
           ...raw,
-          status_hub: statusHub,
-          related_status_links: relatedLinks,
+          status_hub: raw.status_hub ?? null,
+          related_status_links: raw.related_status_links ?? [],
         };
       }
       return raw;
@@ -302,29 +285,26 @@ export const fetchAgenciesListForSsr = createServerFn({ method: "GET" }).handler
 
 export const fetchBlogListForSsr = createServerFn({ method: "GET" }).handler(
   async () => {
-    const [dbRes, blogMod, { BLOG_SLUG_REDIRECTS }, { formatReadTime }, { formatBlogDate }] =
+    const [dbRes, { BLOG_SLUG_REDIRECTS }, { formatReadTime }, { formatBlogDate }] =
       await Promise.all([
         callApi(`/api/v1/blog/`),
-        import("./blogData"),
         import("./blogSlugRedirects"),
         import("./readTime"),
         import("./formatDate"),
       ]);
 
     const dbResults = Array.isArray(dbRes?.results) ? dbRes.results : [];
-    const staticBySlug = new Map(blogMod.blogPosts.map((p) => [p.slug, p]));
     const bySlug = new Map<string, Record<string, any>>();
 
     for (const p of dbResults) {
       const rawSlug = String(p?.slug || "");
       const slug = BLOG_SLUG_REDIRECTS[rawSlug] ?? rawSlug;
       if (!slug) continue;
-      const fb = staticBySlug.get(slug);
       const isCanonical = rawSlug === slug;
       const existing = bySlug.get(slug);
       if (existing && existing._isCanonical && !isCanonical) continue;
 
-      const catRaw = String(p.category || fb?.category || "");
+      const catRaw = String(p.category || "");
       const isTech =
         slug === "free-ai-course-dubai-s-one-million-prompters-is-open-certificate-included" ||
         catRaw.toLowerCase().includes("tech");
@@ -332,42 +312,22 @@ export const fetchBlogListForSsr = createServerFn({ method: "GET" }).handler(
         p.readTime ||
         p.read_time ||
         (typeof p.readingTime === "number" ? `${p.readingTime} min read` : undefined) ||
-        fb?.readTime ||
-        formatReadTime(String(p.body || p.content || fb?.content || ""));
+        formatReadTime(String(p.body || p.content || ""));
 
       bySlug.set(slug, {
         id: p.id,
         slug,
-        title: p.title || fb?.title || slug,
-        excerpt: p.excerpt || fb?.excerpt || "",
-        metaDescription: p.metaDescription || p.meta_description || fb?.meta_description,
-        publishedDate: p.publishedDate || p.published_date || p.createdAt || p.created_at || fb?.published_date,
-        date: formatBlogDate(p.publishedDate || p.published_date || p.createdAt || p.created_at, fb?.date ?? ""),
+        title: p.title || slug,
+        excerpt: p.excerpt || "",
+        metaDescription: p.metaDescription || p.meta_description,
+        publishedDate: p.publishedDate || p.published_date || p.createdAt || p.created_at,
+        date: formatBlogDate(p.publishedDate || p.published_date || p.createdAt || p.created_at, ""),
         readTime,
         author: p.author || "Shamsuddeen Yusuf",
         category: isTech ? "tech" : "recruitment",
         category_display: isTech ? "Tech Guides" : "Recruitment Guides",
         coverImageUrl: p.coverImageUrl || p.cover_image_url || p.coverImage || p.cover_image || undefined,
         _isCanonical: isCanonical,
-      });
-    }
-
-    for (const fb of blogMod.blogPosts) {
-      if (bySlug.has(fb.slug)) continue;
-      const isTech =
-        fb.slug === "free-ai-course-dubai-s-one-million-prompters-is-open-certificate-included" ||
-        String(fb.category || "").toLowerCase().includes("tech");
-      bySlug.set(fb.slug, {
-        slug: fb.slug,
-        title: fb.title,
-        excerpt: fb.excerpt || "",
-        metaDescription: fb.meta_description,
-        publishedDate: fb.published_date || fb.created_at || fb.date,
-        date: fb.date,
-        readTime: fb.readTime || formatReadTime(fb.content),
-        author: fb.author || "Shamsuddeen Yusuf",
-        category: isTech ? "tech" : "recruitment",
-        category_display: isTech ? "Tech Guides" : "Recruitment Guides",
       });
     }
 
