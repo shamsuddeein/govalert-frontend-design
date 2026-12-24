@@ -353,7 +353,7 @@ function AdminAuditPage() {
                         <td className="py-2.5 px-4 whitespace-nowrap font-mono text-[11px] text-muted-foreground">
                           {row.entity_type ? `${row.entity_type}:${row.entity_id || "?"}` : "—"}
                         </td>
-                        <td className="py-2.5 px-4 max-w-md truncate text-muted-foreground" title={row.details}>
+                        <td className="py-2.5 px-4 min-w-[220px] max-w-md break-words text-muted-foreground" title={row.details}>
                           {row.details}
                         </td>
                         <td className={cn("py-2.5 px-4 text-right whitespace-nowrap", STICKY_ACTIONS_TD_CLASS)}>
