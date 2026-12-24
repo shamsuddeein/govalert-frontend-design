@@ -785,6 +785,17 @@ function JobDetailPage() {
 
   const freeQuickAnswer = freeText.quickAnswer;
 
+  // Direct answer near the top for "how to apply for X recruitment"
+  // searches, built only from fields already verified on this page.
+  // The official link itself stays at the end (details first rule).
+  const directApplyAnswer = isClosed || registrationPaused
+    ? null
+    : appMethod.method === "portal" || appMethod.method === "google-form"
+      ? `${positionsDisplay === "See positions below" ? "Positions are listed below." : `${positionsDisplay} listed.`} Applications close ${closingLabel(job.closing_date, job.deadline)}. Read who can apply and what to submit below, prepare your documents, then apply on the official portal linked at the end of this page. If you already registered, log in there with the details you used and check your application and any shortlist updates. Never pay anyone for this application.`
+      : appMethod.method === "email"
+        ? `${positionsDisplay === "See positions below" ? "Positions are listed below." : `${positionsDisplay} listed.`} Applications close ${closingLabel(job.closing_date, job.deadline)}. Read who can apply and what to submit below, then send your application by email as described on this page. Never pay anyone for this application.`
+        : `${positionsDisplay === "See positions below" ? "Positions are listed below." : `${positionsDisplay} listed.`} Applications close ${closingLabel(job.closing_date, job.deadline)}. Read who can apply, what to submit and the submission steps below before you apply. Never pay anyone for this application.`;
+
   const howToApplyQuickAnswer = isClosed
     ? "Applications have closed for this notice, so you can no longer submit an application. We keep this page published so applicants can still check the official requirements and dates."
     : registrationPaused
@@ -971,6 +982,15 @@ function JobDetailPage() {
             decoding="async"
           />
         )}
+
+        {directApplyAnswer ? (
+          <section aria-label={`How to apply for ${job.agency_acronym} recruitment`} className="mt-6 rounded-[16px] bg-muted/70 dark:bg-card border border-border/70 px-5 py-5">
+            <h2 className="text-[18px] font-bold tracking-tight text-foreground">
+              How to apply for {job.agency_acronym} recruitment
+            </h2>
+            <p className="mt-2 text-[15px] leading-relaxed text-muted-foreground">{directApplyAnswer}</p>
+          </section>
+        ) : null}
 
         {seoOverride?.notice ? (
           <section aria-label="Candidate update" className="mt-6 rounded-[16px] border border-border bg-muted/60 px-5 py-5">
