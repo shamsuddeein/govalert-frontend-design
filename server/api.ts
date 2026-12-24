@@ -8,14 +8,7 @@ import { isValidEmail } from "../src/lib/validation";
 import { facetCounts, locationMatches, normalizeLocationLabel, searchMatches } from "../src/lib/jobFilters";
 import { keywordMatches, escapeHtml } from "../src/lib/notificationLogic";
 import { agencyLogoIsInitialsFallback } from "../src/lib/logoFallback";
-import {
-  AGENCY_STATUS_LINK_LABELS,
-  getAgencyStatusUpdate,
-  getRelatedAgencyStatusLinks,
-  type AgencyStatusUpdate,
-} from "../src/lib/agencyStatusUpdates";
-import { blogPosts as staticBlogPosts } from "../src/lib/blogData";
-import { structuredJobDescriptions } from "../src/lib/jobStructuredContent";
+import type { AgencyStatusUpdate } from "../src/lib/agencyStatusTypes";
 import { isRegistrationPaused } from "../src/lib/pausedRegistration";
 import institutionSeed from "../data/institutions.json";
 import {
@@ -2559,38 +2552,6 @@ async function ensurePrivateSectorCategory() {
       args: [],
     }).catch(() => undefined);
 
-    // Refresh static blog rows in DB ONLY if they still carry old AI-template text
-    // so any custom edits saved in /admin are never overwritten.
-    const blogVoiceMarkers: Record<string, string> = {
-      "documents-to-prepare-before-government-recruitment": "that list wins over any general guide",
-      "how-to-write-your-cv-for-nigerian-government-jobs": "Here is that format, section by section, in plain English.",
-      "what-happens-after-you-apply-government-recruitment": "Government recruitment is a multi-stage process",
-      "how-to-build-a-telegram-bot-with-python-and-django-that-sends-automatic-notifications": "Building real-time notification infrastructure",
-      "how-to-spot-a-fake-nnpc-recruitment": "7 definitive warning signs",
-      "official-gov-ng-recruitment-portals-the-verified-list-for-2026": "master verified directory",
-      "why-legitimate-nigerian-government-jobs-never-ask-for-payment": "anti-graft laws",
-    };
-    for (const post of staticBlogPosts) {
-      const marker = blogVoiceMarkers[post.slug];
-      if (!marker) continue;
-      await client.execute({
-        sql: `UPDATE blog_posts
-              SET title = ?, excerpt = ?, meta_description = ?, content = ?, body = ?, updated_at = CURRENT_TIMESTAMP
-              WHERE slug = ? AND (COALESCE(content, '') LIKE ? OR COALESCE(body, '') LIKE ? OR COALESCE(excerpt, '') LIKE ?)`,
-        args: [
-          post.title,
-          post.excerpt,
-          post.meta_description || post.excerpt,
-          post.content,
-          post.content,
-          post.slug,
-          `%${marker}%`,
-          `%${marker}%`,
-          `%${marker}%`,
-        ],
-      }).catch(() => undefined);
-    }
-
     // Light human-voice polish on live alert rows where exact old phrases remain.
     await client.execute({
       sql: `UPDATE alerts
@@ -2599,16 +2560,6 @@ async function ensurePrivateSectorCategory() {
             WHERE description LIKE '%five days only%'`,
       args: [],
     }).catch(() => undefined);
-    for (const [ref, text] of Object.entries(structuredJobDescriptions)) {
-      const idNum = parseInt(ref.replace(/[^0-9]/g, ""), 10);
-      if (!Number.isFinite(idNum) || idNum <= 0) continue;
-      await client.execute({
-        sql: `UPDATE alerts
-              SET description = ?, updated_at = CURRENT_TIMESTAMP
-              WHERE id = ? AND (COALESCE(description, '') LIKE '%Last verified%' OR COALESCE(description, '') LIKE '%photocopies of your credentials%' OR COALESCE(description, '') LIKE '%where applicable%')`,
-        args: [text, idNum],
-      }).catch(() => undefined);
-    }
     hasEnsuredPrivateSector = true;
   } catch (err) {
     console.warn("Failed to ensure Private Sector category:", err);
@@ -4718,16 +4669,15 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
               }
               relatedStatusLinks = relSlugs
                 .map((rel) => rel.toLowerCase())
-                .filter((rel) => rel !== agency.slug.toLowerCase() && (hubMap.has(rel) || getAgencyStatusUpdate(rel)))
+                .filter((rel) => rel !== agency.slug.toLowerCase() && hubMap.has(rel))
                 .map((rel) => {
                   const meta = hubMap.get(rel);
-                  const knownLabel = AGENCY_STATUS_LINK_LABELS[rel];
                   const fallbackName = meta?.name && meta?.acronym
                     ? `${meta.name} (${meta.acronym})`
                     : meta?.name || rel.toUpperCase();
                   return {
                     slug: rel,
-                    label: `${knownLabel || fallbackName} recruitment status`,
+                    label: `${fallbackName} recruitment status`,
                   };
                 });
             } else {
@@ -4738,13 +4688,14 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
             relatedStatusLinks = [];
           }
         } else {
-          statusHubPayload = getAgencyStatusUpdate(agency.slug);
-          relatedStatusLinks = statusHubPayload ? getRelatedAgencyStatusLinks(agency.slug) : [];
+          // Cutover stage 4: no DB hub row means no status hub.
+          // The code registry fallback is retired (36/36 hubs in DB).
+          statusHubPayload = null;
+          relatedStatusLinks = [];
         }
       } catch {
-        statusHubPayload = statusHubPayload ?? getAgencyStatusUpdate(agency.slug);
-        relatedStatusLinks =
-          relatedStatusLinks ?? (statusHubPayload ? getRelatedAgencyStatusLinks(agency.slug) : []);
+        statusHubPayload = statusHubPayload ?? null;
+        relatedStatusLinks = relatedStatusLinks ?? [];
       }
 
       return jsonResponse({

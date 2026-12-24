@@ -2,7 +2,7 @@
 
 import { sanitizeJobTitle } from "./utils";
 import { cleanVisibleCopy, cleanVisibleValue } from "./cleanCopy";
-import type { AgencyStatusUpdate } from "./agencyStatusUpdates";
+import type { AgencyStatusUpdate } from "./agencyStatusTypes";
 
 const DEFAULT_BACKEND_URL = "";
 const BASE_HOST = (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_BASE_URL) || DEFAULT_BACKEND_URL;

@@ -12,7 +12,6 @@ import { AgencyCrest } from "../components/AgencyCrest";
 import { SeoHead, toAbsoluteSiteUrl } from "../components/SeoHead";
 import { ShareButtons } from "../components/ShareButtons";
 import { linkifyText } from "../components/linkifyText";
-import { structuredJobDescriptions, jobPositionSummaries } from "../lib/jobStructuredContent";
 import { sanitizeEarlyOfficialLinks } from "../lib/jobBodySanitize";
 import { jobSlug, extractJobRef } from "../lib/jobSlug";
 import { advertStatesApplicationFree, classifyInstitution, detectApplicationMethod } from "../lib/jobTruth";
@@ -518,10 +517,7 @@ function JobDetailPage() {
 
   const renderedDescription = useMemo(() => {
     if (!job) return null;
-    const dbDesc = job.description || "";
-    const structured = dbDesc.includes("## ")
-      ? dbDesc
-      : structuredJobDescriptions[job.ref] || dbDesc;
+    const structured = job.description || "";
     return renderFormattedDescription(sanitizeEarlyOfficialLinks(structured));
   }, [job?.ref, job?.description]);
 
@@ -591,13 +587,10 @@ function JobDetailPage() {
   const safeApplyHref = safeExternalUrl(job.apply_url || job.official_url);
   const safeSourceHref = safeExternalUrl(job.source_url || job.official_url);
 
-  // Structured description: database text wins once it carries its
-  // own headings; until then the structured version in
-  // jobStructuredContent.ts replaces the empty/wall-of-text original.
+  // Cutover stage 4: structured description is DB text only
+  // (refs 0032-0037 verified live with ## headings in DB).
   const dbDescription = job.description || "";
-  const structuredDescription = dbDescription.includes("## ")
-    ? dbDescription
-    : structuredJobDescriptions[job.ref] || dbDescription;
+  const structuredDescription = dbDescription;
   const usingStructuredContent = structuredDescription !== dbDescription;
   const registrationPaused = !isClosed && isRegistrationPaused(structuredDescription);
   const descriptionHasSections = /##\s+(positions|requirements|who can apply|how to apply|what to submit)/i.test(structuredDescription || "");
@@ -782,7 +775,6 @@ function JobDetailPage() {
       ? `${positionsCountMatch[1]} open roles`
       : null) ||
     job.positions_summary ||
-    jobPositionSummaries[job.ref] ||
     (positionItems.length >= 2
       ? `${positionItems.length} position groups listed below`
       : job.positions && job.positions.length <= 60
