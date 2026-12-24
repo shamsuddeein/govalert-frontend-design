@@ -6,6 +6,7 @@ import { join } from "node:path";
 import {
   SCHEMA_RECONCILE_MARKER,
   applySqlMigrations,
+  embeddedMigrationFiles,
   reconcileAdditiveSchemaColumns,
 } from "./schema-migrations";
 import { MediaKeyConflictError, TursoMediaStorageAdapter } from "./media-storage";
@@ -16,6 +17,15 @@ async function getColumnNames(client: ReturnType<typeof createClient>, table: st
 }
 
 describe("database SQL migrations", () => {
+  it("embeds every migration file for the deployed function (no db/migrations on disk)", async () => {
+    const diskFiles = (await readdir(join(process.cwd(), "db", "migrations")))
+      .filter((f) => f.endsWith(".sql"))
+      .sort();
+    const embedded = embeddedMigrationFiles();
+    expect(embedded.map((e) => e.file)).toEqual(diskFiles);
+    expect(embedded.every((e) => e.sql.length > 0)).toBe(true);
+  });
+
   it("bootstraps a brand-new database with all runtime and admin security tables idempotently", async () => {
     const client = createClient({ url: ":memory:" });
     const migrationsDir = join(process.cwd(), "db", "migrations");
