@@ -31,6 +31,13 @@ function fakeR2(overrides?: Partial<R2MediaClient>): R2MediaClient & {
         sha256: input.sha256,
       };
     },
+    async putRawObject(input) {
+      return {
+        objectKey: input.objectKey,
+        byteSize: input.bytes.length,
+        sha256: "0".repeat(64),
+      };
+    },
     async headObject() {
       return null;
     },

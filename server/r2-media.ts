@@ -41,6 +41,12 @@ export interface R2StoredObject {
 
 export interface R2MediaClient {
   putObject(input: R2PutInput): Promise<R2StoredObject>;
+  putRawObject(input: {
+    objectKey: string;
+    bytes: Buffer;
+    contentType: string;
+    cacheControl?: string;
+  }): Promise<{ objectKey: string; byteSize: number; sha256: string }>;
   headObject(objectKey: string): Promise<{
     byteSize: number;
     mimeType: string;
@@ -271,6 +277,44 @@ export class R2MediaHttpClient implements R2MediaClient {
       mimeType: input.mimeType,
       sha256: actualSha,
     };
+  }
+
+  /**
+   * Upload an arbitrary object (private backups). Defaults to no-store
+   * cache; caller chooses the bucket through config, so a private bucket
+   * config keeps the object private. HEAD-verifies size and SHA metadata.
+   */
+  public async putRawObject(input: {
+    objectKey: string;
+    bytes: Buffer;
+    contentType: string;
+    cacheControl?: string;
+  }): Promise<{ objectKey: string; byteSize: number; sha256: string }> {
+    const sha256 = sha256Hex(input.bytes);
+    const response = await this.request({
+      method: "PUT",
+      objectKey: input.objectKey,
+      body: input.bytes,
+      headers: {
+        "cache-control": input.cacheControl || "private, no-store",
+        "content-type": input.contentType,
+        "x-amz-meta-sha256": sha256,
+      },
+    });
+    if (!response.ok) {
+      throw new Error(`R2 PUT failed with HTTP ${response.status}.`);
+    }
+    const head = await this.headObject(input.objectKey);
+    if (!head) throw new Error("R2 PUT verification failed: object not found after upload.");
+    if (head.byteSize !== input.bytes.length) {
+      throw new Error(
+        `R2 PUT verification failed: object size mismatch (expected ${input.bytes.length}, HEAD reported ${head.byteSize}).`,
+      );
+    }
+    if (head.sha256 && head.sha256.toLowerCase() !== sha256) {
+      throw new Error("R2 PUT verification failed: object SHA-256 metadata mismatch.");
+    }
+    return { objectKey: input.objectKey, byteSize: input.bytes.length, sha256 };
   }
 
   public async headObject(objectKey: string): Promise<{

@@ -15,6 +15,7 @@ export const SUPPORTED_JOB_TYPES = [
   "job_deadline_reminders",
   "notification_queue_drain",
   "backup_snapshot_record",
+  "full_backup_upload",
 ] as const;
 
 export type BackgroundJobType = (typeof SUPPORTED_JOB_TYPES)[number];
@@ -219,6 +220,16 @@ export const DEFAULT_SCHEDULED_TASKS: readonly DefaultScheduledTaskSpec[] = [
     description:
       "Computes redacted table counts and SHA-256 backup verification digest into backup_snapshots without exposing secrets.",
     jobType: "backup_snapshot_record",
+    intervalMinutes: 1440,
+    enabled: true,
+    payload: {},
+  },
+  {
+    taskKey: "daily-full-encrypted-backup",
+    name: "Upload Daily Full Encrypted Backup",
+    description:
+      "Builds the full database backup (people/settings included), encrypts it with AES-256-GCM and uploads it to the separate private R2 backup bucket. Reports skipped_not_configured until backup env is set.",
+    jobType: "full_backup_upload",
     intervalMinutes: 1440,
     enabled: true,
     payload: {},
@@ -430,10 +441,12 @@ export async function ensureScheduledTasksSeeded(
   const nowIso = now.toISOString();
   await withClientWriteRetry(dbClient, async () => {
     for (const spec of DEFAULT_SCHEDULED_TASKS) {
-      // Backup snapshot is due on first seed so a snapshot exists from
-      // day one instead of 24h after deploy; others keep interval delay.
+      // Backup tasks are due on first seed so protection starts day one
+      // instead of 24h after deploy; full backup handler reports
+      // skipped_not_configured until private bucket env is set.
       const nextRunIso = new Date(
-        spec.taskKey === "daily-backup-snapshot"
+        spec.taskKey === "daily-backup-snapshot" ||
+          spec.taskKey === "daily-full-encrypted-backup"
           ? now.getTime()
           : now.getTime() + spec.intervalMinutes * 60_000,
       ).toISOString();
