@@ -323,7 +323,7 @@ function AdminAuditPage() {
               </div>
             ) : (
               <AdminTableScrollContainer>
-                <table className="w-full text-left border-collapse text-xs">
+                <table className="w-full min-w-[1150px] text-left border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-border bg-muted/40 text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
                       <th className="py-3 px-4 whitespace-nowrap">Timestamp</th>
@@ -451,7 +451,7 @@ function AdminAuditPage() {
               </div>
             ) : (
               <AdminTableScrollContainer>
-                <table className="w-full text-left border-collapse text-xs">
+                <table className="w-full min-w-[1150px] text-left border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-border bg-muted/40 text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
                       <th className="py-3 px-4 whitespace-nowrap">Timestamp</th>

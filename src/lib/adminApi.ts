@@ -1705,7 +1705,7 @@ export const adminApi = {
     const q = new URLSearchParams();
     if (params?.agency) q.set("agency", params.agency);
     if (params?.health_status) q.set("health_status", params.health_status);
-    const res = await adminRequest<AdminPortal[]>(`/portals/?${q.toString()}`);
+    const res = await adminRequest<AdminPortal[]>(`/portals/?${q.toString()}`, { timeoutMs: 60_000 });
     return res || [];
   },
 
@@ -1764,14 +1764,14 @@ export const adminApi = {
     if (params?.status) q.set("status", params.status);
     if (params?.entity_type) q.set("entity_type", params.entity_type);
     if (params?.limit) q.set("limit", String(params.limit));
-    const res = await adminRequest<AdminLinkCheckReport>(`/link-checks/?${q.toString()}`);
+    const res = await adminRequest<AdminLinkCheckReport>(`/link-checks/?${q.toString()}`, { timeoutMs: 60_000 });
     return res || { summary: { total: 0, ok: 0, broken: 0, blocked_ssrf: 0 }, results: [] };
   },
 
   runLinkChecksBatch: async (limit = 20): Promise<{ detail: string; alerts_scanned: number; urls_checked: number; ok: number; broken: number; blocked_ssrf: number }> => {
     const res = await adminRequest<{ detail: string; alerts_scanned: number; urls_checked: number; ok: number; broken: number; blocked_ssrf: number }>(
       "/link-checks/run/",
-      { method: "POST", body: JSON.stringify({ limit }) }
+      { method: "POST", body: JSON.stringify({ limit }), timeoutMs: 120_000 }
     );
     if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
     return res;
@@ -3254,7 +3254,7 @@ export const adminApi = {
       offset: number;
       stats: AdminBackgroundJobStats;
       supported_job_types: string[];
-    }>(`/ops/jobs${suffix}`);
+    }>(`/ops/jobs${suffix}`, { timeoutMs: 60_000 });
     if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
     return res;
   },
@@ -3303,7 +3303,7 @@ export const adminApi = {
   },
 
   getOpsSchedules: async (): Promise<{ schedules: AdminScheduledTaskRecord[] }> => {
-    const res = await adminRequest<{ schedules: AdminScheduledTaskRecord[] }>("/ops/schedules");
+    const res = await adminRequest<{ schedules: AdminScheduledTaskRecord[] }>("/ops/schedules", { timeoutMs: 60_000 });
     if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
     return res;
   },
