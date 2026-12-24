@@ -2,6 +2,26 @@ import type { Client } from "@libsql/client";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
+// Migration SQL embedded at build time. The deployed serverless function
+// does not contain the db/migrations directory (ENOENT in production
+// backup dry-run, 2026-12-24), so filesystem reads alone are not enough.
+const EMBEDDED_MIGRATIONS = (
+  typeof import.meta.glob === "function"
+    ? import.meta.glob("../db/migrations/*.sql", {
+        query: "?raw",
+        import: "default",
+        eager: true,
+      })
+    : {}
+) as Record<string, string>;
+
+export function embeddedMigrationFiles(): Array<{ file: string; sql: string }> {
+  return Object.entries(EMBEDDED_MIGRATIONS)
+    .map(([path, sql]) => ({ file: path.split("/").pop() || path, sql }))
+    .filter((entry) => entry.file.endsWith(".sql"))
+    .sort((a, b) => a.file.localeCompare(b.file));
+}
+
 export interface SchemaReconciliationResult {
   addedColumns: string[];
   ensuredIndexes: string[];
@@ -1449,16 +1469,39 @@ export async function reconcileAdditiveSchemaColumns(
  */
 export async function applySqlMigrations(
   dbClient: Pick<Client, "execute" | "executeMultiple">,
-  migrationsDir = join(process.cwd(), "db", "migrations"),
+  migrationsDir?: string,
 ): Promise<{ filesApplied: string[]; reconciliation: SchemaReconciliationResult }> {
-  const files = (await readdir(migrationsDir))
-    .filter((f) => f.endsWith(".sql"))
-    .sort();
-
-  for (const file of files) {
-    const sqlText = await readFile(join(migrationsDir, file), "utf8");
-    await withSqliteBusyRetry(() => dbClient.executeMultiple(sqlText));
+  // Explicit directory (tests/tools) reads from disk; default uses the
+  // embedded SQL so the deployed function works without db/migrations.
+  let entries: Array<{ file: string; sql: string }>;
+  if (migrationsDir) {
+    const files = (await readdir(migrationsDir))
+      .filter((f) => f.endsWith(".sql"))
+      .sort();
+    entries = await Promise.all(
+      files.map(async (file) => ({
+        file,
+        sql: await readFile(join(migrationsDir, file), "utf8"),
+      })),
+    );
+  } else {
+    entries = embeddedMigrationFiles();
+    if (entries.length === 0) {
+      const dir = join(process.cwd(), "db", "migrations");
+      const files = (await readdir(dir)).filter((f) => f.endsWith(".sql")).sort();
+      entries = await Promise.all(
+        files.map(async (file) => ({
+          file,
+          sql: await readFile(join(dir, file), "utf8"),
+        })),
+      );
+    }
   }
+
+  for (const { sql } of entries) {
+    await withSqliteBusyRetry(() => dbClient.executeMultiple(sql));
+  }
+  const files = entries.map((entry) => entry.file);
 
   const reconciliation = await withSqliteBusyRetry(() =>
     reconcileAdditiveSchemaColumns(dbClient, { force: true }),
