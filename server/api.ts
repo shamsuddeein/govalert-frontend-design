@@ -3871,7 +3871,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       });
 
       // Compute summary facets from cached lightweight projection (read-only)
-      const facetData = await getCachedOrLoad("institutions:facets", 60_000, async () => {
+      const facetData = await getCachedOrLoad("institutions:facets", 600_000, async () => {
         const facetRes = await client.execute(
           "SELECT name, category, ownership, state, official_website, agency_slug, source_url FROM institutions WHERE review_status = 'approved'",
         );
@@ -3926,7 +3926,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       };
 
       const { pagedResults, matchedCount } = isDefaultUnfilteredPage
-        ? await getCachedOrLoad(`institutions:page:${page}:${pageSize}`, 60_000, loadPage)
+        ? await getCachedOrLoad(`institutions:page:${page}:${pageSize}`, 300_000, loadPage)
         : await loadPage();
 
       return jsonResponse(
@@ -3943,7 +3943,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           categories: INSTITUTION_CATEGORIES,
         },
         200,
-        { "Cache-Control": "public, max-age=60, s-maxage=300, stale-while-revalidate=600" },
+        { "Cache-Control": "public, max-age=60, s-maxage=900, stale-while-revalidate=3600" },
       );
     } catch (err: any) {
       return serverError(err);
@@ -4545,7 +4545,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
   if (pathname === "/api/v1/agencies" && method === "GET") {
     try {
       const today = lagosToday();
-      const payload = await getCachedOrLoad(`agencies:list:${today}`, 300_000, async () => {
+      const payload = await getCachedOrLoad(`agencies:list:${today}`, 900_000, async () => {
         const [allAgencies, allPortals, allAlerts] = await Promise.all([
           db
             .select({
@@ -4777,7 +4777,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       const pageSize = Math.min(100, sizeRaw ? parseInt(sizeRaw, 10) : 100);
 
       const todayStr = lagosToday();
-      const cachedJobsBase = await getCachedOrLoad(`jobs:approved-base:${todayStr}`, 120_000, async () => {
+      const cachedJobsBase = await getCachedOrLoad(`jobs:approved-base:${todayStr}`, 300_000, async () => {
         const [rawRows, closingWindowSetting] = await Promise.all([
           db
             .select({
@@ -5212,7 +5212,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
   // ─── 6. Blog Posts ─────────────────────────────────────────────────────────
   if (pathname === "/api/v1/blog" && method === "GET") {
     try {
-      const payload = await getCachedOrLoad("blog:public-list", 300_000, async () => {
+      const payload = await getCachedOrLoad("blog:public-list", 900_000, async () => {
         const rows = await db
           .select({
             id: blogPosts.id,
@@ -14513,7 +14513,7 @@ if (
       return jsonResponse(body, 200, {
         "Cache-Control": isStaff
           ? "private, no-store"
-          : "public, max-age=30, s-maxage=300, stale-while-revalidate=3600",
+          : "public, max-age=30, s-maxage=900, stale-while-revalidate=3600",
       });
     } catch (err: any) {
       return serverError(err);
@@ -16033,14 +16033,13 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
         pathname.startsWith("/api/v1/institutions") ||
         pathname.startsWith("/api/v1/cms"))
     ) {
-      // Public read APIs feed hydration/client navigation. The old 30s edge
-      // TTL expired between visits (per-region MISS, ~0.6s function+DB).
-      // Five fresh minutes + SWR matches public detail-page HTML; mutations
+      // Public read APIs feed hydration/client navigation. Edge TTL
+      // fifteen fresh minutes + SWR (CPU batch 24 Dec 2026); mutations
       // already invalidate the in-memory read caches, and preview/staff
       // responses set private headers before reaching this fallback.
-      headers.set("cache-control", "public, max-age=30, s-maxage=300, stale-while-revalidate=3600");
-      headers.set("cdn-cache-control", "public, s-maxage=300, stale-while-revalidate=3600");
-      headers.set("vercel-cdn-cache-control", "public, s-maxage=300, stale-while-revalidate=3600");
+      headers.set("cache-control", "public, max-age=30, s-maxage=900, stale-while-revalidate=3600");
+      headers.set("cdn-cache-control", "public, s-maxage=900, stale-while-revalidate=3600");
+      headers.set("vercel-cdn-cache-control", "public, s-maxage=900, stale-while-revalidate=3600");
     }
   }
   return new Response(response.body, {

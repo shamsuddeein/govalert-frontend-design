@@ -526,7 +526,7 @@ export class RedirectManager {
     Array<{ sourcePath: string; targetPath: string; statusCode: number; redirectType: RedirectType }>
   > | null = null;
   private activeCacheEpoch = 0;
-  private static readonly CACHE_TTL_MS = 15_000;
+  private static readonly CACHE_TTL_MS = 300_000; // CPU batch: was 15s, 3 DB queries per warm instance per TTL; admin writes invalidate same instance, others refresh within 5 min
 
   constructor(dbClient: DbLike) {
     this.dbClient = dbClient;

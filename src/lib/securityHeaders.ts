@@ -75,11 +75,12 @@ const LISTING_PUBLIC_PATHS = new Set([
 
 /**
  * Tiered CDN policy for public SSR HTML. Browsers still revalidate
- * (max-age=0); Vercel's edge keeps a ready copy. Detail pages get five
- * fresh minutes because deadlines/status can change, listings ten minutes
- * (owner-approved 24 Dec 2026 speed batch; SWR still refreshes behind
- * stale serves, new jobs surface within ~10 minutes on listing caches),
- * and static information an hour.
+ * (max-age=0); Vercel's edge keeps a ready copy. CPU batch 24 Dec 2026
+ * (Vercel Fluid CPU 78% of Hobby rolling limit; cache is per-PoP and
+ * cold PoPs re-ran SSR+DB): detail pages fifteen fresh minutes, listings
+ * thirty minutes (new jobs can take up to ~30 minutes to surface on
+ * listing/home caches; job detail page and Telegram are unaffected),
+ * static information six hours, query variants five minutes.
  * Stale-while-revalidate means the first visitor after the fresh window
  * still gets an instant page while Vercel refreshes it in the background.
  * Non-tracking query strings (search/filter/preview-like variants) stay on
@@ -96,22 +97,22 @@ export function publicPageCacheControl(
       )
     : false;
   if (hasContentQuery) {
-    return "public, max-age=0, s-maxage=60, stale-while-revalidate=300";
+    return "public, max-age=0, s-maxage=300, stale-while-revalidate=3600";
   }
   if (STATIC_PUBLIC_PATHS.has(path)) {
-    return "public, max-age=0, s-maxage=3600, stale-while-revalidate=86400";
+    return "public, max-age=0, s-maxage=21600, stale-while-revalidate=86400";
   }
   if (LISTING_PUBLIC_PATHS.has(path) || path.startsWith("/jobs-by-state/")) {
     // Long SWR: low traffic means many edge PoPs go cold between visits;
     // stale serves instantly while revalidation refreshes behind it, so a
     // visitor almost never waits on a cold function. Freshness still
     // updates seconds after the first stale hit triggers revalidation.
-    return "public, max-age=0, s-maxage=600, stale-while-revalidate=86400";
+    return "public, max-age=0, s-maxage=1800, stale-while-revalidate=86400";
   }
   if (/^\/(jobs|agencies|blog|verification)\/[^/]+$/.test(path)) {
-    return "public, max-age=0, s-maxage=300, stale-while-revalidate=86400";
+    return "public, max-age=0, s-maxage=900, stale-while-revalidate=86400";
   }
-  return "public, max-age=0, s-maxage=60, stale-while-revalidate=300";
+  return "public, max-age=0, s-maxage=300, stale-while-revalidate=3600";
 }
 
 export function publicPageCdnCacheControl(cacheControl: string): string {

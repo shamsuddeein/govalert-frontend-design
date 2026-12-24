@@ -343,9 +343,9 @@ export async function handleSitemapRequest(options?: {
     status: 200,
     headers: {
       "content-type": "application/xml; charset=utf-8",
-      "cache-control": "public, max-age=300, s-maxage=900, stale-while-revalidate=86400",
-      "cdn-cache-control": "public, s-maxage=900, stale-while-revalidate=86400",
-      "vercel-cdn-cache-control": "public, s-maxage=900, stale-while-revalidate=86400",
+      "cache-control": "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400",
+      "cdn-cache-control": "public, s-maxage=3600, stale-while-revalidate=86400",
+      "vercel-cdn-cache-control": "public, s-maxage=3600, stale-while-revalidate=86400",
       "x-sitemap-urls": String(finalUrls.length),
     },
   });
