@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { SeoHead } from "../components/SeoHead";
 import { Nav, Footer } from "../components/layout";
@@ -15,8 +15,23 @@ import {
   type CmsSeoHubContent,
 } from "../lib/cmsTypes";
 import { DEFAULT_INSTITUTIONS_HUB_PAGE } from "../lib/cms/hubsDefaults";
+import { Pagination } from "../components/Pagination";
+
+interface InstitutionsSearch { q?: string; category?: string; state?: string; page?: number }
 
 export const Route = createFileRoute("/institutions")({
+  validateSearch: (search: Record<string, unknown>): InstitutionsSearch => {
+    const out: InstitutionsSearch = {};
+    const q = String(search.q ?? "").slice(0, 100);
+    const category = String(search.category ?? "").slice(0, 80);
+    const state = String(search.state ?? "").slice(0, 80);
+    const page = Math.max(1, parseInt(String(search.page ?? "1"), 10) || 1);
+    if (q) out.q = q;
+    if (category) out.category = category;
+    if (state) out.state = state;
+    if (page > 1) out.page = page;
+    return out;
+  },
   loader: async () => {
     const [rawCms, initialData] = await Promise.all([
       fetchCmsPageForSsr({ data: { pageKey: "institutions" } }).catch(() => null),
@@ -54,6 +69,8 @@ interface PublicInstitutionsPayload {
 
 function InstitutionsDirectoryPage() {
   const { rawCms, initialData } = Route.useLoaderData();
+  const urlSearch = Route.useSearch();
+  const navigate = useNavigate({ from: "/institutions" });
   const cmsPage =
     mergeCmsRecordWithBase<CmsSeoHubContent>(DEFAULT_INSTITUTIONS_HUB_PAGE, "institutions", rawCms) ??
     DEFAULT_INSTITUTIONS_HUB_PAGE;
@@ -65,20 +82,34 @@ function InstitutionsDirectoryPage() {
   const [loading, setLoading] = useState(!initialData);
   const [error, setError] = useState("");
   const [retryKey, setRetryKey] = useState(0);
-  const [q, setQ] = useState("");
-  const [debouncedQ, setDebouncedQ] = useState("");
-  const [cat, setCat] = useState("");
-  const [state, setState] = useState("");
-  const [page, setPage] = useState(1);
+  const [q, setQ] = useState(urlSearch.q ?? "");
+  const [debouncedQ, setDebouncedQ] = useState(urlSearch.q ?? "");
+  const [cat, setCat] = useState(urlSearch.category ?? "");
+  const [state, setState] = useState(urlSearch.state ?? "");
+  const [page, setPage] = useState(urlSearch.page ?? 1);
   const skipInitialMountFetchRef = useRef(Boolean(initialData));
 
+  const firstQRef = useRef(true);
   useEffect(() => {
+    if (firstQRef.current) {
+      firstQRef.current = false;
+      return;
+    }
     const t = setTimeout(() => {
       setDebouncedQ(q.trim());
       setPage(1);
     }, 300);
     return () => clearTimeout(t);
   }, [q]);
+
+  useEffect(() => {
+    const clean: InstitutionsSearch = {};
+    if (debouncedQ) clean.q = debouncedQ;
+    if (cat) clean.category = cat;
+    if (state) clean.state = state;
+    if (page > 1) clean.page = page;
+    void navigate({ search: clean, replace: true });
+  }, [debouncedQ, cat, state, page, navigate]);
 
   useEffect(() => {
     if (
@@ -295,35 +326,20 @@ function InstitutionsDirectoryPage() {
         ))}
       </div>
 
-      {totalPages > 1 && (
-        <nav aria-label="Institutions pagination" className="mt-8 flex items-center justify-between gap-4 border-t border-border pt-6 text-sm">
-          <button
-            type="button"
-            disabled={page <= 1 || loading}
-            onClick={() => {
-              setPage((p) => Math.max(1, p - 1));
-              if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
-            }}
-            className="inline-flex min-h-[44px] items-center rounded-full border border-border px-5 font-medium disabled:opacity-40 cursor-pointer"
-          >
-            Previous
-          </button>
-          <span className="text-muted-foreground">
-            Page {page} of {totalPages}
-          </span>
-          <button
-            type="button"
-            disabled={page >= totalPages || loading}
-            onClick={() => {
-              setPage((p) => Math.min(totalPages, p + 1));
-              if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
-            }}
-            className="inline-flex min-h-[44px] items-center rounded-full border border-border px-5 font-medium disabled:opacity-40 cursor-pointer"
-          >
-            Next
-          </button>
-        </nav>
-      )}
+      <div className="mt-8 border-t border-border pt-6">
+        <Pagination
+          label="Institutions pagination"
+          itemLabel="institutions"
+          page={page}
+          total={matchedCount ?? 0}
+          pageSize={50}
+          onPageChange={(next) => {
+            setPage(next);
+            if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+          }}
+          disabled={loading}
+        />
+      </div>
       </main>
       <Footer />
     </div>

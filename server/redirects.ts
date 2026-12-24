@@ -735,7 +735,9 @@ export class RedirectManager {
     search?: string;
     status?: "all" | "active" | "inactive";
     type?: "all" | RedirectType;
-  }): Promise<{ results: RedirectRecord[]; total: number; activeCount: number; legacyCount: number }> {
+    page?: number | null;
+    pageSize?: number | null;
+  }): Promise<{ results: RedirectRecord[]; count: number; page: number; pageSize: number; totalPages: number; total: number; activeCount: number; legacyCount: number }> {
     await this.ensureLegacySeeded("system:admin-list");
     const res = await this.dbClient.execute("SELECT * FROM redirects ORDER BY id ASC");
     const all = (res.rows as Array<Record<string, unknown>>).map(mapRedirectRow);
@@ -755,8 +757,17 @@ export class RedirectManager {
       return true;
     });
 
+    const count = filtered.length;
+    const requestedSize = Number(filter?.pageSize);
+    const pageSize = Number.isFinite(requestedSize) && requestedSize > 0 ? Math.min(200, Math.max(1, Math.floor(requestedSize))) : Math.max(1, count);
+    const totalPages = Math.max(1, Math.ceil(count / pageSize));
+    const page = Math.min(totalPages, Math.max(1, Math.floor(Number(filter?.page)) || 1));
     return {
-      results: filtered,
+      results: filtered.slice((page - 1) * pageSize, page * pageSize),
+      count,
+      page,
+      pageSize,
+      totalPages,
       total: all.length,
       activeCount: all.filter((r) => r.isActive).length,
       legacyCount: all.filter((r) => r.isLegacySeed).length,

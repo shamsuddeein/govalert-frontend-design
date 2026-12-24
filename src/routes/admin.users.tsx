@@ -43,6 +43,8 @@ import {
   STICKY_ACTIONS_TD_CLASS,
   STICKY_ACTIONS_TH_CLASS,
 } from "../components/admin/AdminTableWrapper";
+import { Pagination } from "../components/Pagination";
+import { pageSlice } from "../lib/pagination";
 
 export const Route = createFileRoute("/admin/users")({
   component: AdminUsersComponent,
@@ -293,6 +295,9 @@ function AdminUsersComponent() {
   const [userTypeFilter, setUserTypeFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(USERS_PAGE_SIZE);
+  const [staffPage, setStaffPage] = useState(1);
+  const [invitationsPage, setInvitationsPage] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
   const reqIdRef = useRef(0);
 
@@ -322,6 +327,7 @@ function AdminUsersComponent() {
         user_type: userTypeFilter === "all" ? undefined : userTypeFilter,
         status: statusFilter === "all" ? undefined : statusFilter,
         page,
+        page_size: pageSize,
       });
       if (reqId !== reqIdRef.current) return;
       setUsers(usersRes.results || []);
@@ -353,9 +359,9 @@ function AdminUsersComponent() {
 
   useEffect(() => {
     loadUsers();
-  }, [debouncedSearch, userTypeFilter, statusFilter, page]);
+  }, [debouncedSearch, userTypeFilter, statusFilter, page, pageSize]);
 
-  const totalPages = Math.max(1, Math.ceil(totalCount / USERS_PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
 
   const handleToggleActive = async (user: AdminUserRecord) => {
     setTogglingId(user.id);
@@ -518,7 +524,7 @@ function AdminUsersComponent() {
 
           {staffList.length > 0 && (
             <div className="divide-y divide-border rounded-md border border-border">
-              {staffList.map((staff) => (
+              {pageSlice(staffList, staffPage, 25).map((staff) => (
                 <div key={staff.id} className="p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
                   <div className="space-y-0.5 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
@@ -576,6 +582,7 @@ function AdminUsersComponent() {
               ))}
             </div>
           )}
+          <Pagination label="Staff pagination" itemLabel="staff" page={staffPage} total={staffList.length} pageSize={25} onPageChange={setStaffPage} />
 
           {invitations.length > 0 && (
             <div className="space-y-2 pt-1">
@@ -583,7 +590,7 @@ function AdminUsersComponent() {
                 Staff Invitations ({invitations.length})
               </h3>
               <div className="divide-y divide-border rounded-md border border-border">
-                {invitations.map((inv) => (
+                {pageSlice(invitations, invitationsPage, 25).map((inv) => (
                   <div key={inv.id} className="p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
                     <div className="space-y-0.5 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
@@ -623,6 +630,7 @@ function AdminUsersComponent() {
                   </div>
                 ))}
               </div>
+              <Pagination label="Invitations pagination" itemLabel="invitations" page={invitationsPage} total={invitations.length} pageSize={25} onPageChange={setInvitationsPage} />
             </div>
           )}
         </section>
@@ -921,34 +929,7 @@ function AdminUsersComponent() {
           </AdminTableScrollContainer>
         )}
 
-        {!loading && totalCount > USERS_PAGE_SIZE && (
-          <div className="flex items-center justify-between gap-4 border-t border-border px-4 py-3 text-xs text-muted-foreground">
-            <span>
-              Showing {(page - 1) * USERS_PAGE_SIZE + 1}–{Math.min(page * USERS_PAGE_SIZE, totalCount)} of {totalCount}
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="px-3 py-1 rounded-[6px] border border-border bg-background text-foreground font-semibold disabled:opacity-40 cursor-pointer hover:bg-muted"
-              >
-                Previous
-              </button>
-              <span className="font-mono text-[11px]">
-                Page {page} of {totalPages}
-              </span>
-              <button
-                type="button"
-                disabled={page >= totalPages}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="px-3 py-1 rounded-[6px] border border-border bg-background text-foreground font-semibold disabled:opacity-40 cursor-pointer hover:bg-muted"
-              >
-                Next
-              </button>
-            </div>
-          </div>
-        )}
+        <div className="border-t border-border px-4 py-3"><Pagination label="Users pagination" itemLabel="users" page={page} total={totalCount} pageSize={pageSize} pageSizeOptions={[20, 50, 100]} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }} disabled={loading} /></div>
       </div>
 
       {userToDelete && (

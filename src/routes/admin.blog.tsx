@@ -32,6 +32,9 @@ import {
   STICKY_ACTIONS_TD_CLASS,
   STICKY_ACTIONS_TH_CLASS,
 } from "../components/admin/AdminTableWrapper";
+import { Pagination } from "../components/Pagination";
+import { FormSteps, FormStepFooter } from "../components/FormSteps";
+import { pageSlice } from "../lib/pagination";
 
 export const Route = createFileRoute("/admin/blog")({
   component: AdminBlogManagementComponent,
@@ -53,6 +56,7 @@ function AdminBlogManagementComponent() {
   const canWriteBlog = isSuper || perms.has("blog:write");
   const canDeleteBlog = isSuper || perms.has("blog:delete");
   const [posts, setPosts] = useState<AdminBlogPostRecord[]>([]);
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [modalError, setModalError] = useState<string | null>(null);
@@ -92,6 +96,33 @@ function AdminBlogManagementComponent() {
   >([]);
   const [dedupeConfirmOpen, setDedupeConfirmOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [formStep, setFormStep] = useState(0);
+  const [formStepError, setFormStepError] = useState("");
+  const BLOG_STEPS = [
+    { id: "meta", label: "Title and meta" },
+    { id: "content", label: "Content" },
+    { id: "cover", label: "Cover and publish" },
+    { id: "review", label: "Review" },
+  ];
+  const validateBlogStep = (target: number): string => {
+    if (target === 0) {
+      if (!formTitle.trim()) return "Title is required.";
+      if (formSlug.trim() && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(formSlug.trim())) return "URL slug must use lowercase letters, numbers and hyphens only.";
+      if ([formTitle, formExcerpt, formMetaDescription, formCategory].some((v) => v.includes("\u2014"))) return "Remove em dashes before publishing.";
+    }
+    if (target === 1) {
+      if (!formContent.trim()) return "Article content is required.";
+      if (formContent.includes("\u2014")) return "Remove em dashes from the article content before publishing.";
+    }
+    return "";
+  };
+  const goNextBlogStep = () => {
+    const error = validateBlogStep(formStep);
+    if (error) { setFormStepError(error); setModalError(error); return; }
+    setFormStepError("");
+    setModalError(null);
+    setFormStep((value) => Math.min(3, value + 1));
+  };
   const [previewMode, setPreviewMode] = useState<"write" | "desktop" | "mobile">("write");
   const [internalLinks, setInternalLinks] = useState<Array<{ label: string; path: string }>>([]);
   const [selectedInternalLink, setSelectedInternalLink] = useState("");
@@ -179,6 +210,8 @@ function AdminBlogManagementComponent() {
     setSelectedInternalLink("");
     void loadLibraryCovers();
     void loadInternalLinks();
+    setFormStep(0);
+    setFormStepError("");
     setIsModalOpen(true);
   };
 
@@ -203,11 +236,21 @@ function AdminBlogManagementComponent() {
     setSelectedInternalLink("");
     void loadLibraryCovers();
     void loadInternalLinks();
+    setFormStep(0);
+    setFormStepError("");
     setIsModalOpen(true);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (formStep < 3) { goNextBlogStep(); return; }
+    const firstError = [0, 1].map((target) => ({ target, error: validateBlogStep(target) })).find((item) => item.error);
+    if (firstError) {
+      setFormStep(firstError.target);
+      setFormStepError(firstError.error);
+      setModalError(firstError.error);
+      return;
+    }
     if (!canWriteBlog) return;
     if (!formTitle.trim() || !formContent.trim()) {
       setModalError("Title and content markdown are required.");
@@ -407,7 +450,7 @@ function AdminBlogManagementComponent() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border text-xs">
-              {posts.map((post) => (
+              {pageSlice(posts, page, 25).map((post) => (
                 <tr key={post.id} className="hover:bg-muted/10 transition-colors">
                   <td className="p-3.5 font-semibold text-foreground max-w-[280px]">
                     <div className="truncate font-bold">{post.title}</div>
@@ -553,6 +596,8 @@ function AdminBlogManagementComponent() {
         </div>
       )}
 
+      <Pagination label="Blog posts pagination" itemLabel="posts" page={page} total={posts.length} pageSize={25} onPageChange={setPage} disabled={loading} />
+
       {/* Modal Form */}
       <AccessibleModal
         isOpen={isModalOpen}
@@ -561,7 +606,10 @@ function AdminBlogManagementComponent() {
         description="Write or update an anti-scam guide or editorial article for RecruitmentAlert."
         maxWidth="max-w-2xl"
       >
-            <form onSubmit={handleSubmit} className="space-y-4 text-xs font-sans pt-1">
+            <form onSubmit={handleSubmit} noValidate className="space-y-4 text-xs font-sans pt-1">
+              <FormSteps steps={BLOG_STEPS} currentStep={formStep} onStepChange={(next) => { setFormStep(next); setFormStepError(""); }} />
+              {formStepError && <p role="alert" className="rounded-[6px] bg-destructive/10 px-3 py-2 text-destructive">{formStepError}</p>}
+              {formStep === 0 && (<>
               {modalError && (
                 <div role="alert" className="p-3 rounded-[6px] bg-destructive/10 text-destructive border border-destructive/30 text-xs font-semibold flex items-center justify-between gap-2">
                   <span>{modalError}</span>
@@ -688,6 +736,8 @@ function AdminBlogManagementComponent() {
                 </div>
               )}
 
+              </>)}
+              {formStep === 1 && (
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label htmlFor="blog-content" className="font-semibold text-foreground uppercase tracking-wider font-mono">
@@ -790,6 +840,8 @@ function AdminBlogManagementComponent() {
                 ) : null}
               </div>
 
+              )}
+              {formStep === 2 && (<>
               <ImageUpload
                 kind="cover"
                 label="Cover image"
@@ -853,6 +905,19 @@ function AdminBlogManagementComponent() {
                 </label>
               </div>
 
+              </>)}
+              {formStep === 3 && (
+                <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div className="sm:col-span-2"><dt className="font-semibold text-muted-foreground">Title</dt><dd>{formTitle || "Not entered"}</dd></div>
+                  <div><dt className="font-semibold text-muted-foreground">Slug</dt><dd className="break-all">{formSlug || "Generated on save"}</dd></div>
+                  <div><dt className="font-semibold text-muted-foreground">Category</dt><dd>{formCategory || "Not entered"}</dd></div>
+                  <div><dt className="font-semibold text-muted-foreground">Author</dt><dd>{formAuthor || "Not entered"}</dd></div>
+                  <div><dt className="font-semibold text-muted-foreground">Publish date</dt><dd>{formPublishDate || "On save"}</dd></div>
+                  <div><dt className="font-semibold text-muted-foreground">Cover</dt><dd>{formCoverDataUrl ? "New cover attached" : formCoverImage ? "Media library cover selected" : "Branded band fallback"}</dd></div>
+                  <div><dt className="font-semibold text-muted-foreground">Visibility</dt><dd>{formIsPublished ? "Publish immediately" : "Save unpublished"}</dd></div>
+                  <div className="sm:col-span-2"><dt className="font-semibold text-muted-foreground">Excerpt</dt><dd>{formExcerpt || "Not entered"}</dd></div>
+                </dl>
+              )}
               <div className="flex justify-end gap-3 pt-4 border-t border-border">
                 <button
                   type="button"
@@ -861,15 +926,8 @@ function AdminBlogManagementComponent() {
                 >
                   Cancel
                 </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="px-4 py-2 rounded-[6px] bg-[#0a5c38] hover:bg-[#0f7a4a] text-white dark:bg-[#3fb68e] dark:hover:bg-[#3fb68e]/90 dark:text-[#0c1015] text-xs font-semibold flex items-center gap-2 cursor-pointer disabled:opacity-50"
-                >
-                  {submitting ? <Loader2 className="size-3.5 animate-spin" /> : null}
-                  {editingPost ? "Save Changes" : "Create Post"}
-                </button>
               </div>
+              <FormStepFooter currentStep={formStep} totalSteps={BLOG_STEPS.length} onBack={() => { setFormStep((value) => Math.max(0, value - 1)); setFormStepError(""); }} onNext={goNextBlogStep} submitLabel={editingPost ? "Save Changes" : "Create Post"} submitting={submitting} />
             </form>
       </AccessibleModal>
 

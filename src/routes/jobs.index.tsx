@@ -96,7 +96,7 @@ export const Route = createFileRoute("/jobs/")({
           status: deps.status,
           ordering: sortToOrdering(deps.sort),
           page: deps.page,
-          pageSize: 50,
+          pageSize: 20,
         },
       });
       if (data && Array.isArray(data.results)) {
@@ -137,7 +137,7 @@ function JobsPage() {
   const [debouncedSearch, setDebouncedSearch] = useState(searchParams.q);
   const [isMobile, setIsMobile] = useState(false);
 
-  const PAGE_SIZE = 50;
+  const PAGE_SIZE = 20;
 
   const [jobs, setJobs] = useState<Job[]>(initialJobs ?? []);
   const [totalCount, setTotalCount] = useState(initialCount ?? 0);

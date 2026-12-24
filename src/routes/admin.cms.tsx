@@ -27,6 +27,9 @@ import {
   STICKY_ACTIONS_TD_CLASS,
   STICKY_ACTIONS_TH_CLASS,
 } from "../components/admin/AdminTableWrapper";
+import { Pagination } from "../components/Pagination";
+import { FormSteps, FormStepFooter } from "../components/FormSteps";
+import { pageSlice } from "../lib/pagination";
 import { ContentHistoryModal } from "../components/admin/ContentHistoryModal";
 import { cn } from "../lib/utils";
 import type { CmsFaqItem, CmsFooterColumn, CmsLinkItem } from "../lib/cmsTypes";
@@ -77,6 +80,7 @@ function AdminCmsComponent() {
   const [loading, setLoading] = useState(true);
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [search, setSearch] = useState<string>("");
+  const [page, setPage] = useState(1);
   const [editingPage, setEditingPage] = useState<AdminCmsPageRecord | null>(null);
   const [historyPage, setHistoryPage] = useState<AdminCmsPageRecord | null>(null);
 
@@ -153,7 +157,7 @@ function AdminCmsComponent() {
           <input
             type="search"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
             placeholder="Filter by key, route, or title..."
             aria-label="Filter CMS pages"
             className="w-full pl-8 pr-3 py-1.5 text-xs bg-background border border-border rounded-[8px] focus:outline-none focus:border-primary"
@@ -186,7 +190,7 @@ function AdminCmsComponent() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {filteredPages.map((p) => {
+                {pageSlice(filteredPages, page, 25).map((p) => {
                   const badge = TYPE_BADGES[p.page_type] || TYPE_BADGES.page;
                   return (
                     <tr key={p.id} className="hover:bg-muted/20 transition-colors">
@@ -264,6 +268,7 @@ function AdminCmsComponent() {
             </table>
           </AdminTableScrollContainer>
         )}
+        <Pagination label="CMS pages pagination" itemLabel="pages" page={page} total={filteredPages.length} pageSize={25} onPageChange={setPage} disabled={loading} />
       </div>
 
       {editingPage ? (
@@ -327,6 +332,33 @@ function CmsPageEditorModal({
       : "json",
   );
   const [saving, setSaving] = useState(false);
+  const [formStep, setFormStep] = useState(0);
+  const [formStepError, setFormStepError] = useState("");
+  const CMS_STEPS = [
+    { id: "basics", label: "Basics" },
+    { id: "content", label: "Content sections" },
+    { id: "review", label: "Review" },
+  ];
+  const validateCmsStep = (target: number): string => {
+    if (target === 0) {
+      if (!headline.trim()) return "Headline is required.";
+      if (!routePath.trim().startsWith("/")) return "Route path must start with /.";
+      if (checkedDate.trim() && !/^\d{4}-\d{2}-\d{2}$/.test(checkedDate.trim())) return "Last checked date must use YYYY-MM-DD.";
+    }
+    if (target === 1 && editorTab === "json") {
+      try {
+        const parsed = JSON.parse(jsonText);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return "Structured content must be a valid JSON object.";
+      } catch { return "Structured JSON has a syntax error. Fix it before continuing."; }
+    }
+    return "";
+  };
+  const goNextCmsStep = () => {
+    const error = validateCmsStep(formStep);
+    if (error) { setFormStepError(error); toast.error(error); return; }
+    setFormStepError("");
+    setFormStep((value) => Math.min(2, value + 1));
+  };
 
   const updateStructuredContent = (next: Record<string, unknown>) => {
     setContentObj(next);
@@ -335,6 +367,14 @@ function CmsPageEditorModal({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (formStep < 2) { goNextCmsStep(); return; }
+    const firstError = [0, 1].map((target) => ({ target, error: validateCmsStep(target) })).find((item) => item.error);
+    if (firstError) {
+      setFormStep(firstError.target);
+      setFormStepError(firstError.error);
+      toast.error(firstError.error);
+      return;
+    }
     if (!canEdit) return;
     let parsedContent = contentObj;
     if (editorTab === "json") {
@@ -384,7 +424,10 @@ function CmsPageEditorModal({
       title={`${canEdit ? "Edit" : "View"} CMS Entry: ${page.page_key}`}
       maxWidth="max-w-4xl"
     >
-      <form onSubmit={handleSave} className="space-y-4 text-xs font-sans">
+      <form onSubmit={handleSave} noValidate className="space-y-4 text-xs font-sans">
+        <FormSteps steps={CMS_STEPS} currentStep={formStep} onStepChange={(next) => { setFormStep(next); setFormStepError(""); }} />
+        {formStepError && <p role="alert" className="rounded-[6px] bg-destructive/10 px-3 py-2 text-destructive">{formStepError}</p>}
+        {formStep === 0 && (<>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <div>
             <label className="block font-semibold text-muted-foreground mb-1">Admin Label</label>
@@ -479,6 +522,8 @@ function CmsPageEditorModal({
           </div>
         ) : null}
 
+        </>)}
+        {formStep === 1 && (
         <div className="border-t border-border pt-3 space-y-3">
           <div className="flex items-center justify-between gap-3">
             <div className="flex gap-2">
@@ -556,7 +601,19 @@ function CmsPageEditorModal({
           )}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-border items-end">
+        )}
+        {formStep === 2 && (
+          <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div><dt className="font-semibold text-muted-foreground">Entry</dt><dd>{page.page_key} ({page.page_type})</dd></div>
+            <div><dt className="font-semibold text-muted-foreground">Route</dt><dd className="break-all">{routePath}</dd></div>
+            <div className="sm:col-span-2"><dt className="font-semibold text-muted-foreground">Headline</dt><dd>{headline || "Not entered"}</dd></div>
+            <div><dt className="font-semibold text-muted-foreground">SEO title</dt><dd>{seoTitle || "Not entered"}</dd></div>
+            <div><dt className="font-semibold text-muted-foreground">Active</dt><dd>{isActive ? "Yes" : "No"}</dd></div>
+            <div><dt className="font-semibold text-muted-foreground">Content editor</dt><dd>{editorTab === "json" ? "Structured JSON" : "Visual sections"}</dd></div>
+            <div><dt className="font-semibold text-muted-foreground">Last checked</dt><dd>{checkedDate || "Not entered"}</dd></div>
+          </dl>
+        )}
+        <div className={`grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-border items-end ${formStep === 2 ? "" : "hidden"}`}>
           <div>
             <label className="block font-semibold text-muted-foreground mb-1">Change Reason (Audit Note)</label>
             <input
@@ -576,17 +633,9 @@ function CmsPageEditorModal({
             >
               Close
             </button>
-            {canEdit ? (
-              <button
-                type="submit"
-                disabled={saving}
-                className="px-5 py-2 rounded-[6px] bg-primary text-primary-foreground font-semibold hover:bg-primary/90 disabled:opacity-60 cursor-pointer"
-              >
-                {saving ? "Saving…" : "Save Changes"}
-              </button>
-            ) : null}
           </div>
         </div>
+        <FormStepFooter currentStep={formStep} totalSteps={CMS_STEPS.length} onBack={() => { setFormStep((value) => Math.max(0, value - 1)); setFormStepError(""); }} onNext={goNextCmsStep} submitLabel={canEdit ? "Save Changes" : "View only"} submitting={saving || !canEdit} />
       </form>
     </AccessibleModal>
   );

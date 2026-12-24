@@ -12,6 +12,9 @@ import { validateAndSanitizeJob, type ApiJob } from "../lib/api";
 import { isJobClosed } from "../lib/formatDate";
 import { jobSlug } from "../lib/jobSlug";
 import { fetchJobsListForSsr } from "../lib/ssr-data";
+import { useState } from "react";
+import { Pagination } from "../components/Pagination";
+import { pageSlice } from "../lib/pagination";
 
 const PAGE_URL = "https://www.recruitmentalert.com.ng/latest-recruitment-in-nigeria";
 
@@ -45,6 +48,7 @@ export const Route = createFileRoute("/latest-recruitment-in-nigeria")({
 function LatestRecruitmentPage() {
   const { jobs } = Route.useLoaderData();
   const mappedJobs = jobs.map((j) => mapApiJobToJob(j) as Job);
+  const [page, setPage] = useState(1);
   const count = mappedJobs.length;
 
   const itemListSchema = {
@@ -164,7 +168,7 @@ function LatestRecruitmentPage() {
           </h2>
           {mappedJobs.length > 0 ? (
             <div className="mt-4 divide-y divide-border border-y border-border">
-              {mappedJobs.map((job) => (
+              {pageSlice(mappedJobs, page, 20).map((job) => (
                 <JobListRow key={job.id} job={job} headingLevel="h3" showLocation />
               ))}
             </div>
@@ -181,6 +185,7 @@ function LatestRecruitmentPage() {
               </div>
             </div>
           )}
+                  <Pagination label="Latest recruitment pagination" itemLabel="jobs" page={page} total={mappedJobs.length} pageSize={20} onPageChange={setPage} />
         </section>
 
         <section

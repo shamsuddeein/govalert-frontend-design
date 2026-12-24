@@ -1795,12 +1795,14 @@ export const adminApi = {
     user_type?: string;
     status?: string;
     page?: number;
+    page_size?: number;
   }): Promise<{ results: AdminUserRecord[]; count: number }> => {
     const q = new URLSearchParams();
     if (params?.search) q.set("search", params.search);
     if (params?.user_type) q.set("user_type", params.user_type);
     if (params?.status) q.set("status", params.status);
     if (params?.page) q.set("page", String(params.page));
+    if (params?.page_size) q.set("page_size", String(params.page_size));
     const res = await adminRequest<{ results: AdminUserRecord[]; count: number }>(`/users/?${q.toString()}`);
     return res || { results: [], count: 0 };
   },
@@ -2381,9 +2383,15 @@ export const adminApi = {
     parent_slug?: string;
     search?: string;
     active?: "all" | "active" | "inactive";
+    page?: number;
+    page_size?: number;
   }): Promise<{
     results: AdminTaxonomyRecord[];
     counts_by_type: Record<string, number>;
+    count: number;
+    page: number;
+    page_size: number;
+    total_pages: number;
     types: string[];
     type_labels: Record<string, string>;
   } | null> => {
@@ -2392,6 +2400,8 @@ export const adminApi = {
     if (params?.parent_slug) q.set("parent_slug", params.parent_slug);
     if (params?.search) q.set("search", params.search);
     if (params?.active) q.set("active", params.active);
+    if (params?.page) q.set("page", String(params.page));
+    if (params?.page_size) q.set("page_size", String(params.page_size));
     const qs = q.toString();
     return adminRequest(`/taxonomies${qs ? `?${qs}` : ""}`);
   },
@@ -2985,9 +2995,14 @@ export const adminApi = {
     search?: string;
     status?: "all" | "active" | "inactive";
     type?: "all" | "path" | "blog_slug";
+    page?: number;
+    page_size?: number;
   }): Promise<{
     results: AdminRedirectRecord[];
     count: number;
+    page: number;
+    page_size: number;
+    total_pages: number;
     total: number;
     active_count: number;
     legacy_count: number;
@@ -2998,10 +3013,15 @@ export const adminApi = {
     if (params?.search) qs.set("search", params.search);
     if (params?.status && params.status !== "all") qs.set("status", params.status);
     if (params?.type && params.type !== "all") qs.set("type", params.type);
+    if (params?.page) qs.set("page", String(params.page));
+    if (params?.page_size) qs.set("page_size", String(params.page_size));
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
     const res = await adminRequest<{
       results: AdminRedirectRecord[];
       count: number;
+      page: number;
+      page_size: number;
+      total_pages: number;
       total: number;
       active_count: number;
       legacy_count: number;
@@ -3339,9 +3359,13 @@ export const adminApi = {
     status?: string;
     channel?: string;
     limit?: number;
+    offset?: number;
   }): Promise<{
     stats: AdminNotificationQueueStats;
     deliveries: AdminNotificationDeliveryRecord[];
+    count: number;
+    limit: number;
+    offset: number;
     posture: {
       resend_configured: boolean;
       email_digest_enabled: boolean;
@@ -3352,10 +3376,14 @@ export const adminApi = {
     if (params?.status && params.status !== "all") qs.set("status", params.status);
     if (params?.channel && params.channel !== "all") qs.set("channel", params.channel);
     if (params?.limit) qs.set("limit", String(params.limit));
+    if (params?.offset) qs.set("offset", String(params.offset));
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
     const res = await adminRequest<{
       stats: AdminNotificationQueueStats;
       deliveries: AdminNotificationDeliveryRecord[];
+      count: number;
+      limit: number;
+      offset: number;
       posture: {
         resend_configured: boolean;
         email_digest_enabled: boolean;
@@ -3410,18 +3438,26 @@ export const adminApi = {
   getTelegramQueue: async (params?: {
     status?: string;
     limit?: number;
+    offset?: number;
   }): Promise<{
     stats: AdminTelegramQueueStats;
     items: AdminTelegramQueueRecord[];
+    count: number;
+    limit: number;
+    offset: number;
     telegram_configured: boolean;
   }> => {
     const qs = new URLSearchParams();
     if (params?.status && params.status !== "all") qs.set("status", params.status);
     if (params?.limit) qs.set("limit", String(params.limit));
+    if (params?.offset) qs.set("offset", String(params.offset));
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
     const res = await adminRequest<{
       stats: AdminTelegramQueueStats;
       items: AdminTelegramQueueRecord[];
+      count: number;
+      limit: number;
+      offset: number;
       telegram_configured: boolean;
     }>(`/telegram-queue${suffix}`);
     if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
@@ -3504,18 +3540,26 @@ export const adminApi = {
     platform?: string;
     status?: string;
     limit?: number;
+    offset?: number;
   }): Promise<{
     stats: AdminSocialDraftStats;
     drafts: AdminSocialDraftRecord[];
+    count: number;
+    limit: number;
+    offset: number;
   }> => {
     const qs = new URLSearchParams();
     if (params?.platform && params.platform !== "all") qs.set("platform", params.platform);
     if (params?.status && params.status !== "all") qs.set("status", params.status);
     if (params?.limit) qs.set("limit", String(params.limit));
+    if (params?.offset) qs.set("offset", String(params.offset));
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
     const res = await adminRequest<{
       stats: AdminSocialDraftStats;
       drafts: AdminSocialDraftRecord[];
+      count: number;
+      limit: number;
+      offset: number;
     }>(`/social-drafts${suffix}`);
     if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
     return res;

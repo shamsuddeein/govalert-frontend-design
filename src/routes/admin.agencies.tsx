@@ -25,6 +25,9 @@ import {
   STICKY_ACTIONS_TD_CLASS,
   STICKY_ACTIONS_TH_CLASS,
 } from "../components/admin/AdminTableWrapper";
+import { Pagination } from "../components/Pagination";
+import { FormSteps, FormStepFooter } from "../components/FormSteps";
+import { pageSlice } from "../lib/pagination";
 import { agencyLogoIsInitialsFallback } from "../lib/logoFallback";
 import { AgencyLogo } from "../components/AgencyLogo";
 
@@ -57,6 +60,8 @@ function AdminAgenciesComponent() {
   const canDeleteAgencies = isSuper || perms.has("agencies:delete");
   const canApproveDomains = isSuper || perms.has("domains:approve");
   const [agencies, setAgencies] = useState<AdminAgency[]>([]);
+  const [page, setPage] = useState(1);
+  const [verificationsPage, setVerificationsPage] = useState(1);
   const [activeTab, setActiveTab] = useState<"agencies" | "status_hubs">("agencies");
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -171,6 +176,7 @@ function AdminAgenciesComponent() {
     }
   };
 
+  useEffect(() => { setPage(1); }, [category, debouncedSearch]);
   useEffect(() => {
     loadAgencies();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -309,7 +315,7 @@ function AdminAgenciesComponent() {
             </p>
           ) : (
             <div className="divide-y divide-border rounded-md border border-border">
-              {verifications.map((v) => (
+              {pageSlice(verifications, verificationsPage, 25).map((v) => (
                 <div key={v.id} className="p-3 flex flex-wrap items-start justify-between gap-3 text-xs">
                   <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
@@ -444,7 +450,7 @@ function AdminAgenciesComponent() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border text-foreground">
-                {agencies.map((agency) => (
+                {pageSlice(agencies, page, 25).map((agency) => (
                   <tr
                     key={agency.id}
                     onClick={() => setSelectedAgency(agency)}
@@ -538,6 +544,8 @@ function AdminAgenciesComponent() {
               </tbody>
             </table>
           </AdminTableScrollContainer>
+          <div className="px-4 pb-4"><Pagination label="Domain verifications pagination" itemLabel="verifications" page={verificationsPage} total={verifications.length} pageSize={25} onPageChange={setVerificationsPage} /></div>
+          <div className="px-4 pb-4"><Pagination label="Agencies pagination" itemLabel="agencies" page={page} total={agencies.length} pageSize={25} onPageChange={setPage} disabled={loading} /></div>
         </div>
       )}
 
@@ -761,11 +769,38 @@ function AgencyFormModal({
   const [isActive, setIsActive] = useState(agency?.is_active ?? true);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
+  const [step, setStep] = useState(0);
+  const [stepError, setStepError] = useState("");
+  const AGENCY_STEPS = [
+    { id: "identity", label: "Identity" },
+    { id: "website", label: "Website and logo" },
+    { id: "review", label: "Review" },
+  ];
+  const validateStep = (target: number): string => {
+    if (target === 0) {
+      if (!name.trim() || !acronym.trim()) return "Name and acronym are required.";
+      if (Number(vettedScore) < 0 || Number(vettedScore) > 100) return "Vetted score must be between 0 and 100.";
+    }
+    if (target === 1 && portalUrl.trim()) {
+      try { new URL(portalUrl.trim()); } catch { return "Portal URL is not a valid URL."; }
+    }
+    return "";
+  };
+  const goNext = () => {
+    const error = validateStep(step);
+    if (error) { setStepError(error); toast.error(error); return; }
+    setStepError("");
+    setStep((value) => Math.min(2, value + 1));
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !acronym.trim()) {
-      toast.error("Name and acronym are required.");
+    if (step < 2) { goNext(); return; }
+    const firstError = [0, 1].map((target) => ({ target, error: validateStep(target) })).find((item) => item.error);
+    if (firstError) {
+      setStep(firstError.target);
+      setStepError(firstError.error);
+      toast.error(firstError.error);
       return;
     }
 
@@ -813,7 +848,10 @@ function AgencyFormModal({
       description="Configure official recruitment agency details and registered official domains."
       maxWidth="max-w-xl"
     >
-      <form onSubmit={handleSubmit} className="space-y-4 font-sans text-xs pt-1">
+      <form onSubmit={handleSubmit} noValidate className="space-y-4 font-sans text-xs pt-1">
+        <FormSteps steps={AGENCY_STEPS} currentStep={step} onStepChange={(next) => { setStep(next); setStepError(""); }} />
+        {stepError && <p role="alert" className="rounded-[6px] bg-destructive/10 px-3 py-2 text-destructive">{stepError}</p>}
+        {step === 0 && (<>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div className="space-y-1">
             <label className="block font-sans text-muted-foreground font-semibold">Agency Name *</label>
@@ -892,6 +930,8 @@ function AgencyFormModal({
       />
     </div>
 
+        </>)}
+        {step === 1 && (<>
     <ImageUpload
       kind="logo"
       label="Agency logo / crest"
@@ -1014,6 +1054,19 @@ function AgencyFormModal({
       </label>
     </div>
 
+        </>)}
+        {step === 2 && (
+          <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div><dt className="font-semibold text-muted-foreground">Name</dt><dd>{name || "Not entered"}</dd></div>
+            <div><dt className="font-semibold text-muted-foreground">Acronym</dt><dd>{acronym || "Not entered"}</dd></div>
+            <div><dt className="font-semibold text-muted-foreground">Slug</dt><dd>{slug || "Generated on save"}</dd></div>
+            <div><dt className="font-semibold text-muted-foreground">Category</dt><dd>{category}</dd></div>
+            <div><dt className="font-semibold text-muted-foreground">Portal</dt><dd className="break-all">{portalUrl || "Not entered"}</dd></div>
+            <div><dt className="font-semibold text-muted-foreground">Official domains</dt><dd className="break-all">{domainsText || "None entered"}</dd></div>
+            <div><dt className="font-semibold text-muted-foreground">Logo</dt><dd>{logoDataUrl ? "New logo attached" : logoUrl ? "Existing logo kept" : "No official logo yet"}</dd></div>
+            <div><dt className="font-semibold text-muted-foreground">Public directory</dt><dd>{isActive ? "Active" : "Hidden"}</dd></div>
+          </dl>
+        )}
     {saveError && (
       <p role="alert" className="rounded-[6px] bg-destructive/10 px-3 py-2 text-destructive font-sans">
         {saveError}
@@ -1043,16 +1096,9 @@ function AgencyFormModal({
             >
               Cancel
             </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="px-5 py-2 bg-[#0a5c38] hover:bg-[#0f7a4a] dark:bg-[#3fb68e] dark:hover:bg-[#3fb68e]/90 text-white dark:text-[#0c1015] font-semibold rounded-[6px] flex items-center gap-1.5 shadow-sm cursor-pointer text-xs"
-            >
-              {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              <span>Save Agency</span>
-            </button>
           </div>
         </div>
+        <FormStepFooter currentStep={step} totalSteps={AGENCY_STEPS.length} onBack={() => { setStep((value) => Math.max(0, value - 1)); setStepError(""); }} onNext={goNext} submitLabel="Save Agency" submitting={saving} />
       </form>
     </AccessibleModal>
   );

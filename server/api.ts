@@ -4419,6 +4419,8 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         parentSlug: url.searchParams.get("parent_slug"),
         search: url.searchParams.get("search"),
         active,
+        page: url.searchParams.get("page") ? parseInt(url.searchParams.get("page") || "1", 10) : null,
+        pageSize: url.searchParams.get("page_size") ? parseInt(url.searchParams.get("page_size") || "50", 10) : null,
       });
       return jsonResponse({
         ...res,
@@ -8758,6 +8760,7 @@ if (
         status: statusParam,
         channel: channelParam,
         limit: limitParam,
+        offset: Number(url.searchParams.get("offset") || "0"),
       });
       const emailDigestSetting = await settingsFlagsStore
         .getSetting("notifications.email_digest_enabled")
@@ -8925,6 +8928,7 @@ if (
       const data = await listTelegramQueue(client, {
         status: statusParam,
         limit: limitParam,
+        offset: Number(url.searchParams.get("offset") || "0"),
       });
       return jsonResponse({
         ...data,
@@ -9058,6 +9062,7 @@ if (
         platform: platformParam,
         status: statusParam,
         limit: limitParam,
+        offset: Number(url.searchParams.get("offset") || "0"),
       });
       return jsonResponse(data);
     } catch (err: any) {
@@ -15261,10 +15266,19 @@ if (
       const status = statusRaw === "active" || statusRaw === "inactive" ? statusRaw : "all";
       const typeRaw = String(url.searchParams.get("type") || "all").trim();
       const type: "all" | RedirectType = typeRaw === "path" || typeRaw === "blog_slug" ? typeRaw : "all";
-      const listed = await redirectManager.listRedirects({ search, status, type });
+      const listed = await redirectManager.listRedirects({
+        search,
+        status,
+        type,
+        page: url.searchParams.get("page") ? parseInt(url.searchParams.get("page") || "1", 10) : null,
+        pageSize: url.searchParams.get("page_size") ? parseInt(url.searchParams.get("page_size") || "25", 10) : null,
+      });
       return jsonResponse({
         results: listed.results,
-        count: listed.results.length,
+        count: listed.count,
+        page: listed.page,
+        page_size: listed.pageSize,
+        total_pages: listed.totalPages,
         total: listed.total,
         active_count: listed.activeCount,
         legacy_count: listed.legacyCount,

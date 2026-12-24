@@ -1702,10 +1702,16 @@ export async function listAdminTaxonomies(
     parentSlug?: string | null;
     search?: string | null;
     active?: "all" | "active" | "inactive";
+    page?: number | null;
+    pageSize?: number | null;
   },
 ): Promise<{
   results: TaxonomyRecord[];
   counts_by_type: Record<string, number>;
+  count: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
 }> {
   await ensureTaxonomiesSeeded(dbClient);
 
@@ -1745,7 +1751,16 @@ export async function listAdminTaxonomies(
     );
   }
 
-  return { results: filtered, counts_by_type };
+  const count = filtered.length;
+  const requestedSize = Number(filter?.pageSize);
+  const pageSize = Number.isFinite(requestedSize) && requestedSize > 0
+    ? Math.min(200, Math.max(1, Math.floor(requestedSize)))
+    : Math.max(1, count);
+  const totalPages = Math.max(1, Math.ceil(count / pageSize));
+  const requestedPage = Number(filter?.page);
+  const page = Math.min(totalPages, Math.max(1, Math.floor(requestedPage) || 1));
+  const results = filtered.slice((page - 1) * pageSize, page * pageSize);
+  return { results, counts_by_type, count, page, page_size: pageSize, total_pages: totalPages };
 }
 
 async function assertValidTaxonomyParent(

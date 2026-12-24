@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState, useEffect, useMemo } from "react";
 import { Nav, Footer } from "../components/layout";
 import type { BlogPost } from "../lib/blogTypes";
@@ -10,12 +10,18 @@ import { BackButton } from "../components/BackButton";
 import { BlogCover } from "../components/BlogCover";
 import { fetchBlogListForSsr } from "../lib/ssr-data";
 import { BLOG_SLUG_REDIRECTS } from "../lib/blogSlugRedirects";
+import { Pagination } from "../components/Pagination";
+import { pageSlice } from "../lib/pagination";
 
 const TECH_SLUG_OVERRIDES = new Set([
   "free-ai-course-dubai-s-one-million-prompters-is-open-certificate-included",
 ]);
 
 export const Route = createFileRoute("/blog/")({
+  validateSearch: (search: Record<string, unknown>): { page?: number } => {
+    const page = Math.max(1, parseInt(String(search.page ?? "1"), 10) || 1);
+    return page > 1 ? { page } : {};
+  },
   loader: async () => {
     let initialPosts: BlogPost[] | null = null;
     try {
@@ -140,10 +146,17 @@ function mergePosts(apiPosts: Array<BlogPost & { _isCanonicalRow?: boolean; _isS
 
 function BlogIndexPage() {
   const { initialPosts } = Route.useLoaderData();
+  const { page: pageParam } = Route.useSearch();
+  const navigate = useNavigate({ from: "/blog/" });
+  const page = pageParam ?? 1;
+  const setPage = (next: number) => {
+    if (next === page) return;
+    void navigate({ search: next > 1 ? { page: next } : {}, replace: false });
+    if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+  };
   const [posts, setPosts] = useState<BlogPost[]>(() => initialPosts ?? mergePosts([]));
   const [activeCategory, setActiveCategory] = useState<CategoryFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
-  const [visibleCount, setVisibleCount] = useState(9);
 
   useEffect(() => {
     if (initialPosts !== null) return;
@@ -183,11 +196,10 @@ function BlogIndexPage() {
     });
   }, [posts, activeCategory, searchQuery]);
 
-  const displayedPosts = useMemo(() => {
-    if (searchQuery.trim()) return filteredPosts;
-    return filteredPosts.slice(0, visibleCount);
-  }, [filteredPosts, visibleCount, searchQuery]);
-  const remainingCount = Math.max(0, filteredPosts.length - displayedPosts.length);
+  const displayedPosts = useMemo(
+    () => pageSlice(filteredPosts, page, 9),
+    [filteredPosts, page],
+  );
 
   const breadcrumbSchema = {
     "@context": "https://schema.org",
@@ -231,7 +243,7 @@ function BlogIndexPage() {
               <button
                 type="button"
                 aria-pressed={activeCategory === "all"}
-                onClick={() => setActiveCategory("all")}
+                onClick={() => { setActiveCategory("all"); setPage(1); }}
                 className={`min-h-[44px] px-4 py-2 text-xs font-semibold rounded-full transition-colors cursor-pointer ${
                   activeCategory === "all"
                     ? "bg-primary text-primary-foreground"
@@ -243,7 +255,7 @@ function BlogIndexPage() {
               <button
                 type="button"
                 aria-pressed={activeCategory === "recruitment"}
-                onClick={() => setActiveCategory("recruitment")}
+                onClick={() => { setActiveCategory("recruitment"); setPage(1); }}
                 className={`min-h-[44px] px-4 py-2 text-xs font-semibold rounded-full transition-colors cursor-pointer ${
                   activeCategory === "recruitment"
                     ? "bg-primary text-primary-foreground"
@@ -255,7 +267,7 @@ function BlogIndexPage() {
               <button
                 type="button"
                 aria-pressed={activeCategory === "tech"}
-                onClick={() => setActiveCategory("tech")}
+                onClick={() => { setActiveCategory("tech"); setPage(1); }}
                 className={`min-h-[44px] px-4 py-2 text-xs font-semibold rounded-full transition-colors cursor-pointer ${
                   activeCategory === "tech"
                     ? "bg-primary text-primary-foreground"
@@ -275,7 +287,7 @@ function BlogIndexPage() {
                 name="blog_search"
                 type="search"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => { setSearchQuery(e.target.value); if (page !== 1) setPage(1); }}
                 placeholder="Search guides..."
                 className="min-h-[44px] w-full rounded-full border border-border bg-card px-4 text-base sm:text-xs text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-primary focus:border-primary"
               />
@@ -293,6 +305,7 @@ function BlogIndexPage() {
                 onClick={() => {
                   setActiveCategory("all");
                   setSearchQuery("");
+                  setPage(1);
                 }}
                 className="min-h-[44px] px-4 rounded-full border border-border bg-background text-xs font-semibold text-foreground hover:bg-muted cursor-pointer"
               >
@@ -355,26 +368,7 @@ function BlogIndexPage() {
               );
             })}
           </div>
-          {remainingCount > 0 && (
-            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setVisibleCount((prev) => prev + 9)}
-                className="min-h-[44px] px-5 py-2.5 rounded-full border border-border bg-card text-xs font-semibold text-foreground hover:bg-muted transition-colors cursor-pointer"
-              >
-                Show {Math.min(9, remainingCount)} more guides ({remainingCount} remaining)
-              </button>
-              {remainingCount > 9 && (
-                <button
-                  type="button"
-                  onClick={() => setVisibleCount(filteredPosts.length)}
-                  className="min-h-[44px] px-4 py-2.5 rounded-full text-xs font-semibold text-primary hover:underline cursor-pointer"
-                >
-                  Show all ({filteredPosts.length})
-                </button>
-              )}
-            </div>
-          )}
+          <Pagination label="Blog pagination" itemLabel="guides" page={page} total={filteredPosts.length} pageSize={9} onPageChange={setPage} />
           </div>
         )}
 
