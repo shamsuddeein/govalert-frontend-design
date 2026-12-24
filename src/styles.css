@@ -309,3 +309,54 @@
     transform: none !important;
   }
 }
+
+/* Admin mobile operability (owner report 24 Dec 2026: admin cannot be
+   operated with phones). Audit found ~18px icon row actions, blind
+   table swiping, long unbreakable slugs/emails/paths, and small
+   inputs. These rules apply only inside admin main content on
+   phone widths; desktop layout is untouched. */
+@media (max-width: 767px) {
+  /* Touch targets: every table action at least 44x44px. */
+  #main-content table button,
+  #main-content table a {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  /* Form controls: 44px tall, 16px text stops iOS focus zoom. */
+  #main-content input:not([type="checkbox"]):not([type="radio"]),
+  #main-content select,
+  #main-content textarea {
+    min-height: 44px;
+    font-size: 16px;
+    max-width: 100%;
+  }
+  #main-content button {
+    min-height: 40px;
+  }
+  /* Tables: tighter cell padding, long values wrap instead of
+     forcing blind sideways swiping for every column. */
+  #main-content th,
+  #main-content td {
+    padding-left: 0.625rem;
+    padding-right: 0.625rem;
+  }
+  #main-content td {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+  /* Fixed-width toolbar controls never exceed the screen. */
+  #main-content select,
+  #main-content input {
+    max-width: 100%;
+  }
+  /* Dialogs always fit the phone screen and scroll internally. */
+  [role="dialog"] {
+    max-width: calc(100vw - 2rem);
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+  }
+}
