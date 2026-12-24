@@ -1,5 +1,5 @@
 import { searchMatches } from "./jobFilters";
-import { getAgencyProfileDescription } from "./agencyProfiles";
+import { agencyDescription } from "./agencyDescription";
 import type { BlogPost } from "./blogData";
 
 // Unified site search (audit RA-002): one keyword covers open jobs
@@ -54,7 +54,7 @@ export function searchAgencyHubs(
   for (const agency of agencies) {
     const slug = String(agency.slug || agency.acronym || "").trim().toLowerCase();
     if (!slug || seen.has(slug)) continue;
-    const description = getAgencyProfileDescription({
+    const description = agencyDescription({
       slug: agency.slug,
       acronym: agency.acronym,
       name: agency.name,

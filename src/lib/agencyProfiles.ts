@@ -94,6 +94,7 @@ const AGENCY_PROFILES: Record<string, string> = {
   "claretian-university-of-nigeria": "Private Catholic university in Nekede, Imo State. Not a government job.",
   "nigerian-breweries": "Private company (HEINEKEN), graduate trainee programme and experienced hires, not a government job. Application is free on the official careers page.",
   nb: "Private company (HEINEKEN), graduate trainee programme and experienced hires, not a government job. Application is free on the official careers page.",
+  "zamfara-state-government": "Zamfara State Government civil service. State ministries, departments and agencies recruit through official Zamfara State notices; open jobs and closing dates are posted here when announced.",
 };
 
 const TEMPLATED_DESC_PATTERNS = [

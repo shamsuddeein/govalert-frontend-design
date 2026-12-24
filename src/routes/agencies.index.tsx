@@ -3,7 +3,7 @@ import { useState, useMemo, useEffect } from "react";
 import { Nav, Footer } from "../components/layout";
 import { AgencyLogo } from "../components/AgencyLogo";
 import { api, ApiAgency, validateAndSanitizeAgency } from "../lib/api";
-import { getAgencyProfileDescription } from "../lib/agencyProfiles";
+import { agencyDescription } from "../lib/agencyDescription";
 import { fetchAgenciesListForSsr } from "../lib/ssr-data";
 import { JobsErrorState } from "../components/jobs/JobShared";
 import { SeoHead } from "../components/SeoHead";
@@ -87,7 +87,7 @@ function AgenciesIndexPage() {
     if (debouncedSearch.trim()) {
       const q = debouncedSearch.toLowerCase();
       result = result.filter((a) => {
-        const desc = getAgencyProfileDescription({
+        const desc = agencyDescription({
           slug: a.slug,
           acronym: a.acronym,
           name: a.name,
@@ -312,7 +312,7 @@ function AgenciesIndexPage() {
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {filteredAgencies.slice(0, visibleCount).map((agency) => {
                   const slug = (agency.slug || agency.acronym).toLowerCase();
-                  const profileDesc = getAgencyProfileDescription({
+                  const profileDesc = agencyDescription({
                     slug,
                     acronym: agency.acronym,
                     name: agency.name,
