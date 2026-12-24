@@ -1506,16 +1506,15 @@ export class SettingsFlagsStore {
     const tursoConfigured = tursoUrlSet && (!tursoIsRemote || tursoTokenSet);
 
     const jwtCheck = validateJwtSecret(env.JWT_SECRET);
-    const mfaKeySet = Boolean(String(env.MFA_ENCRYPTION_KEY || "").trim());
+    const mfaKeySet = String(env.MFA_ENCRYPTION_KEY || "").trim().length >= 32;
     const resendSet = Boolean(String(env.RESEND_API_KEY || "").trim());
     const telegramTokenSet = Boolean(String(env.TELEGRAM_BOT_TOKEN || "").trim());
     const telegramChannelSet = Boolean(String(env.TELEGRAM_CHANNEL_ID || "").trim());
     const vapidConfigured =
       Boolean(String(env.VAPID_PUBLIC_KEY || env.VITE_VAPID_PUBLIC_KEY || "").trim()) &&
       Boolean(String(env.VAPID_PRIVATE_KEY || "").trim());
-    const googleConfigured = Boolean(
-      String(env.GOOGLE_CLIENT_ID || env.VITE_GOOGLE_CLIENT_ID || "").trim(),
-    );
+    const googleEnvId = String(env.GOOGLE_CLIENT_ID || "").trim();
+    const googleViteId = String(env.VITE_GOOGLE_CLIENT_ID || "").trim();
     const ga4Configured = Boolean(
       String(env.NEXT_PUBLIC_GA_MEASUREMENT_ID || env.VITE_GA_MEASUREMENT_ID || "").trim(),
     );
@@ -1552,10 +1551,10 @@ export class SettingsFlagsStore {
         name: "Staff MFA Encryption Key",
         provider: "Environment Secret",
         configured: mfaKeySet,
-        status: mfaKeySet ? "configured" : "not_configured",
+        status: mfaKeySet ? "configured" : "warning",
         detail: mfaKeySet
-          ? "Dedicated MFA encryption key configured independently in environment."
-          : "Dedicated MFA_ENCRYPTION_KEY not set (falls back to derived key in non-production).",
+          ? "Dedicated MFA encryption key (32+ chars) configured independently in environment."
+          : "Dedicated MFA_ENCRYPTION_KEY not set or under 32 chars, so MFA secrets are encrypted with a JWT_SECRET-derived key in every environment. Set MFA_ENCRYPTION_KEY (32+ chars) in Vercel Production before enrolling staff MFA; changing it after enrolment makes existing MFA secrets undecryptable.",
         envVarsChecked: ["MFA_ENCRYPTION_KEY"],
         lastSuccessfulCheckAt: null,
         secretsStoredInDatabase: false,
@@ -1569,7 +1568,7 @@ export class SettingsFlagsStore {
         detail: resendSet
           ? "Resend API key configured in environment."
           : "RESEND_API_KEY is not configured in this environment.",
-        envVarsChecked: ["RESEND_API_KEY", "EMAIL_FROM"],
+        envVarsChecked: ["RESEND_API_KEY"],
         lastSuccessfulCheckAt: lastEmailSentAt,
         secretsStoredInDatabase: false,
       },
@@ -1604,12 +1603,20 @@ export class SettingsFlagsStore {
         id: "google_signin",
         name: "Public Google Sign-In",
         provider: "Google Identity",
-        configured: googleConfigured,
-        status: googleConfigured ? "configured" : "not_configured",
-        detail: googleConfigured
-          ? "Google OAuth client ID configured in environment."
-          : "Google client ID not configured in this environment.",
-        envVarsChecked: ["GOOGLE_CLIENT_ID"],
+        configured: true,
+        status:
+          googleEnvId && googleViteId
+            ? googleEnvId === googleViteId
+              ? "configured"
+              : "warning"
+            : "warning",
+        detail:
+          googleEnvId && googleViteId
+            ? googleEnvId === googleViteId
+              ? "Google OAuth client ID set in environment; server and frontend values match. Redeploy after changing VITE_GOOGLE_CLIENT_ID."
+              : "GOOGLE_CLIENT_ID and VITE_GOOGLE_CLIENT_ID differ, so Google sign-in will fail the audience check until they are set to the same value and redeployed."
+            : "GOOGLE_CLIENT_ID and VITE_GOOGLE_CLIENT_ID are not both set in this environment, so the built-in fallback client ID in the frontend and backend is active and Continue with Google can still work. Set both to the same value in Vercel Production to make this explicit and rotatable, then redeploy.",
+        envVarsChecked: ["GOOGLE_CLIENT_ID", "VITE_GOOGLE_CLIENT_ID"],
         lastSuccessfulCheckAt: null,
         secretsStoredInDatabase: false,
       },

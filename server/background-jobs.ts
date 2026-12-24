@@ -170,7 +170,7 @@ export const DEFAULT_SCHEDULED_TASKS: readonly DefaultScheduledTaskSpec[] = [
     description:
       "Re-checks trust gates & reviewer separation on scheduled job notices whose publish timestamp has arrived (never auto-broadcasts Telegram).",
     jobType: "job_scheduled_publish",
-    intervalMinutes: 5,
+    intervalMinutes: 15,
     enabled: true,
     payload: {},
   },
@@ -180,7 +180,7 @@ export const DEFAULT_SCHEDULED_TASKS: readonly DefaultScheduledTaskSpec[] = [
     description:
       "Re-checks em-dash, cover & reviewer separation on scheduled blog drafts whose publish timestamp has arrived.",
     jobType: "blog_scheduled_publish",
-    intervalMinutes: 5,
+    intervalMinutes: 15,
     enabled: true,
     payload: {},
   },

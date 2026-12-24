@@ -389,7 +389,7 @@ function AdminBlogManagementComponent() {
         </div>
       ) : (
         <div className="overflow-x-auto rounded-[8px] border border-border bg-card shadow-xs">
-          <table className="w-full text-left border-collapse font-sans">
+          <table className="w-full min-w-[1024px] text-left border-collapse font-sans">
             <thead>
               <tr className="border-b border-border bg-muted/20 text-[11px] font-semibold text-muted-foreground uppercase font-mono tracking-wider">
                 <th className="p-3.5">Article Title</th>

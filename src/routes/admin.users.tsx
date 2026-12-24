@@ -725,7 +725,7 @@ function AdminUsersComponent() {
           </div>
         ) : (
           <AdminTableScrollContainer>
-            <table className="w-full text-left text-xs font-sans border-collapse">
+            <table className="w-full min-w-[1080px] text-left text-xs font-sans border-collapse">
               <thead>
                 <tr className="border-b border-border bg-muted/40 text-muted-foreground font-semibold uppercase tracking-wider text-[10px]">
                   <th className="py-3 px-4">User Info</th>

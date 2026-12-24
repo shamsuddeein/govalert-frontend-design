@@ -154,6 +154,15 @@ function AdminInstitutionsPage() {
     }
   }, []);
 
+  // Live search: typing filters after a short pause, no Enter needed.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setPage(1);
+      setSearch(searchInput.trim());
+    }, 400);
+    return () => clearTimeout(t);
+  }, [searchInput]);
+
   useEffect(() => {
     void loadInstitutions();
   }, [loadInstitutions]);
@@ -379,7 +388,10 @@ function AdminInstitutionsPage() {
             Institutions Directory &amp; Governance
           </h1>
           <p className="text-xs text-muted-foreground mt-1">
-            {data ? `${data.total.toLocaleString()} total` : "Loading…"} · Tier A{" "}
+            {data
+              ? `${data.total.toLocaleString()} total records in admin (all review statuses) · Approved ${statusCounts.approved.toLocaleString()} (public directory count) · Pending ${statusCounts.pending.toLocaleString()} · Rejected ${statusCounts.rejected.toLocaleString()}`
+              : "Loading…"}{" "}
+            · Tier A{" "}
             {tierCounts.A.toLocaleString()} · Tier B {tierCounts.B.toLocaleString()} · Tier C{" "}
             {tierCounts.C.toLocaleString()} · Published hubs{" "}
             {(data?.published_count ?? 0).toLocaleString()}
@@ -472,7 +484,7 @@ function AdminInstitutionsPage() {
                 aria-label="Search institutions"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Search name, abbreviation, city, state, or slug…"
+                placeholder="Search name or abbreviation, e.g. UNIZIK (live, no Enter needed)…"
                 className="pl-9 pr-4 h-[40px] w-full bg-background border border-border rounded-[6px] text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary"
               />
             </form>
@@ -556,7 +568,7 @@ function AdminInstitutionsPage() {
           ) : (
             <div className="bg-card border border-border rounded-[8px] overflow-hidden shadow-sm">
               <AdminTableScrollContainer>
-                <table className="w-full text-left text-xs">
+                <table className="w-full min-w-[1080px] text-left text-xs">
                   <thead className="bg-muted border-b border-border text-muted-foreground font-semibold uppercase tracking-wider">
                     <tr>
                       <th className="p-3">Institution</th>

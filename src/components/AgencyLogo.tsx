@@ -48,6 +48,7 @@ export function AgencyLogo({
   priority = false,
 }: AgencyLogoProps) {
   const [failed, setFailed] = useState(false);
+  const [detectedWide, setDetectedWide] = useState(false);
   const dbUrl = (url || "").trim();
   const adminUrl = dbUrl && !isClearbitLogoUrl(dbUrl) ? dbUrl : "";
   const src = mediaSrc(adminUrl);
@@ -57,7 +58,15 @@ export function AgencyLogo({
 
   useEffect(() => {
     setFailed(false);
+    setDetectedWide(false);
   }, [src]);
+
+  const handleLogoLoad = (event: React.SyntheticEvent<HTMLImageElement>) => {
+    const img = event.currentTarget;
+    if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+      setDetectedWide(img.naturalWidth / img.naturalHeight >= 2.2);
+    }
+  };
 
   // Render logos visibly on mount so SSR, cached images, and viewport or
   // filter transitions never flash a blank white chip at opacity-0.
@@ -120,7 +129,7 @@ export function AgencyLogo({
   // tile — at the normal 1.45x cap they render only a few pixels tall
   // (FPE is ~8.3:1) and are illegible. The vw guard keeps the tile from
   // crushing the agency name beside it on narrow phones.
-  const wide = logoIsWide === true;
+  const wide = logoIsWide === true || detectedWide;
   const resolvedMaxWidth =
     maxWidth ??
     (wide
@@ -152,6 +161,7 @@ export function AgencyLogo({
         height={size}
         loading={priority ? "eager" : "lazy"}
         decoding="async"
+        onLoad={handleLogoLoad}
         onError={() => setFailed(true)}
         className={imgClass()}
         style={{

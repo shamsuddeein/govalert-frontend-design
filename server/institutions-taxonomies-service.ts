@@ -1877,6 +1877,97 @@ export async function createTaxonomy(
   return mapTaxonomyRow(ins.rows[0] as Record<string, unknown>);
 }
 
+/**
+ * Bulk LGA import from an authoritative dataset supplied by admin.
+ * Nigeria has 774 LGAs; the bundled seed is a partial starter set, so the
+ * full list must come from a verified source, never invented in code.
+ * Items: [{ state: "Kaduna" | "kaduna", lga: "Chikun" }]. Existing slugs
+ * are skipped, unknown states and invalid names are reported per item.
+ */
+export async function importLgaTaxonomies(
+  dbClient: Pick<Client, "execute"> & { batch?: Client["batch"] },
+  items: unknown,
+  actor: string,
+): Promise<{ created: number; skipped_existing: number; errors: string[]; total_lgas: number }> {
+  await ensureTaxonomiesSeeded(dbClient);
+  if (!Array.isArray(items) || items.length === 0 || items.length > 1000) {
+    throw new InstitutionTaxonomyError(
+      "items must be an array of 1 to 1000 {state, lga} entries.",
+      400,
+      "INVALID_LGA_IMPORT",
+    );
+  }
+  const stateBySlug = new Map(NIGERIAN_STATES.map((name) => [stateSlug(name), name]));
+  const stateByName = new Map(NIGERIAN_STATES.map((name) => [name.toLowerCase(), name]));
+  let created = 0;
+  let skipped = 0;
+  const errors: string[] = [];
+  for (const raw of items) {
+    const item = (raw ?? {}) as Record<string, unknown>;
+    const rawState = String(item.state || "").trim();
+    const stateName = stateBySlug.get(makeSlug(rawState)) || stateByName.get(rawState.toLowerCase());
+    const lgaName = String(item.lga || item.name || "").replace(/\s+/g, " ").trim();
+    if (!stateName) {
+      errors.push(`Unknown state: ${rawState || "(blank)"}`);
+      continue;
+    }
+    if (lgaName.length < 2 || lgaName.length > 120 || hasDisallowedHtmlOrEmDash(lgaName)) {
+      errors.push(`Invalid LGA name for ${stateName}: ${lgaName || "(blank)"}`);
+      continue;
+    }
+    const parentSlug = stateSlug(stateName);
+    const slug = `${parentSlug}-${makeSlug(lgaName)}`;
+    const ins = await dbClient.execute({
+      sql: `INSERT INTO taxonomies (
+              taxonomy_type, slug, name, parent_slug, description, seo_title, seo_description,
+              hub_intro, icon_name, sort_order, is_active, updated_by, created_at, updated_at
+            ) VALUES ('lga', ?, ?, ?, ?, '', '', '', '', 100, 1, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+            ON CONFLICT(taxonomy_type, slug) DO NOTHING
+            RETURNING id`,
+      args: [
+        slug,
+        lgaName,
+        parentSlug,
+        `${lgaName} Local Government Area in ${stateName === "FCT" ? "FCT Abuja" : `${stateName} State`}.`,
+        actor,
+      ],
+    }).catch(async () => {
+      // Older schema without the unique index: fall back to check-then-insert.
+      const dup = await dbClient.execute({
+        sql: "SELECT id FROM taxonomies WHERE taxonomy_type = 'lga' AND slug = ? LIMIT 1",
+        args: [slug],
+      });
+      if (dup.rows.length > 0) return { rows: [] as unknown[] };
+      return dbClient.execute({
+        sql: `INSERT INTO taxonomies (
+                taxonomy_type, slug, name, parent_slug, description, seo_title, seo_description,
+                hub_intro, icon_name, sort_order, is_active, updated_by, created_at, updated_at
+              ) VALUES ('lga', ?, ?, ?, ?, '', '', '', '', 100, 1, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+              RETURNING id`,
+        args: [
+          slug,
+          lgaName,
+          parentSlug,
+          `${lgaName} Local Government Area in ${stateName === "FCT" ? "FCT Abuja" : `${stateName} State`}.`,
+          actor,
+        ],
+      });
+    });
+    if (ins.rows.length > 0) created++;
+    else skipped++;
+  }
+  invalidateTaxonomyCache(dbClient);
+  const totalRes = await dbClient.execute(
+    "SELECT COUNT(*) AS c FROM taxonomies WHERE taxonomy_type = 'lga'",
+  );
+  return {
+    created,
+    skipped_existing: skipped,
+    errors: errors.slice(0, 50),
+    total_lgas: Number((totalRes.rows[0] as Record<string, unknown>)?.c ?? 0),
+  };
+}
+
 export async function updateTaxonomy(
   dbClient: Pick<Client, "execute"> & { batch?: Client["batch"] },
   id: number,

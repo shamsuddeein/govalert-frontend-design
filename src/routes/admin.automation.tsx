@@ -59,7 +59,8 @@ function AdminAutomationPage() {
 
   // Create API key form
   const [keyName, setKeyName] = useState("");
-  const [keyScopes, setKeyScopes] = useState<string[]>(["jobs:write", "settings:read"]);
+  const [keyScopes, setKeyScopes] = useState<string[]>(["settings:read"]);
+  const [keyExpiryDays, setKeyExpiryDays] = useState("90");
   const [keyRate, setKeyRate] = useState("60");
   const [keyIps, setKeyIps] = useState("");
   const [createdKeyOnce, setCreatedKeyOnce] = useState<string | null>(null);
@@ -128,16 +129,20 @@ function AdminAutomationPage() {
         .split(/[,\s]+/)
         .map((s) => s.trim())
         .filter(Boolean);
+      const expiryDays = Number(keyExpiryDays);
       const res = await adminApi.createApiKey({
         name: keyName.trim(),
         scopes: keyScopes,
         allowed_ips,
         rate_limit_per_min: Number(keyRate) || 60,
+        ...(expiryDays > 0 ? { expires_in_days: expiryDays } : {}),
       });
       if (res?.ok) {
         setCreatedKeyOnce(res.plaintext_key);
         setKeyName("");
         setKeyIps("");
+        setKeyScopes(["settings:read"]);
+        setKeyExpiryDays("90");
         toast.success("Scoped draft-only API key created. Copy it now; it will never be shown again.");
         await loadAll();
       }
@@ -260,8 +265,8 @@ function AdminAutomationPage() {
       <div className="flex flex-wrap gap-2 border-b border-border pb-3">
         {(
           [
-            { id: "keys", label: `Scoped API Keys (${keys.length})`, icon: KeyRound },
-            { id: "webhooks", label: `Signed Webhooks (${webhooks.length})`, icon: Webhook },
+            { id: "keys", label: `Scoped API Keys (${loading ? "…" : keys.length})`, icon: KeyRound },
+            { id: "webhooks", label: `Signed Webhooks (${loading ? "…" : webhooks.length})`, icon: Webhook },
             { id: "openapi", label: "OpenAPI 3.1 Spec", icon: FileCode2 },
           ] as const
         ).map((t) => {
@@ -348,8 +353,26 @@ function AdminAutomationPage() {
               </div>
             </div>
 
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block font-medium text-muted-foreground mb-1">Key Expiry</label>
+                <select
+                  value={keyExpiryDays}
+                  onChange={(e) => setKeyExpiryDays(e.target.value)}
+                  className="w-full rounded-[6px] border border-border bg-background px-3 py-2"
+                >
+                  <option value="30">Expires in 30 days</option>
+                  <option value="90">Expires in 90 days (recommended)</option>
+                  <option value="180">Expires in 180 days</option>
+                  <option value="365">Expires in 365 days</option>
+                  <option value="0">Never expires (not recommended)</option>
+                </select>
+              </div>
+            </div>
+
             <div className="space-y-1.5">
               <div className="font-medium text-muted-foreground">Allowed Draft-Only Scopes</div>
+              <p className="text-[11px] text-muted-foreground">No write scope is pre-ticked. Tick only what this key needs.</p>
               <div className="flex flex-wrap gap-2">
                 {allowedScopes.map((scope) => (
                   <label
@@ -382,13 +405,14 @@ function AdminAutomationPage() {
           </form>
 
           <div className="rounded-xl border border-border bg-card overflow-x-auto text-xs">
-            <table className="w-full text-left">
+            <table className="w-full min-w-[960px] text-left">
               <thead className="bg-muted border-b border-border text-muted-foreground uppercase tracking-wider">
                 <tr>
                   <th className="p-3">Prefix / Name</th>
                   <th className="p-3">Scopes</th>
                   <th className="p-3">Rate Limit</th>
                   <th className="p-3">Last Used</th>
+                  <th className="p-3">Expires</th>
                   <th className="p-3">Status</th>
                   <th className="p-3 text-right">Action</th>
                 </tr>
@@ -396,8 +420,8 @@ function AdminAutomationPage() {
               <tbody className="divide-y divide-border">
                 {keys.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="p-6 text-center text-muted-foreground">
-                      No API keys issued yet.
+                    <td colSpan={7} className="p-6 text-center text-muted-foreground">
+                      {loading ? "Loading API keys…" : "No API keys issued yet."}
                     </td>
                   </tr>
                 ) : (
@@ -411,6 +435,9 @@ function AdminAutomationPage() {
                       <td className="p-3 font-mono">{k.rate_limit_per_min}/min</td>
                       <td className="p-3 font-mono text-[11px] text-muted-foreground">
                         {k.last_used_at ? safeFormatDateTime(k.last_used_at) : "Never"}
+                      </td>
+                      <td className="p-3 font-mono text-[11px] text-muted-foreground">
+                        {k.expires_at ? safeFormatDateTime(k.expires_at) : "Never"}
                       </td>
                       <td className="p-3">
                         <span
@@ -520,7 +547,7 @@ function AdminAutomationPage() {
           </form>
 
           <div className="rounded-xl border border-border bg-card overflow-x-auto text-xs">
-            <table className="w-full text-left">
+            <table className="w-full min-w-[960px] text-left">
               <thead className="bg-muted border-b border-border text-muted-foreground uppercase tracking-wider">
                 <tr>
                   <th className="p-3">Webhook</th>
@@ -534,7 +561,7 @@ function AdminAutomationPage() {
                 {webhooks.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="p-6 text-center text-muted-foreground">
-                      No outbound webhooks configured.
+                      {loading ? "Loading webhooks…" : "No outbound webhooks configured."}
                     </td>
                   </tr>
                 ) : (
@@ -609,7 +636,7 @@ function AdminAutomationPage() {
               <p className="text-muted-foreground">No delivery attempts recorded yet.</p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left">
+                <table className="w-full min-w-[960px] text-left">
                   <thead className="bg-muted border-b border-border text-muted-foreground uppercase tracking-wider">
                     <tr>
                       <th className="p-2.5">Event</th>

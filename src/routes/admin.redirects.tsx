@@ -332,7 +332,7 @@ function AdminRedirectsPage() {
       ) : (
         <div className="rounded-[12px] border border-border bg-card overflow-hidden">
           <AdminTableScrollContainer>
-            <table className="w-full text-left border-collapse text-sm">
+            <table className="w-full min-w-[900px] text-left border-collapse text-sm">
               <thead>
                 <tr className="border-b border-border bg-muted/40 text-[11px] uppercase tracking-wider text-muted-foreground">
                   <th className="py-3 px-4 font-semibold">Source Path</th>

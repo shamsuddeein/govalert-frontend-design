@@ -286,6 +286,9 @@ export interface AdminContentAudit {
   checked_at: string;
   published: number;
   approved_total?: number;
+  open_verified?: number;
+  closed?: number;
+  approved_not_public?: Array<{ id: number; ref: string; title: string; public_status: string }>;
   issues: Array<{ ref: string; risk: string; issue: string }>;
   note: string;
 }
@@ -2412,6 +2415,15 @@ export const adminApi = {
     return res?.taxonomy ?? null;
   },
 
+  importLgas: async (
+    items: Array<{ state: string; lga: string }>,
+  ): Promise<{ ok: boolean; created: number; skipped_existing: number; errors: string[]; total_lgas: number } | null> => {
+    return adminRequest("/taxonomies/import-lgas", {
+      method: "POST",
+      body: JSON.stringify({ items }),
+    });
+  },
+
   updateTaxonomy: async (
     id: number,
     payload: Partial<AdminTaxonomyRecord>,
@@ -3240,6 +3252,7 @@ export const adminApi = {
     offset: number;
     stats: AdminBackgroundJobStats;
     supported_job_types: string[];
+    scheduler?: AdminSchedulerStatus;
   }> => {
     const qs = new URLSearchParams();
     if (params?.status && params.status !== "all") qs.set("status", params.status);
@@ -3254,6 +3267,7 @@ export const adminApi = {
       offset: number;
       stats: AdminBackgroundJobStats;
       supported_job_types: string[];
+      scheduler?: AdminSchedulerStatus;
     }>(`/ops/jobs${suffix}`, { timeoutMs: 60_000 });
     if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
     return res;
@@ -3728,6 +3742,16 @@ export interface AdminBackgroundJobStats {
   staleLeases: number;
 }
 
+export interface AdminSchedulerStatus {
+  tick_path: string;
+  cron_secret_configured: boolean;
+  vercel_cron: string;
+  external_cron_expected: string;
+  last_cron_tick_at: string | null;
+  last_external_tick_at: string | null;
+  cron_ticks_last_24h: number;
+}
+
 export interface AdminScheduledTaskRecord {
   id: number;
   taskKey: string;
@@ -4156,6 +4180,7 @@ export interface AdminSeoConfig {
   indexnow_enabled: boolean;
   indexnow_host: string;
   indexnow_key_configured: boolean;
+  bing_env_configured?: boolean;
   indexnow_endpoint: string;
   indexnow_last_submitted_at: string | null;
   indexnow_last_status: string | null;

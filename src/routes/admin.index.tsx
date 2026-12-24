@@ -36,6 +36,10 @@ function AdminIndexComponent() {
   const [contentAudit, setContentAudit] = useState<{
     checked_at: string;
     published: number;
+    approved_total?: number;
+    open_verified?: number;
+    closed?: number;
+    approved_not_public?: Array<{ id: number; ref: string; title: string; public_status: string }>;
     issues: Array<{ ref: string; risk: string; issue: string }>;
     note: string;
   } | null>(null);
@@ -155,13 +159,13 @@ function AdminIndexComponent() {
               <span className="font-bold text-foreground">
                 {userStats
                   ? userStats.total_telegram_subscribers.toLocaleString()
-                  : "-"}
+                  : loading ? "…" : "-"}
               </span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">Registered Web Users:</span>
               <span className="font-bold text-foreground">
-                {userStats ? userStats.total_web_users.toLocaleString() : "-"}
+                {userStats ? userStats.total_web_users.toLocaleString() : loading ? "…" : "-"}
               </span>
             </div>
             <div className="flex items-center justify-between">
@@ -169,7 +173,7 @@ function AdminIndexComponent() {
               <span className="font-bold text-foreground">
                 {userStats
                   ? userStats.total_keyword_subscribers.toLocaleString()
-                  : "-"}
+                  : loading ? "…" : "-"}
               </span>
             </div>
           </div>
@@ -191,13 +195,13 @@ function AdminIndexComponent() {
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">Agencies:</span>
               <span className="font-bold text-foreground">
-                {agencyCount !== null ? agencyCount.toLocaleString() : "-"}
+                {agencyCount !== null ? agencyCount.toLocaleString() : loading ? "…" : "-"}
               </span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">Active Web Users:</span>
               <span className="font-bold text-foreground">
-                {userStats ? userStats.active_web_users.toLocaleString() : "-"}
+                {userStats ? userStats.active_web_users.toLocaleString() : loading ? "…" : "-"}
               </span>
             </div>
             <div className="flex items-center justify-between">
@@ -205,7 +209,7 @@ function AdminIndexComponent() {
               <span className="font-bold text-foreground">
                 {userStats
                   ? userStats.active_telegram_subscribers.toLocaleString()
-                  : "-"}
+                  : loading ? "…" : "-"}
               </span>
             </div>
           </div>
@@ -227,19 +231,19 @@ function AdminIndexComponent() {
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">Pending Review:</span>
               <span className="font-bold text-foreground">
-                {alertStats ? alertStats.pending_count.toLocaleString() : "-"}
+                {alertStats ? alertStats.pending_count.toLocaleString() : loading ? "…" : "-"}
               </span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">Approved Total:</span>
               <span className="font-bold text-foreground">
-                {alertStats ? (alertStats.approved_total ?? alertStats.approved_today).toLocaleString() : "-"}
+                {alertStats ? (alertStats.approved_total ?? alertStats.approved_today).toLocaleString() : loading ? "…" : "-"}
               </span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">Rejected Total:</span>
               <span className="font-bold text-foreground">
-                {alertStats ? (alertStats.rejected_total ?? alertStats.rejected_today).toLocaleString() : "-"}
+                {alertStats ? (alertStats.rejected_total ?? alertStats.rejected_today).toLocaleString() : loading ? "…" : "-"}
               </span>
             </div>
           </div>
@@ -438,6 +442,19 @@ function AdminIndexComponent() {
                 : `${contentAudit.issues.length} ${contentAudit.issues.length === 1 ? "issue" : "issues"} across ${contentAudit.published} published`}
             </span>
           </div>
+          {contentAudit.approved_total !== undefined && (
+            <p className="text-xs text-muted-foreground mb-3">
+              Count check: {contentAudit.approved_total} approved = {contentAudit.open_verified ?? 0} open
+              verified + {contentAudit.closed ?? 0} closed
+              {(contentAudit.approved_not_public?.length ?? 0) > 0 && (
+                <>
+                  {" "}+ {contentAudit.approved_not_public!.length} approved not public (
+                  {contentAudit.approved_not_public!.map((x) => `${x.ref} ${x.title}, evidence incomplete`).join("; ")})
+                </>
+              )}
+              . Published count above is open verified + closed only.
+            </p>
+          )}
           {contentAudit.issues.length === 0 ? (
             <p className="text-xs text-muted-foreground">
               All {contentAudit.published} published listings passed official-domain, date, and logo checks as of {safeFormatDate(contentAudit.checked_at)}.

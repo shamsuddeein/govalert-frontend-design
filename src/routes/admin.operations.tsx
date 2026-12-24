@@ -27,6 +27,7 @@ import {
   type AdminLinkCheckReport,
   type AdminPortal,
   type AdminScheduledTaskRecord,
+  type AdminSchedulerStatus,
   type AdminSnapshot,
 } from "../lib/adminApi";
 import { safeFormatDateTime } from "../lib/formatDate";
@@ -52,17 +53,6 @@ const STATUS_BADGE: Record<string, string> = {
   cancelled: "bg-zinc-500/10 text-zinc-600 dark:text-zinc-300 border-zinc-500/20",
 };
 
-const EMPTY_STATS: AdminBackgroundJobStats = {
-  total: 0,
-  queued: 0,
-  running: 0,
-  succeeded: 0,
-  failed: 0,
-  deadLetter: 0,
-  cancelled: 0,
-  staleLeases: 0,
-};
-
 function AdminOperationsPage() {
   const user = getAdminUser();
   const canManage =
@@ -76,7 +66,8 @@ function AdminOperationsPage() {
 
   const [activeTab, setActiveTab] = useState<"queue" | "monitoring">("queue");
   const [jobs, setJobs] = useState<AdminBackgroundJobRecord[]>([]);
-  const [stats, setStats] = useState<AdminBackgroundJobStats>(EMPTY_STATS);
+  const [stats, setStats] = useState<AdminBackgroundJobStats | null>(null);
+  const [scheduler, setScheduler] = useState<AdminSchedulerStatus | null>(null);
   const [schedules, setSchedules] = useState<AdminScheduledTaskRecord[]>([]);
   const [supportedTypes, setSupportedTypes] = useState<string[]>([
     "email_retry_queued",
@@ -144,6 +135,7 @@ function AdminOperationsPage() {
       ]);
       setJobs(jobsRes.jobs);
       setStats(jobsRes.stats);
+      setScheduler(jobsRes.scheduler ?? null);
       if (jobsRes.supported_job_types.length > 0) {
         setSupportedTypes(jobsRes.supported_job_types);
       }
@@ -466,15 +458,46 @@ function AdminOperationsPage() {
         </div>
       )}
 
+      {scheduler && (() => {
+        const parseTick = (v: string | null) =>
+          v ? Date.parse(v.replace(" ", "T") + (v.includes("T") ? "" : "Z")) : NaN;
+        const externalTickMs = parseTick(scheduler.last_external_tick_at);
+        const externalFresh = Number.isFinite(externalTickMs) && Date.now() - externalTickMs <= 20 * 60 * 1000;
+        // A single daily Vercel tick must not read as verified external
+        // cron: green needs a fresh external-source tick, or tick volume
+        // only a 15-minute caller produces (>=48 in 24h).
+        const tickFresh = externalFresh || scheduler.cron_ticks_last_24h >= 48;
+        return (
+          <div className={tickFresh
+            ? "rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-800 dark:text-emerald-300"
+            : "rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-800 dark:text-amber-300"}>
+            <p className="font-semibold flex items-center gap-2">
+              <CalendarClock className="w-4 h-4 shrink-0" />
+              {tickFresh ? "Scheduler ticking (external 15-minute cron verified)" : "External 15-minute cron not verified: intervals below only run when the tick endpoint is called"}
+            </p>
+            <p className="mt-1 text-xs leading-relaxed">
+              Last cron tick: {scheduler.last_cron_tick_at ? safeFormatDateTime(scheduler.last_cron_tick_at) : "never recorded"}
+              {" · "}Last external tick: {scheduler.last_external_tick_at ? safeFormatDateTime(scheduler.last_external_tick_at) : "never recorded (external cron sends X-Cron-Source: external)"}
+              {" · "}Ticks in last 24 hours: {scheduler.cron_ticks_last_24h}
+              {" · "}Vercel cron: {scheduler.vercel_cron}
+              {" · "}External cron expected: {scheduler.external_cron_expected} to{" "}
+              <code className="font-mono text-[11px] bg-muted px-1.5 py-0.5 rounded">{scheduler.tick_path}</code>
+              {" · "}CRON_SECRET {scheduler.cron_secret_configured ? "configured" : "NOT configured (tick endpoint disabled)"}.
+              {!tickFresh && " Until external cron is verified here, a task marked Every 15m may wait for the daily tick or a manual Run Due & Queued."}
+            </p>
+          </div>
+        );
+      })()}
+
       {/* Queue Stats */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         {[
-          { label: "Queued", value: stats.queued, tone: "text-sky-600 dark:text-sky-300" },
-          { label: "Running", value: stats.running, tone: "text-amber-600 dark:text-amber-300" },
-          { label: "Succeeded", value: stats.succeeded, tone: "text-emerald-600 dark:text-emerald-300" },
-          { label: "Failed", value: stats.failed, tone: "text-rose-600 dark:text-rose-300" },
-          { label: "Dead Letter", value: stats.deadLetter, tone: "text-red-600 dark:text-red-300" },
-          { label: "Stale Leases", value: stats.staleLeases, tone: "text-muted-foreground" },
+          { label: "Queued", value: stats?.queued, tone: "text-sky-600 dark:text-sky-300" },
+          { label: "Running", value: stats?.running, tone: "text-amber-600 dark:text-amber-300" },
+          { label: "Succeeded", value: stats?.succeeded, tone: "text-emerald-600 dark:text-emerald-300" },
+          { label: "Failed", value: stats?.failed, tone: "text-rose-600 dark:text-rose-300" },
+          { label: "Dead Letter", value: stats?.deadLetter, tone: "text-red-600 dark:text-red-300" },
+          { label: "Stale Leases", value: stats?.staleLeases, tone: "text-muted-foreground" },
         ].map((card) => (
           <div
             key={card.label}
@@ -483,7 +506,7 @@ function AdminOperationsPage() {
             <p className="text-[11px] uppercase tracking-wider text-muted-foreground font-medium">
               {card.label}
             </p>
-            <p className={cn("text-2xl font-bold mt-1", card.tone)}>{card.value}</p>
+            <p className={cn("text-2xl font-bold mt-1", card.tone)}>{card.value ?? (loading ? "…" : "-")}</p>
           </div>
         ))}
       </div>
@@ -504,12 +527,12 @@ function AdminOperationsPage() {
           </span>
         </div>
         <AdminTableScrollContainer>
-          <table className="w-full text-sm text-left">
+          <table className="w-full min-w-[1080px] text-sm text-left">
             <thead className="bg-muted/40 text-xs uppercase text-muted-foreground border-b border-border">
               <tr>
                 <th className="px-4 py-2.5 font-medium">Task</th>
                 <th className="px-4 py-2.5 font-medium">Job Type</th>
-                <th className="px-4 py-2.5 font-medium">Interval</th>
+                <th className="px-4 py-2.5 font-medium">Target Interval</th>
                 <th className="px-4 py-2.5 font-medium">Last Status</th>
                 <th className="px-4 py-2.5 font-medium">Last Run</th>
                 <th className="px-4 py-2.5 font-medium">Next Due</th>
@@ -632,7 +655,7 @@ function AdminOperationsPage() {
         </div>
 
         <AdminTableScrollContainer>
-          <table className="w-full text-sm text-left">
+          <table className="w-full min-w-[1080px] text-sm text-left">
             <thead className="bg-muted/40 text-xs uppercase text-muted-foreground border-b border-border">
               <tr>
                 <th className="px-4 py-2.5 font-medium">ID</th>
@@ -790,7 +813,7 @@ function AdminOperationsPage() {
               </div>
             </div>
             <AdminTableScrollContainer>
-              <table className="w-full text-sm text-left">
+              <table className="w-full min-w-[1080px] text-sm text-left">
                 <thead className="bg-muted/40 text-xs uppercase text-muted-foreground border-b border-border">
                   <tr>
                     <th className="px-4 py-2.5 font-medium">Entity</th>
@@ -871,7 +894,7 @@ function AdminOperationsPage() {
               <span className="text-xs text-muted-foreground">{portalsList.length} portals</span>
             </div>
             <AdminTableScrollContainer>
-              <table className="w-full text-sm text-left">
+              <table className="w-full min-w-[1080px] text-sm text-left">
                 <thead className="bg-muted/40 text-xs uppercase text-muted-foreground border-b border-border">
                   <tr>
                     <th className="px-4 py-2.5 font-medium">Portal</th>

@@ -119,6 +119,41 @@ describe("Phase 4 Gate 3 — Automation API Keys, Signed Webhooks, Notification 
     }
   });
 
+  it("stores API key expiry from expires_in_days and rejects expired keys", async () => {
+    const db = await createMigratedDb();
+    try {
+      const { keyRecord, plaintextKey } = await createAdminApiKey(
+        db,
+        { name: "Expiring Read Key", scopes: ["settings:read"], expires_in_days: 90 },
+        "super_owner",
+      );
+      expect(keyRecord.expires_at).toBeTruthy();
+      const days = (Date.parse(keyRecord.expires_at as string) - Date.now()) / 86400000;
+      expect(days).toBeGreaterThan(89);
+      expect(days).toBeLessThanOrEqual(90);
+      expect(keyRecord.is_active).toBe(true);
+
+      await expect(
+        createAdminApiKey(db, { name: "Bad Expiry Key", scopes: ["settings:read"], expires_in_days: 400 }, "super_owner"),
+      ).rejects.toThrow(/expires_in_days/i);
+
+      // Force expiry in the past: auth must refuse and record reads inactive.
+      await db.execute({
+        sql: "UPDATE admin_api_keys SET expires_at = ? WHERE id = ?",
+        args: [new Date(Date.now() - 1000).toISOString(), keyRecord.id],
+      });
+      await expect(
+        authenticateAutomationApiKey(db, {
+          authorizationHeader: `Bearer ${plaintextKey}`,
+          requiredScope: "settings:read",
+          clientIp: "198.51.100.10",
+        }),
+      ).rejects.toThrow(/expired/i);
+    } finally {
+      db.close();
+    }
+  });
+
   it("validates HTTPS webhook targets, signs HMAC-SHA256 payloads, deduplicates & retries failed deliveries", async () => {
     const db = await createMigratedDb();
     const encSecret = "unit-test-webhook-encryption-secret-32chars!";
