@@ -501,7 +501,7 @@ function AdminInstitutionsPage() {
               <option value="">All categories</option>
               {INSTITUTION_CATEGORIES.map((c) => (
                 <option key={c.key} value={c.key}>
-                  {c.order}. {c.label} ({data?.counts?.[c.key] ?? 0})
+                  {c.order}. {c.label} ({data?.counts?.[c.key] ?? "…"})
                 </option>
               ))}
             </select>
@@ -686,7 +686,7 @@ function AdminInstitutionsPage() {
                 <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-border bg-muted/20 text-xs text-muted-foreground">
                   <span>
                     Showing {(data.page - 1) * data.page_size + 1}–
-                    {Math.min(data.page * data.page_size, data.count)} of {data.count.toLocaleString()} matching records
+                    {Math.min(data.page * data.page_size, data.count)} of {data.count.toLocaleString()} matching {data.count === 1 ? "record" : "records"}
                   </span>
                   <div className="flex items-center gap-2">
                     <button

@@ -200,7 +200,7 @@ export function StatusHubsPanel({ agencies }: StatusHubsPanelProps) {
                     <div className="text-[10px]">{hub.checked_label}</div>
                   </td>
                   <td className="p-3.5 whitespace-nowrap font-mono text-muted-foreground">
-                    {hub.faqs.length} FAQs · {hub.guide_links.length} guides
+                    {hub.faqs.length} {hub.faqs.length === 1 ? "FAQ" : "FAQs"} · {hub.guide_links.length} {hub.guide_links.length === 1 ? "guide" : "guides"}
                   </td>
                   <td className={`p-2.5 md:p-3.5 text-right whitespace-nowrap ${STICKY_ACTIONS_TD_CLASS}`}>
                     <div className="inline-flex items-center gap-1.5">

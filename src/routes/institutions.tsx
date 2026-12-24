@@ -246,7 +246,7 @@ function InstitutionsDirectoryPage() {
           ? loading
             ? "Loading institutions…"
             : "Institutions are not loaded yet."
-          : `${matchedCount.toLocaleString()} matching institutions (page ${page} of ${totalPages})${loading ? " · updating…" : ""}`}
+          : `${matchedCount.toLocaleString()} matching ${matchedCount === 1 ? "institution" : "institutions"} (page ${page} of ${totalPages})${loading ? " · updating…" : ""}`}
       </p>
 
       {error && !loading ? (<div role="alert" className="mt-4 rounded-[16px] border border-border bg-muted/60 p-5"><p className="font-semibold">Institutions did not load</p><p className="mt-1 text-sm text-muted-foreground">{error}</p><button type="button" onClick={() => setRetryKey((k) => k + 1)} className="mt-4 min-h-[44px] rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground">Try again</button></div>) : null}

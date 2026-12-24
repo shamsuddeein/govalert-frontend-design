@@ -244,7 +244,7 @@ function AdminAlertsComponent() {
           <div className="text-2xl font-bold font-sans text-[#0e311d] dark:text-[#d3ab56]">
             {stats ? (stats.approved_total ?? stats.approved_today) : "-"}
           </div>
-          <div className="text-[11px] text-muted-foreground font-sans">Verified & dispatched</div>
+          <div className="text-[11px] text-muted-foreground font-sans">Includes unconfirmed, see dashboard audit</div>
         </div>
 
         <div className="bg-card border border-border rounded-[8px] p-4 space-y-1 shadow-sm">

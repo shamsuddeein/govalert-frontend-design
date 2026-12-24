@@ -212,7 +212,7 @@ function AdminAuditPage() {
           )}
         >
           <ClipboardList className="h-3.5 w-3.5" />
-          <span>Audit Trail ({totalCount})</span>
+          <span>Audit Trail ({loading && totalCount === 0 ? "…" : totalCount})</span>
         </button>
         <button
           type="button"

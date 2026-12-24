@@ -757,7 +757,10 @@ export async function recordBackupSnapshot(
             table_count = excluded.table_count,
             total_rows = excluded.total_rows,
             byte_size = excluded.byte_size,
-            sha256 = excluded.sha256
+            sha256 = excluded.sha256,
+            row_counts_json = excluded.row_counts_json,
+            excluded_tables_json = excluded.excluded_tables_json,
+            redacted_columns_json = excluded.redacted_columns_json
           RETURNING *`,
     args: [
       snapshotKey,

@@ -848,7 +848,7 @@ function SearchPage() {
                     } as any}
                     className="inline-flex min-h-[44px] items-center rounded-full border border-border bg-card px-5 text-sm font-semibold text-primary hover:bg-muted transition-colors"
                   >
-                    Showing {results.length} of {totalCount} matching jobs · View all in Directory <span aria-hidden="true" className="ml-1">›</span>
+                    Showing {results.length} of {totalCount} matching {totalCount === 1 ? "job" : "jobs"} · View all in Directory <span aria-hidden="true" className="ml-1">›</span>
                   </Link>
                 </div>
               )}

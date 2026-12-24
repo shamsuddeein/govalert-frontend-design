@@ -251,7 +251,7 @@ function AdminTaxonomiesPage() {
                 : "border border-border bg-card hover:bg-muted text-foreground"
             }`}
           >
-            {t.label} ({countsByType[t.id] ?? 0})
+            {t.label} ({countsByType[t.id] ?? "…"})
           </button>
         ))}
       </div>

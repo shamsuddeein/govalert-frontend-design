@@ -4065,6 +4065,7 @@ export interface AdminCeoScorecard {
   listings: {
     open: number;
     closed: number;
+    unconfirmed?: number;
     new_weekly: AdminWeeklyDelta;
   };
   clicks: {
