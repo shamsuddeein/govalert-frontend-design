@@ -3765,7 +3765,7 @@ check(
   cmBlogScheduleBlk.status === 403 &&
   cmBlogScheduleSelfDraftPubBlk.status === 403 &&
   g53InstCacheRes.status === 200 &&
-  g53InstCC.includes("s-maxage=300"),
+  g53InstCC.includes("s-maxage=900"),
   `draft=${cmCreateBlogDraft.status} createPub=${cmBlogPubCreateBlk.status} editLive=${cmBlogPatchLiveBlk.status} sched=${cmBlogScheduleBlk.status} pubSelf=${cmBlogScheduleSelfDraftPubBlk.status} instCC=${g53InstCC}`,
 );
 
