@@ -419,7 +419,7 @@ export async function checkPortalHealthById(
     sql: `INSERT INTO snapshots (
             content_hash, raw_content, status_code, response_time_ms,
             scrape_method_used, has_change, triggered_alert, created_at, portal_id
-          ) VALUES (?, NULL, ?, ?, 'REQUESTS', ?, 0, ?, ?)`,
+          ) VALUES (?, '', ?, ?, 'REQUESTS', ?, 0, ?, ?)`,
     args: [effectiveHash, statusCode, probe.responseTimeMs, hasChange ? 1 : 0, nowIso, portalId],
   });
   const snapshotId = Number(snapRes.lastInsertRowid || 0);

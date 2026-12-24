@@ -1736,7 +1736,7 @@ export const adminApi = {
   triggerPortalCheck: async (id: number): Promise<{ detail: string; has_change: boolean; snapshot: AdminSnapshot | null }> => {
     return adminRequest<{ detail: string; has_change: boolean; snapshot: AdminSnapshot | null }>(
       `/portals/${id}/trigger-check/`,
-      { method: "POST" }
+      { method: "POST", timeoutMs: 60_000 }
     ) as Promise<{ detail: string; has_change: boolean; snapshot: AdminSnapshot | null }>;
   },
 
@@ -1748,7 +1748,7 @@ export const adminApi = {
   triggerCheckAllPortals: async (): Promise<{ detail: string; total_active_portals: number; triggered_count: number }> => {
     return adminRequest<{ detail: string; total_active_portals: number; triggered_count: number }>(
       "/portals/trigger-check-all/",
-      { method: "POST" }
+      { method: "POST", timeoutMs: 120_000 }
     ) as Promise<{ detail: string; total_active_portals: number; triggered_count: number }>;
   },
 

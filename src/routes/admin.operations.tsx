@@ -188,8 +188,8 @@ function AdminOperationsPage() {
     setCheckingPortalId(portal.id);
     try {
       const res = await adminApi.triggerPortalCheck(portal.id);
-      toast.success(res.detail || `Checked ${portal.name}.`);
       await loadMonitoring();
+      toast.success(res.detail || `Checked ${portal.name}.`);
     } catch (err) {
       toast.error((err as { message?: string })?.message || "Failed to check portal.");
     } finally {
@@ -202,8 +202,8 @@ function AdminOperationsPage() {
     setRunningBatchType("portals");
     try {
       const res = await adminApi.triggerCheckAllPortals();
-      toast.success(res.detail || `Checked ${res.triggered_count} active portal(s).`);
       await loadMonitoring();
+      toast.success(res.detail || `Checked ${res.triggered_count} active portal(s).`);
     } catch (err) {
       toast.error((err as { message?: string })?.message || "Failed to run portal batch check.");
     } finally {
@@ -215,9 +215,9 @@ function AdminOperationsPage() {
     if (!canManagePortals) return;
     setRunningBatchType("links");
     try {
-      const res = await adminApi.runLinkChecksBatch(20);
-      toast.success(res.detail || `Checked ${res.urls_checked} URL(s).`);
+      const res = await adminApi.runLinkChecksBatch(40);
       await loadMonitoring();
+      toast.success(res.detail || `Checked ${res.urls_checked} URL(s).`);
     } catch (err) {
       toast.error((err as { message?: string })?.message || "Failed to run official link checker.");
     } finally {

@@ -131,7 +131,7 @@ describe("Gate 5 Active Portal Monitoring & Report-Only Link Checker", () => {
         args: [portalId],
       });
       expect(snapRows.rows).toHaveLength(4);
-      expect(snapRows.rows.every((r) => r.raw_content === null)).toBe(true);
+      expect(snapRows.rows.every((r) => r.raw_content === null || r.raw_content === '')).toBe(true);
       expect(Number(snapRows.rows[1].has_change)).toBe(1);
 
       const batch = await runPortalHealthBatch(db, {
