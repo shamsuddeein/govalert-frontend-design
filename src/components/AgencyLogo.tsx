@@ -98,7 +98,7 @@ export function AgencyLogo({
   if (uniform) {
     return (
       <span
-        className={`flex h-16 w-full items-center justify-center overflow-hidden rounded-[12px] border border-border bg-white dark:bg-white/92 dark:border-white/15 p-1.5 ${className}`}
+        className={`flex h-16 w-full items-center justify-center overflow-hidden rounded-[12px] border border-border bg-white dark:bg-white/92 dark:border-white/15 forced-color-adjust-none p-1.5 ${className}`}
       >
         <img
           src={src}
@@ -138,7 +138,7 @@ export function AgencyLogo({
   // centred with object-contain, never cropped or stretched.
   return (
     <span
-      className={`inline-flex shrink-0 items-center justify-center overflow-hidden border border-border ${
+      className={`inline-flex shrink-0 items-center justify-center overflow-hidden border border-border forced-color-adjust-none ${
         wide ? "px-2.5 py-1.5" : "px-2 py-1"
       } ${
         darkChip ? "bg-[#0a5c38]" : "bg-white dark:bg-white/92"

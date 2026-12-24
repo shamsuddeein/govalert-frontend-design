@@ -171,6 +171,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:site", content: "@RecruitmentAlertNG" },
       { name: "theme-color", content: "#0a5c38" },
+      // Declare native light+dark support so phone browsers do not
+      // auto-darken (force-invert) the light theme. Forced dark turned
+      // the white agency-logo plates black, hiding dark-text logos
+      // (WFP, NSCDC, INEC) on real phones, 24 Dec 2026.
+      { name: "color-scheme", content: "light dark" },
       { name: "mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" },
