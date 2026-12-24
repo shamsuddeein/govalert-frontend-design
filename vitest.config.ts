@@ -15,6 +15,11 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    // Migration/backfill tests run real SQLite migrations and
+    // concurrent-connection scenarios; several legitimately take
+    // 5-15s on CI runners. Default 5s caused repeated CI failures
+    // (386/387 passing, one timeout) on 24 Dec 2026.
+    testTimeout: 30000,
     include: ["src/**/*.test.{ts,tsx}", "server/**/*.test.ts"],
   },
 });
