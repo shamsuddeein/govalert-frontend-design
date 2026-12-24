@@ -9,6 +9,8 @@ import {
   scrubAnalyticsPath,
   scrubAnalyticsUrl,
   trackEvent,
+  trackLinkedInConversion,
+  LINKEDIN_CONVERSION_IDS,
 } from "../lib/analytics";
 
 // GA is configured once per page load, with automatic page_view disabled:
@@ -37,9 +39,11 @@ function ensureGtag(gaId: string) {
   return w.gtag as (...args: unknown[]) => void;
 }
 
-// LinkedIn Insight Tag (base tag only, Partner ID 10376346): loaded once,
-// after hydration and the same idle/interaction gate as GA/AdSense, so it
-// never blocks rendering. No conversion events and no user data are sent.
+// LinkedIn Insight Tag (Partner ID 10376346): loaded once, after hydration
+// and the same idle/interaction gate as GA/AdSense, so it never blocks
+// rendering. Event conversions (Telegram/Apply clicks, see the click
+// handler below) queue through trackLinkedInConversion if a click lands
+// before this gate opens; no user data is sent.
 // The module flag plus the existing-script check prevent duplicates across
 // route changes and React remounts within a page load.
 const LINKEDIN_PARTNER_ID = "10376346";
@@ -65,10 +69,14 @@ function ensureLinkedInInsightTag() {
   if (!w._linkedin_data_partner_ids.includes(LINKEDIN_PARTNER_ID)) {
     w._linkedin_data_partner_ids.push(LINKEDIN_PARTNER_ID);
   }
+  // Preserve an existing lintrk queue: trackLinkedInConversion may have
+  // created the stub and queued a conversion click before this gate opened.
   if (typeof w.lintrk !== "function") {
     w.lintrk = function lintrk(...args: unknown[]) {
       w.lintrk.q.push(args);
     };
+    w.lintrk.q = [];
+  } else if (!Array.isArray(w.lintrk.q)) {
     w.lintrk.q = [];
   }
   if (document.querySelector(`script[src="${LINKEDIN_INSIGHT_SRC}"]`)) return;
@@ -170,13 +178,23 @@ export function SiteAnalytics(){
       if (isAnalyticsBlockedPath(location.pathname)) return;
       const a=(e.target as HTMLElement)?.closest?.("a") as HTMLAnchorElement|null;
       if(!a) return;
-      if(a.hostname==="t.me" && !a.pathname.startsWith("/share")) trackEvent("telegram_click",{source_path:location.pathname,job_slug:a.dataset.jobSlug||"",category:a.dataset.jobCategory||"",placement:a.dataset.placement||"site_link"});
       const ev=a.dataset.analyticsEvent;
+      // Telegram join/channel links site-wide (t.me, excluding share
+      // intents) plus any link explicitly marked telegram_click.
+      const isTelegramShare=a.hostname==="t.me" && a.pathname.startsWith("/share");
+      if(!isTelegramShare && ((a.hostname==="t.me") || ev==="telegram_click")){
+        trackEvent("telegram_click",{source_path:location.pathname,job_slug:a.dataset.jobSlug||"",category:a.dataset.jobCategory||"",placement:a.dataset.placement||"site_link"});
+        trackLinkedInConversion(LINKEDIN_CONVERSION_IDS.telegramClick);
+      }
+      // Apply = only elements the job page marks apply_click: the primary
+      // official-apply CTA, distinct final application-route links, and
+      // application-track links. Internal/agency navigation is not marked.
       if(ev==="apply_click"){
         const slug=a.dataset.jobSlug||""; const now=Date.now();
         if(now-(lastApply.get(slug)||0)<2000) return;
         lastApply.set(slug,now);
         trackEvent("apply_click",{job_slug:slug,category:a.dataset.jobCategory||"",source_path:location.pathname});
+        trackLinkedInConversion(LINKEDIN_CONVERSION_IDS.applyClick);
       }
     };
     document.addEventListener("click",onClick);

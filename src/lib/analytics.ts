@@ -102,6 +102,63 @@ export function gaMeasurementId() {
   const id = env?.VITE_GA_MEASUREMENT_ID || env?.NEXT_PUBLIC_GA_MEASUREMENT_ID || "";
   return /^G-[A-Z0-9]+$/i.test(id) ? id : "";
 }
+// LinkedIn Insight Tag event conversions (Campaign Manager, Lead category,
+// event-specific, no value). IDs are public conversion identifiers, not
+// credentials. No user data is sent with either event.
+export const LINKEDIN_CONVERSION_IDS = {
+  telegramClick: 33306978,
+  applyClick: 33306986,
+} as const;
+
+type LinkedInWindow = Window & {
+  lintrk?: ((...args: unknown[]) => void) & { q?: unknown[][] };
+};
+
+/**
+ * Fire a LinkedIn event conversion, queue-safely.
+ *
+ * The base Insight Tag loads behind an idle/interaction gate in
+ * Analytics.tsx, so a fast click can happen before insight.min.js exists.
+ * In that case create the exact queue stub from LinkedIn's snippet
+ * (lintrk pushing [action, payload] onto lintrk.q); Analytics.tsx only
+ * creates the stub when lintrk is missing, so an existing queue created
+ * here is preserved and replayed once the tag loads. If the real tag is
+ * already loaded, lintrk is called directly.
+ *
+ * Never throws, never blocks or delays navigation. Blocked admin/auth
+ * paths and preview/token-like URLs send nothing, matching the base tag.
+ */
+export function trackLinkedInConversion(
+  conversionId: number,
+  target?: LinkedInWindow,
+) {
+  const w =
+    target ??
+    (typeof window === "undefined"
+      ? undefined
+      : (window as LinkedInWindow));
+  if (!w) return;
+  try {
+    const pathname = w.location?.pathname || "/";
+    const search = w.location?.search || "";
+    if (isAnalyticsBlockedPath(pathname)) return;
+    if (
+      hasSensitiveQuery(search) ||
+      /(?:^|[?&])preview(?:_token)?=/i.test(search)
+    ) {
+      return;
+    }
+    if (typeof w.lintrk !== "function") {
+      const stub = ((...args: unknown[]) => {
+        stub.q.push(args);
+      }) as ((...args: unknown[]) => void) & { q: unknown[][] };
+      stub.q = [];
+      w.lintrk = stub;
+    }
+    w.lintrk("track", { conversion_id: conversionId });
+  } catch {}
+}
+
 export function trackEvent(event: AnalyticsEvent, props: Record<string, unknown> = {}) {
   if (typeof window === "undefined") return;
   if (isAnalyticsBlockedPath(location.pathname)) return;
