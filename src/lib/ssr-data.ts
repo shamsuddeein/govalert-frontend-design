@@ -192,10 +192,7 @@ export const fetchAgencyDetailForSsr = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     const key = data.key;
     if (!key) return null;
-    const [raw, statusMod] = await Promise.all([
-      callApi(`/api/v1/agencies/${encodeURIComponent(key)}`),
-      import("./agencyStatusUpdates"),
-    ]);
+    const raw = await callApi(`/api/v1/agencies/${encodeURIComponent(key)}`);
     if (raw) {
       if (!raw.status_hub_disabled) {
         // DB-only status hub (cutover stage 1). The static registry
@@ -209,22 +206,7 @@ export const fetchAgencyDetailForSsr = createServerFn({ method: "GET" })
       return raw;
     }
 
-    const lowerKey = key.toLowerCase();
-    const fallback = statusMod.STATIC_AGENCY_FALLBACKS[lowerKey];
-    const hub = statusMod.getAgencyStatusUpdate(lowerKey);
-    if (!fallback || !hub) return null;
-    return {
-      id: 0,
-      name: fallback.name,
-      acronym: fallback.acronym,
-      slug: lowerKey,
-      description: fallback.description,
-      category: fallback.category,
-      portal_url: fallback.portalUrl,
-      jobs_available: 0,
-      status_hub: hub,
-      related_status_links: statusMod.getRelatedAgencyStatusLinks(lowerKey),
-    };
+    return null;
   });
 
 export const fetchAgencyJobsForSsr = createServerFn({ method: "GET" })

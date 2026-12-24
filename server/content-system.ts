@@ -1055,6 +1055,25 @@ const SEEDED_HUB_AGENCIES = [
     logoUrl: "/agencies/kaduna-subeb.svg",
     logoIsWide: true,
   },
+  {
+    // Cutover stage 2 (24 Dec 2026): NASIMS was the only status hub
+    // with no DB agency row, rendered from a static fallback. Seed the
+    // row (insert-missing-only) so the static path can be deleted.
+    // NSIPA is the parent agency; logo asset already in media library.
+    slug: "nasims",
+    name: "National Social Investment Management System (NASIMS)",
+    acronym: "NASIMS",
+    category: "Federal Government",
+    description:
+      "NASIMS was the beneficiary portal for earlier N-Power cohorts. NSIPA is the parent agency to check for any new intake notice.",
+    officialDomains: ["nsipa.gov.ng"],
+    portalName: "NSIPA Official Website",
+    portalUrl: "https://nsipa.gov.ng",
+    portalLocationState: "",
+    vettedScore: 90,
+    logoUrl: "/agencies/nasims.svg",
+    logoIsWide: false,
+  },
 ] as const;
 
 export async function runStatusHubsBackfill(
@@ -1541,6 +1560,8 @@ export const BACKFILL_V11_NYSC_NAME_NOT_FOUND_MARKER = "admin-system-v11-nysc-na
 
 export const BACKFILL_V12_NYSC_GUIDE_LINK_MARKER = "admin-system-v12-nysc-guide-link-2026-12-21";
 
+export const BACKFILL_V13_CUTOVER_STAGE2_MARKER = "admin-system-v13-cutover-stage2-nasims-descriptions-2026-12-24";
+
 // Append the NYSC name-not-found guide to the NYSC status hub guide
 // links in the database (the DB row wins over the code fallback).
 // Append-only: existing links and hub fields are untouched.
@@ -1594,6 +1615,7 @@ export const CONTENT_MIGRATION_MARKERS = [
   BACKFILL_V10_GSC_LINK_MARKER,
   BACKFILL_V11_NYSC_NAME_NOT_FOUND_MARKER,
   BACKFILL_V12_NYSC_GUIDE_LINK_MARKER,
+  BACKFILL_V13_CUTOVER_STAGE2_MARKER,
   ...jobFactCorrections.map((correction) => correction.version),
 ] as const;
 
@@ -1788,13 +1810,31 @@ export function ensureContentMigrated(_origin?: string): Promise<{ migrated: boo
         v12Ran = true;
       }
 
+      const v13Done = await client.execute({
+        sql: "SELECT name FROM content_migrations WHERE name = ? LIMIT 1",
+        args: [BACKFILL_V13_CUTOVER_STAGE2_MARKER],
+      }).catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
+      let v13Ran = false;
+      if (v13Done.rows.length === 0) {
+        // Cutover stage 2: seed NASIMS agency row + link its status hub,
+        // and backfill templated agency descriptions (Zamfara) from the
+        // profile registry before runtime stops consulting it.
+        const hubCounts = await runStatusHubsBackfill();
+        const profileCounts = await runAgencyProfilesAndHintsBackfill();
+        await client.execute({
+          sql: "INSERT INTO content_migrations (name, detail, applied_at) VALUES (?, ?, ?) ON CONFLICT(name) DO NOTHING",
+          args: [BACKFILL_V13_CUTOVER_STAGE2_MARKER, JSON.stringify({ hubCounts, profileCounts }), nowIso()],
+        });
+        v13Ran = true;
+      }
+
       if (migrated || v2Ran || !(await mediaStorage.isReconciled())) {
         await mediaStorage.reconcileUsages();
       }
       if (migrated) {
         await redirectManager.ensureLegacySeeded("system:content-migration").catch(() => undefined);
       }
-      return { migrated: migrated || v2Ran || v3Ran || v4Ran || v5Ran || v6Ran || v8Ran || v9Ran || v10Ran || v11Ran || v12Ran, detail };
+      return { migrated: migrated || v2Ran || v3Ran || v4Ran || v5Ran || v6Ran || v8Ran || v9Ran || v10Ran || v11Ran || v12Ran || v13Ran, detail };
     })().catch((err) => {
       // Never let a migration failure take the site down; the legacy
       // code fallbacks keep serving, and the next request retries.

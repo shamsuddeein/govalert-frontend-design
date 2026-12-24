@@ -4,7 +4,7 @@ import { Nav, Footer, Divider } from "../components/layout";
 import { StatusBadge, KeywordSubscriptionForm, type Status } from "../components/jobs/JobShared";
 import { api, ApiAgency, ApiJob, safeExternalUrl, validateAndSanitizeAgency } from "../lib/api";
 import { advertStatesApplicationFree, classifyInstitution } from "../lib/jobTruth";
-import { getAgencyProfileDescription } from "../lib/agencyProfiles";
+import { agencyDescription } from "../lib/agencyDescription";
 import type { AgencyStatusUpdate } from "../lib/agencyStatusUpdates";
 import { fetchAgencyDetailForSsr, fetchAgencyJobsForSsr } from "../lib/ssr-data";
 import { safeFormatDate, closingLabel, daysLeftLabel, isJobClosed , urgencyClass } from "../lib/formatDate";
@@ -212,13 +212,11 @@ function AgencyProfilePage() {
   // When a job is open, visitors must enter the job page first: no official
   // portal link/domain near the top of the agency page. Keep it when no job
   // is open, where the portal is the page's value.
-  const agencyDescription = getAgencyProfileDescription({
-    slug: agency.slug,
+  const agencyDescriptionText = agencyDescription({
     acronym: agency.acronym,
     name: agency.name,
     category: agency.category,
     description: agency.description,
-    portalHost: isRecruiting ? null : portalHostname,
   });
   const soonestOpen = openJobs[0];
   const soonestClosing = soonestOpen ? closingLabel(soonestOpen.closingDate, soonestOpen.deadline) : "";
@@ -294,7 +292,7 @@ function AgencyProfilePage() {
       : `Is ${agency.acronym} Recruiting Now? ${agency.acronym} Recruitment & Official Portal | RecruitmentAlert`;
   const pageMetaDescription = (
     statusUpdate?.seoDescription ||
-    `${agency.name} (${agency.acronym}): ${agencyDescription} ${statusAnswer}`
+    `${agency.name} (${agency.acronym}): ${agencyDescriptionText} ${statusAnswer}`
   ).slice(0, 300);
   const canonicalAgencySlug = agency.slug || agency.acronym.toLowerCase();
 
@@ -326,7 +324,7 @@ function AgencyProfilePage() {
     name: agency.name,
     alternateName: agency.acronym,
     url: effectivePortalUrl || `https://www.recruitmentalert.com.ng/agencies/${canonicalAgencySlug}`,
-    description: agencyDescription,
+    description: agencyDescriptionText,
     sameAs: effectivePortalUrl || undefined,
   };
 
@@ -379,7 +377,7 @@ function AgencyProfilePage() {
           {agency.name}
         </h1>
         <p className="mt-2 text-[14px] sm:text-[15px] leading-relaxed text-muted-foreground max-w-[640px]">
-          {agencyDescription}
+          {agencyDescriptionText}
         </p>
         {statusUpdate?.coverImage && (
           <img

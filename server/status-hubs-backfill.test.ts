@@ -109,7 +109,14 @@ describe("Phase 2 Gate 3: Agency & Candidate Status Hubs DB Backfill, Versioning
       const first = await iso.contentMod.runStatusHubsBackfill(client);
       expect(first.hubsTotal).toBe(expectedCount);
       expect(first.hubsInserted).toBe(expectedCount - 1);
-      expect(first.agenciesSeeded).toBe(1);
+      // Kaduna SUBEB + NASIMS (cutover stage 2 seed, 24 Dec 2026).
+      expect(first.agenciesSeeded).toBe(2);
+      const nasimsAgency = (
+        await client.execute("SELECT name, acronym, official_domains, description FROM agencies WHERE slug = 'nasims'")
+      ).rows[0];
+      expect(nasimsAgency?.acronym).toBe("NASIMS");
+      expect(String(nasimsAgency?.official_domains)).toContain("nsipa.gov.ng");
+      expect(String(nasimsAgency?.description)).toContain("NSIPA is the parent agency");
 
       const subebAgency = (
         await client.execute("SELECT name, acronym, official_domains, description FROM agencies WHERE slug = 'kaduna-subeb'")
