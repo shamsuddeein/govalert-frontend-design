@@ -437,7 +437,7 @@ function AdminUsersComponent() {
             {stats ? stats.total_web_users : "—"}
           </div>
           <div className="text-[11px] text-muted-foreground font-sans">
-            {stats ? `${stats.active_web_users} active accounts` : "Counts unavailable"}
+            {stats ? `${stats.active_web_users} active accounts` : loading ? "…" : "Counts unavailable"}
           </div>
         </div>
 
@@ -451,7 +451,7 @@ function AdminUsersComponent() {
             {stats ? stats.total_telegram_subscribers : "—"}
           </div>
           <div className="text-[11px] text-muted-foreground font-sans">
-            {stats ? `${stats.active_telegram_subscribers} active bot users` : "Counts unavailable"}
+            {stats ? `${stats.active_telegram_subscribers} active bot users` : loading ? "…" : "Counts unavailable"}
           </div>
         </div>
 
@@ -465,7 +465,7 @@ function AdminUsersComponent() {
             {stats ? stats.total_keyword_subscribers : "—"}
           </div>
           <div className="text-[11px] text-muted-foreground font-sans">
-            {stats ? `${stats.active_keyword_subscriptions} active subscriptions` : "Counts unavailable"}
+            {stats ? `${stats.active_keyword_subscriptions} active subscriptions` : loading ? "…" : "Counts unavailable"}
           </div>
         </div>
 

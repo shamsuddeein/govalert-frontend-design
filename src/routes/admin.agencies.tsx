@@ -60,7 +60,13 @@ function AdminAgenciesComponent() {
   const [activeTab, setActiveTab] = useState<"agencies" | "status_hubs">("agencies");
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [category, setCategory] = useState("");
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search.trim()), 400);
+    return () => clearTimeout(t);
+  }, [search]);
   
   // Modals state
   const [selectedAgency, setSelectedAgency] = useState<AdminAgency | null>(null);
@@ -156,7 +162,7 @@ function AdminAgenciesComponent() {
   const loadAgencies = async () => {
     setLoading(true);
     try {
-      const data = await adminApi.getAgencies({ search, category });
+      const data = await adminApi.getAgencies({ search: debouncedSearch, category });
       setAgencies(data);
     } catch (err: any) {
       toast.error(err?.message || "Failed to load agencies.");
@@ -167,7 +173,8 @@ function AdminAgenciesComponent() {
 
   useEffect(() => {
     loadAgencies();
-  }, [category]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [category, debouncedSearch]);
 
   useEffect(() => {
     void loadDomainVerifications(verificationFilter);
@@ -245,7 +252,7 @@ function AdminAgenciesComponent() {
               : "bg-card text-muted-foreground border-border hover:text-foreground"
           }`}
         >
-          Agencies ({agencies.length})
+          Agencies ({loading ? "…" : agencies.length})
         </button>
         <button
           type="button"
@@ -389,7 +396,7 @@ function AdminAgenciesComponent() {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search acronym or name..."
+            placeholder="Search acronym or name (live, no Enter needed)..."
             className="pl-9 pr-4 h-[44px] w-full bg-card border border-border rounded-[6px] text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary font-sans"
           />
         </form>

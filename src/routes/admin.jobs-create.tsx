@@ -116,6 +116,7 @@ function AdminJobsCreate() {
   const canPublishAlerts = isSuper || perms.has("alerts:publish");
   const [agencies, setAgencies] = useState<AdminAgency[]>([]);
   const [portals, setPortals] = useState<AdminPortal[]>([]);
+  const [loadingPortals, setLoadingPortals] = useState(false);
   const [loadingAgencies, setLoadingAgencies] = useState<boolean>(true);
   const [submitting, setSubmitting] = useState<boolean>(false);
 
@@ -187,6 +188,7 @@ function AdminJobsCreate() {
     }
 
     const fetchPortals = async () => {
+      setLoadingPortals(true);
       try {
         const data = await adminApi.getPortals({ agency: String(selectedAgencyId) });
         const agencyIdNum = Number(selectedAgencyId);
@@ -201,6 +203,8 @@ function AdminJobsCreate() {
         }
       } catch (err) {
         setPortals([]);
+      } finally {
+        setLoadingPortals(false);
       }
     };
 
@@ -461,10 +465,11 @@ function AdminJobsCreate() {
                   </label>
                   <select
                     value={selectedPortalId}
+                    disabled={loadingPortals}
                     onChange={(e) => setSelectedPortalId(e.target.value ? Number(e.target.value) : "")}
                     className="w-full h-[44px] px-3 rounded-[6px] bg-background border border-border text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-[#0a5c38] font-sans"
                   >
-                    <option value="">No specific portal link</option>
+                    <option value="">{loadingPortals ? "Loading portals…" : "No specific portal link"}</option>
                     {portals.map((portal) => (
                       <option key={portal.id} value={portal.id}>
                         {portal.name} ({portal.url})

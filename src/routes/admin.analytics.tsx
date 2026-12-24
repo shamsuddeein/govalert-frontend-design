@@ -533,10 +533,11 @@ function Page() {
             <>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="rounded-2xl border border-border bg-card p-4">
-                  <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Listings (Open / Closed)</p>
+                  <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Listings (Open / Closed / Unconfirmed)</p>
                   <p className="mt-2 text-2xl font-bold tabular-nums">
-                    {scorecard.listings.open.toLocaleString()} / {scorecard.listings.closed.toLocaleString()}
+                    {scorecard.listings.open.toLocaleString()} / {scorecard.listings.closed.toLocaleString()} / {(scorecard.listings.unconfirmed ?? 0).toLocaleString()}
                   </p>
+                  <p className="mt-1 text-[11px] text-muted-foreground">Unconfirmed approved listings are held from public open jobs until evidence is complete.</p>
                   <WeeklyDeltaPill delta={scorecard.listings.new_weekly} label="new listings vs prev 7d" />
                 </div>
                 <div className="rounded-2xl border border-border bg-card p-4">

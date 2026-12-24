@@ -3844,8 +3844,8 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
     }
     if (opts.search) {
       const pattern = `%${escapeLike(opts.search.trim().toLowerCase())}%`;
-      clauses.push("(LOWER(name) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(abbreviation, '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(city, '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(state, '')) LIKE ? ESCAPE '\\' OR LOWER(slug) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(agency_slug, '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(official_website, '')) LIKE ? ESCAPE '\\')");
-      args.push(pattern, pattern, pattern, pattern, pattern, pattern, pattern);
+      clauses.push("(LOWER(name) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(abbreviation, '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(city, '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(state, '')) LIKE ? ESCAPE '\\' OR LOWER(slug) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(agency_slug, '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(official_website, '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(lga, '')) LIKE ? ESCAPE '\\')");
+      args.push(pattern, pattern, pattern, pattern, pattern, pattern, pattern, pattern);
     }
     return {
       whereSql: clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "",

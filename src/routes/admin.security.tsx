@@ -58,12 +58,15 @@ function AdminSecurityPage() {
   const loadSecurityData = async () => {
     setSessionsLoading(true);
     try {
-      const [mfa, sess] = await Promise.all([
+      const [mfaRes, sessRes] = await Promise.allSettled([
         adminApi.getMfaStatus(),
         adminApi.getSessions(),
       ]);
-      setMfaStatus(mfa);
-      setSessions(sess.results || []);
+      if (mfaRes.status === "fulfilled") setMfaStatus(mfaRes.value);
+      if (sessRes.status === "fulfilled") setSessions(sessRes.value.results || []);
+      if (mfaRes.status === "rejected" || sessRes.status === "rejected") {
+        setSessionsError("Some security status could not load. Refresh to retry.");
+      }
     } catch (err: any) {
       setSessionsError(err?.message || "Failed to load security status.");
     } finally {
@@ -294,9 +297,11 @@ function AdminSecurityPage() {
                 : "bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30"
             }`}
           >
-            {mfaStatus?.enabled
-              ? `Enabled (${mfaStatus.recovery_codes_remaining} recovery codes left)`
-              : "Not enabled"}
+            {mfaStatus === null
+              ? "Checking MFA status…"
+              : mfaStatus.enabled
+                ? `Enabled (${mfaStatus.recovery_codes_remaining} recovery codes left)`
+                : "Not enabled"}
           </span>
         </div>
 
@@ -343,7 +348,7 @@ function AdminSecurityPage() {
           </div>
         )}
 
-        {!mfaStatus?.enabled && !mfaSetup && (
+        {mfaStatus !== null && !mfaStatus.enabled && !mfaSetup && (
           <div className="space-y-3">
             <div className="max-w-sm">
               <label htmlFor="mfa-setup-password" className="mb-1 block text-xs font-medium text-foreground">

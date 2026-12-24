@@ -476,7 +476,7 @@ function AdminMediaPage() {
         </div>
       </div>
 
-      {!betaEnabled && (
+      {!loading && !betaEnabled && (
         <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0" />
           <span>
@@ -485,7 +485,7 @@ function AdminMediaPage() {
         </div>
       )}
 
-      {(!reconciled || unreconciledCount > 0) && (
+      {!loading && (!reconciled || unreconciledCount > 0) && (
         <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-800 dark:text-amber-300 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -561,7 +561,7 @@ function AdminMediaPage() {
             <p className="text-[11px] uppercase tracking-wider text-muted-foreground font-medium">
               {card.label}
             </p>
-            <p className={cn("text-2xl font-bold mt-1", card.tone)}>{card.value}</p>
+            <p className={cn("text-2xl font-bold mt-1", card.tone)}>{loading ? "…" : card.value}</p>
           </div>
         ))}
       </div>

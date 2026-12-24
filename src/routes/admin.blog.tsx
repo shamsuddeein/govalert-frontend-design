@@ -27,6 +27,11 @@ import { ConfirmDialog } from "../components/admin/ConfirmDialog";
 import { ContentHistoryModal } from "../components/admin/ContentHistoryModal";
 import { SharePreviewModal } from "../components/admin/SharePreviewModal";
 import { ImageUpload } from "../components/admin/ImageUpload";
+import {
+  AdminTableScrollContainer,
+  STICKY_ACTIONS_TD_CLASS,
+  STICKY_ACTIONS_TH_CLASS,
+} from "../components/admin/AdminTableWrapper";
 
 export const Route = createFileRoute("/admin/blog")({
   component: AdminBlogManagementComponent,
@@ -388,7 +393,8 @@ function AdminBlogManagementComponent() {
           <p className="text-xs text-muted-foreground">Click "Create New Article" to publish your first post.</p>
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-[8px] border border-border bg-card shadow-xs">
+        <div className="rounded-[8px] border border-border bg-card shadow-xs overflow-hidden">
+          <AdminTableScrollContainer>
           <table className="w-full min-w-[1024px] text-left border-collapse font-sans">
             <thead>
               <tr className="border-b border-border bg-muted/20 text-[11px] font-semibold text-muted-foreground uppercase font-mono tracking-wider">
@@ -397,7 +403,7 @@ function AdminBlogManagementComponent() {
                 <th className="p-3.5">Author</th>
                 <th className="p-3.5">Status</th>
                 <th className="p-3.5">Created Date</th>
-                <th className="p-3.5 text-right">Actions</th>
+                <th className={`p-3.5 text-right ${STICKY_ACTIONS_TH_CLASS}`}>Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border text-xs">
@@ -450,7 +456,7 @@ function AdminBlogManagementComponent() {
                   <td className="p-3.5 font-mono text-muted-foreground">
                     {safeFormatDateTime(post.created_at, "Recent")}
                   </td>
-                  <td className="p-3.5 text-right space-x-1 whitespace-nowrap">
+                  <td className={`p-3.5 text-right space-x-1 whitespace-nowrap ${STICKY_ACTIONS_TD_CLASS}`}>
                     {!post.is_published && post.workflow_status !== "in_review" && (
                       <button
                         type="button"
@@ -543,6 +549,7 @@ function AdminBlogManagementComponent() {
               ))}
             </tbody>
           </table>
+          </AdminTableScrollContainer>
         </div>
       )}
 

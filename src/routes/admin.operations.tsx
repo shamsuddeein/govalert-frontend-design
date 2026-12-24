@@ -114,6 +114,7 @@ function AdminOperationsPage() {
   });
   const [linkStatusFilter, setLinkStatusFilter] = useState<"broken" | "all" | "ok">("broken");
   const [monitoringLoading, setMonitoringLoading] = useState(false);
+  const [monitoringLoaded, setMonitoringLoaded] = useState(false);
   const [checkingPortalId, setCheckingPortalId] = useState<number | null>(null);
   const [runningBatchType, setRunningBatchType] = useState<"portals" | "links" | null>(null);
   const [historyPortal, setHistoryPortal] = useState<AdminPortal | null>(null);
@@ -162,6 +163,7 @@ function AdminOperationsPage() {
       ]);
       setPortalsList(pRows);
       setLinkReport(lReport);
+      setMonitoringLoaded(true);
     } catch (err) {
       toast.error((err as { message?: string })?.message || "Failed to load portal & link monitoring.");
     } finally {
@@ -771,21 +773,21 @@ function AdminOperationsPage() {
             <div className="rounded-xl border border-border bg-card p-3.5 shadow-xs">
               <p className="text-[11px] uppercase tracking-wider text-muted-foreground font-medium">Active Portals Online</p>
               <p className="text-2xl font-bold mt-1 text-emerald-600 dark:text-emerald-300">
-                {portalsList.filter((p) => p.status === "online").length}
-                <span className="text-xs font-normal text-muted-foreground ml-1">/ {portalsList.length}</span>
+                {monitoringLoaded ? portalsList.filter((p) => p.status === "online").length : "…"}
+                <span className="text-xs font-normal text-muted-foreground ml-1">/ {monitoringLoaded ? portalsList.length : "…"}</span>
               </p>
             </div>
             <div className="rounded-xl border border-border bg-card p-3.5 shadow-xs">
               <p className="text-[11px] uppercase tracking-wider text-muted-foreground font-medium">Official Links Checked</p>
-              <p className="text-2xl font-bold mt-1 text-foreground">{linkReport.summary.total}</p>
+              <p className="text-2xl font-bold mt-1 text-foreground">{monitoringLoaded ? linkReport.summary.total : "…"}</p>
             </div>
             <div className="rounded-xl border border-border bg-card p-3.5 shadow-xs">
               <p className="text-[11px] uppercase tracking-wider text-muted-foreground font-medium">Broken / Degraded</p>
-              <p className="text-2xl font-bold mt-1 text-rose-600 dark:text-rose-300">{linkReport.summary.broken}</p>
+              <p className="text-2xl font-bold mt-1 text-rose-600 dark:text-rose-300">{monitoringLoaded ? linkReport.summary.broken : "…"}</p>
             </div>
             <div className="rounded-xl border border-border bg-card p-3.5 shadow-xs">
               <p className="text-[11px] uppercase tracking-wider text-muted-foreground font-medium">SSRF Blocked URLs</p>
-              <p className="text-2xl font-bold mt-1 text-amber-600 dark:text-amber-300">{linkReport.summary.blocked_ssrf}</p>
+              <p className="text-2xl font-bold mt-1 text-amber-600 dark:text-amber-300">{monitoringLoaded ? linkReport.summary.blocked_ssrf : "…"}</p>
             </div>
           </div>
 

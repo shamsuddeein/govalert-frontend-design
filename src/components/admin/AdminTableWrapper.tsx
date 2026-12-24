@@ -18,7 +18,7 @@ export const STICKY_ACTIONS_TD_CLASS =
  */
 export function AdminTableScrollContainer({
   children,
-  hint = "Swipe horizontally to view all columns",
+  hint = "Scroll horizontally to view all columns",
 }: {
   children: ReactNode;
   hint?: string;
@@ -27,7 +27,7 @@ export function AdminTableScrollContainer({
     <div className="w-full min-w-0">
       <div
         aria-hidden="true"
-        className="md:hidden flex items-center justify-between gap-2 px-3 py-1.5 bg-muted/50 border-b border-border text-[11px] text-muted-foreground"
+        className="lg:hidden flex items-center justify-between gap-2 px-3 py-1.5 bg-muted/50 border-b border-border text-[11px] text-muted-foreground"
       >
         <span>{hint}</span>
         <ArrowRight className="h-3 w-3 shrink-0" />
