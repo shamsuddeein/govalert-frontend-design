@@ -5,11 +5,15 @@ import { join } from "node:path";
 // Migration SQL embedded at build time. The deployed serverless function
 // does not contain the db/migrations directory (ENOENT in production
 // backup dry-run, 2026-12-24), so filesystem reads alone are not enough.
-const EMBEDDED_MIGRATIONS = import.meta.glob("../db/migrations/*.sql", {
-  query: "?raw",
-  import: "default",
-  eager: true,
-}) as Record<string, string>;
+const EMBEDDED_MIGRATIONS = (
+  typeof import.meta.glob === "function"
+    ? import.meta.glob("../db/migrations/*.sql", {
+        query: "?raw",
+        import: "default",
+        eager: true,
+      })
+    : {}
+) as Record<string, string>;
 
 export function embeddedMigrationFiles(): Array<{ file: string; sql: string }> {
   return Object.entries(EMBEDDED_MIGRATIONS)
