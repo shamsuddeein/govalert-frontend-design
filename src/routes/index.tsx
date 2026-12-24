@@ -341,6 +341,7 @@ function Hero({
                     logoIsWide={agencyLogos[item.slug.toLowerCase()]?.wide}
                     size={52}
                     uniform
+                    priority
                   />
                 <span className="text-[11px] font-medium text-muted-foreground group-hover:text-foreground transition-colors">
                   {item.label}
