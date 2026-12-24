@@ -285,6 +285,15 @@ function AgencyProfilePage() {
           ? `${agency.name} is an international organisation, not a Nigerian government agency. Applying through its official careers page is free. Never pay anybody for a form, a slot or a shortlist.`
           : "Do not pay anybody. Government recruitment is free. If somebody asks for money for a form, a slot or a shortlist, it is a scam. Walk away.";
 
+  const isTertiaryInstitution = /\b(university|polytechnic|college of education)\b/i.test(
+    `${agency.name} ${agency.category || ""}`,
+  );
+  const employmentAnswer = registrationPaused
+    ? `Looking for ${agency.acronym} careers or the latest vacancy? The employment roles we have checked are listed below, but registration is not yet open. Open the job page for requirements, and use the official job portal link at the end of that page when registration opens.${isTertiaryInstitution ? " University employment can include academic and non-academic roles, depending on the advert." : ""}`
+    : isRecruiting
+      ? `Looking for ${agency.acronym} careers or the latest vacancy? The employment opening we have checked is listed below${soonestClosing ? ` and closes ${soonestClosing}` : ""}. Open the job page for who can apply and what to submit, then use the official job portal link at the end of that page.${isTertiaryInstitution ? " University employment can include academic and non-academic roles, depending on the advert." : ""}`
+      : `Looking for ${agency.acronym} careers or the latest vacancy? We have no checked employment opening to show today. When a vacancy is announced, the job page here will carry the requirements, closing date and the official job portal link at the end.${isTertiaryInstitution ? " University employment can include academic and non-academic roles, depending on the advert." : ""}`;
+
   const candidateHub = Boolean(statusUpdate?.candidateHub);
   const pageTitle = statusUpdate?.seoTitle
     ? statusUpdate.seoTitle
@@ -312,7 +321,10 @@ function AgencyProfilePage() {
           ]),
       ...(candidateHub
         ? []
-        : [{ "@type": "Question", name: `Is ${agency.acronym} recruitment free?`, acceptedAnswer: { "@type": "Answer", text: freeAnswer } }]),
+        : [
+            { "@type": "Question", name: `Where can I find ${agency.acronym} careers and vacancy updates?`, acceptedAnswer: { "@type": "Answer", text: employmentAnswer } },
+            { "@type": "Question", name: `Is ${agency.acronym} recruitment free?`, acceptedAnswer: { "@type": "Answer", text: freeAnswer } },
+          ]),
       ...(!candidateHub && effectivePortalHostname
         ? [{ "@type": "Question", name: `What is the official ${agency.acronym} portal?`, acceptedAnswer: { "@type": "Answer", text: registrationPaused ? `Open the ${agency.acronym} job on this page first. Registration is not yet open, so prepare your documents and get an alert. When it opens, apply only through the official link at the end of the job page, never through a WhatsApp number or anybody asking for money.` : isRecruiting ? `Open the ${agency.acronym} job on this page first and read the full advert. The employer link is at the end of the job page, apply only there, never through a WhatsApp number or anybody asking for money.` : `The official portal linked from this page is ${effectivePortalHostname}. Apply only there or through the employer link on a job page, never through a WhatsApp number or anybody asking for money.` } }]
         : []),
@@ -500,6 +512,9 @@ function AgencyProfilePage() {
             <div className="mt-4 rounded-[16px] bg-muted/70 dark:bg-card border border-border/70 px-5 py-5 sm:px-6">
               {statusUpdate && <p className="text-[16px] font-bold leading-snug text-foreground">{statusUpdate.headline}</p>}
               <p className={`${statusUpdate ? "mt-2 " : ""}text-[15px] leading-relaxed text-muted-foreground`}>{statusAnswer}</p>
+              {!candidateHub && (
+                <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">{employmentAnswer}</p>
+              )}
               {(statusUpdate || effectivePortalHostname) && (
                 <p className="mt-2 text-[13px] text-muted-foreground">
                   {statusUpdate ? statusUpdate.checkedLabel : null}
