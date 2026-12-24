@@ -12,7 +12,6 @@ import { SeoHead, toAbsoluteSiteUrl } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 import { Breadcrumb } from "../components/Breadcrumb";
 import { BlogCover } from "../components/BlogCover";
-import { blogCoverUrl } from "../lib/blogCovers";
 import { Copy, Check } from "lucide-react";
 import { toast } from "sonner";
 import { ShareButtons } from "../components/ShareButtons";
@@ -589,9 +588,7 @@ function BlogPostDetailPage() {
     dateModified: post?.updated_at || post?.published_date || undefined,
     image: post?.cover_image
       ? toAbsoluteSiteUrl(post.cover_image)
-      : post?.slug && blogCoverUrl(post.slug)
-        ? toAbsoluteSiteUrl(blogCoverUrl(post.slug))
-        : "https://www.recruitmentalert.com.ng/og-share.png",
+      : "https://www.recruitmentalert.com.ng/og-share.png",
     mainEntityOfPage: {
       "@type": "WebPage",
       "@id": `https://www.recruitmentalert.com.ng/blog/${post?.slug}`,
@@ -651,7 +648,7 @@ function BlogPostDetailPage() {
     );
   }
 
-  const resolvedCover = post.cover_image || blogCoverUrl(post.slug) || undefined;
+  const resolvedCover = post.cover_image || undefined;
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans selection:bg-secondary/25">
       <SeoHead
@@ -740,7 +737,7 @@ function BlogPostDetailPage() {
         {/* Cover */}
         <div className="max-w-[680px] mx-auto mt-7">
           <BlogCover
-            coverImage={post.cover_image || blogCoverUrl(post.slug)}
+            coverImage={post.cover_image}
             slug={post.slug}
             categoryDisplay={categoryDisplay}
             variant="article"

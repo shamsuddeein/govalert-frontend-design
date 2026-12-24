@@ -25,11 +25,7 @@ import {
   STICKY_ACTIONS_TD_CLASS,
   STICKY_ACTIONS_TH_CLASS,
 } from "../components/admin/AdminTableWrapper";
-import {
-  agencyLogoIsInitialsFallback,
-  agencyLogoIsWide,
-  agencyLogoNeedsDarkChip,
-} from "../lib/agencyLogos";
+import { agencyLogoIsInitialsFallback } from "../lib/logoFallback";
 import { AgencyLogo } from "../components/AgencyLogo";
 
 export const Route = createFileRoute("/admin/agencies")({
@@ -904,7 +900,7 @@ function AgencyFormModal({
             Logo Appearance Hints
           </p>
           <p className="text-[11px] text-muted-foreground font-sans">
-            Stored in database for public cards and detail headers. Code registry remains fallback-only.
+            Stored in database for public cards and detail headers. Database is the only source.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -916,20 +912,6 @@ function AgencyFormModal({
             logoIsWide={logoIsWide}
             size={40}
           />
-          {!agency && (acronym || slug) && (
-            <button
-              type="button"
-              onClick={() => {
-                setLogoNeedsDarkChip(
-                  agencyLogoNeedsDarkChip(acronym) || agencyLogoNeedsDarkChip(slug),
-                );
-                setLogoIsWide(agencyLogoIsWide(acronym) || agencyLogoIsWide(slug));
-              }}
-              className="text-[11px] font-medium text-primary hover:underline cursor-pointer"
-            >
-              Auto-detect defaults
-            </button>
-          )}
         </div>
       </div>
 

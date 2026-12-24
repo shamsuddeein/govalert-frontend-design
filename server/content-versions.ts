@@ -1,5 +1,5 @@
 import type { Client, Transaction } from "@libsql/client";
-import { agencyLogoIsInitialsFallback } from "../src/lib/agencyLogos";
+import { agencyLogoIsInitialsFallback } from "../src/lib/logoFallback";
 import { normalizeOfficialDomainCandidate } from "./domain-verification";
 import {
   buildEntityUsageSyncStatements,
