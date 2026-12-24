@@ -10,8 +10,6 @@ import { fetchJobDetailForSsr, fetchJobsListForSsr } from "../lib/ssr-data";
 import { toast } from "sonner";
 import { AgencyCrest } from "../components/AgencyCrest";
 import { SeoHead, toAbsoluteSiteUrl } from "../components/SeoHead";
-import { agencyLogoSlug, hasLocalAgencyLogo } from "../lib/agencyLogos";
-import { jobCover } from "../lib/jobCovers";
 import { ShareButtons } from "../components/ShareButtons";
 import { linkifyText } from "../components/linkifyText";
 import { structuredJobDescriptions, jobPositionSummaries } from "../lib/jobStructuredContent";
@@ -679,12 +677,11 @@ function JobDetailPage() {
       freeMetaSuffix: freeText.metaSuffix,
     });
 
-  // Cover from the database (uploaded/migrated in admin) wins; the
-  // legacy registry file is only a fallback.
-  const registryCover = jobCover(job.ref);
+  // Cutover stage 3: cover is DB media only (32/32 live jobs verified
+  // with DB cover URLs). No registry fallback.
   const cover = job.cover_image
-    ? { url: job.cover_image, width: registryCover?.width ?? 1200, height: registryCover?.height ?? 600 }
-    : registryCover;
+    ? { url: job.cover_image, width: 1200, height: 600 }
+    : null;
 
   // validThrough is emitted ONLY from the hand-entered ISO closing_date.
   // The free-text deadline ("six (6) weeks from the date of this
@@ -736,14 +733,11 @@ function JobDetailPage() {
       // URL (often a specific advert page) is the weaker fallback.
       "url": safeSourceHref || "https://www.recruitmentalert.com.ng",
       "sameAs": safeSourceHref || "https://www.recruitmentalert.com.ng",
-      // Prefer the self-hosted genuine logo: DB media logo URLs can
-      // 404 (Kaduna SUBEB, 2026-12-22), which made Google Jobs show
-      // a generic initial instead of the agency mark.
-      ...(hasLocalAgencyLogo(job.agency_acronym)
-        ? { logo: toAbsoluteSiteUrl(`/agencies/${agencyLogoSlug(job.agency_acronym)}.svg`) }
-        : job.agency_logo_url && !job.agency_logo_url.includes("/api/v1/media/logo/")
-          ? { logo: toAbsoluteSiteUrl(job.agency_logo_url) }
-          : {}),
+      // DB media logo (all 75 agency logo URLs verified live
+      // 24 Dec 2026, cutover stage 3).
+      ...(job.agency_logo_url
+        ? { logo: toAbsoluteSiteUrl(job.agency_logo_url) }
+        : {}),
     },
     "jobLocation": {
       "@type": "Place",

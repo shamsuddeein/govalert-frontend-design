@@ -3,7 +3,7 @@ import { useState, useEffect, useMemo } from "react";
 import { Nav, Footer } from "../components/layout";
 import { api, ApiJob, validateAndSanitizeJob } from "../lib/api";
 import { searchMatches } from "../lib/jobFilters";
-import { fetchJobsListForSsr, fetchBlogListForSsr, fetchCmsPageForSsr } from "../lib/ssr-data";
+import { fetchJobsListForSsr, fetchBlogListForSsr, fetchCmsPageForSsr, fetchAgenciesListForSsr } from "../lib/ssr-data";
 import {
   isSafeCmsLinkUrl,
   mergeCmsRecordWithBase,
@@ -80,12 +80,27 @@ export const Route = createFileRoute("/")({
     let initialJobs: Job[] | null = null;
     let initialGuides: BlogPost[] | null = null;
     let rawCms: Record<string, unknown> | null = null;
+    const agencyLogos: Record<string, { url: string; darkChip: boolean; wide: boolean }> = {};
     try {
-      const [jobsRes, blogRes, cmsRes] = await Promise.all([
+      const [jobsRes, blogRes, cmsRes, agenciesRes] = await Promise.all([
         fetchJobsListForSsr({ data: { ordering: "deadline", pageSize: 100 } }),
         fetchBlogListForSsr(),
         fetchCmsPageForSsr({ data: { pageKey: "home" } }).catch(() => null),
+        fetchAgenciesListForSsr().catch(() => null),
       ]);
+      // Cutover stage 3: agency-box logos come from DB rows, trimmed
+      // to slug -> logo fields so HTML stays lean.
+      if (agenciesRes && Array.isArray(agenciesRes.results)) {
+        for (const a of agenciesRes.results) {
+          if (a?.slug && a?.logo_url) {
+            agencyLogos[String(a.slug).toLowerCase()] = {
+              url: a.logo_url,
+              darkChip: Boolean(a.logo_needs_dark_chip),
+              wide: Boolean(a.logo_is_wide),
+            };
+          }
+        }
+      }
       rawCms = cmsRes;
       if (jobsRes && Array.isArray(jobsRes.results)) {
         initialJobs = jobsRes.results
@@ -118,7 +133,7 @@ export const Route = createFileRoute("/")({
     } catch {
       // Client fetch fallback
     }
-    return { initialJobs, initialGuides, rawCms };
+    return { initialJobs, initialGuides, rawCms, agencyLogos };
   },
   component: Index,
 });
@@ -143,9 +158,11 @@ const FEATURED_GUIDE_SLUGS = [
 function Hero({
   searchQuery,
   cms,
+  agencyLogos,
 }: {
   searchQuery: string;
   cms: CmsHomeContent;
+  agencyLogos: Record<string, { url: string; darkChip: boolean; wide: boolean }>;
 }) {
   const [inputValue, setInputValue] = useState(searchQuery);
   const navigate = useNavigate();
@@ -301,7 +318,15 @@ function Hero({
                 className="flex flex-col items-center gap-1.5 text-center group"
                 aria-label={`${item.label} agency status and official portal`}
               >
-                <AgencyLogo short={item.short} name={item.label} size={52} uniform />
+                <AgencyLogo
+                    short={item.short}
+                    name={item.label}
+                    url={agencyLogos[item.slug.toLowerCase()]?.url}
+                    logoNeedsDarkChip={agencyLogos[item.slug.toLowerCase()]?.darkChip}
+                    logoIsWide={agencyLogos[item.slug.toLowerCase()]?.wide}
+                    size={52}
+                    uniform
+                  />
                 <span className="text-[11px] font-medium text-muted-foreground group-hover:text-foreground transition-colors">
                   {item.label}
                 </span>
@@ -742,7 +767,7 @@ function FreeNotice({ cms }: { cms: CmsHomeContent }) {
 }
 
 export function Index() {
-  const { initialJobs, initialGuides, rawCms } = Route.useLoaderData();
+  const { initialJobs, initialGuides, rawCms, agencyLogos } = Route.useLoaderData();
   const cmsPage = mergeCmsRecordWithBase<CmsHomeContent>(DEFAULT_HOME_PAGE, "home", rawCms) ?? DEFAULT_HOME_PAGE;
   const homeCms = cmsPage.content;
   const [jobs, setJobs] = useState<Job[]>(initialJobs ?? []);
@@ -875,7 +900,7 @@ export function Index() {
       />
       <Nav />
       <main id="main-content" tabIndex={-1} className="outline-none">
-        <Hero searchQuery={searchQuery} cms={homeCms} />
+        <Hero searchQuery={searchQuery} cms={homeCms} agencyLogos={agencyLogos ?? {}} />
         <ClosingSoon soon={closingSoonJobs} loading={loading} cms={homeCms} />
         <LatestJobs
           jobs={filteredJobs}

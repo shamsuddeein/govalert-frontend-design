@@ -1,4 +1,4 @@
-import { blogCover } from "../lib/blogCovers";
+import { useState } from "react";
 
 // Blog cover visual for the blog index and article pages.
 // Respects natural aspect ratios so 3:1 (1200x400) panoramic editorial
@@ -24,10 +24,17 @@ export function BlogCover({
   priority?: boolean;
 }) {
   const url = (coverImage || "").trim();
-  const meta = slug ? blogCover(slug) : null;
-  const imgWidth = meta?.width ?? 1200;
-  const imgHeight = meta?.height ?? 600;
+  // Cutover stage 3: dimensions come from the loaded DB media image
+  // itself, not the blogCovers registry. Default 2:1 until load; a
+  // panoramic (3:1) cover switches to contain/3:1 on load.
+  const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
+  const imgWidth = natural?.w ?? 1200;
+  const imgHeight = natural?.h ?? 600;
   const isPanoramic = imgWidth / imgHeight >= 2.4;
+  const onImgLoad = (e: { currentTarget: HTMLImageElement }) => {
+    const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
+    if (w > 0 && h > 0) setNatural((prev) => (prev?.w === w && prev?.h === h ? prev : { w, h }));
+  };
   const initial = (title || categoryDisplay || "R").trim().charAt(0).toUpperCase() || "R";
   const eager = priority || variant === "article";
 
@@ -48,6 +55,7 @@ export function BlogCover({
             loading={eager ? "eager" : "lazy"}
             fetchPriority={priority ? "high" : undefined}
             decoding="async"
+            onLoad={onImgLoad}
             className={
               isPanoramic
                 ? "relative z-10 w-full h-full object-contain p-1.5 bg-[#f8f9fa] dark:bg-white/[0.06]"
@@ -77,6 +85,7 @@ export function BlogCover({
           loading="eager"
           fetchPriority="high"
           decoding="async"
+          onLoad={onImgLoad}
           className="relative z-10 w-full h-full object-cover bg-[#f8f9fa] dark:bg-white/[0.06]"
         />
       </div>

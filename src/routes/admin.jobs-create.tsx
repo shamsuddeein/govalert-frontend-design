@@ -20,7 +20,7 @@ import { toast } from "sonner";
 import { adminApi, getAdminUser, AdminAgency, AdminPortal } from "../lib/adminApi";
 import { cn } from "../lib/utils";
 import { ImageUpload, composeJobDescription } from "../components/admin/ImageUpload";
-import { agencyLogoIsInitialsFallback } from "../lib/agencyLogos";
+import { agencyLogoIsInitialsFallback } from "../lib/logoFallback";
 
 export const Route = createFileRoute("/admin/jobs-create")({
   component: AdminJobsCreate,

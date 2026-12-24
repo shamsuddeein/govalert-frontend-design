@@ -1,10 +1,7 @@
 import { useEffect, useState } from "react";
-import {
-  agencyLogoIsWide,
-  agencyLogoNeedsDarkChip,
-  agencyLogoSlug,
-  localAgencyLogoUrl,
-} from "../lib/agencyLogos";
+// Cutover stage 3 (24 Dec 2026): logo URL and wide/dark-chip flags come
+// from the database row only (75/75 agencies verified with live DB logo
+// URLs). The agencyLogos registry is seed/backfill source only now.
 
 export interface AgencyLogoProps {
   short: string;
@@ -29,14 +26,6 @@ export function isClearbitLogoUrl(url: string): boolean {
   }
 }
 
-export function isMigratedLibraryLogo(url: string, short: string): boolean {
-  const slug = agencyLogoSlug(short);
-  if (!slug) return false;
-  return (
-    url.startsWith(`/agencies/${slug}.svg`) ||
-    url.startsWith(`/api/v1/media/logo/${slug}`)
-  );
-}
 
 /**
  * Genuine official organisation logo (self-hosted or admin-uploaded).
@@ -60,16 +49,10 @@ export function AgencyLogo({
   const [failed, setFailed] = useState(false);
   const dbUrl = (url || "").trim();
   const adminUrl = dbUrl && !isClearbitLogoUrl(dbUrl) ? dbUrl : "";
-  const src = adminUrl || localAgencyLogoUrl(short);
+  const src = adminUrl;
   const labelTarget = (name || short || "Organisation").trim();
   const altText = `${labelTarget} logo`;
-  const fallbackDarkChip =
-    agencyLogoNeedsDarkChip(short) &&
-    (!adminUrl || isMigratedLibraryLogo(adminUrl, short));
-  const darkChip =
-    typeof logoNeedsDarkChip === "boolean"
-      ? logoNeedsDarkChip
-      : fallbackDarkChip;
+  const darkChip = logoNeedsDarkChip === true;
 
   useEffect(() => {
     setFailed(false);
@@ -136,8 +119,7 @@ export function AgencyLogo({
   // tile — at the normal 1.45x cap they render only a few pixels tall
   // (FPE is ~8.3:1) and are illegible. The vw guard keeps the tile from
   // crushing the agency name beside it on narrow phones.
-  const wide =
-    typeof logoIsWide === "boolean" ? logoIsWide : agencyLogoIsWide(short);
+  const wide = logoIsWide === true;
   const resolvedMaxWidth =
     maxWidth ??
     (wide

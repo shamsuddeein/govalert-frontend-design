@@ -7,11 +7,7 @@ import { hasVerificationEvidence } from "../src/lib/verification";
 import { isValidEmail } from "../src/lib/validation";
 import { facetCounts, locationMatches, normalizeLocationLabel, searchMatches } from "../src/lib/jobFilters";
 import { keywordMatches, escapeHtml } from "../src/lib/notificationLogic";
-import {
-  agencyLogoIsInitialsFallback,
-  agencyLogoIsWide,
-  agencyLogoNeedsDarkChip,
-} from "../src/lib/agencyLogos";
+import { agencyLogoIsInitialsFallback } from "../src/lib/logoFallback";
 import {
   AGENCY_STATUS_LINK_LABELS,
   getAgencyStatusUpdate,
@@ -11746,14 +11742,10 @@ if (
         });
       }
       const vettedScoreVal = Number.isFinite(Number(body.vetted_score)) ? Math.max(0, Math.min(100, Number(body.vetted_score))) : 0;
-      const logoNeedsDarkChipVal =
-        body.logo_needs_dark_chip !== undefined
-          ? Boolean(body.logo_needs_dark_chip)
-          : agencyLogoNeedsDarkChip(acronym) || agencyLogoNeedsDarkChip(slug);
-      const logoIsWideVal =
-        body.logo_is_wide !== undefined
-          ? Boolean(body.logo_is_wide)
-          : agencyLogoIsWide(acronym) || agencyLogoIsWide(slug);
+      // Cutover stage 3: flags are admin-set DB values only; no
+      // registry guess for a new agency.
+      const logoNeedsDarkChipVal = Boolean(body.logo_needs_dark_chip);
+      const logoIsWideVal = Boolean(body.logo_is_wide);
       const nowIsoAgency = new Date().toISOString();
       await mediaStorage.ensureSchema();
       let created: any;

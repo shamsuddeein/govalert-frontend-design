@@ -8,7 +8,6 @@ import { formatReadTime } from "../lib/readTime";
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 import { BlogCover } from "../components/BlogCover";
-import { blogCoverUrl } from "../lib/blogCovers";
 import { fetchBlogListForSsr } from "../lib/ssr-data";
 import { BLOG_SLUG_REDIRECTS } from "../lib/blogSlugRedirects";
 
@@ -317,7 +316,7 @@ function BlogIndexPage() {
                 >
                   <div className="mb-4">
                     <BlogCover
-                      coverImage={post.cover_image || blogCoverUrl(post.slug)}
+                      coverImage={post.cover_image}
                       slug={post.slug}
                       categoryDisplay={categoryTag}
                       variant="index"
