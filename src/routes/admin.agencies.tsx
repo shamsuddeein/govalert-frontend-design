@@ -422,7 +422,7 @@ function AdminAgenciesComponent() {
       ) : (
         <div className="bg-card border border-border rounded-[8px] overflow-hidden shadow-sm font-sans">
           <AdminTableScrollContainer>
-            <table className="w-full text-left text-xs">
+            <table className="w-full min-w-[1050px] text-left text-xs">
               <thead className="bg-muted border-b border-border text-muted-foreground font-sans font-semibold uppercase tracking-wider">
                 <tr>
                   <th className="p-3.5 whitespace-nowrap">Acronym</th>
@@ -508,9 +508,9 @@ function AdminAgenciesComponent() {
                           }}
                           title="Version History"
                           aria-label={`Version history for ${agency.name}`}
-                          className="p-1.5 rounded border border-border bg-background hover:bg-muted text-foreground cursor-pointer"
+                          className="inline-flex shrink-0 items-center justify-center p-1.5 rounded border border-border bg-background hover:bg-muted text-foreground cursor-pointer"
                         >
-                          <History className="h-3.5 w-3.5" />
+                          <History className="h-4 w-4 shrink-0" />
                         </button>
                         {canWriteAgencies && (
                         <button
