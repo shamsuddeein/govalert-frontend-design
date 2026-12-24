@@ -1071,7 +1071,7 @@ const SEEDED_HUB_AGENCIES = [
     portalUrl: "https://nsipa.gov.ng",
     portalLocationState: "",
     vettedScore: 90,
-    logoUrl: "/agencies/nasims.svg",
+    logoUrl: "/api/v1/media/logo/nasims",
     logoIsWide: false,
   },
 ] as const;
@@ -1562,6 +1562,8 @@ export const BACKFILL_V12_NYSC_GUIDE_LINK_MARKER = "admin-system-v12-nysc-guide-
 
 export const BACKFILL_V13_CUTOVER_STAGE2_MARKER = "admin-system-v13-cutover-stage2-nasims-descriptions-2026-12-24";
 
+export const BACKFILL_V14_NASIMS_LOGO_MEDIA_MARKER = "admin-system-v14-nasims-logo-media-url-2026-12-24";
+
 // Append the NYSC name-not-found guide to the NYSC status hub guide
 // links in the database (the DB row wins over the code fallback).
 // Append-only: existing links and hub fields are untouched.
@@ -1616,6 +1618,7 @@ export const CONTENT_MIGRATION_MARKERS = [
   BACKFILL_V11_NYSC_NAME_NOT_FOUND_MARKER,
   BACKFILL_V12_NYSC_GUIDE_LINK_MARKER,
   BACKFILL_V13_CUTOVER_STAGE2_MARKER,
+  BACKFILL_V14_NASIMS_LOGO_MEDIA_MARKER,
   ...jobFactCorrections.map((correction) => correction.version),
 ] as const;
 
@@ -1828,13 +1831,32 @@ export function ensureContentMigrated(_origin?: string): Promise<{ migrated: boo
         v13Ran = true;
       }
 
+      const v14Done = await client.execute({
+        sql: "SELECT name FROM content_migrations WHERE name = ? LIMIT 1",
+        args: [BACKFILL_V14_NASIMS_LOGO_MEDIA_MARKER],
+      }).catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
+      let v14Ran = false;
+      if (v14Done.rows.length === 0) {
+        // Stage 3 follow-up: NASIMS row seeded with the static file
+        // path; point it at its DB media asset like every other agency.
+        const res = await client.execute({
+          sql: "UPDATE agencies SET logo_url = '/api/v1/media/logo/nasims', updated_at = ? WHERE slug = 'nasims' AND logo_url = '/agencies/nasims.svg'",
+          args: [nowIso()],
+        }).catch(() => ({ rowsAffected: 0 }));
+        await client.execute({
+          sql: "INSERT INTO content_migrations (name, detail, applied_at) VALUES (?, ?, ?) ON CONFLICT(name) DO NOTHING",
+          args: [BACKFILL_V14_NASIMS_LOGO_MEDIA_MARKER, JSON.stringify({ updated: Number((res as any).rowsAffected || 0) }), nowIso()],
+        });
+        v14Ran = true;
+      }
+
       if (migrated || v2Ran || !(await mediaStorage.isReconciled())) {
         await mediaStorage.reconcileUsages();
       }
       if (migrated) {
         await redirectManager.ensureLegacySeeded("system:content-migration").catch(() => undefined);
       }
-      return { migrated: migrated || v2Ran || v3Ran || v4Ran || v5Ran || v6Ran || v8Ran || v9Ran || v10Ran || v11Ran || v12Ran || v13Ran, detail };
+      return { migrated: migrated || v2Ran || v3Ran || v4Ran || v5Ran || v6Ran || v8Ran || v9Ran || v10Ran || v11Ran || v12Ran || v13Ran || v14Ran, detail };
     })().catch((err) => {
       // Never let a migration failure take the site down; the legacy
       // code fallbacks keep serving, and the next request retries.
