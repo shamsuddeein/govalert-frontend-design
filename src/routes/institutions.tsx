@@ -32,10 +32,16 @@ export const Route = createFileRoute("/institutions")({
     if (page > 1) out.page = page;
     return out;
   },
-  loader: async () => {
+  loaderDeps: ({ search }) => ({
+    q: search.q ?? "",
+    category: search.category ?? "",
+    state: search.state ?? "",
+    page: search.page ?? 1,
+  }),
+  loader: async ({ deps }) => {
     const [rawCms, initialData] = await Promise.all([
       fetchCmsPageForSsr({ data: { pageKey: "institutions" } }).catch(() => null),
-      fetchInstitutionsForSsr().catch(() => null),
+      fetchInstitutionsForSsr({ data: deps }).catch(() => null),
     ]);
     return { rawCms, initialData };
   },
@@ -112,14 +118,7 @@ function InstitutionsDirectoryPage() {
   }, [debouncedQ, cat, state, page, navigate]);
 
   useEffect(() => {
-    if (
-      skipInitialMountFetchRef.current &&
-      debouncedQ === "" &&
-      cat === "" &&
-      state === "" &&
-      page === 1 &&
-      retryKey === 0
-    ) {
+    if (skipInitialMountFetchRef.current && retryKey === 0) {
       skipInitialMountFetchRef.current = false;
       return;
     }
