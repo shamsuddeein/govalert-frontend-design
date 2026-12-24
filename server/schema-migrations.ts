@@ -5,15 +5,23 @@ import { join } from "node:path";
 // Migration SQL embedded at build time. The deployed serverless function
 // does not contain the db/migrations directory (ENOENT in production
 // backup dry-run, 2026-12-24), so filesystem reads alone are not enough.
-const EMBEDDED_MIGRATIONS = (
-  typeof import.meta.glob === "function"
-    ? import.meta.glob("../db/migrations/*.sql", {
-        query: "?raw",
-        import: "default",
-        eager: true,
-      })
-    : {}
-) as Record<string, string>;
+// NOTE: Vite replaces import.meta.glob(...) with an object literal at
+// build time, so a typeof guard would discard the embedded SQL in
+// production. Outside Vite (tsx scripts) the call throws and we fall
+// back to reading db/migrations from disk in applySqlMigrations.
+function loadEmbeddedMigrations(): Record<string, string> {
+  try {
+    return import.meta.glob("../db/migrations/*.sql", {
+      query: "?raw",
+      import: "default",
+      eager: true,
+    }) as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
+const EMBEDDED_MIGRATIONS = loadEmbeddedMigrations();
 
 export function embeddedMigrationFiles(): Array<{ file: string; sql: string }> {
   return Object.entries(EMBEDDED_MIGRATIONS)
