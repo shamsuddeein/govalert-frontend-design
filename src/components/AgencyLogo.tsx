@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { mediaSrc } from "../lib/mediaSrc";
 // Cutover stage 3 (24 Dec 2026): logo URL and wide/dark-chip flags come
 // from the database row only (75/75 agencies verified with live DB logo
 // URLs). The agencyLogos registry is seed/backfill source only now.
@@ -49,7 +50,7 @@ export function AgencyLogo({
   const [failed, setFailed] = useState(false);
   const dbUrl = (url || "").trim();
   const adminUrl = dbUrl && !isClearbitLogoUrl(dbUrl) ? dbUrl : "";
-  const src = adminUrl;
+  const src = mediaSrc(adminUrl);
   const labelTarget = (name || short || "Organisation").trim();
   const altText = `${labelTarget} logo`;
   const darkChip = logoNeedsDarkChip === true;

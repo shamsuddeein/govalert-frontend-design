@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { mediaSrc } from "../lib/mediaSrc";
 
 // Blog cover visual for the blog index and article pages.
 // Respects natural aspect ratios so 3:1 (1200x400) panoramic editorial
@@ -23,7 +24,7 @@ export function BlogCover({
   /** Eager-load with high fetch priority (article hero / first index cards). */
   priority?: boolean;
 }) {
-  const url = (coverImage || "").trim();
+  const url = mediaSrc(coverImage);
   // Cutover stage 3: dimensions come from the loaded DB media image
   // itself, not the blogCovers registry. Default 2:1 until load; a
   // panoramic (3:1) cover switches to contain/3:1 on load.

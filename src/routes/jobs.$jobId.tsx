@@ -23,6 +23,7 @@ import { trackEvent } from "../lib/analytics";
 import { extractFinalApplicationLinks } from "../lib/finalApplicationLinks";
 import { isRegistrationPaused } from "../lib/pausedRegistration";
 import { getJobSeoOverride, PREFERRED_RELATED_JOB_REFS } from "../lib/jobSeoOverrides";
+import { mediaSrc } from "../lib/mediaSrc";
 
 // Inline [label](url) links, **bold**, plus bare URL/email linkification.
 function renderInlineChunk(text: string, keyPrefix: string): React.ReactNode[] {
@@ -959,7 +960,7 @@ function JobDetailPage() {
 
         {cover && (
           <img
-            src={cover.url}
+            src={mediaSrc(cover.url)}
             alt={`${job.title}${job.agency_acronym ? ` (${job.agency_acronym})` : ""} recruitment cover`}
             width={cover.width || 712}
             height={cover.height || 239}

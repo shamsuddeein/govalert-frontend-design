@@ -16,6 +16,7 @@ import { Breadcrumb } from "../components/Breadcrumb";
 import { jobSlug } from "../lib/jobSlug";
 import { ShareButtons } from "../components/ShareButtons";
 import { isRegistrationPaused } from "../lib/pausedRegistration";
+import { mediaSrc } from "../lib/mediaSrc";
 
 function mapAgencyJob(j: Partial<ApiJob> & { id?: string | number; registration_paused?: boolean }) {
   return {
@@ -381,7 +382,7 @@ function AgencyProfilePage() {
         </p>
         {statusUpdate?.coverImage && (
           <img
-            src={statusUpdate.coverImage}
+            src={mediaSrc(statusUpdate.coverImage)}
             alt={statusUpdate.coverAlt || `${agency.acronym} portal guide`}
             width={1200}
             height={600}

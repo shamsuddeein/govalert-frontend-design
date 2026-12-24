@@ -27,6 +27,7 @@ import {
 } from "../lib/adminApi";
 import { safeFormatDateTime } from "../lib/formatDate";
 import { cn } from "../lib/utils";
+import { mediaSrc } from "../lib/mediaSrc";
 import { AccessibleModal } from "../components/AccessibleModal";
 import { ConfirmDialog } from "../components/admin/ConfirmDialog";
 import { StepUpModal } from "../components/admin/StepUpModal";
@@ -748,7 +749,7 @@ function AdminMediaPage() {
                         </div>
                       ) : (
                         <img
-                          src={asset.url}
+                          src={mediaSrc(asset.url)}
                           alt={asset.altText || asset.ownerKey}
                           loading="lazy"
                           className="w-16 h-11 rounded-md border border-border object-contain bg-muted/40"
@@ -937,7 +938,7 @@ function AdminMediaPage() {
                 </div>
               ) : (
                 <img
-                  src={selectedDetail.url}
+                  src={mediaSrc(selectedDetail.url)}
                   alt={selectedDetail.altText || selectedDetail.ownerKey}
                   className="max-h-60 object-contain rounded"
                 />
