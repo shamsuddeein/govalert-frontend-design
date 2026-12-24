@@ -6,6 +6,8 @@ import {
   sanitizeClientSearchTerm,
   scrubAnalyticsPath,
   scrubAnalyticsUrl,
+  trackLinkedInConversion,
+  LINKEDIN_CONVERSION_IDS,
 } from "./analytics";
 
 describe("analytics privacy", () => {
@@ -96,5 +98,55 @@ describe("analytics URL scrubbing", () => {
     expect(sanitizeClientSearchTerm("https://phish.test/reset")).toBeNull();
     expect(sanitizeClientSearchTerm("eyJhbGciOiJIUzI1NiJ9.payload.sig")).toBeNull();
     expect(sanitizeClientSearchTerm("a")).toBeNull();
+  });
+});
+
+describe("LinkedIn conversion events", () => {
+  it("uses the exact Campaign Manager conversion IDs", () => {
+    expect(LINKEDIN_CONVERSION_IDS.telegramClick).toBe(33306978);
+    expect(LINKEDIN_CONVERSION_IDS.applyClick).toBe(33306986);
+  });
+
+  it("queues track calls when the Insight Tag has not loaded yet", () => {
+    const w: any = { location: { pathname: "/jobs/abc", search: "" } };
+    trackLinkedInConversion(LINKEDIN_CONVERSION_IDS.telegramClick, w);
+    expect(w.lintrk.q).toEqual([["track", { conversion_id: 33306978 }]]);
+    // A second click appends to the same queue instead of replacing it.
+    trackLinkedInConversion(LINKEDIN_CONVERSION_IDS.applyClick, w);
+    expect(w.lintrk.q).toEqual([
+      ["track", { conversion_id: 33306978 }],
+      ["track", { conversion_id: 33306986 }],
+    ]);
+  });
+
+  it("calls an already-loaded lintrk directly and preserves its queue", () => {
+    const calls: unknown[][] = [];
+    const w: any = {
+      location: { pathname: "/jobs/abc", search: "?utm_source=linkedin" },
+      lintrk: Object.assign((...args: unknown[]) => calls.push(args), {
+        q: [["track", { conversion_id: 33306978 }]],
+      }),
+    };
+    trackLinkedInConversion(LINKEDIN_CONVERSION_IDS.applyClick, w);
+    expect(calls).toEqual([["track", { conversion_id: 33306986 }]]);
+    expect(w.lintrk.q).toEqual([["track", { conversion_id: 33306978 }]]);
+  });
+
+  it("sends nothing on blocked paths or sensitive/preview URLs", () => {
+    const admin: any = { location: { pathname: "/admin/jobs", search: "" } };
+    trackLinkedInConversion(LINKEDIN_CONVERSION_IDS.telegramClick, admin);
+    expect(admin.lintrk).toBeUndefined();
+
+    const token: any = {
+      location: { pathname: "/jobs/abc", search: "?token=abc123" },
+    };
+    trackLinkedInConversion(LINKEDIN_CONVERSION_IDS.applyClick, token);
+    expect(token.lintrk).toBeUndefined();
+
+    const preview: any = {
+      location: { pathname: "/jobs/abc", search: "?preview=1" },
+    };
+    trackLinkedInConversion(LINKEDIN_CONVERSION_IDS.applyClick, preview);
+    expect(preview.lintrk).toBeUndefined();
   });
 });
