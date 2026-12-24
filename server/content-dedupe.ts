@@ -1,9 +1,6 @@
 import type { Client } from "@libsql/client";
 import { client as defaultClient } from "../db/index";
 import { BLOG_SLUG_REDIRECTS } from "../src/lib/permanent-redirects";
-import { BLOG_COVER_ENTRIES } from "../src/lib/blogCovers";
-import { JOB_COVER_ENTRIES } from "../src/lib/jobCovers";
-import { AGENCY_LOGO_SLUGS } from "../src/lib/agencyLogos";
 import type { MediaKind, TursoMediaStorageAdapter } from "./media-storage";
 import { RedirectManager } from "./redirects";
 
@@ -391,22 +388,6 @@ export async function dedupeBlogPosts(params: {
   };
 }
 
-function getCanonicalLogoKeySet(): Set<string> {
-  return new Set(AGENCY_LOGO_SLUGS);
-}
-
-function getCanonicalJobCoverKeySet(): Set<string> {
-  return new Set(Object.keys(JOB_COVER_ENTRIES));
-}
-
-function getCanonicalBlogCoverKeySet(): Set<string> {
-  const keys = new Set<string>();
-  for (const slug of Object.keys(BLOG_COVER_ENTRIES)) {
-    if (!BLOG_SLUG_REDIRECTS[slug]) keys.add(slug);
-  }
-  return keys;
-}
-
 function stripUploadHashSuffix(ownerKey: string): string {
   return ownerKey
     .replace(/-[a-f0-9]{16}$/i, "")
@@ -433,17 +414,8 @@ export async function inspectMediaDuplicates(params: {
      ORDER BY m.id ASC`,
   );
 
-  const canonicalLogos = getCanonicalLogoKeySet();
-  const canonicalJobs = getCanonicalJobCoverKeySet();
-  const canonicalBlogs = getCanonicalBlogCoverKeySet();
-  const canonicalExpectedCount = canonicalLogos.size + canonicalJobs.size + canonicalBlogs.size;
-
-  const isCanonicalKey = (kind: MediaKind, ownerKey: string): boolean => {
-    if (kind === "logo") return canonicalLogos.has(ownerKey.toLowerCase());
-    if (kind === "job-cover") return canonicalJobs.has(ownerKey);
-    if (kind === "blog-cover") return canonicalBlogs.has(ownerKey);
-    return false;
-  };
+  // Stage 4b: canonical means referenced by live content
+  // (media_usages), not present in a retired code registry.
 
   interface ActiveRow {
     id: number;
@@ -463,10 +435,11 @@ export async function inspectMediaDuplicates(params: {
       ownerKey,
       sha256: r.sha256 ? String(r.sha256) : null,
       usageCount: Number(r.usage_count || 0),
-      isCanonical: isCanonicalKey(kind, ownerKey),
+      isCanonical: Number(r.usage_count || 0) > 0,
     };
   });
 
+  const canonicalExpectedCount = activeRows.filter((r) => r.isCanonical).length;
   const activeByKindAndKey = new Map<string, ActiveRow>();
   for (const row of activeRows) {
     activeByKindAndKey.set(`${row.kind}:${row.ownerKey}`, row);

@@ -1,6 +1,26 @@
 import { describe, expect, it } from "vitest";
 import { searchAgencyHubs, searchGuides, type AgencySearchInput } from "./siteSearch";
-import { blogPosts } from "./blogData";
+import type { BlogPost } from "./blogTypes";
+
+const blogPosts: BlogPost[] = [
+  "jamb-2027-utme-registration-dates-fees-how-to-register",
+  "jamb-caps-admission-status-2026-how-to-check-accept",
+  "jamb-profile-code-epin-cbt-centres-2027",
+  "jamb-subject-combination-guide-2027",
+  "jamb-result-direct-entry-mock-2027",
+  "jamb-change-of-course-institution-2026-how-to-do-it",
+].map((slug) => ({
+  slug,
+  title: `JAMB guide: ${slug}`,
+  excerpt: "JAMB steps in plain English",
+  author: "RecruitmentAlert",
+  category: "recruitment",
+  content: "JAMB",
+})).concat([
+  { slug: "how-to-spot-a-fake-nnpc-recruitment", title: "How to spot a fake NNPC recruitment", excerpt: "NNPC warning signs", author: "RecruitmentAlert", category: "recruitment", content: "NNPC" },
+  { slug: "nigerian-army-92rri-final-list-training-date-status-2026", title: "Nigerian Army 92RRI final list", excerpt: "Army training date status", author: "RecruitmentAlert", category: "recruitment", content: "Army" },
+  { slug: "nysc-mobilisation-guide", title: "NYSC mobilisation guide", excerpt: "NYSC senate list checks", author: "RecruitmentAlert", category: "recruitment", content: "NYSC" },
+]);
 
 const AGENCIES: AgencySearchInput[] = [
   {

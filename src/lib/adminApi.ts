@@ -3227,24 +3227,6 @@ export const adminApi = {
     return res;
   },
 
-  // Phase 2 Parity & Cutover Readiness (Gate 5)
-  getPhase2Parity: async (): Promise<AdminPhase2ParityReport> => {
-    const res = await adminRequest<AdminPhase2ParityReport>("/phase2-parity");
-    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
-    return res;
-  },
-
-  reconcilePhase2Parity: async (options?: {
-    dry_run?: boolean;
-  }): Promise<AdminPhase2ReconcileResult> => {
-    const res = await adminRequest<AdminPhase2ReconcileResult>("/phase2-parity/reconcile", {
-      method: "POST",
-      body: JSON.stringify({ dry_run: options?.dry_run === true }),
-    });
-    if (!res) throw { status: 401, message: "Session expired. Please sign in again." };
-    return res;
-  },
-
   // Background Operations & Scheduled Tasks Monitor (Gate 7)
   getOpsJobs: async (params?: {
     status?: string;
@@ -3868,51 +3850,6 @@ export interface AdminWorkerRunResult {
     attempts: number;
     error: string | null;
   }>;
-}
-
-export interface AdminPhase2ParityDomainReport {
-  domain: "blogs" | "media" | "agencies" | "status_hubs" | "cms_pages" | "redirects";
-  label: string;
-  codeCount: number;
-  dbCount: number;
-  activeDbCount: number;
-  missingFromDb: string[];
-  extrasOrIssues: string[];
-  parityOk: boolean;
-  details: Record<string, unknown>;
-}
-
-export interface AdminPhase2ParityReport {
-  checkedAt: string;
-  readiness: "READY_FOR_CUTOVER" | "NEEDS_RECONCILIATION";
-  readyForCutover: boolean;
-  legacyCodePreserved: true;
-  recommendedNextStep: string;
-  blockers: string[];
-  warnings: string[];
-  markers: Array<{
-    name: string;
-    applied: boolean;
-    appliedAt: string | null;
-  }>;
-  domains: {
-    blogs: AdminPhase2ParityDomainReport;
-    media: AdminPhase2ParityDomainReport;
-    agencies: AdminPhase2ParityDomainReport;
-    status_hubs: AdminPhase2ParityDomainReport;
-    cms_pages: AdminPhase2ParityDomainReport;
-    redirects: AdminPhase2ParityDomainReport;
-  };
-  can_reconcile?: boolean;
-}
-
-export interface AdminPhase2ReconcileResult {
-  detail?: string;
-  dryRun: boolean;
-  reconciledAt: string;
-  actionsPerformed: string[];
-  before: AdminPhase2ParityReport;
-  after: AdminPhase2ParityReport;
 }
 
 export interface AdminTrustScoreBreakdown {

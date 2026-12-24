@@ -13,7 +13,6 @@ import {
   Plus,
   RefreshCw,
   Search,
-  ShieldCheck,
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -21,11 +20,8 @@ import {
   adminApi,
   getAdminUser,
   type AdminCmsPageRecord,
-  type AdminPhase2ParityReport,
-  type AdminPhase2ReconcileResult,
 } from "../lib/adminApi";
 import { AccessibleModal } from "../components/AccessibleModal";
-import { ConfirmDialog } from "../components/admin/ConfirmDialog";
 import {
   AdminTableScrollContainer,
   STICKY_ACTIONS_TD_CLASS,
@@ -83,29 +79,6 @@ function AdminCmsComponent() {
   const [search, setSearch] = useState<string>("");
   const [editingPage, setEditingPage] = useState<AdminCmsPageRecord | null>(null);
   const [historyPage, setHistoryPage] = useState<AdminCmsPageRecord | null>(null);
-  const [parity, setParity] = useState<AdminPhase2ParityReport | null>(null);
-  const [parityLoading, setParityLoading] = useState(true);
-  const [parityError, setParityError] = useState<string | null>(null);
-  const [reconcileBusy, setReconcileBusy] = useState(false);
-  const [reconcileResult, setReconcileResult] = useState<AdminPhase2ReconcileResult | null>(null);
-  const [confirmReconcileOpen, setConfirmReconcileOpen] = useState(false);
-
-  const loadParity = useCallback(async () => {
-    setParityLoading(true);
-    setParityError(null);
-    try {
-      const report = await adminApi.getPhase2Parity();
-      setParity(report);
-    } catch (err: unknown) {
-      const msg =
-        err && typeof err === "object" && "message" in err
-          ? String((err as { message: unknown }).message)
-          : "Failed to load Phase 2 parity report.";
-      setParityError(msg);
-    } finally {
-      setParityLoading(false);
-    }
-  }, []);
 
   const loadPages = useCallback(async () => {
     setLoading(true);
@@ -125,50 +98,7 @@ function AdminCmsComponent() {
 
   useEffect(() => {
     void loadPages();
-    void loadParity();
-  }, [loadPages, loadParity]);
-
-  const handleDryRunReconcile = async () => {
-    setReconcileBusy(true);
-    try {
-      const res = await adminApi.reconcilePhase2Parity({ dry_run: true });
-      setReconcileResult(res);
-      setParity(res.after);
-      toast.success("Parity dry-run completed (zero database writes).");
-    } catch (err: unknown) {
-      const msg =
-        err && typeof err === "object" && "message" in err
-          ? String((err as { message: unknown }).message)
-          : "Dry-run failed.";
-      toast.error(msg);
-    } finally {
-      setReconcileBusy(false);
-    }
-  };
-
-  const handleExecuteReconcile = async () => {
-    setReconcileBusy(true);
-    try {
-      const res = await adminApi.reconcilePhase2Parity({ dry_run: false });
-      setReconcileResult(res);
-      setParity(res.after);
-      toast.success(
-        res.after.readyForCutover
-          ? "Reconciliation complete: Ready for Cutover."
-          : "Reconciliation completed with remaining items.",
-      );
-      await loadPages();
-    } catch (err: unknown) {
-      const msg =
-        err && typeof err === "object" && "message" in err
-          ? String((err as { message: unknown }).message)
-          : "Reconciliation failed.";
-      toast.error(msg);
-    } finally {
-      setReconcileBusy(false);
-      setConfirmReconcileOpen(false);
-    }
-  };
+  }, [loadPages]);
 
   const filteredPages = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -198,199 +128,6 @@ function AdminCmsComponent() {
           </p>
         </div>
       </div>
-
-      {/* Phase 2 Parity & Cutover Readiness (Gate 5) */}
-      <section
-        aria-label="Phase 2 Parity and Cutover Readiness"
-        className="bg-card border border-border rounded-[12px] p-4 space-y-4"
-      >
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <ShieldCheck className="size-4 text-primary" aria-hidden="true" />
-              <h2 className="text-sm font-bold text-foreground">
-                Phase 2 Parity &amp; Cutover Readiness
-              </h2>
-              {parityLoading ? (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-muted text-muted-foreground">
-                  <Loader2 className="size-3 animate-spin" /> Checking…
-                </span>
-              ) : parity ? (
-                <span
-                  className={cn(
-                    "inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border",
-                    parity.readyForCutover
-                      ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20"
-                      : "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20",
-                  )}
-                >
-                  {parity.readyForCutover ? (
-                    <CheckCircle2 className="size-3" aria-hidden="true" />
-                  ) : (
-                    <AlertTriangle className="size-3" aria-hidden="true" />
-                  )}
-                  {parity.readiness}
-                </span>
-              ) : null}
-              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-muted text-muted-foreground">
-                Legacy Fallback Code Preserved
-              </span>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              {parity?.recommendedNextStep ||
-                "Compares DB tables against code registries without deleting legacy fallback code."}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void loadParity()}
-              disabled={parityLoading || reconcileBusy}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] border border-border text-xs font-medium text-foreground hover:bg-muted transition-colors disabled:opacity-50 cursor-pointer"
-            >
-              <RefreshCw className={cn("size-3.5", parityLoading && "animate-spin")} aria-hidden="true" />
-              <span>Refresh Parity</span>
-            </button>
-            {parity?.can_reconcile ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => void handleDryRunReconcile()}
-                  disabled={parityLoading || reconcileBusy}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] border border-border text-xs font-medium text-foreground hover:bg-muted transition-colors disabled:opacity-50 cursor-pointer"
-                >
-                  {reconcileBusy ? <Loader2 className="size-3.5 animate-spin" /> : null}
-                  <span>Dry Run Reconcile</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmReconcileOpen(true)}
-                  disabled={parityLoading || reconcileBusy}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50 cursor-pointer"
-                >
-                  <span>Reconcile Missing Rows</span>
-                </button>
-              </>
-            ) : null}
-          </div>
-        </div>
-
-        {parityError ? (
-          <div className="p-3 rounded-[8px] border border-destructive/30 bg-destructive/10 text-xs text-destructive">
-            {parityError}
-          </div>
-        ) : null}
-
-        {parity ? (
-          <>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {Object.values(parity.domains).map((dom) => (
-                <div
-                  key={dom.domain}
-                  className="rounded-[10px] border border-border bg-background/60 p-3 space-y-1.5"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-foreground">{dom.label}</span>
-                    <span
-                      className={cn(
-                        "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium",
-                        dom.parityOk
-                          ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                          : "bg-amber-500/10 text-amber-700 dark:text-amber-300",
-                      )}
-                    >
-                      {dom.parityOk ? "Parity OK" : "Action Needed"}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                    <span>Code: <strong className="text-foreground">{dom.codeCount}</strong></span>
-                    <span>Active DB: <strong className="text-foreground">{dom.activeDbCount}</strong></span>
-                    <span>Total DB: <strong className="text-foreground">{dom.dbCount}</strong></span>
-                  </div>
-                  {dom.missingFromDb.length > 0 ? (
-                    <p className="text-[11px] text-amber-700 dark:text-amber-300 truncate" title={dom.missingFromDb.join(", ")}>
-                      Missing: {dom.missingFromDb.slice(0, 3).join(", ")}
-                      {dom.missingFromDb.length > 3 ? ` (+${dom.missingFromDb.length - 3})` : ""}
-                    </p>
-                  ) : dom.extrasOrIssues.length > 0 ? (
-                    <p className="text-[11px] text-muted-foreground truncate" title={dom.extrasOrIssues.join(", ")}>
-                      Note: {dom.extrasOrIssues[0]}
-                    </p>
-                  ) : (
-                    <p className="text-[11px] text-muted-foreground">All canonical entries present in DB.</p>
-                  )}
-                </div>
-              ))}
-            </div>
-
-            {parity.blockers.length > 0 || parity.warnings.length > 0 ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {parity.blockers.length > 0 ? (
-                  <div className="rounded-[8px] border border-amber-500/30 bg-amber-500/5 p-3 space-y-1">
-                    <div className="text-xs font-semibold text-amber-700 dark:text-amber-300">
-                      Cutover Blockers ({parity.blockers.length})
-                    </div>
-                    <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-muted-foreground">
-                      {parity.blockers.map((b, i) => (
-                        <li key={i}>{b}</li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
-                {parity.warnings.length > 0 ? (
-                  <div className="rounded-[8px] border border-border bg-muted/30 p-3 space-y-1">
-                    <div className="text-xs font-semibold text-foreground">
-                      Non-Blocking Warnings ({parity.warnings.length})
-                    </div>
-                    <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-muted-foreground">
-                      {parity.warnings.map((w, i) => (
-                        <li key={i}>{w}</li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
-
-            <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-border/70">
-              <span className="text-[11px] font-medium text-muted-foreground mr-1">Migration markers:</span>
-              {parity.markers.map((m) => (
-                <span
-                  key={m.name}
-                  className={cn(
-                    "inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-mono border",
-                    m.applied
-                      ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20"
-                      : "bg-muted text-muted-foreground border-border",
-                  )}
-                >
-                  {m.name}
-                </span>
-              ))}
-            </div>
-
-            {reconcileResult ? (
-              <div className="rounded-[8px] border border-primary/25 bg-primary/5 p-3 space-y-1">
-                <div className="text-xs font-semibold text-foreground">
-                  {reconcileResult.dryRun ? "Dry-Run Planned Actions" : "Reconciliation Summary"} ({reconcileResult.reconciledAt})
-                </div>
-                {reconcileResult.actionsPerformed.length === 0 ? (
-                  <p className="text-[11px] text-muted-foreground">
-                    No actions required; database already matches canonical Phase 2 code definitions.
-                  </p>
-                ) : (
-                  <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-muted-foreground">
-                    {reconcileResult.actionsPerformed.map((a, i) => (
-                      <li key={i}>{a}</li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            ) : null}
-          </>
-        ) : null}
-      </section>
 
       <div className="flex flex-col md:flex-row gap-3 md:items-center justify-between bg-card border border-border rounded-[12px] p-3">
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter CMS entries by type">
@@ -550,17 +287,6 @@ function AdminCmsComponent() {
         onRestored={loadPages}
       />
 
-      {confirmReconcileOpen ? (
-        <ConfirmDialog
-          title="Reconcile Missing Phase 2 Content?"
-          variant="primary"
-          confirmLabel="Run Idempotent Reconciliation"
-          subtitle="Safe additive backfill (preserves Admin edits and keeps fallback code intact)"
-          description="This will backfill any missing canonical blogs, covers, agency descriptions, status hubs, CMS pages, redirects, media usage counts, and migration markers. Existing Admin-edited records are never overwritten, and no legacy fallback code is removed."
-          onConfirm={handleExecuteReconcile}
-          onClose={() => setConfirmReconcileOpen(false)}
-        />
-      ) : null}
     </div>
   );
 }

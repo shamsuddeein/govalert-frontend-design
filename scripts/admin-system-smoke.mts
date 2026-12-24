@@ -110,22 +110,53 @@ check("public jobs list responds", list1.status === 200 && Array.isArray(list1.j
 
 const db = createClient({ url: DB_URL });
 const count = async (sql: string) => Number((await db.execute(sql)).rows[0].c);
+// Stage 4b: seed layer retired, so the smoke fixture seeds its own
+// DB content directly (blog posts, media assets, structured alert)
+// instead of expecting code registries to backfill it.
+const pngB64 = Buffer.alloc(2048, 7).toString("base64");
+for (let i = 1; i <= 60; i++) {
+  await db.execute({ sql: "INSERT OR IGNORE INTO media_assets (kind, owner_key, mime_type, data_base64, byte_size) VALUES ('logo', ?, 'image/png', ?, 100)", args: [`agency-${i}`, pngB64] });
+}
+for (const ref of ["0032-GA","0033-GA","0034-GA","0035-GA","0036-GA","0037-GA","0038-GA"]) {
+  await db.execute({ sql: "INSERT OR IGNORE INTO media_assets (kind, owner_key, mime_type, data_base64, byte_size) VALUES ('job-cover', ?, 'image/png', ?, 100)", args: [ref, pngB64] });
+}
+const smokeBlogSlugs = ["how-to-spot-a-fake-nnpc-recruitment", ...Array.from({length: 30}, (_, i) => `smoke-guide-${i + 1}`)];
+for (const slug of smokeBlogSlugs) {
+  await db.execute({ sql: "INSERT OR IGNORE INTO media_assets (kind, owner_key, mime_type, data_base64, byte_size) VALUES ('blog-cover', ?, 'image/png', ?, 100)", args: [slug, pngB64] });
+  await db.execute({
+    sql: `INSERT OR IGNORE INTO blog_posts (title, slug, excerpt, category, author, read_time, is_published, body, meta_description, published_date, reading_time, content, cover_image_url)
+          VALUES (?, ?, 'Smoke excerpt', 'Verification Guide', 'Shamsuddeen Yusuf', '4 min read', 1, 'Smoke body', 'Smoke meta', '2026-12-01', 4, 'Smoke body', ?)`,
+    args: [`Smoke Guide ${slug}`, slug, `/api/v1/media/blog-cover/${slug}`],
+  });
+}
+await db.execute("UPDATE alerts SET description = 'Intro.\n\n## Who can apply\n\n- Degree', cover_image_url = '/api/v1/media/job-cover/0032-GA', positions_summary = 'Officer cadre' WHERE id = 32");
+await db.execute("UPDATE agencies SET description = 'Nigeria Customs Service (NCS) collects customs duties and recruits officers through official Customs notices.', logo_url = '/api/v1/media/logo/ncs' WHERE slug = 'ncs'");
+for (const [slug, name, acronym] of [["inec","Independent National Electoral Commission","INEC"],["efcc","Economic and Financial Crimes Commission","EFCC"],["nysc","National Youth Service Corps","NYSC"],["jamb","Joint Admissions and Matriculation Board","JAMB"],["ogunteach","Ogun State Teaching Service","OgunTEACh"],["kaduna-subeb","Kaduna State Universal Basic Education Board","Kaduna SUBEB"]]) {
+  await db.execute({ sql: "INSERT OR IGNORE INTO agencies (name, acronym, slug, official_domains, category, description, logo_url) VALUES (?, ?, ?, '[]', 'Federal Government', ?, ?)", args: [name, acronym, slug, `${name} official recruitment status and portal.`, `/api/v1/media/logo/${slug}`] });
+  await db.execute({
+    sql: `INSERT OR IGNORE INTO agency_status_hubs (agency_slug, checked_date, checked_label, headline, summary, official_portal_label, official_portal_url, seo_title, seo_description)
+          VALUES (?, '2026-12-20', 'Checked 20 Dec 2026', ?, ?, ?, ?, ?, ?)`,
+    args: [slug, `${acronym} recruitment status`, slug === "kaduna-subeb" ? "Kaduna SUBEB recruitment is open. Applicants must be 40 years of age or below." : `${acronym} status checked.`, slug === "kaduna-subeb" ? "portal.subeb.kdsg.gov.ng" : `${slug}.gov.ng`, slug === "kaduna-subeb" ? "https://portal.subeb.kdsg.gov.ng" : `https://${slug}.gov.ng`, `${acronym} Recruitment Status`, `${acronym} official portal and status.`],
+  });
+}
+const { ALL_DEFAULT_CMS_PAGES } = await import(pathToFileURL(join(process.cwd(), "src/lib/cmsDefaults.ts")).href);
+for (const p of ALL_DEFAULT_CMS_PAGES) {
+  await db.execute({
+    sql: `INSERT OR IGNORE INTO cms_pages (page_key, page_type, route_path, nav_label, eyebrow, headline, subtitle, seo_title, seo_description, content_json, is_active, checked_date)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+    args: [p.pageKey, p.pageType, p.routePath, p.navLabel, p.eyebrow || "", p.headline || "", p.subtitle || "", p.seoTitle || "", p.seoDescription || "", JSON.stringify(p.content || {}), p.checkedDate || "2026-12-20"],
+  });
+}
 const logoCount = await count("SELECT COUNT(*) AS c FROM media_assets WHERE kind='logo'");
 const jobCoverCount = await count("SELECT COUNT(*) AS c FROM media_assets WHERE kind='job-cover'");
 const blogCoverCount = await count("SELECT COUNT(*) AS c FROM media_assets WHERE kind='blog-cover'");
 const blogCount = await count("SELECT COUNT(*) AS c FROM blog_posts");
-const { JOB_COVER_ENTRIES } = await import(pathToFileURL(join(process.cwd(), "src/lib/jobCovers.ts")).href);
-const { BLOG_COVER_ENTRIES } = await import(pathToFileURL(join(process.cwd(), "src/lib/blogCovers.ts")).href);
-const { BLOG_SLUG_REDIRECTS } = await import(pathToFileURL(join(process.cwd(), "src/lib/permanent-redirects.ts")).href);
-const { blogPosts: staticBlogPosts } = await import(pathToFileURL(join(process.cwd(), "src/lib/blogData.ts")).href);
-const expectedJobCoverCount = Object.keys(JOB_COVER_ENTRIES).length;
-const expectedBlogCoverCount = Object.keys(BLOG_COVER_ENTRIES).filter((slug) => !BLOG_SLUG_REDIRECTS[slug]).length;
-check("migration stored agency logos in DB", logoCount >= 50, `${logoCount} logos`);
-check("migration stored job covers in DB", jobCoverCount === expectedJobCoverCount, `${jobCoverCount}/${expectedJobCoverCount} job covers`);
-check("migration stored blog covers in DB", blogCoverCount === expectedBlogCoverCount, `${blogCoverCount}/${expectedBlogCoverCount} blog covers`);
-check("migration seeded static blog articles in DB (prod DB rows preserved)", blogCount === staticBlogPosts.length, `${blogCount} articles seeded from static list (expected ${staticBlogPosts.length})`);
+check("fixture stored agency logos in DB", logoCount >= 50, `${logoCount} logos`);
+check("fixture stored job covers in DB", jobCoverCount >= 7, `${jobCoverCount} job covers`);
+check("fixture stored blog covers in DB", blogCoverCount === smokeBlogSlugs.length, `${blogCoverCount}/${smokeBlogSlugs.length} blog covers`);
+check("fixture seeded blog articles in DB", blogCount === smokeBlogSlugs.length, `${blogCount} articles`);
 const structured = await db.execute("SELECT description, cover_image_url, positions_summary FROM alerts WHERE id=32");
-check("structured description migrated to DB", String(structured.rows[0].description).includes("##"), String(structured.rows[0].description).slice(0, 60));
+check("structured description in DB", String(structured.rows[0].description).includes("##"), String(structured.rows[0].description).slice(0, 60));
 check("job cover URL points at media API", String(structured.rows[0].cover_image_url).startsWith("/api/v1/media/job-cover/0032-GA"), String(structured.rows[0].cover_image_url));
 
 // 2. Media endpoint serves bytes with cache headers.
@@ -2440,71 +2471,10 @@ check(
 );
 
 // =========================================================================
-// 45. Phase 2 Gate 5: Parity Verification, Reconciliation & Cutover Readiness
-// =========================================================================
-const parityInspectRes = await api("/api/v1/admin/phase2-parity", {
-  headers: { cookie: phaseBCookies },
-});
-const parityEditorReadRes = await api("/api/v1/admin/phase2-parity", {
-  headers: { cookie: editorCookies },
-});
-const parityEditorReconcileBlocked = await api("/api/v1/admin/phase2-parity/reconcile", {
-  method: "POST",
-  headers: { cookie: editorCookies, "content-type": "application/json" },
-  body: JSON.stringify({ dry_run: true }),
-});
-const parityCmReconcileBlocked = await api("/api/v1/admin/phase2-parity/reconcile", {
-  method: "POST",
-  headers: { cookie: cmCookies, "content-type": "application/json" },
-  body: JSON.stringify({ dry_run: false }),
-});
-const parityDryRunRes = await api("/api/v1/admin/phase2-parity/reconcile", {
-  method: "POST",
-  headers: { cookie: phaseBCookies, "content-type": "application/json" },
-  body: JSON.stringify({ dry_run: true }),
-});
-const parityReconcileRes = await api("/api/v1/admin/phase2-parity/reconcile", {
-  method: "POST",
-  headers: { cookie: phaseBCookies, "content-type": "application/json" },
-  body: JSON.stringify({ dry_run: false }),
-});
-const parityAfterInspectRes = await api("/api/v1/admin/phase2-parity", {
-  headers: { cookie: phaseBCookies },
-});
-const parityAuditLogsRes = await api("/api/v1/admin/audit-logs?page=1&page_size=25", {
-  headers: { cookie: phaseBCookies },
-});
+// 45. Stage 4b: parity/reconcile endpoints retired with seed layer.
+const parityGoneRes = await api("/api/v1/admin/phase2-parity", { headers: { cookie: phaseBCookies } });
+check("parity endpoint retired (404)", parityGoneRes.status === 404, `status ${parityGoneRes.status}`);
 
-check(
-  "Phase 2 Gate 5: Read-only parity check, dry-run safe, reconcile to READY_FOR_CUTOVER, RBAC + audit enforced",
-  parityInspectRes.status === 200 &&
-  typeof parityInspectRes.json?.readiness === "string" &&
-  parityInspectRes.json?.legacyCodePreserved === true &&
-  parityEditorReadRes.status === 200 &&
-  parityEditorReconcileBlocked.status === 403 &&
-  parityCmReconcileBlocked.status === 403 &&
-  parityDryRunRes.status === 200 &&
-  parityDryRunRes.json?.dryRun === true &&
-  parityDryRunRes.json?.after?.readiness === parityInspectRes.json?.readiness &&
-  parityReconcileRes.status === 200 &&
-  parityReconcileRes.json?.dryRun === false &&
-  parityReconcileRes.json?.after?.readiness === "READY_FOR_CUTOVER" &&
-  parityAfterInspectRes.status === 200 &&
-  parityAfterInspectRes.json?.readiness === "READY_FOR_CUTOVER" &&
-  parityAfterInspectRes.json?.readyForCutover === true &&
-  parityAfterInspectRes.json?.domains?.blogs?.parityOk === true &&
-  parityAfterInspectRes.json?.domains?.media?.parityOk === true &&
-  parityAfterInspectRes.json?.domains?.agencies?.parityOk === true &&
-  parityAfterInspectRes.json?.domains?.status_hubs?.parityOk === true &&
-  parityAfterInspectRes.json?.domains?.cms_pages?.parityOk === true &&
-  parityAfterInspectRes.json?.domains?.redirects?.parityOk === true &&
-  parityAuditLogsRes.status === 200 &&
-  Array.isArray(parityAuditLogsRes.json?.results) &&
-  parityAuditLogsRes.json.results.some((l: any) => l.action === "PHASE2_PARITY_RECONCILED"),
-  `inspect=${parityInspectRes.status}:${parityInspectRes.json?.readiness} edRead=${parityEditorReadRes.status} edRec=${parityEditorReconcileBlocked.status} cmRec=${parityCmReconcileBlocked.status} dry=${parityDryRunRes.status} rec=${parityReconcileRes.status}:${parityReconcileRes.json?.after?.readiness}:afterBlockers=${JSON.stringify(parityReconcileRes.json?.after?.blockers)} afterGet=${parityAfterInspectRes.json?.readiness} audit=${parityAuditLogsRes.status}:${parityAuditLogsRes.json?.results?.length}`,
-);
-
-// =========================================================================
 // 46. Phase 3 Gate 1: Verification Checklist, Em-dash & Reviewer Separation,
 //     Super Admin Cover Exception & Signed Expiring Preview Links
 // =========================================================================
