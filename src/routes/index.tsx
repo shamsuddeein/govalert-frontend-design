@@ -69,7 +69,10 @@ function mapGuideRecords(results: Array<Record<string, unknown>>): BlogPost[] {
           : isTech
             ? "Tech Guides"
             : "Recruitment Guides",
-      content: String(raw.body || raw.content  || ""),
+      // Homepage guide cards render title/excerpt only. Serialising full
+      // article bodies into homepage HTML wasted tens of KB (24 Dec speed
+      // batch); article pages fetch their own body.
+      content: "",
     });
   }
   return out;
@@ -91,8 +94,20 @@ export const Route = createFileRoute("/")({
       // Cutover stage 3: agency-box logos come from DB rows, trimmed
       // to slug -> logo fields so HTML stays lean.
       if (agenciesRes && Array.isArray(agenciesRes.results)) {
+        // Only agency-box slugs render logos on the homepage; serialising
+        // all 76 agency logos into HTML wasted bytes (24 Dec speed batch).
+        const cmsBox = (cmsRes?.content as Record<string, unknown> | undefined)
+          ?.agenciesBoxItems;
+        const boxSlugs = new Set<string>(
+          [
+            ...(Array.isArray(cmsBox) ? cmsBox : []),
+            ...DEFAULT_HOME_PAGE.content.agenciesBoxItems,
+          ]
+            .map((i: any) => String(i?.slug || "").toLowerCase())
+            .filter(Boolean),
+        );
         for (const a of agenciesRes.results) {
-          if (a?.slug && a?.logo_url) {
+          if (a?.slug && a?.logo_url && boxSlugs.has(String(a.slug).toLowerCase())) {
             agencyLogos[String(a.slug).toLowerCase()] = {
               url: a.logo_url,
               darkChip: Boolean(a.logo_needs_dark_chip),
