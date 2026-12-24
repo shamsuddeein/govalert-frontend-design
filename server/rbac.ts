@@ -417,13 +417,17 @@ export function resolveAdminRoutePermission(
     return "scorecard:write";
   }
   if (
-    (pathname === "/api/v1/admin/backups" || pathname === "/api/v1/admin/backups/export") &&
+    (pathname === "/api/v1/admin/backups" ||
+      pathname === "/api/v1/admin/backups/export" ||
+      pathname === "/api/v1/admin/backups/full/status") &&
     m === "GET"
   ) {
     return "backups:manage";
   }
   if (
-    (pathname === "/api/v1/admin/backups/snapshot" || pathname === "/api/v1/admin/backups/dry-run") &&
+    (pathname === "/api/v1/admin/backups/snapshot" ||
+      pathname === "/api/v1/admin/backups/dry-run" ||
+      pathname === "/api/v1/admin/backups/full/run") &&
     m === "POST"
   ) {
     return "backups:manage";

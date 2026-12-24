@@ -299,7 +299,9 @@ describe("Gate 7 Durable Background Jobs & Schedules", () => {
         (t) =>
           t.enabled &&
           t.taskKey !== "media-usage-reconcile" &&
-          (t.intervalMinutes <= 120 || t.taskKey === "daily-backup-snapshot"),
+          (t.intervalMinutes <= 120 ||
+            t.taskKey === "daily-backup-snapshot" ||
+            t.taskKey === "daily-full-encrypted-backup"),
       ).map((t) => t.taskKey);
 
       const totalNew = tick1.enqueued.length + tick2.enqueued.length;

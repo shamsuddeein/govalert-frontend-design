@@ -7,6 +7,7 @@ import {
   getAdminUser,
   type AdminBackupDryRunResult,
   type AdminBackupsSummary,
+  type AdminFullBackupStatus,
   type AdminCeoScorecard,
   type AdminWeeklyDelta,
 } from "../lib/adminApi";
@@ -107,7 +108,8 @@ function Page() {
   const [backups, setBackups] = useState<AdminBackupsSummary | null>(null);
   const [backupsErr, setBackupsErr] = useState("");
   const [dryRunResult, setDryRunResult] = useState<AdminBackupDryRunResult | null>(null);
-  const [backupBusy, setBackupBusy] = useState<"export" | "snapshot" | "dry-run" | null>(null);
+  const [fullBackupStatus, setFullBackupStatus] = useState<AdminFullBackupStatus | null>(null);
+  const [backupBusy, setBackupBusy] = useState<"export" | "snapshot" | "dry-run" | "full" | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -139,8 +141,12 @@ function Page() {
     if (!canManageBackups) return;
     setBackupsErr("");
     try {
-      const res = await adminApi.getBackups();
+      const [res, fullStatus] = await Promise.all([
+        adminApi.getBackups(),
+        adminApi.getFullBackupStatus().catch(() => null),
+      ]);
       setBackups(res);
+      setFullBackupStatus(fullStatus);
     } catch {
       setBackupsErr("Could not load database backup snapshots.");
     }
@@ -219,6 +225,21 @@ function Page() {
       await loadBackups();
     } catch (e: unknown) {
       toast.error(e instanceof Error ? e.message : "Snapshot failed.");
+    } finally {
+      setBackupBusy(null);
+    }
+  };
+
+  const handleRunFullBackup = async () => {
+    setBackupBusy("full");
+    try {
+      const res = await adminApi.runFullBackup();
+      toast.success(
+        `Full encrypted backup uploaded (${res?.total_rows ?? 0} rows, ${res?.object_key ?? ""}).`,
+      );
+      await loadBackups();
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : "Full backup failed.");
     } finally {
       setBackupBusy(null);
     }
@@ -703,6 +724,12 @@ function Page() {
               <p className="text-xs text-muted-foreground">
                 Secrets, credentials, sessions, MFA keys, tokens, and subscriber private contact tables are automatically excluded from exports.
               </p>
+              <p className="text-xs text-muted-foreground mt-1">
+                Full encrypted backup:{" "}
+                {fullBackupStatus?.ready
+                  ? "configured, private bucket separate from media, daily scheduled."
+                  : "not configured yet. Set private backup bucket, backup R2 credentials and BACKUP_ENCRYPTION_KEY in server env."}
+              </p>
             </div>
             <div className="flex flex-wrap gap-2">
               <button
@@ -731,6 +758,15 @@ function Page() {
               >
                 <ShieldCheck className="size-3.5" />
                 {backupBusy === "dry-run" ? "Checking…" : "Run Restore Dry-Run"}
+              </button>
+              <button
+                type="button"
+                disabled={backupBusy !== null || !fullBackupStatus?.ready}
+                onClick={() => void handleRunFullBackup()}
+                className="inline-flex items-center gap-1.5 rounded-full border border-border px-4 py-2 text-xs font-semibold hover:bg-muted disabled:opacity-50 cursor-pointer"
+              >
+                <ShieldCheck className="size-3.5" />
+                {backupBusy === "full" ? "Uploading…" : "Run Full Encrypted Backup"}
               </button>
             </div>
           </div>

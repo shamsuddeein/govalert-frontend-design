@@ -49,6 +49,11 @@ import {
   recordBackupSnapshot,
   recordFirstPartyAnalyticsEvent,
 } from "./analytics-scorecard-backups";
+import {
+  FullBackupError,
+  fullBackupConfigStatus,
+  runFullBackupUpload,
+} from "./full-backup";
 import { handleSitemapRequest } from "./sitemap";
 import {
   SeoCoverError,
@@ -3577,6 +3582,33 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       return jsonResponse(result, result.ok ? 200 : 422);
     } catch (err: any) {
       if (err instanceof ScorecardBackupError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/backups/full/status" && method === "GET") {
+    const staffAuth = currentStaffAuth;
+    if (!staffAuth) return jsonResponse({ detail: "Authentication required" }, 401);
+    return jsonResponse({ full_backup: fullBackupConfigStatus() });
+  }
+  if (pathname === "/api/v1/admin/backups/full/run" && method === "POST") {
+    const staffAuth = currentStaffAuth;
+    if (!staffAuth) return jsonResponse({ detail: "Authentication required" }, 401);
+    try {
+      await ensurePhase4Schema();
+      const result = await runFullBackupUpload(client);
+      await recordAdminAudit(
+        "FULL_BACKUP_UPLOADED",
+        `key=${result.object_key} rows=${result.total_rows} sha256=${result.plaintext_sha256.slice(0, 16)}`,
+        staffAuth.username,
+        clientIp(request),
+        { entityType: "full_backup", entityId: result.object_key, after: result },
+      );
+      return jsonResponse(result, 201);
+    } catch (err: any) {
+      if (err instanceof FullBackupError) {
         return jsonResponse({ error: err.message, code: err.code }, err.status);
       }
       return serverError(err);
@@ -15620,6 +15652,20 @@ if (
         { entityType: "backup_snapshot", entityId: String(snap.id), after: snap },
       );
       return snap as unknown as Record<string, unknown>;
+    },
+    full_backup_upload: async () => {
+      if (!fullBackupConfigStatus().ready) {
+        return { ok: false, skipped: "skipped_not_configured" };
+      }
+      const result = await runFullBackupUpload(client);
+      await recordAdminAudit(
+        "FULL_BACKUP_UPLOADED_SCHEDULED",
+        `key=${result.object_key} rows=${result.total_rows} sha256=${result.plaintext_sha256.slice(0, 16)}`,
+        "ScheduledFullBackupWorker",
+        "127.0.0.1",
+        { entityType: "full_backup", entityId: result.object_key, after: result },
+      );
+      return result as unknown as Record<string, unknown>;
     },
   });
 

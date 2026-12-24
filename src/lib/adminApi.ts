@@ -654,12 +654,16 @@ export function clearAdminAlertStatsCache(): void {
   alertStatsInFlight = null;
 }
 
-async function fetchWithAdminTimeout(url: string, init: RequestInit): Promise<Response> {
+async function fetchWithAdminTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number = ADMIN_FETCH_TIMEOUT_MS,
+): Promise<Response> {
   if (init.signal || typeof AbortController === "undefined") {
     return fetch(url, init);
   }
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), ADMIN_FETCH_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     return await fetch(url, { ...init, signal: controller.signal });
   } finally {
@@ -671,10 +675,11 @@ async function fetchWithAdminTimeout(url: string, init: RequestInit): Promise<Re
 
 async function adminRequest<T>(
   endpoint: string,
-  options: RequestInit = {},
+  options: RequestInit & { timeoutMs?: number } = {},
   isRetry = false,
   networkRetry = 0
 ): Promise<T | null> {
+  const { timeoutMs, ...requestInit } = options;
   const token = getAdminAccessToken();
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -687,11 +692,15 @@ async function adminRequest<T>(
 
   try {
     const url = `${ADMIN_API_BASE}${endpoint}`;
-    const res = await fetchWithAdminTimeout(url, {
-      ...options,
-      credentials: "include",
-      headers,
-    });
+    const res = await fetchWithAdminTimeout(
+      url,
+      {
+        ...requestInit,
+        credentials: "include",
+        headers,
+      },
+      timeoutMs,
+    );
 
     // 401 Unauthorized handling: coalesce concurrent refreshes and retry once
     if (res.status === 401 && !isRetry && !endpoint.includes("/auth/login")) {
@@ -1048,6 +1057,8 @@ export const adminApi = {
     const res = await adminRequest<{ ok: boolean; snapshot: AdminBackupSnapshot }>("/backups/snapshot", {
       method: "POST",
       body: JSON.stringify({}),
+      // Full export build (13k+ rows, media bytes) exceeds the 15s default.
+      timeoutMs: 60_000,
     });
     return res?.snapshot ?? null;
   },
@@ -1057,6 +1068,9 @@ export const adminApi = {
       return await adminRequest<AdminBackupDryRunResult>("/backups/dry-run", {
         method: "POST",
         body: JSON.stringify(snapshotId ? { snapshot_id: snapshotId } : {}),
+        // Export build + isolated restore of every row; 15s default made
+        // the dry-run toast fail while the server was still working.
+        timeoutMs: 120_000,
       });
     } catch (err: unknown) {
       const e = err as { status?: number; data?: AdminBackupDryRunResult } | null;
@@ -1065,6 +1079,21 @@ export const adminApi = {
       }
       throw err;
     }
+  },
+
+  getFullBackupStatus: async (): Promise<AdminFullBackupStatus | null> => {
+    const res = await adminRequest<{ full_backup: AdminFullBackupStatus }>(
+      "/backups/full/status",
+    );
+    return res?.full_backup ?? null;
+  },
+
+  runFullBackup: async (): Promise<AdminFullBackupResult | null> => {
+    return adminRequest<AdminFullBackupResult>("/backups/full/run", {
+      method: "POST",
+      body: JSON.stringify({}),
+      timeoutMs: 120_000,
+    });
   },
 
   downloadBackupExport: async (): Promise<{ filename: string; blob: Blob; sha256: string | null }> => {
@@ -4128,6 +4157,25 @@ export interface AdminBackupsSummary {
   export_tables: string[];
   excluded_tables: string[];
   format: string;
+}
+
+export interface AdminFullBackupStatus {
+  bucket_configured: boolean;
+  bucket_is_private_separate: boolean;
+  credentials_configured: boolean;
+  encryption_key_configured: boolean;
+  ready: boolean;
+}
+
+export interface AdminFullBackupResult {
+  ok: boolean;
+  object_key: string;
+  byte_size: number;
+  envelope_sha256: string;
+  plaintext_sha256: string;
+  table_count: number;
+  total_rows: number;
+  created_at: string;
 }
 
 export interface AdminBackupDryRunResult {

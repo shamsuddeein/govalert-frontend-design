@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { createClient, type Client, type InValue } from "@libsql/client";
 import { isAnalyticsBlockedPath, scrubAnalyticsPath } from "../src/lib/analytics";
 import { applySqlMigrations, reconcileAdditiveSchemaColumns } from "./schema-migrations";
+import { withConsistentRead } from "./full-backup";
 
 export const ALLOWED_ANALYTICS_EVENTS = new Set([
   "page_view",
@@ -643,8 +644,17 @@ export interface RedactedBackupPayload {
 }
 
 export async function buildRedactedBackupExport(
-  dbClient: Pick<Client, "execute">,
+  dbClient: Pick<Client, "execute"> & Partial<Pick<Client, "transaction">>,
   now = new Date(),
+): Promise<RedactedBackupPayload> {
+  return withConsistentRead(dbClient, (reader) =>
+    buildRedactedBackupExportInner(reader, now),
+  );
+}
+
+async function buildRedactedBackupExportInner(
+  dbClient: Pick<Client, "execute">,
+  now: Date,
 ): Promise<RedactedBackupPayload> {
   const existingTablesRes = await dbClient.execute(
     "SELECT name FROM sqlite_master WHERE type = 'table'",
@@ -658,30 +668,39 @@ export async function buildRedactedBackupExport(
   const redactedColumns: string[] = [];
   let totalRows = 0;
 
-  for (const table of BACKUP_EXPORT_TABLES) {
-    if (!existingTables.has(table)) continue;
-    const colRes = await dbClient.execute(`PRAGMA table_info("${table}")`);
-    const allCols = (colRes.rows as Array<{ name?: unknown }>).map((r) => String(r.name || ""));
-    const safeCols: string[] = [];
-    for (const col of allCols) {
-      if (shouldRedactColumn(table, col)) {
-        redactedColumns.push(`${table}.${col}`);
-      } else {
-        safeCols.push(col);
+  // Read tables in parallel: sequential PRAGMA+SELECT round trips to Turso
+  // made export/dry-run exceed the admin client timeout at 13k+ rows.
+  // Results are assembled in BACKUP_EXPORT_TABLES order so the canonical
+  // JSON (and therefore the checksum) stays deterministic.
+  const perTable = await Promise.all(
+    BACKUP_EXPORT_TABLES.filter((table) => existingTables.has(table)).map(async (table) => {
+      const colRes = await dbClient.execute(`PRAGMA table_info("${table}")`);
+      const allCols = (colRes.rows as Array<{ name?: unknown }>).map((r) => String(r.name || ""));
+      const safeCols: string[] = [];
+      const redacted: string[] = [];
+      for (const col of allCols) {
+        if (shouldRedactColumn(table, col)) {
+          redacted.push(`${table}.${col}`);
+        } else {
+          safeCols.push(col);
+        }
       }
-    }
-    if (safeCols.length === 0) continue;
-
-    const selectSql = `SELECT ${safeCols.map((c) => `"${c}"`).join(", ")} FROM "${table}" ORDER BY rowid ASC`;
-    const dataRes = await dbClient.execute(selectSql);
-    const rows = (dataRes.rows as Array<Record<string, unknown>>).map((row) => {
-      const cleanRow: Record<string, unknown> = {};
-      for (const col of safeCols) {
-        cleanRow[col] = scrubBackupRowValue(table, col, row[col]);
-      }
-      return cleanRow;
-    });
-
+      if (safeCols.length === 0) return { table, redacted, rows: null };
+      const selectSql = `SELECT ${safeCols.map((c) => `"${c}"`).join(", ")} FROM "${table}" ORDER BY rowid ASC`;
+      const dataRes = await dbClient.execute(selectSql);
+      const rows = (dataRes.rows as Array<Record<string, unknown>>).map((row) => {
+        const cleanRow: Record<string, unknown> = {};
+        for (const col of safeCols) {
+          cleanRow[col] = scrubBackupRowValue(table, col, row[col]);
+        }
+        return cleanRow;
+      });
+      return { table, redacted, rows };
+    }),
+  );
+  for (const { table, redacted, rows } of perTable) {
+    redactedColumns.push(...redacted);
+    if (!rows) continue;
     tables[table] = rows;
     rowCounts[table] = rows.length;
     totalRows += rows.length;
@@ -878,19 +897,35 @@ export async function dryRunBackupRestore(
       const colInfo = await sandbox.execute(`PRAGMA table_info("${tableName}")`);
       const validCols = new Set((colInfo.rows as Array<{ name?: unknown }>).map((r) => String(r.name || "")));
 
+      // Batch inserts: one execute per row (13k+ rows) exceeded the admin
+      // client timeout and the dry-run appeared to fail. Chunked batch with
+      // per-row fallback inside a failing chunk keeps error detail exact.
+      const statements: Array<{ sql: string; args: InValue[] }> = [];
       for (const row of rows) {
         if (!row || typeof row !== "object") continue;
         const cols = Object.keys(row).filter((c) => validCols.has(c) && !shouldRedactColumn(tableName, c));
         if (cols.length === 0) continue;
+        statements.push({
+          sql: `INSERT OR REPLACE INTO "${tableName}" (${cols.map((c) => `"${c}"`).join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`,
+          args: cols.map((c) => ((row as Record<string, unknown>)[c] ?? null) as InValue),
+        });
+      }
+      const CHUNK = 200;
+      for (let i = 0; i < statements.length; i += CHUNK) {
+        const chunk = statements.slice(i, i + CHUNK);
         try {
-          await sandbox.execute({
-            sql: `INSERT OR REPLACE INTO "${tableName}" (${cols.map((c) => `"${c}"`).join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`,
-            args: cols.map((c) => ((row as Record<string, unknown>)[c] ?? null) as InValue),
-          });
-          restoredRows++;
-        } catch (err: unknown) {
-          const msg = err instanceof Error ? err.message : "insert failed";
-          tableErrors.push(`${tableName}: ${msg}`);
+          await sandbox.batch(chunk, "write");
+          restoredRows += chunk.length;
+        } catch {
+          for (const stmt of chunk) {
+            try {
+              await sandbox.execute(stmt);
+              restoredRows++;
+            } catch (err: unknown) {
+              const msg = err instanceof Error ? err.message : "insert failed";
+              tableErrors.push(`${tableName}: ${msg}`);
+            }
+          }
         }
       }
     }
