@@ -20,15 +20,15 @@ describe("security headers", () => {
     expect(res.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
     expect(res.headers.get("strict-transport-security")).toContain("max-age=63072000");
     expect(res.headers.get("cache-control")).toBe(
-      "public, max-age=0, s-maxage=120, stale-while-revalidate=86400",
+      "public, max-age=0, s-maxage=600, stale-while-revalidate=86400",
     );
     expect(res.headers.get("cdn-cache-control")).toBe(
-      "public, s-maxage=120, stale-while-revalidate=86400",
+      "public, s-maxage=600, stale-while-revalidate=86400",
     );
   });
 
   it("tiers public page CDN cache by page type and query", () => {
-    expect(publicPageCacheControl("/")).toContain("s-maxage=120");
+    expect(publicPageCacheControl("/")).toContain("s-maxage=600");
     expect(publicPageCacheControl("/jobs/fuoye-recruitment-2026-0064-ga")).toContain("s-maxage=300");
     expect(publicPageCacheControl("/agencies/fuoye")).toContain("s-maxage=300");
     expect(publicPageCacheControl("/blog/some-guide")).toContain("s-maxage=300");

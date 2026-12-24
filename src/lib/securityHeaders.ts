@@ -76,8 +76,10 @@ const LISTING_PUBLIC_PATHS = new Set([
 /**
  * Tiered CDN policy for public SSR HTML. Browsers still revalidate
  * (max-age=0); Vercel's edge keeps a ready copy. Detail pages get five
- * fresh minutes because deadlines/status can change, listings two minutes
- * because new jobs should surface quickly, and static information an hour.
+ * fresh minutes because deadlines/status can change, listings ten minutes
+ * (owner-approved 24 Dec 2026 speed batch; SWR still refreshes behind
+ * stale serves, new jobs surface within ~10 minutes on listing caches),
+ * and static information an hour.
  * Stale-while-revalidate means the first visitor after the fresh window
  * still gets an instant page while Vercel refreshes it in the background.
  * Non-tracking query strings (search/filter/preview-like variants) stay on
@@ -104,7 +106,7 @@ export function publicPageCacheControl(
     // stale serves instantly while revalidation refreshes behind it, so a
     // visitor almost never waits on a cold function. Freshness still
     // updates seconds after the first stale hit triggers revalidation.
-    return "public, max-age=0, s-maxage=120, stale-while-revalidate=86400";
+    return "public, max-age=0, s-maxage=600, stale-while-revalidate=86400";
   }
   if (/^\/(jobs|agencies|blog|verification)\/[^/]+$/.test(path)) {
     return "public, max-age=0, s-maxage=300, stale-while-revalidate=86400";
