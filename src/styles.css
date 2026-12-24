@@ -353,6 +353,18 @@
   #main-content input {
     max-width: 100%;
   }
+  /* Pinned action clusters wrap 3-per-row instead of crushing the
+     title column (500px check: 6x44px pinned = ~300px, title ~55px). */
+  #main-content td:last-child > div {
+    flex-wrap: wrap;
+    max-width: 148px;
+    justify-content: flex-end;
+    margin-left: auto;
+  }
+  #main-content td:first-child,
+  #main-content td:nth-child(2) {
+    min-width: 150px;
+  }
   /* Dialogs always fit the phone screen and scroll internally. */
   [role="dialog"] {
     max-width: calc(100vw - 2rem);
