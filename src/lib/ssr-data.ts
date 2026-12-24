@@ -339,11 +339,20 @@ export const fetchSiteChromeForSsr = createServerFn({ method: "GET" }).handler(
   },
 );
 
-export const fetchInstitutionsForSsr = createServerFn({ method: "GET" }).handler(
-  async () => {
-    return callApi(`/api/v1/institutions?page=1&page_size=50`);
-  },
-);
+export const fetchInstitutionsForSsr = createServerFn({ method: "GET" })
+  .validator((data?: { q?: string; category?: string; state?: string; page?: number }) => ({
+    q: String(data?.q ?? "").slice(0, 100),
+    category: String(data?.category ?? "").slice(0, 80),
+    state: String(data?.state ?? "").slice(0, 80),
+    page: Math.max(1, Math.floor(Number(data?.page ?? 1)) || 1),
+  }))
+  .handler(async ({ data }) => {
+    const params = new URLSearchParams({ page: String(data.page), page_size: "50" });
+    if (data.q) params.set("search", data.q);
+    if (data.category) params.set("category", data.category);
+    if (data.state) params.set("state", data.state);
+    return callApi(`/api/v1/institutions?${params.toString()}`);
+  });
 
 export const fetchPublicSeoVerificationForSsr = createServerFn({ method: "GET" }).handler(
   async () => {
