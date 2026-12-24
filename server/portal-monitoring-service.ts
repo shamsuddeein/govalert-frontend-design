@@ -19,6 +19,7 @@ export type ProbeStatus =
   | "timeout"
   | "network_error"
   | "blocked_ssrf"
+  | "blocked_http"
   | "invalid_url";
 
 export interface UrlProbeResult {
@@ -184,6 +185,10 @@ async function readBoundedBodyHash(res: Response): Promise<string> {
 function classifyHttpStatus(httpStatus: number): ProbeStatus {
   if (httpStatus >= 200 && httpStatus < 300) return "ok";
   if (httpStatus >= 300 && httpStatus < 400) return "redirect";
+  // 401/403/429 usually means the official site's WAF blocked our
+  // checker (e.g. UNIZIK roles page: 403 to Vercel IP, 200 in a
+  // browser). That is not proof the link is broken for applicants.
+  if (httpStatus === 401 || httpStatus === 403 || httpStatus === 429) return "blocked_http";
   if (httpStatus >= 400 && httpStatus < 500) return "client_error";
   return "server_error";
 }
@@ -630,6 +635,8 @@ export async function runAlertLinkCheckBatch(
           LEFT JOIN link_checks lc
             ON lc.entity_type = 'alert' AND lc.entity_id = a.id
           WHERE a.status = 'APPROVED'
+            AND (a.closing_date IS NULL OR TRIM(a.closing_date) = ''
+                 OR substr(TRIM(a.closing_date), 1, 10) >= date('now', '+1 hour'))
           GROUP BY a.id
           ORDER BY CASE WHEN last_link_check IS NULL THEN 0 ELSE 1 END ASC, last_link_check ASC, a.id ASC
           LIMIT ?`,
@@ -650,6 +657,7 @@ export async function runAlertLinkCheckBatch(
     for (const item of out.rows) {
       if (item.status === "ok") ok += 1;
       else if (item.status === "blocked_ssrf") blockedSsrf += 1;
+      else if (item.status === "blocked_http") { /* WAF-blocked checker, not broken */ }
       else broken += 1;
     }
   }
@@ -727,7 +735,7 @@ export async function listLinkCheckReport(
   const summary = {
     total: mapped.length,
     ok: mapped.filter((m) => m.status === "ok").length,
-    broken: mapped.filter((m) => m.status !== "ok" && m.status !== "blocked_ssrf").length,
+    broken: mapped.filter((m) => m.status !== "ok" && m.status !== "blocked_ssrf" && m.status !== "blocked_http").length,
     blocked_ssrf: mapped.filter((m) => m.status === "blocked_ssrf").length,
   };
 
