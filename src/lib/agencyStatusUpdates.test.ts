@@ -170,11 +170,14 @@ describe("getAgencyStatusUpdate", () => {
     expect(getAgencyStatusUpdate(undefined)).toBeNull();
   });
 
-  it("prioritizes DB agency_status_hubs over static agencyStatusUpdates fallback on server without bundling fallback in client route", () => {
+  it("uses DB agency_status_hubs only for DB agencies after cutover stage 1, without bundling fallback in client route", () => {
     const ssrSrc = readFileSync(new URL("./ssr-data.ts", import.meta.url), "utf8");
     const routeSrc = readFileSync(new URL("../routes/agencies.$agencyShort.tsx", import.meta.url), "utf8");
-    expect(ssrSrc).toContain("raw.status_hub ?? statusMod.getAgencyStatusUpdate(slug)");
-    expect(ssrSrc).not.toContain("statusMod.getAgencyStatusUpdate(slug) ?? raw.status_hub");
+    // Cutover stage 1 (24 Dec 2026): no static hub merge for DB agencies.
+    // Static registry remains only for NASIMS, which has no DB agency row.
+    expect(ssrSrc).toContain("status_hub: raw.status_hub ?? null");
+    expect(ssrSrc).not.toContain("raw.status_hub ?? statusMod.getAgencyStatusUpdate");
+    expect(ssrSrc).not.toContain("blogData");
     expect(routeSrc).not.toContain('import("../lib/agencyStatusUpdates")');
   });
 });
