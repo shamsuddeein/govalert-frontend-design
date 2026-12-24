@@ -5,7 +5,7 @@ import { StatusBadge, KeywordSubscriptionForm, type Status } from "../components
 import { api, ApiAgency, ApiJob, safeExternalUrl, validateAndSanitizeAgency } from "../lib/api";
 import { advertStatesApplicationFree, classifyInstitution } from "../lib/jobTruth";
 import { agencyDescription } from "../lib/agencyDescription";
-import type { AgencyStatusUpdate } from "../lib/agencyStatusUpdates";
+import type { AgencyStatusUpdate } from "../lib/agencyStatusTypes";
 import { fetchAgencyDetailForSsr, fetchAgencyJobsForSsr } from "../lib/ssr-data";
 import { safeFormatDate, closingLabel, daysLeftLabel, isJobClosed , urgencyClass } from "../lib/formatDate";
 import { OfficialSourceLink } from "../components/OfficialSourceLink";

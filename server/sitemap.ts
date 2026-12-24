@@ -3,11 +3,6 @@ import { db, client, agencies, agencyStatusHubs, alerts, blogPosts, cmsPages } f
 import { BLOG_SLUG_REDIRECTS } from "../src/lib/permanent-redirects";
 import { redirectManager } from "./redirects-instance";
 import { jobSlug } from "../src/lib/jobSlug";
-import {
-  getAgencyStatusUpdate,
-  STATIC_AGENCY_FALLBACKS,
-} from "../src/lib/agencyStatusUpdates";
-import { blogPosts as staticBlogPosts } from "../src/lib/blogData";
 import { getActiveStateHubs } from "../src/lib/stateHubs";
 import { hasVerificationEvidence } from "../src/lib/verification";
 import {
@@ -285,35 +280,14 @@ export async function handleSitemapRequest(options?: {
       if (!agency.slug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(agency.slug)) continue;
       if (seenLocs.has(`/agencies/${agency.slug}`)) continue;
       seenLocs.add(`/agencies/${agency.slug}`);
-      // Checked status content lives in code, not the DB, so the DB
-      // updatedAt can be months older than the real page change
-      // (22 status pages checked 2026-12-15 still showed July 2026).
-      // Floor lastmod at the checked date; a later DB update wins.
-      const checkedDate =
-        hubCheckedDateBySlug.get(agency.slug.toLowerCase()) ||
-        getAgencyStatusUpdate(agency.slug)?.checkedDate;
+      // Floor lastmod at the DB status hub checked date; a later
+      // DB update wins. (Cutover stage 4: no code registry fallback;
+      // NASIMS is a DB agency row since stage 2.)
+      const checkedDate = hubCheckedDateBySlug.get(agency.slug.toLowerCase());
       const dbLastmod = flooredLastmod(agency.slug, agency.updatedAt, today);
       urls.push({
         loc: `/agencies/${agency.slug}`,
         lastmod: checkedDate && checkedDate > dbLastmod ? checkedDate : dbLastmod,
-        changefreq: freq.agencies,
-        priority: prio.agencies,
-      });
-    }
-    // Checked status hubs with no DB agency record yet (NASIMS)
-    // render live via STATIC_AGENCY_FALLBACKS, so they belong in
-    // the sitemap too; without this they were indexable pages the
-    // sitemap never listed.
-    for (const slug of Object.keys(STATIC_AGENCY_FALLBACKS)) {
-      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) continue;
-      if (seenLocs.has(`/agencies/${slug}`)) continue;
-      seenLocs.add(`/agencies/${slug}`);
-      urls.push({
-        loc: `/agencies/${slug}`,
-        lastmod:
-          hubCheckedDateBySlug.get(slug) ||
-          getAgencyStatusUpdate(slug)?.checkedDate ||
-          today,
         changefreq: freq.agencies,
         priority: prio.agencies,
       });
@@ -340,22 +314,6 @@ export async function handleSitemapRequest(options?: {
       });
     }
 
-    // Static guides (src/lib/blogData.ts) render even before their
-    // blog_posts row exists: the content migration is one-time, so a
-    // newly added static guide has no DB row yet. List any static slug
-    // the DB query did not already cover.
-    for (const post of staticBlogPosts) {
-      if (!post.slug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(post.slug)) continue;
-      if (seenLocs.has(`/blog/${post.slug}`)) continue;
-      if (activeRedirectedBlogSlugs.has(post.slug)) continue;
-      seenLocs.add(`/blog/${post.slug}`);
-      urls.push({
-        loc: `/blog/${post.slug}`,
-        lastmod: toLastmod(post.published_date || post.date, today),
-        changefreq: freq.blog,
-        priority: prio.blog,
-      });
-    }
   }
 
   // Enforce excluded paths and strictly strip any private/admin/account path.
