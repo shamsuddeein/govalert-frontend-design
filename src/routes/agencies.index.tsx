@@ -33,7 +33,10 @@ function AgenciesIndexPage() {
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [category, setCategory] = useState("");
   const [hiringOnly, setHiringOnly] = useState(false);
-  const [visibleCount, setVisibleCount] = useState(24);
+  // Render every agency link server-side. The old 24-card cap hid the
+  // rest behind a click, and Search Console showed agency pages stuck
+  // in "Discovered - currently not indexed" (24 Dec 2026).
+  const [visibleCount, setVisibleCount] = useState(1000);
 
   useEffect(() => {
     const id = setTimeout(() => setDebouncedSearch(search), 180);

@@ -62,4 +62,10 @@ export const PATH_REDIRECTS: Record<string, string> = {
   "/agencies/nigeria-army": "/agencies/army",
   "/agencies/nigeria-navy": "/agencies/navy",
   "/jobs/nasims-recruitment-2026-apply-n-power-batch-d": "/agencies/nasims",
+  // GSC 24 Dec 2026 full-bucket audit: dead indexed URLs with a living
+  // equivalent. Old long FUHSO slug, closed WAEC exercise (no agency
+  // page exists, send to live listings), renamed portals guide slug.
+  "/jobs/federal-university-of-health-sciences-azare-recruitment-2026-apply": "/jobs/fuhso-otukpo-recruitment-2026-0037-ga",
+  "/jobs/waec-recruitment-2026-apply-for-vacancies": "/jobs",
+  "/blog/official-gov-ng-recruitment-portals-the-complete-verified-list-for-2026": "/blog/official-gov-ng-recruitment-portals-the-verified-list-for-2026",
 };

@@ -146,6 +146,43 @@ export default {
         headers: { location: clean.pathname + clean.search },
       });
     }
+    // Literal route-template paths (/blog/$slug, /jobs/$jobId, ...)
+    // extracted by crawlers from the JS bundle are not real pages.
+    // 410 Gone tells Google to drop them instead of retrying a 404.
+    let decodedPath = url.pathname;
+    try {
+      decodedPath = decodeURIComponent(url.pathname);
+    } catch {
+      // Keep raw path on malformed escapes.
+    }
+    if (/(^|\/)\$[A-Za-z][A-Za-z0-9_]*(\/|$)/.test(decodedPath)) {
+      return applySecurityHeaders(
+        new Response("Gone", {
+          status: 410,
+          headers: { "content-type": "text/plain; charset=utf-8", "x-robots-tag": "noindex" },
+        }),
+        request.url,
+      );
+    }
+    // Trailing-slash variants must 301 to the canonical path, not the
+    // router's temporary 307 (GSC crawled /jobs-by-state/ separately).
+    if (
+      (request.method === "GET" || request.method === "HEAD") &&
+      url.pathname.length > 1 &&
+      url.pathname.endsWith("/") &&
+      !url.pathname.startsWith("/api/") &&
+      !url.pathname.startsWith("/admin/")
+    ) {
+      const clean = new URL(url);
+      clean.pathname = url.pathname.replace(/\/+$/, "") || "/";
+      return applySecurityHeaders(
+        new Response(null, {
+          status: 301,
+          headers: { location: clean.pathname + clean.search },
+        }),
+        request.url,
+      );
+    }
     const redirectMatch = await resolvePermanentRedirect(url.pathname);
     if (redirectMatch) {
       return applySecurityHeaders(
