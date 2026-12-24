@@ -38,8 +38,39 @@ export const Route = createFileRoute("/admin")({
   component: AdminLayout,
 });
 
+const ADMIN_PAGE_LABELS: Record<string, string> = {
+  "": "Dashboard",
+  alerts: "Alert Queue",
+  "jobs-create": "Post New Job",
+  agencies: "Agencies",
+  institutions: "Institutions",
+  taxonomies: "Taxonomies",
+  blog: "Blog Posts",
+  cms: "Pages & Navigation",
+  media: "Media Library",
+  users: "Users",
+  notifications: "Notifications & Social",
+  operations: "Operations",
+  analytics: "Analytics & Backups",
+  automation: "API Keys & Webhooks",
+  seo: "SEO",
+  settings: "Settings",
+  security: "Security",
+  audit: "Audit Log",
+  redirects: "Redirects",
+  login: "Admin Sign In",
+  "sign-in": "Admin Sign In",
+  "accept-invite": "Accept Invite",
+};
+
+function adminPageLabel(pathname: string): string {
+  const slug = pathname.replace(/^\/admin\/?/, "").split("/")[0] || "";
+  return ADMIN_PAGE_LABELS[slug] || slug.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) || "Dashboard";
+}
+
 function AdminLayout() {
   const location = useLocation();
+  const pageLabel = adminPageLabel(location.pathname);
   const navigate = useNavigate();
   const isLoginPage =
     location.pathname === "/admin/login" ||
@@ -149,7 +180,7 @@ function AdminLayout() {
     return (
       <div className="min-h-screen bg-background text-foreground flex items-center justify-center font-sans">
         <SeoHead
-          title="Admin Console | RecruitmentAlert"
+          title={`${pageLabel} | Admin | RecruitmentAlert`}
           description="RecruitmentAlert editorial console."
           noindex
         />
@@ -286,7 +317,7 @@ function AdminLayout() {
   return (
     <div className="min-h-screen bg-background dark:bg-[#0a2416] text-foreground font-sans antialiased flex flex-col">
       <SeoHead
-        title="Admin Console | RecruitmentAlert"
+        title={`${pageLabel} | Admin | RecruitmentAlert`}
         description="RecruitmentAlert editorial console."
         noindex
       />
@@ -418,7 +449,7 @@ function AdminLayout() {
               <span className="text-muted-foreground dark:text-emerald-100/70 font-medium">Admin</span>
               <ChevronRight className="h-3.5 w-3.5 text-muted-foreground dark:text-emerald-100/70" />
               <span className="text-[#0e311d] dark:text-white font-semibold capitalize">
-                {location.pathname.replace(/^\/admin\/?/, "").replace("-", " ") || "Dashboard"}
+                {pageLabel}
               </span>
             </div>
 

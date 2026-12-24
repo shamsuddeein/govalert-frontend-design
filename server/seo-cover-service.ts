@@ -190,6 +190,7 @@ export interface SeoConfigRecord {
   indexnow_enabled: boolean;
   indexnow_host: string;
   indexnow_key_configured: boolean;
+  bing_env_configured: boolean;
   indexnow_endpoint: string;
   indexnow_last_submitted_at: string | null;
   indexnow_last_status: string | null;
@@ -574,7 +575,8 @@ function mapSeoRow(r: Record<string, unknown> | undefined): SeoConfigRecord {
     last_sitemap_url_count: Number(row.last_sitemap_url_count || 0),
     indexnow_enabled: Number(row.indexnow_enabled ?? 0) === 1,
     indexnow_host: String(row.indexnow_host || "www.recruitmentalert.com.ng"),
-    indexnow_key_configured: Boolean(String(process.env.INDEXNOW_KEY || "").trim()),
+    indexnow_key_configured: /^[A-Za-z0-9-]{8,128}$/.test(String(process.env.INDEXNOW_KEY || "").trim()),
+    bing_env_configured: Boolean(String(process.env.VITE_BING_SITE_VERIFICATION || "").trim()),
     indexnow_endpoint: INDEXNOW_ENDPOINT,
     indexnow_last_submitted_at: row.indexnow_last_submitted_at
       ? String(row.indexnow_last_submitted_at)
@@ -619,7 +621,8 @@ function getDefaultSeoConfigRecord(): SeoConfigRecord {
     last_sitemap_url_count: 0,
     indexnow_enabled: false,
     indexnow_host: "www.recruitmentalert.com.ng",
-    indexnow_key_configured: Boolean(String(process.env.INDEXNOW_KEY || "").trim()),
+    indexnow_key_configured: /^[A-Za-z0-9-]{8,128}$/.test(String(process.env.INDEXNOW_KEY || "").trim()),
+    bing_env_configured: Boolean(String(process.env.VITE_BING_SITE_VERIFICATION || "").trim()),
     indexnow_endpoint: INDEXNOW_ENDPOINT,
     indexnow_last_submitted_at: null,
     indexnow_last_status: null,

@@ -872,7 +872,7 @@ function CompactAlertsTable({
   return (
     <div className="bg-card border border-border rounded-[8px] overflow-hidden shadow-sm font-sans">
       <AdminTableScrollContainer>
-        <table className="w-full text-left text-xs">
+        <table className="w-full min-w-[1080px] text-left text-xs">
           <thead className="bg-muted border-b border-border text-muted-foreground font-sans font-semibold uppercase tracking-wider">
             <tr>
               <th className="p-3.5 whitespace-nowrap">Ref / ID</th>

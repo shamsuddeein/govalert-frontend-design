@@ -13,6 +13,7 @@ import {
   exportInstitutions,
   getInstitutionDataQualityReport,
   getPublicTaxonomiesReadOnly,
+  importLgaTaxonomies,
   listAdminTaxonomies,
   mergeInstitutions,
   updateInstitution,
@@ -221,6 +222,33 @@ describe("Phase 4 Gate 2A — Institutions Governance & Taxonomies", () => {
       const parsed = JSON.parse(jsonExp.body) as { count: number; results: Array<{ id: number }> };
       expect(parsed.count).toBe(1);
       expect(parsed.results[0].id).toBe(keeperCandidate.id);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("bulk-imports LGAs from supplied rows, skips duplicates, reports unknown states", async () => {
+    const db = await createMigratedDb();
+    try {
+      const first = await importLgaTaxonomies(
+        db,
+        [
+          { state: "Kaduna", lga: "Birnin Gwari" },
+          { state: "lagos", lga: "Ikeja" },
+          { state: "Atlantis", lga: "Nowhere" },
+        ],
+        "admin_user",
+      );
+      expect(first.created).toBe(1);
+      expect(first.skipped_existing).toBe(1);
+      expect(first.errors).toHaveLength(1);
+      expect(first.errors[0]).toMatch(/Unknown state/);
+      expect(first.total_lgas).toBeGreaterThan(59);
+
+      const again = await importLgaTaxonomies(db, [{ state: "Kaduna", lga: "Birnin Gwari" }], "admin_user");
+      expect(again.created).toBe(0);
+      expect(again.skipped_existing).toBe(1);
+      expect(again.total_lgas).toBe(first.total_lgas);
     } finally {
       db.close();
     }

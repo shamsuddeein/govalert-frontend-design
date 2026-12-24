@@ -672,7 +672,7 @@ function Page() {
                   <p className="text-sm text-muted-foreground">No manual revenue entries recorded yet.</p>
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="w-full text-left text-sm">
+                    <table className="w-full min-w-[900px] text-left text-sm">
                       <thead className="border-b border-border text-xs uppercase text-muted-foreground">
                         <tr>
                           <th className="py-2 pr-3">Date</th>
@@ -726,9 +726,11 @@ function Page() {
               </p>
               <p className="text-xs text-muted-foreground mt-1">
                 Full encrypted backup:{" "}
-                {fullBackupStatus?.ready
-                  ? "configured, private bucket separate from media, daily scheduled."
-                  : "not configured yet. Set private backup bucket, backup R2 credentials and BACKUP_ENCRYPTION_KEY in server env."}
+                {fullBackupStatus === null
+                  ? "checking configuration…"
+                  : fullBackupStatus.ready
+                    ? "configured, private bucket separate from media, daily scheduled."
+                    : "not configured yet. Set private backup bucket, backup R2 credentials and BACKUP_ENCRYPTION_KEY in server env."}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -766,7 +768,7 @@ function Page() {
                 className="inline-flex items-center gap-1.5 rounded-full border border-border px-4 py-2 text-xs font-semibold hover:bg-muted disabled:opacity-50 cursor-pointer"
               >
                 <ShieldCheck className="size-3.5" />
-                {backupBusy === "full" ? "Uploading…" : "Run Full Encrypted Backup"}
+                {backupBusy === "full" ? "Uploading…" : fullBackupStatus === null ? "Checking backup config…" : "Run Full Encrypted Backup"}
               </button>
             </div>
           </div>
@@ -807,13 +809,13 @@ function Page() {
                   </p>
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs sm:text-sm">
+                    <table className="w-full min-w-[900px] text-left text-xs sm:text-sm">
                       <thead className="border-b border-border text-xs uppercase text-muted-foreground">
                         <tr>
                           <th className="py-2 pr-3">Snapshot Key</th>
                           <th className="py-2 pr-3">Mode</th>
                           <th className="py-2 pr-3">Status</th>
-                          <th className="py-2 pr-3">Tables / Rows</th>
+                          <th className="py-2 pr-3">Snapshot Size</th>
                           <th className="py-2 pr-3">SHA-256</th>
                           <th className="py-2 pr-3">Dry-Run</th>
                           <th className="py-2 text-right">Verify</th>
@@ -826,7 +828,13 @@ function Page() {
                             <td className="py-2.5 pr-3 capitalize">{snap.trigger_mode}</td>
                             <td className="py-2.5 pr-3">{snap.status}</td>
                             <td className="py-2.5 pr-3 tabular-nums">
-                              {snap.table_count} / {snap.total_rows.toLocaleString()}
+                              <div>{snap.table_count} tables · {snap.total_rows.toLocaleString()} total rows</div>
+                              <div className="text-[11px] text-muted-foreground">
+                                Raw table rows at snapshot time
+                                {snap.row_counts?.alerts !== undefined && <> · alerts {snap.row_counts.alerts.toLocaleString()}</>}
+                                {snap.row_counts?.institutions !== undefined && <> · institutions {snap.row_counts.institutions.toLocaleString()}</>}
+                                {snap.row_counts?.agencies !== undefined && <> · agencies {snap.row_counts.agencies.toLocaleString()}</>}
+                              </div>
                             </td>
                             <td className="py-2.5 pr-3 font-mono text-xs">{snap.sha256.slice(0, 12)}…</td>
                             <td className="py-2.5 pr-3">

@@ -169,7 +169,7 @@ function AgenciesIndexPage() {
               <span className="pulsing-dot absolute inline-flex h-full w-full rounded-full bg-primary opacity-75" />
               <span className="relative inline-flex rounded-full h-2 w-2 bg-primary" />
             </span>
-            <span>{loading ? "Government Agencies" : `${agencies.length} Agencies & Employers`}</span>
+            <span>{loading ? "Government Agencies" : agencies.length === 1 ? "1 Agency & Employer" : `${agencies.length} Agencies & Employers`}</span>
           </div>
           <h1 className="text-[clamp(2rem,6vw,2.75rem)] font-bold tracking-tight text-foreground leading-[1.08]">
             Agencies and Official Portals
@@ -177,7 +177,9 @@ function AgenciesIndexPage() {
           <p className="text-[15px] text-muted-foreground max-w-3xl leading-relaxed">
             {loading
               ? "Ministries, agencies, universities and employers."
-              : `${agencies.length} ministries, agencies, universities and employers.`}{" "}
+              : agencies.length === 1
+                ? "1 ministry, agency, university or employer."
+                : `${agencies.length} ministries, agencies, universities and employers.`}{" "}
             For each one we show any opening we have checked. Open a job page to see requirements and how to apply. Logos only help you recognise the organisation.
           </p>
         </div>
@@ -304,7 +306,10 @@ function AgenciesIndexPage() {
           <>
             <div className="mb-6 border-b border-border/60 pb-3 font-sans">
               <p className="text-[13px] text-muted-foreground">
-                <span className="font-semibold text-foreground">{filteredAgencies.length}</span> agencies and employers in the directory
+                <span className="font-semibold text-foreground">{filteredAgencies.length}</span>{" "}
+                {filteredAgencies.length === 1
+                  ? "agency or employer in the directory"
+                  : "agencies and employers in the directory"}
               </p>
             </div>
 

@@ -396,7 +396,7 @@ export async function createAdminApiKey(
   let expiresAt: string | null = null;
   if (input.expires_in_days !== undefined && input.expires_in_days !== null && input.expires_in_days !== "") {
     const days = Number(input.expires_in_days);
-    if (!Number.isFinite(days) || days < 1 || days > 365) {
+    if (!Number.isInteger(days) || days < 1 || days > 365) {
       throw new AutomationCommsError("expires_in_days must be between 1 and 365.", 400, "INVALID_EXPIRY");
     }
     expiresAt = new Date(Date.now() + Math.trunc(days) * 86400 * 1000).toISOString();

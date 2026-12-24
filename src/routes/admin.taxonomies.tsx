@@ -57,6 +57,51 @@ function AdminTaxonomiesPage() {
   const [fOrder, setFOrder] = useState("100");
   const [fActive, setFActive] = useState(true);
   const [deleteTarget, setDeleteTarget] = useState<AdminTaxonomyRecord | null>(null);
+  const [lgaImportText, setLgaImportText] = useState("");
+  const [importingLgas, setImportingLgas] = useState(false);
+
+  const handleImportLgas = async () => {
+    const items: Array<{ state: string; lga: string }> = [];
+    const text = lgaImportText.trim();
+    try {
+      if (text.startsWith("[")) {
+        const parsed = JSON.parse(text) as Array<Record<string, unknown>>;
+        for (const row of parsed) {
+          items.push({ state: String(row.state || ""), lga: String(row.lga || row.name || "") });
+        }
+      } else {
+        for (const line of text.split(/\r?\n/)) {
+          const trimmed = line.trim();
+          if (!trimmed) continue;
+          const parts = trimmed.split(/[,\t;]/).map((part) => part.trim());
+          if (parts.length >= 2) items.push({ state: parts[0], lga: parts.slice(1).join(", ") });
+        }
+      }
+    } catch {
+      toast.error("Could not parse import text. Use JSON array or one 'State, LGA' per line.");
+      return;
+    }
+    if (items.length === 0) {
+      toast.error("Paste LGA rows first: one 'State, LGA' per line, or a JSON array.");
+      return;
+    }
+    setImportingLgas(true);
+    try {
+      const res = await adminApi.importLgas(items);
+      if (res) {
+        toast.success(
+          `LGA import: ${res.created} created, ${res.skipped_existing} already existed, ${res.errors.length} errors. Total LGAs now ${res.total_lgas} of 774.`,
+        );
+        if (res.errors.length) toast.error(res.errors.slice(0, 3).join(" · "));
+        setLgaImportText("");
+        await loadData();
+      }
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "LGA import failed.");
+    } finally {
+      setImportingLgas(false);
+    }
+  };
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -211,6 +256,35 @@ function AdminTaxonomiesPage() {
         ))}
       </div>
 
+      {activeType === "lga" && (
+        <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-800 dark:text-amber-300 space-y-2">
+          <p>
+            LGA coverage: <strong>{countsByType.lga ?? 0} of 774</strong> Nigerian LGAs are in the
+            taxonomy. The bundled seed is a partial starter set, not the full official list.
+            Import the remaining LGAs only from an authoritative dataset; do not invent names.
+          </p>
+          {canWrite && (
+            <div className="space-y-2">
+              <textarea
+                value={lgaImportText}
+                onChange={(e) => setLgaImportText(e.target.value)}
+                rows={4}
+                placeholder={"Paste authoritative rows, one per line: State, LGA\nKaduna, Chikun\nLagos, Ikeja\nOr paste a JSON array of {\"state\": \"...\", \"lga\": \"...\"}"}
+                className="w-full rounded-[6px] border border-border bg-background px-3 py-2 text-xs font-mono text-foreground"
+              />
+              <button
+                type="button"
+                disabled={importingLgas || !lgaImportText.trim()}
+                onClick={() => void handleImportLgas()}
+                className="px-3 py-1.5 rounded-[6px] bg-primary text-primary-foreground text-xs font-semibold disabled:opacity-50 cursor-pointer"
+              >
+                {importingLgas ? "Importing…" : "Import LGAs (duplicates skipped)"}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Search */}
       <div className="relative max-w-md">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -233,7 +307,7 @@ function AdminTaxonomiesPage() {
         </div>
       ) : (
         <div className="bg-card border border-border rounded-[8px] overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="w-full min-w-[820px] text-left text-xs">
             <thead className="bg-muted border-b border-border text-muted-foreground uppercase tracking-wider">
               <tr>
                 <th className="p-3">Order</th>

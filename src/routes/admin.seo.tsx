@@ -400,6 +400,11 @@ function AdminSeoPage() {
                 onChange={(e) => setConfig({ ...config, bing_verification_code: e.target.value })}
                 className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-mono"
               />
+              <p className="text-[11px] text-muted-foreground">
+                Bing env fallback VITE_BING_SITE_VERIFICATION:{" "}
+                <strong>{config.bing_env_configured ? "configured" : "not set"}</strong>.
+                A code saved here takes precedence over env. Env changes need a redeploy.
+              </p>
             </div>
           </div>
 
@@ -561,7 +566,7 @@ function AdminSeoPage() {
                 <p className="text-xs text-muted-foreground">
                   `INDEXNOW_KEY` env secret:{" "}
                   <strong className={config.indexnow_key_configured ? "text-emerald-700 dark:text-emerald-300" : "text-amber-700 dark:text-amber-300"}>
-                    {config.indexnow_key_configured ? "Configured (protected in env)" : "Not configured in env"}
+                    {config.indexnow_key_configured ? "Configured (protected in env)" : "Not configured, or key invalid (needs 8-128 letters, digits or hyphens)"}
                   </strong>
                   {config.indexnow_last_status ? ` · Last ping: ${config.indexnow_last_status} (${config.indexnow_last_url_count} URLs)` : ""}
                 </p>

@@ -71,6 +71,7 @@ import {
   getInstitutionDataQualityReport,
   getPublicTaxonomiesReadOnly,
   hasDisallowedHtmlOrEmDash,
+  importLgaTaxonomies,
   isPrivateOrReservedHost,
   isSafePublicHttpsUrl,
   listAdminTaxonomies,
@@ -760,10 +761,24 @@ async function loadAdminContentAudit() {
       if (src && seenSource.has(src)) issues.push({ ref, risk: "medium", issue: `Duplicate source URL with ${formatRef(seenSource.get(src)!)}` });
       if (src) seenSource.set(src, a.id);
     }
+    const approvedRows = all.filter((x: any) => x.status === "APPROVED");
     return {
       checked_at: new Date().toISOString(),
-      published: all.filter((x: any) => x.status === "APPROVED" && ["verified", "closed"].includes(publicJobStatus(x))).length,
-      approved_total: all.filter((x: any) => x.status === "APPROVED").length,
+      published: approvedRows.filter((x: any) => ["verified", "closed"].includes(publicJobStatus(x))).length,
+      approved_total: approvedRows.length,
+      open_verified: approvedRows.filter((x: any) => publicJobStatus(x) === "verified").length,
+      closed: approvedRows.filter((x: any) => publicJobStatus(x) === "closed").length,
+      // Approved but not public: verification evidence incomplete, so the
+      // listing is held from public open jobs. Naming them reconciles
+      // Approved Total vs Published instead of leaving a mystery gap.
+      approved_not_public: approvedRows
+        .filter((x: any) => !["verified", "closed"].includes(publicJobStatus(x)))
+        .map((x: any) => ({
+          id: x.id,
+          ref: formatRef(x.id),
+          title: x.title,
+          public_status: publicJobStatus(x),
+        })),
       issues,
       note: "Internal evidence audit. External source reachability is checked in hunt runs; some official sites block automated checks (403) while working in a browser.",
     };
@@ -971,7 +986,7 @@ async function dispatchJobNotifications(
       email_sent: 0,
       email_queued: 0,
       email_failed: 0,
-      email_configured: Boolean(process.env.RESEND_API_KEY),
+      email_configured: Boolean(String(process.env.RESEND_API_KEY || "").trim()),
     };
   }
 }
@@ -3829,8 +3844,8 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
     }
     if (opts.search) {
       const pattern = `%${escapeLike(opts.search.trim().toLowerCase())}%`;
-      clauses.push("(LOWER(name) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(abbreviation, '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(city, '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(state, '')) LIKE ? ESCAPE '\\' OR LOWER(slug) LIKE ? ESCAPE '\\')");
-      args.push(pattern, pattern, pattern, pattern, pattern);
+      clauses.push("(LOWER(name) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(abbreviation, '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(city, '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(state, '')) LIKE ? ESCAPE '\\' OR LOWER(slug) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(agency_slug, '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(official_website, '')) LIKE ? ESCAPE '\\')");
+      args.push(pattern, pattern, pattern, pattern, pattern, pattern, pattern);
     }
     return {
       whereSql: clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "",
@@ -4410,6 +4425,29 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         types: TAXONOMY_TYPES,
         type_labels: TAXONOMY_TYPE_LABELS,
       });
+    } catch (err: any) {
+      if (err instanceof InstitutionTaxonomyError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return serverError(err);
+    }
+  }
+
+  if (pathname === "/api/v1/admin/taxonomies/import-lgas" && method === "POST") {
+    const staffAuth = currentStaffAuth;
+    if (!staffAuth) return jsonResponse({ detail: "Authentication required" }, 401);
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    try {
+      await ensurePhase4Schema();
+      const result = await importLgaTaxonomies(client, body.items, staffAuth.username);
+      await recordAdminAudit(
+        "TAXONOMY_LGA_IMPORT",
+        `created=${result.created} skipped=${result.skipped_existing} errors=${result.errors.length} total_lgas=${result.total_lgas}`,
+        staffAuth.username,
+        clientIp(request),
+        { entityType: "taxonomy", entityId: "lga-import", after: { ...result } },
+      );
+      return jsonResponse({ ok: true, ...result });
     } catch (err: any) {
       if (err instanceof InstitutionTaxonomyError) {
         return jsonResponse({ error: err.message, code: err.code }, err.status);
@@ -8060,7 +8098,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       if (!isValidEmail(email)) {
         return jsonResponse({ ok: false, detail: "Please enter a valid email address." }, 400);
       }
-      if (!process.env.RESEND_API_KEY) {
+      if (!String(process.env.RESEND_API_KEY || "").trim()) {
         return jsonResponse(
           {
             ok: false,
@@ -15566,21 +15604,29 @@ if (
       const body = method === "POST" ? await request.json().catch(() => ({})) : {};
       const maxJobsRaw = Number((body as Record<string, unknown>)?.max_jobs ?? url.searchParams.get("max_jobs") ?? 20);
       const maxJobs = Math.max(1, Math.min(25, Number.isFinite(maxJobsRaw) ? Math.trunc(maxJobsRaw) : 20));
+      // Source label only (read after auth): lets admin distinguish the
+      // external 15-minute cron from the daily Vercel backstop tick.
+      const rawSource = String(request.headers.get("x-cron-source") || "").toLowerCase().trim();
+      const tickSource = rawSource === "external" || rawSource === "vercel" ? rawSource : "unknown";
       const summary = await runWorkerBatch(client, {
         maxJobs,
         includeDueSchedules: true,
         actor: "CronScheduler",
         handlers: buildBackgroundJobHandlers(),
+        // 15-minute lease: long handlers (portal sweep, link check, full
+        // backup) must not be reclaimed by the next tick mid-run. A
+        // crashed job becomes reclaimable at the following tick.
+        leaseSeconds: 900,
       });
       await recordAdminAudit(
         "CRON_TICK_EXECUTED",
-        `Worker ${summary.workerId}: due_enqueued=${summary.dueSchedulesEnqueued}, processed=${summary.processed}, succeeded=${summary.succeeded}, requeued=${summary.requeued}, dead_lettered=${summary.deadLettered}`,
+        `source=${tickSource} Worker ${summary.workerId}: due_enqueued=${summary.dueSchedulesEnqueued}, processed=${summary.processed}, succeeded=${summary.succeeded}, requeued=${summary.requeued}, dead_lettered=${summary.deadLettered}`,
         "CronScheduler",
         clientIp(request),
         {
           entityType: "background_worker",
           entityId: summary.workerId,
-          after: { ...summary },
+          after: { ...summary, source: tickSource },
         },
       );
       return jsonResponse(summary);
@@ -15600,10 +15646,38 @@ if (
         listBackgroundJobs(client, { status, jobType, limit, offset }),
         getBackgroundJobStats(client),
       ]);
+      // Scheduler honesty (24 Dec 2026 bug report): task intervals only
+      // run when the tick endpoint is called. Vercel cron calls it once
+      // daily (06:00 UTC); an external cron every 15 minutes is the
+      // owner setup step. Report last real tick so admin never implies
+      // 5/15-minute execution that is not happening.
+      let lastCronTickAt: string | null = null;
+      let lastExternalTickAt: string | null = null;
+      let cronTicksLast24h = 0;
+      try {
+        const tickRes = await client.execute(
+          "SELECT MAX(created_at) AS last_tick, MAX(CASE WHEN details LIKE 'source=external%' THEN created_at END) AS last_external_tick, SUM(CASE WHEN created_at >= datetime('now', '-24 hours') THEN 1 ELSE 0 END) AS ticks_24h FROM audit_logs WHERE action = 'CRON_TICK_EXECUTED'",
+        );
+        const row = tickRes.rows[0] as Record<string, unknown> | undefined;
+        lastCronTickAt = row?.last_tick ? String(row.last_tick) : null;
+        lastExternalTickAt = row?.last_external_tick ? String(row.last_external_tick) : null;
+        cronTicksLast24h = Number(row?.ticks_24h ?? 0) || 0;
+      } catch {
+        lastCronTickAt = null;
+      }
       return jsonResponse({
         ...listing,
         stats,
         supported_job_types: SUPPORTED_JOB_TYPES,
+        scheduler: {
+          tick_path: "/api/v1/internal/cron/tick",
+          cron_secret_configured: String(process.env.CRON_SECRET || "").trim().length >= 16,
+          vercel_cron: "daily 06:00 UTC (07:00 WAT)",
+          external_cron_expected: "every 15 minutes",
+          last_cron_tick_at: lastCronTickAt,
+          last_external_tick_at: lastExternalTickAt,
+          cron_ticks_last_24h: cronTicksLast24h,
+        },
       });
     } catch (err) {
       return serverError(err);
@@ -15715,6 +15789,7 @@ if (
         includeDueSchedules,
         actor,
         handlers: buildBackgroundJobHandlers(),
+        leaseSeconds: 900,
       });
       await recordAdminAudit(
         "JOB_WORKER_RUN",

@@ -67,6 +67,38 @@ function formatBytes(bytes: number): string {
   return `${(kb / 1024).toFixed(2)} MB`;
 }
 
+function MediaThumb({ src, alt }: { src: string; alt: string }) {
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+  return (
+    <div className="relative w-16 h-11 rounded-md border border-border bg-muted/60 overflow-hidden shrink-0">
+      {!loaded && (
+        <div
+          role="status"
+          aria-label={failed ? "Thumbnail failed to load" : "Loading thumbnail"}
+          className={`absolute inset-0 flex flex-col items-center justify-center gap-0.5 text-muted-foreground ${failed ? "" : "animate-pulse"}`}
+        >
+          <ImageIcon className="w-4 h-4" aria-hidden="true" />
+          <span className="text-[9px] leading-none">{failed ? "No preview" : "Loading"}</span>
+        </div>
+      )}
+      {!failed && (
+        <img
+          src={src}
+          alt={alt}
+          width={64}
+          height={44}
+          loading="lazy"
+          decoding="async"
+          onLoad={() => setLoaded(true)}
+          onError={() => setFailed(true)}
+          className={`relative w-16 h-11 object-contain bg-white transition-opacity ${loaded ? "opacity-100" : "opacity-0"}`}
+        />
+      )}
+    </div>
+  );
+}
+
 function AdminMediaPage() {
   const user = getAdminUser();
   const perms = new Set(user?.permissions ?? []);
@@ -630,7 +662,7 @@ function AdminMediaPage() {
 
               {r2Result.items && r2Result.items.length > 0 ? (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-xs text-left">
+                  <table className="w-full min-w-[960px] text-xs text-left">
                     <thead className="text-muted-foreground border-b border-border">
                       <tr>
                         <th className="py-1.5 pr-3 font-medium">Next pending asset</th>
@@ -718,7 +750,7 @@ function AdminMediaPage() {
       {/* Table */}
       <section className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
         <AdminTableScrollContainer>
-          <table className="w-full text-sm text-left">
+          <table className="w-full min-w-[960px] text-sm text-left">
             <thead className="bg-muted/40 text-xs uppercase text-muted-foreground border-b border-border">
               <tr>
                 <th className="px-4 py-2.5 font-medium">Preview</th>
@@ -748,11 +780,9 @@ function AdminMediaPage() {
                           Quarantined
                         </div>
                       ) : (
-                        <img
+                        <MediaThumb
                           src={mediaSrc(asset.url)}
                           alt={asset.altText || asset.ownerKey}
-                          loading="lazy"
-                          className="w-16 h-11 rounded-md border border-border object-contain bg-muted/40"
                         />
                       )}
                     </td>

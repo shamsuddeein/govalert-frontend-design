@@ -426,7 +426,13 @@ function AdminJobsCreate() {
                     Target Agency <span className="text-destructive">*</span>
                   </label>
                   {loadingAgencies ? (
-                    <div className="h-10 w-full bg-muted animate-pulse rounded-[6px]" />
+                    <div
+                      role="status"
+                      aria-live="polite"
+                      className="h-[44px] w-full bg-muted animate-pulse rounded-[6px] flex items-center px-3 text-sm text-muted-foreground"
+                    >
+                      Loading agencies…
+                    </div>
                   ) : (
                     <select
                       value={selectedAgencyId}
@@ -435,7 +441,9 @@ function AdminJobsCreate() {
                       required={!isCustomAgency}
                     >
                       <option value="" disabled>
-                        Select an Agency...
+                        {agencies.length === 0
+                          ? "No agencies loaded. Refresh the page to retry."
+                          : "Select an Agency..."}
                       </option>
                       {agencies.map((agency) => (
                         <option key={agency.id} value={agency.id}>
