@@ -6,8 +6,6 @@ import { keywordMatches } from "../src/lib/notificationLogic";
 import { hasVerificationEvidence } from "../src/lib/verification";
 import { sendJobEmail, type EmailResult } from "./email";
 import { detectEmDashFields } from "./workflow-gates";
-import { JOB_COVER_ENTRIES } from "../src/lib/jobCovers";
-import { BLOG_COVER_ENTRIES } from "../src/lib/blogCovers";
 import { resolveCanonicalStateName } from "../src/lib/stateHubs";
 
 const SITE_ORIGIN = "https://www.recruitmentalert.com.ng";
@@ -1036,10 +1034,6 @@ export async function listNotificationQueueAndStats(
 
 // ─── Telegram Queue (Draft -> Admin Approve -> Cover-Live Gate -> Send) ──────
 
-const KNOWN_STATIC_COVER_PATHS = new Set<string>([
-  ...Object.values(JOB_COVER_ENTRIES).map((c) => `/jobs/${c.file}`),
-  ...Object.values(BLOG_COVER_ENTRIES).map((c) => `/blog/${c.file}`),
-]);
 
 export async function verifyAlertCoverLive(
   client: Client,
@@ -1177,9 +1171,9 @@ export async function verifyAlertCoverLive(
         // check next root
       }
     }
-  } else {
-    staticLive = KNOWN_STATIC_COVER_PATHS.has(localPath);
   }
+  // Stage 4b: no static-cover allowlist fallback. Covers must be
+  // DB media assets (checked above) or real files in the bundle.
 
   if (!staticLive) {
     return {

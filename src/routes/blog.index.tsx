@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, useEffect, useMemo } from "react";
 import { Nav, Footer } from "../components/layout";
-import type { BlogPost } from "../lib/blogData";
+import type { BlogPost } from "../lib/blogTypes";
 import { api } from "../lib/api";
 import { formatBlogDate } from "../lib/formatDate";
 import { formatReadTime } from "../lib/readTime";

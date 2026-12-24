@@ -14,7 +14,7 @@ import { fetchJobsListForSsr, fetchAgenciesListForSsr, fetchBlogListForSsr } fro
 import { SeoHead } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 import { jobSlug } from "../lib/jobSlug";
-import type { BlogPost } from "../lib/blogData";
+import type { BlogPost } from "../lib/blogTypes";
 import { BLOG_SLUG_REDIRECTS } from "../lib/blogSlugRedirects";
 import { SITE_SELF_DESCRIPTION } from "../lib/siteCopy";
 import { searchAgencyHubs, searchGuides } from "../lib/siteSearch";

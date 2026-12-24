@@ -672,8 +672,6 @@ export function resolveAdminRoutePermission(
   if (/^\/api\/v1\/admin\/cms-pages\/\d+$/.test(pathname) && m === "PATCH") return "cms:write";
 
   // Phase 2 Parity & Cutover Readiness (Phase 2 Gate 5)
-  if (pathname === "/api/v1/admin/phase2-parity" && m === "GET") return "dashboard:read";
-  if (pathname === "/api/v1/admin/phase2-parity/reconcile" && m === "POST") return "settings:write";
 
   // Background Operations & Scheduled Tasks Monitor (Gate 7)
   if (pathname === "/api/v1/admin/ops/jobs" && m === "GET") return "jobs:read";

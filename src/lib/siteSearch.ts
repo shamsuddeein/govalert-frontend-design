@@ -1,6 +1,6 @@
 import { searchMatches } from "./jobFilters";
 import { agencyDescription } from "./agencyDescription";
-import type { BlogPost } from "./blogData";
+import type { BlogPost } from "./blogTypes";
 
 // Unified site search (audit RA-002): one keyword covers open jobs
 // (searched through the jobs API), agency portal hubs, and guides.

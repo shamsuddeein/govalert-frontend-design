@@ -16,7 +16,7 @@ import { safeScrollBehavior } from "../lib/motion";
 import { AgencyLogo } from "../components/AgencyLogo";
 import { SeoHead } from "../components/SeoHead";
 import { jobSlug } from "../lib/jobSlug";
-import type { BlogPost } from "../lib/blogData";
+import type { BlogPost } from "../lib/blogTypes";
 import { BLOG_SLUG_REDIRECTS } from "../lib/blogSlugRedirects";
 import { SITE_SELF_DESCRIPTION } from "../lib/siteCopy";
 import {
