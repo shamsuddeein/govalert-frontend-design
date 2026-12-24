@@ -37,6 +37,53 @@ function ensureGtag(gaId: string) {
   return w.gtag as (...args: unknown[]) => void;
 }
 
+// LinkedIn Insight Tag (base tag only, Partner ID 10376346): loaded once,
+// after hydration and the same idle/interaction gate as GA/AdSense, so it
+// never blocks rendering. No conversion events and no user data are sent.
+// The module flag plus the existing-script check prevent duplicates across
+// route changes and React remounts within a page load.
+const LINKEDIN_PARTNER_ID = "10376346";
+const LINKEDIN_INSIGHT_SRC =
+  "https://snap.licdn.com/li.lms-analytics/insight.min.js";
+let linkedInTagStarted = false;
+
+function ensureLinkedInInsightTag() {
+  if (linkedInTagStarted) return;
+  // Never load on URLs carrying preview/token-like query params: the tag
+  // reports the page URL to LinkedIn, and those values must not leave here.
+  if (
+    /(?:^|[?&])(?:preview|preview_token|token|code|secret|password|credential|session|otp|reset|unsubscribe|api[_-]?key)=/i.test(
+      location.search,
+    )
+  ) {
+    return;
+  }
+  linkedInTagStarted = true;
+  const w: any = window;
+  w._linkedin_partner_id = LINKEDIN_PARTNER_ID;
+  w._linkedin_data_partner_ids = w._linkedin_data_partner_ids || [];
+  if (!w._linkedin_data_partner_ids.includes(LINKEDIN_PARTNER_ID)) {
+    w._linkedin_data_partner_ids.push(LINKEDIN_PARTNER_ID);
+  }
+  if (typeof w.lintrk !== "function") {
+    w.lintrk = function lintrk(...args: unknown[]) {
+      w.lintrk.q.push(args);
+    };
+    w.lintrk.q = [];
+  }
+  if (document.querySelector(`script[src="${LINKEDIN_INSIGHT_SRC}"]`)) return;
+  const script = document.createElement("script");
+  script.type = "text/javascript";
+  script.async = true;
+  script.src = LINKEDIN_INSIGHT_SRC;
+  const firstScript = document.getElementsByTagName("script")[0];
+  if (firstScript?.parentNode) {
+    firstScript.parentNode.insertBefore(script, firstScript);
+  } else {
+    document.head.appendChild(script);
+  }
+}
+
 // Vercel Analytics / Speed Insights beforeSend: cancel on admin/auth paths,
 // otherwise strip query/hash so tokens in URLs never leave the browser.
 function scrubBeforeSend(event: { url: string }) {
@@ -111,6 +158,12 @@ export function SiteAnalytics(){
       } catch {}
     }
   },[pathname, blocked, gaId]);
+  useEffect(() => {
+    if (blocked || !thirdPartyReady) return;
+    try {
+      ensureLinkedInInsightTag();
+    } catch {}
+  }, [blocked, thirdPartyReady]);
   useEffect(()=>{
     const lastApply=new Map<string,number>();
     const onClick=(e:MouseEvent)=>{
@@ -144,5 +197,15 @@ export function SiteAnalytics(){
         crossOrigin="anonymous"
       />
     )}
+    {/* LinkedIn Insight Tag noscript pixel (Partner ID 10376346). Rendered
+        only on non-blocked public pages; with JS enabled the browser treats
+        noscript content as inert text, so this never double-fires with the
+        JS tag above. */}
+    <noscript
+      dangerouslySetInnerHTML={{
+        __html:
+          '<img height="1" width="1" style="display:none;" alt="" src="https://px.ads.linkedin.com/collect/?pid=10376346&fmt=gif" />',
+      }}
+    />
   </>;
 }

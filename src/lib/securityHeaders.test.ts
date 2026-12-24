@@ -94,6 +94,9 @@ describe("security headers", () => {
     expect(csp?.value).toMatch(/connect-src [^;]*https:\/\/\*\.adtrafficquality\.google/);
     expect(csp?.value).toMatch(/frame-src [^;]*https:\/\/\*\.adtrafficquality\.google/);
     expect(csp?.value).toMatch(/frame-src [^;]*https:\/\/www\.google\.com/);
+    // LinkedIn Insight Tag: script host + collect/beacon host only.
+    expect(csp?.value).toMatch(/script-src [^;]*https:\/\/snap\.licdn\.com/);
+    expect(csp?.value).toMatch(/connect-src [^;]*https:\/\/px\.ads\.linkedin\.com/);
     expect(csp?.value).toContain("object-src 'none'");
     expect(csp?.value).toContain("frame-ancestors 'none'");
 

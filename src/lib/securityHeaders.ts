@@ -14,13 +14,13 @@
 
 export const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client https://www.googletagmanager.com https://va.vercel-scripts.com https://pagead2.googlesyndication.com https://*.adtrafficquality.google",
+  "script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client https://www.googletagmanager.com https://va.vercel-scripts.com https://pagead2.googlesyndication.com https://*.adtrafficquality.google https://snap.licdn.com",
   "script-src-attr 'none'",
   "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
   "style-src-attr 'unsafe-inline'",
   "font-src 'self' data:",
   "img-src 'self' data: blob: https:",
-  "connect-src 'self' https://accounts.google.com/gsi/ https://oauth2.googleapis.com https://www.google-analytics.com https://region1.google-analytics.com https://www.googletagmanager.com https://vitals.vercel-insights.com https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://*.adtrafficquality.google",
+  "connect-src 'self' https://accounts.google.com/gsi/ https://oauth2.googleapis.com https://www.google-analytics.com https://region1.google-analytics.com https://www.googletagmanager.com https://vitals.vercel-insights.com https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://*.adtrafficquality.google https://px.ads.linkedin.com",
   "worker-src 'self' blob:",
   "manifest-src 'self'",
   "media-src 'self' blob: data:",
