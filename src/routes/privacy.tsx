@@ -150,6 +150,47 @@ export function PrivacyPolicyPage({
           </ul>
         </section>
 
+        <section className="mt-10 border-t border-border pt-8">
+          <h2 className="text-2xl font-bold tracking-tight text-foreground">
+            5. Cookies &amp; Advertising
+          </h2>
+          <p className="mt-4 text-base leading-relaxed text-foreground">
+            We use cookies and similar technologies to keep you signed in, remember
+            your preferences, and measure how the site is used, including through
+            Google Analytics.
+          </p>
+          <p className="mt-4 text-base leading-relaxed text-foreground">
+            We also use Google AdSense to show advertising. Google is a third-party
+            vendor and uses cookies, including the DoubleClick cookie, to serve ads
+            based on your visits to this site and other sites on the internet.
+            Google&apos;s use of advertising cookies enables it and its partners to
+            serve ads to you based on your visit to this site and other sites.
+          </p>
+          <p className="mt-4 text-base leading-relaxed text-foreground">
+            You can opt out of personalised advertising in{" "}
+            <a
+              href="https://adssettings.google.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-primary underline decoration-muted-foreground underline-offset-4 hover:text-foreground"
+            >
+              Google Ads Settings
+            </a>
+            , and opt out of some third-party vendors&apos; use of cookies for
+            personalised advertising at{" "}
+            <a
+              href="https://www.aboutads.info/choices/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-primary underline decoration-muted-foreground underline-offset-4 hover:text-foreground"
+            >
+              aboutads.info
+            </a>
+            . You can also block or delete cookies in your browser settings, though
+            some parts of the site may not work properly if you do.
+          </p>
+        </section>
+
         <div className="mt-12 border-t border-border pt-8 space-y-4">
           <p className="text-sm leading-relaxed text-muted-foreground">
             {cmsPage.content.controllerFooterNote}
