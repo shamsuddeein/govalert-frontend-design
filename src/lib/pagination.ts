@@ -62,6 +62,21 @@ export function jobsCanonicalPath(search: {
   return `/jobs?page=${page}`;
 }
 
+/** Crawlable href for an unfiltered blog listing page. */
+export function blogPageHref(page: number): string {
+  const value = Math.floor(page);
+  return !Number.isFinite(value) || value <= 1 ? "/blog" : `/blog?page=${value}`;
+}
+
+/**
+ * Canonical for /blog: unfiltered pages self-canonicalise (?page=N) so
+ * crawlers can discover older guides; client search/category filters
+ * canonicalise to plain /blog and never create indexable filter URLs.
+ */
+export function blogCanonicalPath(page: number, filtered = false): string {
+  return filtered ? "/blog" : blogPageHref(page);
+}
+
 /**
  * Collect every page of a {results,count} list endpoint. Stops on an
  * empty/short page or when count is reached; maxPages is a runaway guard

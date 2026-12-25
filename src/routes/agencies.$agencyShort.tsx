@@ -19,6 +19,7 @@ import { isRegistrationPaused } from "../lib/pausedRegistration";
 import { mediaSrc } from "../lib/mediaSrc";
 import { Pagination } from "../components/Pagination";
 import { pageSlice } from "../lib/pagination";
+import { withAgencyP0GuideLink } from "../lib/agencyGuideLinks";
 
 function mapAgencyJob(j: Partial<ApiJob> & { id?: string | number; registration_paused?: boolean }) {
   return {
@@ -238,7 +239,16 @@ function AgencyProfilePage() {
       : agency.status_hub_disabled
         ? null
         : fallbackHub.statusHub;
-  const statusUpdate = !isRecruiting ? resolvedStatusHub : null;
+  const statusUpdateBase = !isRecruiting ? resolvedStatusHub : null;
+  // SEO P0: prepend the checked guide link for CDCFIB/NDA/INEC into the
+  // existing status-hub guideLinks list (deduped by slug). No title, H1,
+  // intro or status copy changes.
+  const statusUpdate = statusUpdateBase
+    ? {
+        ...statusUpdateBase,
+        guideLinks: withAgencyP0GuideLink(agency.slug, statusUpdateBase.guideLinks),
+      }
+    : null;
 
   // A checked status update carries the portal we verified; it wins
   // over the database portal_url in every generic template line, so

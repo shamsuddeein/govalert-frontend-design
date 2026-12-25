@@ -14,6 +14,9 @@ export interface SeoHeadProps {
   noindex?: boolean;
   /** Keep following links while noindex (duplicate listing pages). */
   noindexFollow?: boolean;
+  /** Paginated listing neighbours, rendered as link rel prev/next. */
+  prevUrl?: string;
+  nextUrl?: string;
 }
 
 const SITE_ORIGIN = "https://www.recruitmentalert.com.ng";
@@ -82,6 +85,8 @@ export function SeoHead({
   jsonLd,
   noindex = false,
   noindexFollow = false,
+  prevUrl,
+  nextUrl,
 }: SeoHeadProps) {
   const pathname = useRouterState({
     select: (s) => s.location.pathname,
@@ -127,6 +132,8 @@ export function SeoHead({
       <meta name="twitter:description" content={cleanDescription} />
       <meta name="twitter:image" content={resolvedOgImage} />
       <link rel="canonical" href={fullCanonical} />
+      {prevUrl ? <link rel="prev" href={toAbsoluteSiteUrl(prevUrl)} /> : null}
+      {nextUrl ? <link rel="next" href={toAbsoluteSiteUrl(nextUrl)} /> : null}
       {preloadImage && <link rel="preload" as="image" href={preloadImage} fetchPriority="high" />}
       {schemas.map((schema, i) => (
         <script
