@@ -4,6 +4,7 @@ import { Nav, Footer, Divider } from "../components/layout";
 import { StatusBadge, KeywordSubscriptionForm, type Status } from "../components/jobs/JobShared";
 import { api, ApiAgency, ApiJob, safeExternalUrl, validateAndSanitizeAgency } from "../lib/api";
 import { advertStatesApplicationFree, classifyInstitution } from "../lib/jobTruth";
+import { clampMetaDescription } from "../lib/jobSeoMeta";
 import { agencyDescription } from "../lib/agencyDescription";
 import type { AgencyStatusUpdate } from "../lib/agencyStatusTypes";
 import { fetchAgencyDetailForSsr, fetchAgencyJobsForSsr } from "../lib/ssr-data";
@@ -315,10 +316,11 @@ function AgencyProfilePage() {
     : statusUpdate
       ? `${agency.acronym} Recruitment Status, Shortlist & Official Portal | RecruitmentAlert`
       : `Is ${agency.acronym} Recruiting Now? ${agency.acronym} Recruitment & Official Portal | RecruitmentAlert`;
-  const pageMetaDescription = (
+  const pageMetaDescription = clampMetaDescription(
     statusUpdate?.seoDescription ||
-    `${agency.name} (${agency.acronym}): ${agencyDescriptionText} ${statusAnswer}`
-  ).slice(0, 300);
+      `${agency.name} (${agency.acronym}): ${statusAnswer} Check official portal, requirements & status.`,
+    158,
+  );
   const canonicalAgencySlug = agency.slug || agency.acronym.toLowerCase();
 
   const faqSchema = {
@@ -372,7 +374,9 @@ function AgencyProfilePage() {
         title={pageTitle}
         description={pageMetaDescription}
         canonicalUrl={`/agencies/${canonicalAgencySlug}`}
-        {...(statusUpdate?.coverImage ? { preloadImage: statusUpdate.coverImage } : {})}
+        {...(statusUpdate?.coverImage
+          ? { ogImage: statusUpdate.coverImage, preloadImage: statusUpdate.coverImage }
+          : {})}
         jsonLd={[govtOrgSchema, breadcrumbSchema, faqSchema]}
       />
       <Nav />

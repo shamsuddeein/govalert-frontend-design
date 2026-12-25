@@ -9,7 +9,7 @@ import { api, ApiJobDetail, isAuthenticated, safeExternalUrl, validateAndSanitiz
 import { fetchJobDetailForSsr, fetchJobsListForSsr } from "../lib/ssr-data";
 import { toast } from "sonner";
 import { AgencyCrest } from "../components/AgencyCrest";
-import { SeoHead, toAbsoluteSiteUrl } from "../components/SeoHead";
+import { SeoHead, resolveSocialImage, toAbsoluteSiteUrl } from "../components/SeoHead";
 import { ShareButtons } from "../components/ShareButtons";
 import { linkifyText } from "../components/linkifyText";
 import { sanitizeEarlyOfficialLinks } from "../lib/jobBodySanitize";
@@ -23,6 +23,7 @@ import { trackEvent } from "../lib/analytics";
 import { extractFinalApplicationLinks } from "../lib/finalApplicationLinks";
 import { isRegistrationPaused } from "../lib/pausedRegistration";
 import { getJobSeoOverride, PREFERRED_RELATED_JOB_REFS } from "../lib/jobSeoOverrides";
+import { getGuidesForJob } from "../lib/seoInternalLinks";
 import { mediaSrc } from "../lib/mediaSrc";
 
 // Inline [label](url) links, **bold**, plus bare URL/email linkification.
@@ -388,6 +389,7 @@ function JobDetailPage() {
   const [relatedJobs, setRelatedJobs] = useState<RelatedJob[]>(initialRelated ?? []);
   const [isSaved, setIsSaved] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [coverNatural, setCoverNatural] = useState<{ w: number; h: number } | null>(null);
 
   const fetchJobDetails = async () => {
     setLoading(true);
@@ -472,6 +474,7 @@ function JobDetailPage() {
     setJob(initialJob);
     setRelatedJobs(initialRelated ?? []);
     setIsSaved(false);
+    setCoverNatural(null);
     setError(null);
     setLoading(!initialJob);
 
@@ -674,8 +677,13 @@ function JobDetailPage() {
   // Cutover stage 3: cover is DB media only (32/32 live jobs verified
   // with DB cover URLs). No registry fallback.
   const cover = job.cover_image
-    ? { url: job.cover_image, width: 1200, height: 600 }
+    ? { url: job.cover_image, width: 1200, height: 675 }
     : null;
+  const coverRatio = coverNatural ? coverNatural.w / coverNatural.h : null;
+  const coverAspectClass =
+    coverRatio !== null && coverRatio >= 2.4
+      ? "aspect-[712/239] max-h-[239px]"
+      : "aspect-[16/9] max-h-[400px]";
 
   // validThrough is emitted ONLY from the hand-entered ISO closing_date.
   // The free-text deadline ("six (6) weeks from the date of this
@@ -712,7 +720,7 @@ function JobDetailPage() {
     validThrough,
     ...(employmentType ? { employmentType } : {}),
     "directApply": false,
-    ...(cover ? { image: toAbsoluteSiteUrl(cover.url) } : {}),
+    ...(cover ? { image: resolveSocialImage(cover.url) } : {}),
     "url": `https://www.recruitmentalert.com.ng/jobs/${canonicalSlug}`,
     "identifier": {
       "@type": "PropertyValue",
@@ -723,14 +731,10 @@ function JobDetailPage() {
       "@type": "Organization",
       "name": job.agency_name,
       "alternateName": job.agency_acronym,
-      // The organisation's own official portal identifies it; the source
-      // URL (often a specific advert page) is the weaker fallback.
-      "url": safeSourceHref || "https://www.recruitmentalert.com.ng",
-      "sameAs": safeSourceHref || "https://www.recruitmentalert.com.ng",
-      // DB media logo (all 75 agency logo URLs verified live
-      // 24 Dec 2026, cutover stage 3).
+      "url": safeExternalUrl(job.agency_official_url) || safeSourceHref || "https://www.recruitmentalert.com.ng",
+      "sameAs": safeExternalUrl(job.agency_official_url) || safeSourceHref || "https://www.recruitmentalert.com.ng",
       ...(job.agency_logo_url
-        ? { logo: toAbsoluteSiteUrl(job.agency_logo_url) }
+        ? { logo: resolveSocialImage(job.agency_logo_url) }
         : {}),
     },
     "jobLocation": {
@@ -863,6 +867,14 @@ function JobDetailPage() {
   ];
 
   const visibleRelatedJobs = relatedJobs.slice(0, 4);
+  const resolvedGuideLinks = getGuidesForJob({
+    overrideLinks: seoOverride?.guideLinks,
+    agencySlug: job.agency_slug,
+    agencyAcronym: job.agency_acronym,
+    agencyName: job.agency_name,
+    category: job.category,
+    isPrivate: institution.isPrivate,
+  });
 
   const canonicalAgencyState = resolveCanonicalStateName(job.location_state || job.location);
   const agencyShortLabel = job.agency_acronym || "agency";
@@ -973,10 +985,14 @@ function JobDetailPage() {
           <img
             src={mediaSrc(cover.url)}
             alt={`${job.title}${job.agency_acronym ? ` (${job.agency_acronym})` : ""} recruitment cover`}
-            width={cover.width || 712}
-            height={cover.height || 239}
+            width={coverNatural?.w || cover.width || 1200}
+            height={coverNatural?.h || cover.height || 675}
             sizes="(max-width: 640px) 100vw, 712px"
-            className="mt-6 aspect-[712/239] max-h-[239px] w-full rounded-[16px] border border-border bg-muted/60 dark:bg-card object-cover object-center"
+            onLoad={(e) => {
+              const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
+              if (w > 0 && h > 0) setCoverNatural((prev) => (prev?.w === w && prev?.h === h ? prev : { w, h }));
+            }}
+            className={`mt-6 ${coverAspectClass} w-full rounded-[16px] border border-border bg-muted/60 dark:bg-card object-cover object-center`}
             loading="eager"
             fetchPriority="high"
             decoding="async"
@@ -1366,14 +1382,14 @@ function JobDetailPage() {
 
         </section>
 
-        {seoOverride?.guideLinks?.length ? (
+        {resolvedGuideLinks.length > 0 ? (
           <>
             <Divider />
             <section aria-label="Candidate guides">
               <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Candidate guides</p>
               <h2 className="mt-1 text-[22px] font-bold tracking-tight text-foreground">Portal, closing date and shortlist help</h2>
               <div className="mt-4 flex flex-col divide-y divide-border border-t border-b border-border">
-                {seoOverride.guideLinks.map((link) => {
+                {resolvedGuideLinks.map((link) => {
                   if (!link.href.startsWith("/")) {
                     return (
                       <a key={link.href} href={link.href} className="group flex min-h-[52px] items-center justify-between gap-4 py-3 text-[15px] font-semibold text-foreground hover:text-primary">

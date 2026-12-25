@@ -436,12 +436,20 @@ function JobsPage() {
     })),
   };
 
+  const jobsPageTitle =
+    !hasActiveFilters && currentPage > 1
+      ? `Latest Government Jobs in Nigeria 2026 (Page ${currentPage}) | RecruitmentAlert`
+      : "Latest Government Jobs in Nigeria 2026 | RecruitmentAlert";
+
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25 font-sans">
       <SeoHead
-        title="Latest Government Jobs in Nigeria 2026 | RecruitmentAlert"
-        description="Open Nigerian government, university and healthcare vacancies with closing dates, requirements and how to apply. New verified listings are added as adverts open."
+        title={jobsPageTitle}
+        description="Open Nigerian government, university and healthcare vacancies with real closing dates, eligibility and verified official links. Updated daily."
         canonicalUrl={jobsCanonicalPath(searchParams)}
+        noindexFollow={hasActiveFilters}
+        prevUrl={!hasActiveFilters && currentPage > 1 ? jobsPageHref(currentPage - 1) : undefined}
+        nextUrl={!hasActiveFilters && currentPage < totalPages ? jobsPageHref(currentPage + 1) : undefined}
         jsonLd={[breadcrumbSchema, itemListSchema]}
       />
       <Nav />

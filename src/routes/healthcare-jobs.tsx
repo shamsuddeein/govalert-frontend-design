@@ -4,6 +4,10 @@ import { validateAndSanitizeJob, type ApiAgency, type ApiJob } from "../lib/api"
 import { fetchAgenciesListForSsr, fetchCmsPageForSsr, fetchAllJobsListForSsr } from "../lib/ssr-data";
 
 export const Route = createFileRoute("/healthcare-jobs")({
+  validateSearch: (search: Record<string, unknown>): { page?: number } => {
+    const page = Math.max(1, parseInt(String(search.page ?? "1"), 10) || 1);
+    return page > 1 ? { page } : {};
+  },
   loader: async () => {
     const [jobsData, agenciesData, rawCms] = await Promise.all([
       fetchAllJobsListForSsr({ data: { ordering: "deadline" } }).catch(() => null),
@@ -25,5 +29,6 @@ export const Route = createFileRoute("/healthcare-jobs")({
 
 function HealthcareJobsPage() {
   const { jobs, agencies, rawCms } = Route.useLoaderData();
-  return <SeoHubPage kind="healthcare" jobs={jobs} agencies={agencies} rawCms={rawCms} />;
+  const { page = 1 } = Route.useSearch();
+  return <SeoHubPage kind="healthcare" jobs={jobs} agencies={agencies} rawCms={rawCms} initialPage={page} />;
 }

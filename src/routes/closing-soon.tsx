@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Nav, Footer } from "../components/layout";
 import { SeoHead } from "../components/SeoHead";
 import { Breadcrumb } from "../components/Breadcrumb";
@@ -12,11 +12,15 @@ import { validateAndSanitizeJob, type ApiJob } from "../lib/api";
 import { isJobClosed } from "../lib/formatDate";
 import { jobSlug } from "../lib/jobSlug";
 import { fetchAllJobsListForSsr } from "../lib/ssr-data";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pagination } from "../components/Pagination";
-import { pageSlice } from "../lib/pagination";
+import { pageSlice, totalPagesFor } from "../lib/pagination";
 
 export const Route = createFileRoute("/closing-soon")({
+  validateSearch: (search: Record<string, unknown>): { page?: number } => {
+    const page = Math.max(1, parseInt(String(search.page ?? "1"), 10) || 1);
+    return page > 1 ? { page } : {};
+  },
   // Never show the previous page (e.g. Closed-filtered /jobs) under the
   // /closing-soon URL while the loader runs.
   staleTime: 0,
@@ -47,8 +51,16 @@ export const Route = createFileRoute("/closing-soon")({
 
 function ClosingSoonPage() {
   const { jobs } = Route.useLoaderData();
+  const urlSearch = Route.useSearch();
+  const navigate = useNavigate({ from: "/closing-soon" });
   const mappedJobs = jobs.map((j) => mapApiJobToJob(j) as Job);
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(urlSearch.page ?? 1);
+  useEffect(() => {
+    setPage(urlSearch.page ?? 1);
+  }, [urlSearch.page]);
+  const totalPages = totalPagesFor(mappedJobs.length, 20);
+  const pageHref = (targetPage: number) =>
+    targetPage <= 1 ? "/closing-soon" : `/closing-soon?page=${targetPage}`;
 
   const itemListSchema = {
     "@context": "https://schema.org",
@@ -82,9 +94,11 @@ function ClosingSoonPage() {
   return (
     <div className="min-h-screen bg-background text-foreground font-sans">
       <SeoHead
-        title="Jobs Closing Soon in Nigeria 2026 | RecruitmentAlert"
+        title={page > 1 ? `Jobs Closing Soon in Nigeria 2026 (Page ${page}) | RecruitmentAlert` : "Jobs Closing Soon in Nigeria 2026 | RecruitmentAlert"}
         description="Open Nigerian government, university and healthcare jobs with upcoming closing dates, sorted by earliest deadline first in Nigeria time (Africa/Lagos)."
-        canonicalUrl="/closing-soon"
+        canonicalUrl={pageHref(page)}
+        prevUrl={page > 1 ? pageHref(page - 1) : undefined}
+        nextUrl={page < totalPages ? pageHref(page + 1) : undefined}
         jsonLd={[itemListSchema, breadcrumbSchema]}
       />
       <Nav />
@@ -152,7 +166,19 @@ function ClosingSoonPage() {
               </div>
             </div>
           )}
-                  <Pagination label="Closing soon pagination" itemLabel="jobs" page={page} total={mappedJobs.length} pageSize={20} onPageChange={setPage} />
+                  <Pagination
+                    label="Closing soon pagination"
+                    itemLabel="jobs"
+                    page={page}
+                    total={mappedJobs.length}
+                    pageSize={20}
+                    hrefForPage={pageHref}
+                    onPageChange={(next) => {
+                      setPage(next);
+                      void navigate({ search: next > 1 ? { page: next } : {} });
+                      if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+                    }}
+                  />
         </section>
       </main>
       <Footer />

@@ -2,13 +2,14 @@ import { createFileRoute, Link, notFound, redirect } from "@tanstack/react-route
 import { useState, useEffect, useMemo } from "react";
 import { Nav, Footer } from "../components/layout";
 import type { BlogPost } from "../lib/blogTypes";
-import { api } from "../lib/api";
-import { fetchBlogPostForSsr } from "../lib/ssr-data";
+import { api, validateAndSanitizeAgency, validateAndSanitizeJob, type ApiAgency, type ApiJob } from "../lib/api";
+import { fetchAgenciesListForSsr, fetchBlogPostForSsr, fetchJobsListForSsr } from "../lib/ssr-data";
+import { getContextLinksForBlogPost } from "../lib/seoInternalLinks";
 import { BLOG_SLUG_REDIRECTS } from "../lib/blogSlugRedirects";
 import { formatBlogDate } from "../lib/formatDate";
 import { normalizeDatePosted } from "../lib/jobPostingSchema";
 import { formatReadTime } from "../lib/readTime";
-import { SeoHead, toAbsoluteSiteUrl } from "../components/SeoHead";
+import { SeoHead, resolveSocialImage, toAbsoluteSiteUrl } from "../components/SeoHead";
 import { BackButton } from "../components/BackButton";
 import { Breadcrumb } from "../components/Breadcrumb";
 import { BlogCover } from "../components/BlogCover";
@@ -38,14 +39,26 @@ export const Route = createFileRoute("/blog/$slug")({
       throw redirect({ to: "/blog/$slug", params: { slug: duplicateTarget }, statusCode: 301 });
     }
     let raw: any = null;
+    let rawAgencies: any = null;
+    let rawJobs: any = null;
     try {
-      raw = await fetchBlogPostForSsr({ data: { slug: params.slug, previewToken: previewToken || undefined } });
+      [raw, rawAgencies, rawJobs] = await Promise.all([
+        fetchBlogPostForSsr({ data: { slug: params.slug, previewToken: previewToken || undefined } }),
+        fetchAgenciesListForSsr().catch(() => null),
+        fetchJobsListForSsr({ data: { ordering: "deadline", pageSize: 40 } }).catch(() => null),
+      ]);
     } catch {
       raw = null;
     }
     if (!raw || !raw.title) {
       if (!previewRequested) throw notFound();
-      return { initialPost: null, initialRelated: null as BlogPost[] | null, previewRequested };
+      return {
+        initialPost: null,
+        initialRelated: null as BlogPost[] | null,
+        initialAgencies: [] as ApiAgency[],
+        initialJobs: [] as ApiJob[],
+        previewRequested,
+      };
     }
     const contentText = raw.body || raw.content || "";
     const initialPost: BlogPost = {
@@ -67,7 +80,17 @@ export const Route = createFileRoute("/blog/$slug")({
     const initialRelated: BlogPost[] | null = Array.isArray(raw._related_posts)
       ? (raw._related_posts as BlogPost[])
       : null;
-    return { initialPost, initialRelated, previewRequested };
+    const initialAgencies: ApiAgency[] = Array.isArray(rawAgencies?.results)
+      ? rawAgencies.results
+          .map((item: unknown) => validateAndSanitizeAgency(item))
+          .filter((ag: ApiAgency | null): ag is ApiAgency => ag !== null)
+      : [];
+    const initialJobs: ApiJob[] = Array.isArray(rawJobs?.results)
+      ? rawJobs.results
+          .map((item: unknown) => validateAndSanitizeJob(item))
+          .filter((j: ApiJob | null): j is ApiJob => j !== null)
+      : [];
+    return { initialPost, initialRelated, initialAgencies, initialJobs, previewRequested };
   },
   component: BlogPostDetailPage,
 });
@@ -442,7 +465,7 @@ function renderMarkdownContent(content: string) {
 function BlogPostDetailPage() {
   const { slug } = Route.useParams();
   const { preview, preview_token: previewToken } = Route.useSearch();
-  const { initialPost, initialRelated, previewRequested } = Route.useLoaderData();
+  const { initialPost, initialRelated, initialAgencies, initialJobs, previewRequested } = Route.useLoaderData();
   const isStaffPreview = preview === 1 || preview === "1";
   const isPreviewMode = isStaffPreview || Boolean(previewToken) || previewRequested;
   const [post, setPost] = useState<BlogPost | null>(isPreviewMode ? null : initialPost ?? null);
@@ -586,9 +609,7 @@ function BlogPostDetailPage() {
     description: post?.meta_description || post?.excerpt,
     datePublished: post?.published_date || undefined,
     dateModified: post?.updated_at || post?.published_date || undefined,
-    image: post?.cover_image
-      ? toAbsoluteSiteUrl(post.cover_image)
-      : "https://www.recruitmentalert.com.ng/og-share.png",
+    image: resolveSocialImage(post?.cover_image),
     mainEntityOfPage: {
       "@type": "WebPage",
       "@id": `https://www.recruitmentalert.com.ng/blog/${post?.slug}`,
@@ -618,6 +639,18 @@ function BlogPostDetailPage() {
   const renderedMarkdown = useMemo(
     () => renderMarkdownContent(post?.content || post?.body || ""),
     [post?.content, post?.body],
+  );
+  const contextLinks = useMemo(
+    () =>
+      post
+        ? getContextLinksForBlogPost({
+            slug: post.slug,
+            title: post.title,
+            agencies: initialAgencies,
+            jobs: initialJobs,
+          })
+        : { agencyLinks: [], jobLinks: [] },
+    [post?.slug, post?.title, initialAgencies, initialJobs],
   );
 
   if (loading) {
@@ -750,6 +783,39 @@ function BlogPostDetailPage() {
         <article className="py-8 font-sans max-w-[680px] mx-auto text-[17px] leading-[1.7]">
           {renderedMarkdown}
         </article>
+
+        {(contextLinks.agencyLinks.length > 0 || contextLinks.jobLinks.length > 0) && (
+          <section
+            aria-label="Related official portals and open jobs"
+            className="max-w-[680px] mx-auto mb-8 rounded-[14px] border border-border bg-card p-5 space-y-3"
+          >
+            <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
+              Related portals &amp; open jobs
+            </p>
+            <div className="flex flex-col divide-y divide-border/70 border-t border-border/70">
+              {contextLinks.agencyLinks.map((item) => (
+                <Link
+                  key={item.href}
+                  to={item.href as "/agencies"}
+                  className="flex min-h-[44px] items-center justify-between gap-4 py-2.5 text-sm font-semibold text-foreground hover:text-primary hover:underline underline-offset-4"
+                >
+                  <span>{item.label}</span>
+                  <span aria-hidden="true" className="text-primary">›</span>
+                </Link>
+              ))}
+              {contextLinks.jobLinks.map((item) => (
+                <Link
+                  key={item.href}
+                  to={item.href as "/jobs"}
+                  className="flex min-h-[44px] items-center justify-between gap-4 py-2.5 text-sm font-semibold text-foreground hover:text-primary hover:underline underline-offset-4"
+                >
+                  <span>{item.label}</span>
+                  <span aria-hidden="true" className="text-primary">›</span>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* Next-step CTA on every post so no article is a dead end */}
         {(

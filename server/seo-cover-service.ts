@@ -1800,8 +1800,9 @@ export async function generateCoverVariants(
     throw new SeoCoverError("Cover generation mode must be 'preset' or 'ai'.", 400, "INVALID_MODE");
   }
 
-  const width = validated.targetKind === "job-cover" ? 900 : 800;
-  const height = validated.targetKind === "job-cover" ? 300 : 400;
+  // Google Discover requires covers >= 1200px wide; 1200x675 (16:9) matches both Discover & OG previews cleanly.
+  const width = 1200;
+  const height = 675;
   const sceneLabels = [
     "Civic Secretariat & Applicants",
     "Desk Workstation & Dossier",

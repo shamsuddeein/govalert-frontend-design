@@ -161,16 +161,62 @@ function InstitutionsDirectoryPage() {
   const totalCount = data?.total;
   const matchedCount = data?.count;
   const totalPages = data?.total_pages ?? 1;
+  const isFilteredInstitutions = Boolean(debouncedQ || cat || state);
+  const institutionsPageHref = (targetPage: number) =>
+    targetPage <= 1 ? "/institutions" : `/institutions?page=${targetPage}`;
+  const institutionsCanonical =
+    !isFilteredInstitutions && page > 1 ? `/institutions?page=${page}` : "/institutions";
+  const institutionsTitle =
+    !isFilteredInstitutions && page > 1
+      ? `${cmsPage.seoTitle || "Nigerian Institutions Directory | RecruitmentAlert"} (Page ${page})`
+      : cmsPage.seoTitle || "Nigerian Institutions Directory | RecruitmentAlert";
+
+  const institutionsBreadcrumbSchema = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: "https://www.recruitmentalert.com.ng" },
+      { "@type": "ListItem", position: 2, name: "Institutions", item: "https://www.recruitmentalert.com.ng/institutions" },
+    ],
+  };
+  const institutionsCollectionSchema = {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    name: cmsPage.headline || "Nigerian institutions",
+    url: `https://www.recruitmentalert.com.ng${institutionsCanonical}`,
+    ...(rows.length > 0
+      ? {
+          mainEntity: {
+            "@type": "ItemList",
+            numberOfItems: rows.length,
+            itemListElement: rows.map((row, idx) => ({
+              "@type": "ListItem",
+              position: idx + 1,
+              name: row.name,
+              url: row.agency_slug
+                ? `https://www.recruitmentalert.com.ng/agencies/${row.agency_slug}`
+                : row.official_website && /^https?:\/\//i.test(row.official_website)
+                  ? row.official_website
+                  : "https://www.recruitmentalert.com.ng/institutions",
+            })),
+          },
+        }
+      : {}),
+  };
 
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-secondary/25">
       <SeoHead
-        title={cmsPage.seoTitle || "Nigerian Institutions Directory | RecruitmentAlert"}
+        title={institutionsTitle}
         description={
           cmsPage.seoDescription ||
           "Search Nigerian universities, polytechnics, colleges, hospitals, MDAs and other institutions in one directory."
         }
-        canonicalUrl="/institutions"
+        canonicalUrl={institutionsCanonical}
+        noindexFollow={isFilteredInstitutions}
+        prevUrl={!isFilteredInstitutions && page > 1 ? institutionsPageHref(page - 1) : undefined}
+        nextUrl={!isFilteredInstitutions && page < totalPages ? institutionsPageHref(page + 1) : undefined}
+        jsonLd={[institutionsCollectionSchema, institutionsBreadcrumbSchema]}
       />
       <Nav />
       <main id="main-content" tabIndex={-1} className="mx-auto max-w-6xl px-5 py-12 outline-none">
@@ -336,6 +382,7 @@ function InstitutionsDirectoryPage() {
             setPage(next);
             if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
           }}
+          hrefForPage={isFilteredInstitutions ? undefined : institutionsPageHref}
           disabled={loading}
         />
       </div>

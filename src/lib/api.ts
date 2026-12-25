@@ -37,6 +37,7 @@ export interface ApiJob {
   agency_name: string;
   agency_acronym: string;
   agency_slug: string;
+  agency_official_url?: string | null;
   agency_logo_url?: string;
   agency_logo_needs_dark_chip?: boolean;
   agency_logo_is_wide?: boolean;
@@ -420,6 +421,10 @@ export function validateAndSanitizeJob(data: any): ApiJob | null {
     agency_name: cleanVisibleCopy(String(data.agency_name || data.agency || "Agency unavailable")),
     agency_acronym: cleanVisibleCopy(String(data.agency_acronym || data.agency_short || data.agencyShort || "Unknown")),
     agency_slug: String(data.agency_slug || (data.agency_acronym || "").toLowerCase()),
+    agency_official_url:
+      typeof data.agency_official_url === "string" && data.agency_official_url.trim()
+        ? data.agency_official_url.trim()
+        : null,
     agency_logo_url: typeof data.agency_logo_url === "string" ? data.agency_logo_url.trim() : "",
     agency_logo_needs_dark_chip:
       typeof data.agency_logo_needs_dark_chip === "boolean" ? data.agency_logo_needs_dark_chip : undefined,

@@ -5184,6 +5184,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
             agencyAcronym: agencies.acronym,
             agencySlug: agencies.slug,
             agencyCategory: agencies.category,
+            agencyOfficialDomains: agencies.officialDomains,
             agencyLogoUrl: agencies.logoUrl,
             agencyLogoNeedsDarkChip: agencies.logoNeedsDarkChip,
             agencyLogoIsWide: agencies.logoIsWide,
@@ -5276,12 +5277,20 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       }
 
       // Standard Job Detail
+      const officialDomainsList = parseOfficialDomains(row.agencyOfficialDomains);
+      const agencyOfficialUrl =
+        (officialDomainsList[0]
+          ? `https://${officialDomainsList[0].replace(/^https?:\/\//i, "").replace(/\/+$/, "")}`
+          : null) ||
+        (row.portalUrl && /^https?:\/\//i.test(row.portalUrl) ? row.portalUrl : null);
+
       return jsonResponse({
         ref: formatRef(row.id),
         title: row.title,
         agency_name: row.agencyName || "Federal Agency",
         agency_acronym: row.agencyAcronym || "MDA",
         agency_slug: row.agencySlug || "mda",
+        agency_official_url: agencyOfficialUrl,
         agency_logo_url: publicAgencyLogoUrl(row.agencyLogoUrl),
         agency_logo_needs_dark_chip: Boolean(row.agencyLogoNeedsDarkChip),
         agency_logo_is_wide: Boolean(row.agencyLogoIsWide),

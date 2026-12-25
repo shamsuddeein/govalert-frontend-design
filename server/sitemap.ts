@@ -59,11 +59,23 @@ function flooredLastmod(key: string, value: string | null | undefined, fallback:
   return floor && floor > lastmod ? floor : lastmod;
 }
 
+function resolveSitemapImage(raw: string | null | undefined): string | null {
+  const s = String(raw || "").trim();
+  if (!s || s.toLowerCase().endsWith(".svg")) return null;
+  if (/^https?:\/\//i.test(s)) return s;
+  const path = s.startsWith("/") ? s : `/${s}`;
+  if (path.startsWith("/api/v1/media/")) {
+    return `${SITE_ORIGIN}${path}${path.includes("?") ? "&" : "?"}og=1`;
+  }
+  return `${SITE_ORIGIN}${path}`;
+}
+
 type SitemapUrl = {
   loc: string;
   lastmod: string;
   changefreq: string;
   priority: string;
+  image?: { url: string; title: string };
 };
 
 // The sitemap is generated from the live database on every request, so
@@ -134,6 +146,7 @@ export async function handleSitemapRequest(options?: {
         isVerified: alerts.isVerified,
         verifiedAt: alerts.verifiedAt,
         sourceUrl: alerts.sourceUrl,
+        coverImageUrl: alerts.coverImageUrl,
         locationState: alerts.locationState,
         location: alerts.location,
         updatedAt: alerts.updatedAt,
@@ -157,6 +170,8 @@ export async function handleSitemapRequest(options?: {
     db
       .select({
         slug: blogPosts.slug,
+        title: blogPosts.title,
+        coverImageUrl: blogPosts.coverImageUrl,
         updatedAt: blogPosts.updatedAt,
         publishedDate: blogPosts.publishedDate,
         createdAt: blogPosts.createdAt,
@@ -234,12 +249,29 @@ export async function handleSitemapRequest(options?: {
           if (applyBefore < today) continue;
         }
       }
+      const itemLastmod = flooredLastmod(formatRef(job.id), job.updatedAt || job.createdAt, today);
+      const imageUrl = resolveSitemapImage(job.coverImageUrl);
       urls.push({
         loc: `/jobs/${jobSlug(job.title, formatRef(job.id))}`,
-        lastmod: flooredLastmod(formatRef(job.id), job.updatedAt || job.createdAt, today),
+        lastmod: itemLastmod,
         changefreq: freq.jobs,
         priority: prio.jobs,
+        ...(imageUrl ? { image: { url: imageUrl, title: job.title } } : {}),
       });
+    }
+  }
+
+  let latestOpenJobLastmod = "";
+  const stateLastmodMap = new Map<string, string>();
+  for (const job of jobRows) {
+    const closingDay = String(job.closingDate || "").slice(0, 10);
+    if (job.eventType === "RECRUITMENT_CLOSED") continue;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(closingDay) && closingDay < today) continue;
+    const itemDate = flooredLastmod(formatRef(job.id), job.updatedAt || job.createdAt, today);
+    if (itemDate > latestOpenJobLastmod) latestOpenJobLastmod = itemDate;
+    const stKey = String(job.locationState || "").trim().toLowerCase();
+    if (stKey && itemDate > (stateLastmodMap.get(stKey) || "")) {
+      stateLastmodMap.set(stKey, itemDate);
     }
   }
 
@@ -262,13 +294,20 @@ export async function handleSitemapRequest(options?: {
       })),
     );
     if (activeStateHubs.length > 0) {
-      urls.push({ loc: "/jobs-by-state", lastmod: today, changefreq: freq.state_hubs, priority: "0.85" });
+      urls.push({
+        loc: "/jobs-by-state",
+        lastmod: latestOpenJobLastmod || today,
+        changefreq: freq.state_hubs,
+        priority: "0.85",
+      });
       seenLocs.add("/jobs-by-state");
       for (const hub of activeStateHubs) {
         const stateLoc = `/jobs-by-state/${hub.slug}`;
         if (!seenLocs.has(stateLoc)) {
           seenLocs.add(stateLoc);
-          urls.push({ loc: stateLoc, lastmod: today, changefreq: freq.state_hubs, priority: prio.state_hubs });
+          const hubDate =
+            stateLastmodMap.get(hub.name.toLowerCase()) || latestOpenJobLastmod || today;
+          urls.push({ loc: stateLoc, lastmod: hubDate, changefreq: freq.state_hubs, priority: prio.state_hubs });
         }
       }
     }
@@ -307,14 +346,47 @@ export async function handleSitemapRequest(options?: {
       // Duplicate slugs 301 to their canonical article and must not be
       // listed — the sitemap used to point at the orphan copies.
       if (activeRedirectedBlogSlugs.has(post.slug)) continue;
+      const postLastmod = toLastmod(post.updatedAt || post.publishedDate || post.createdAt, today);
+      const imageUrl = resolveSitemapImage(post.coverImageUrl);
       urls.push({
         loc: `/blog/${post.slug}`,
-        lastmod: toLastmod(post.updatedAt || post.publishedDate || post.createdAt, today),
+        lastmod: postLastmod,
         changefreq: freq.blog,
         priority: prio.blog,
+        ...(imageUrl ? { image: { url: imageUrl, title: post.title || post.slug } } : {}),
       });
     }
 
+  }
+
+  // Refine listing/directory hub lastmod from actual underlying content dates rather than daily clock bumps.
+  const latestBlogLastmod = postRows.reduce((best, post) => {
+    const candidate = toLastmod(post.updatedAt || post.publishedDate || post.createdAt, "");
+    return candidate > best ? candidate : best;
+  }, "");
+  const latestAgencyLastmod = agencyRows.reduce((best, ag) => {
+    const candidate = toLastmod(ag.updatedAt, "");
+    return candidate > best ? candidate : best;
+  }, "");
+  const latestContentDate =
+    [latestOpenJobLastmod, latestBlogLastmod, latestAgencyLastmod].sort().pop() || today;
+
+  const hubLastmodOverride: Record<string, string> = {
+    "/": latestContentDate,
+    "/jobs": latestOpenJobLastmod || latestContentDate,
+    "/closing-soon": latestOpenJobLastmod || latestContentDate,
+    "/latest-recruitment-in-nigeria": latestOpenJobLastmod || latestContentDate,
+    "/university-jobs": latestOpenJobLastmod || latestContentDate,
+    "/healthcare-jobs": latestOpenJobLastmod || latestContentDate,
+    "/agencies": latestAgencyLastmod || latestContentDate,
+    "/blog": latestBlogLastmod || latestContentDate,
+  };
+  for (const u of urls) {
+    const override = hubLastmodOverride[u.loc];
+    if (override) {
+      const cmsFloor = cmsLastmodByRoute.get(u.loc) || "";
+      u.lastmod = cmsFloor > override ? cmsFloor : override;
+    }
   }
 
   // Enforce excluded paths and strictly strip any private/admin/account path.
@@ -331,11 +403,15 @@ export async function handleSitemapRequest(options?: {
 
   const body =
     `<?xml version="1.0" encoding="UTF-8"?>\n` +
-    `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
+    `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n` +
     finalUrls
       .map(
         (u) =>
-          `  <url>\n    <loc>${SITE_ORIGIN}${escapeXml(u.loc)}</loc>\n    <lastmod>${u.lastmod}</lastmod>\n    <changefreq>${u.changefreq}</changefreq>\n    <priority>${u.priority}</priority>\n  </url>`,
+          `  <url>\n    <loc>${SITE_ORIGIN}${escapeXml(u.loc)}</loc>\n    <lastmod>${u.lastmod}</lastmod>\n    <changefreq>${u.changefreq}</changefreq>\n    <priority>${u.priority}</priority>${
+            u.image
+              ? `\n    <image:image>\n      <image:loc>${escapeXml(u.image.url)}</image:loc>\n      <image:title>${escapeXml(u.image.title)}</image:title>\n    </image:image>`
+              : ""
+          }\n  </url>`,
       )
       .join("\n") +
     `\n</urlset>\n`;

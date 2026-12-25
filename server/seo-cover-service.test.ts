@@ -235,9 +235,9 @@ describe("Phase 4 Gate 2 — Dynamic SEO, Robots/llms, IndexNow & Cover Generati
       }
       const rawPixels = zlib.inflateSync(Buffer.concat(idatChunks));
       const uniqueColors = new Set<string>();
-      const stride = 1 + 900 * 3;
-      for (let y = 0; y < 300; y += 5) {
-        for (let x = 0; x < 900; x += 5) {
+      const stride = 1 + 1200 * 3;
+      for (let y = 0; y < 675; y += 5) {
+        for (let x = 0; x < 1200; x += 5) {
           const p = y * stride + 1 + x * 3;
           uniqueColors.add(`${rawPixels[p]},${rawPixels[p + 1]},${rawPixels[p + 2]}`);
         }
@@ -249,8 +249,8 @@ describe("Phase 4 Gate 2 — Dynamic SEO, Robots/llms, IndexNow & Cover Generati
         expect(check.ok).toBe(true);
         if (check.ok) {
           expect(check.mimeType).toBe("image/png");
-          expect(check.width).toBe(900);
-          expect(check.height).toBe(300);
+          expect(check.width).toBe(1200);
+          expect(check.height).toBe(675);
         }
       }
 
