@@ -11,7 +11,8 @@ import {
 } from "../components/jobs/JobShared";
 import { api, ApiAgency, ApiJob, JobListCounts, JobListFacets, isAuthenticated, validateAndSanitizeJob } from "../lib/api";
 import { isJobClosed } from "../lib/formatDate";
-import { fetchJobsListForSsr } from "../lib/ssr-data";
+import { fetchJobsListForSsr, fetchSiteChromeForSsr } from "../lib/ssr-data";
+import { jobsCanonicalPath, resolveJobsPerPage } from "../lib/pagination";
 import { safeScrollBehavior } from "../lib/motion";
 import { toast } from "sonner";
 import { SeoHead } from "../components/SeoHead";
@@ -59,7 +60,7 @@ export const Route = createFileRoute("/jobs/")({
     const q = String(search.q ?? "").slice(0, 100);
     const agency = String(search.agency ?? "").slice(0, 80);
     const category = String(search.category ?? "").slice(0, 80);
-    const state = String(search.state ?? "").slice(0, 80);
+    const state = String(search.state ?? search.location ?? "").slice(0, 80);
     const status = String(search.status ?? "").slice(0, 40);
     const sortRaw = String(search.sort ?? "deadline");
     const pageNum = Math.max(1, parseInt(String(search.page ?? "1"), 10) || 1);
@@ -86,7 +87,14 @@ export const Route = createFileRoute("/jobs/")({
     let initialCount: number | null = null;
     let initialCounts: JobListCounts | null = null;
     let initialFacets: JobListFacets | null = null;
+    let initialPageSize = 20;
     try {
+      const siteConfig = await fetchSiteChromeForSsr().catch(() => null);
+      initialPageSize = resolveJobsPerPage(
+        (siteConfig as { settings?: Record<string, unknown> } | null)?.settings?.[
+          "site.jobs_per_page"
+        ],
+      );
       const data = await fetchJobsListForSsr({
         data: {
           search: deps.q,
@@ -96,7 +104,7 @@ export const Route = createFileRoute("/jobs/")({
           status: deps.status,
           ordering: sortToOrdering(deps.sort),
           page: deps.page,
-          pageSize: 20,
+          pageSize: initialPageSize,
         },
       });
       if (data && Array.isArray(data.results)) {
@@ -111,13 +119,13 @@ export const Route = createFileRoute("/jobs/")({
     } catch {
       // Client fetch below is fallback.
     }
-    return { initialJobs, initialCount, initialCounts, initialFacets, initialDeps: deps };
+    return { initialJobs, initialCount, initialCounts, initialFacets, initialDeps: deps, initialPageSize };
   },
   component: JobsPage,
 });
 
 function JobsPage() {
-  const { initialJobs, initialCount, initialCounts, initialFacets, initialDeps } = Route.useLoaderData();
+  const { initialJobs, initialCount, initialCounts, initialFacets, initialDeps, initialPageSize } = Route.useLoaderData();
   const rawSearch = Route.useSearch();
   const searchParams = useMemo(
     () => ({
@@ -137,7 +145,7 @@ function JobsPage() {
   const [debouncedSearch, setDebouncedSearch] = useState(searchParams.q);
   const [isMobile, setIsMobile] = useState(false);
 
-  const PAGE_SIZE = 20;
+  const PAGE_SIZE = resolveJobsPerPage(initialPageSize);
 
   const [jobs, setJobs] = useState<Job[]>(initialJobs ?? []);
   const [totalCount, setTotalCount] = useState(initialCount ?? 0);
@@ -384,6 +392,19 @@ function JobsPage() {
     }
   };
 
+  const jobsPageHref = (targetPage: number) => {
+    const qs = new URLSearchParams();
+    if (searchParams.q) qs.set("q", searchParams.q);
+    if (searchParams.agency) qs.set("agency", searchParams.agency);
+    if (searchParams.category) qs.set("category", searchParams.category);
+    if (searchParams.state) qs.set("state", searchParams.state);
+    if (searchParams.status) qs.set("status", searchParams.status);
+    if (searchParams.sort !== "deadline") qs.set("sort", searchParams.sort);
+    if (targetPage > 1) qs.set("page", String(targetPage));
+    const query = qs.toString();
+    return query ? `/jobs?${query}` : "/jobs";
+  };
+
   const handleClearFilters = () => {
     fetchSeq.current++;
     hasInteractedRef.current = true;
@@ -420,7 +441,7 @@ function JobsPage() {
       <SeoHead
         title="Latest Government Jobs in Nigeria 2026 | RecruitmentAlert"
         description="Open Nigerian government, university and healthcare vacancies with closing dates, requirements and how to apply. New verified listings are added as adverts open."
-        canonicalUrl="/jobs"
+        canonicalUrl={jobsCanonicalPath(searchParams)}
         jsonLd={[breadcrumbSchema, itemListSchema]}
       />
       <Nav />
@@ -753,56 +774,70 @@ function JobsPage() {
                 <JobsEmptyState searchQuery={searchInput || searchParams.q} onClear={handleClearFilters} showResetButton />
               )}
 
-              {/* Windowed Responsive Pagination Controls */}
+              {/* Crawlable pagination: real hrefs preserve filters for
+                  crawlers/no-JS; click still SPA-navigates with scroll. */}
               {totalPages > 1 && (
                 <nav aria-label="Pagination" className="mt-10 flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-border pt-8 font-sans">
-                  <button
-                    type="button"
-                    disabled={currentPage === 1}
-                    onClick={() => handlePageChange(Math.max(currentPage - 1, 1))}
-                    className="inline-flex min-h-[44px] w-full sm:w-auto px-5 items-center justify-center rounded-full border border-border bg-card text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-40 disabled:pointer-events-none cursor-pointer transition-colors"
-                  >
-                    <span aria-hidden="true" className="mr-1">‹</span> Previous
-                  </button>
-
-                  {isMobile ? (
-                    <span className="text-xs text-muted-foreground font-mono font-semibold">
-                      Page {currentPage} of {totalPages}
+                  {currentPage === 1 ? (
+                    <span aria-disabled="true" className="inline-flex min-h-[44px] w-full sm:w-auto px-5 items-center justify-center rounded-full border border-border bg-card text-xs font-semibold text-foreground opacity-40">
+                      <span aria-hidden="true" className="mr-1">‹</span> Previous
                     </span>
                   ) : (
-                    <div className="flex items-center gap-1.5">
-                      {getWindowedPages(currentPage, totalPages).map((item, idx) =>
+                    <a
+                      href={jobsPageHref(currentPage - 1)}
+                      rel="prev"
+                      onClick={(e) => { e.preventDefault(); handlePageChange(currentPage - 1); }}
+                      className="inline-flex min-h-[44px] w-full sm:w-auto px-5 items-center justify-center rounded-full border border-border bg-card text-xs font-semibold text-foreground hover:bg-muted cursor-pointer transition-colors"
+                    >
+                      <span aria-hidden="true" className="mr-1">‹</span> Previous
+                    </a>
+                  )}
+
+                  <div className="flex items-center gap-1.5">
+                    {isMobile ? (
+                      <span className="text-xs text-muted-foreground font-mono font-semibold">
+                        Page {currentPage} of {totalPages}
+                      </span>
+                    ) : (
+                      getWindowedPages(currentPage, totalPages).map((item, idx) =>
                         item === "ellipsis" ? (
                           <span key={`e-${idx}`} className="px-2 text-xs text-muted-foreground" aria-hidden="true">
                             …
                           </span>
                         ) : (
-                          <button
+                          <a
                             key={item}
-                            type="button"
+                            href={jobsPageHref(item)}
                             aria-current={currentPage === item ? "page" : undefined}
-                            onClick={() => handlePageChange(item)}
-                            className={`size-10 rounded-[8px] text-xs font-mono font-bold transition-colors cursor-pointer ${
+                            aria-label={`Page ${item}`}
+                            onClick={(e) => { e.preventDefault(); handlePageChange(item); }}
+                            className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[8px] text-xs font-mono font-bold transition-colors cursor-pointer ${
                               currentPage === item
                                 ? "bg-primary text-primary-foreground"
                                 : "bg-card border border-border text-muted-foreground hover:bg-muted hover:text-foreground"
                             }`}
                           >
                             {item}
-                          </button>
+                          </a>
                         ),
-                      )}
-                    </div>
-                  )}
+                      )
+                    )}
+                  </div>
 
-                  <button
-                    type="button"
-                    disabled={currentPage === totalPages}
-                    onClick={() => handlePageChange(Math.min(currentPage + 1, totalPages))}
-                    className="inline-flex min-h-[44px] w-full sm:w-auto px-5 items-center justify-center rounded-full border border-border bg-card text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-40 disabled:pointer-events-none cursor-pointer transition-colors"
-                  >
-                    Next <span aria-hidden="true" className="ml-1">›</span>
-                  </button>
+                  {currentPage === totalPages ? (
+                    <span aria-disabled="true" className="inline-flex min-h-[44px] w-full sm:w-auto px-5 items-center justify-center rounded-full border border-border bg-card text-xs font-semibold text-foreground opacity-40">
+                      Next <span aria-hidden="true" className="ml-1">›</span>
+                    </span>
+                  ) : (
+                    <a
+                      href={jobsPageHref(currentPage + 1)}
+                      rel="next"
+                      onClick={(e) => { e.preventDefault(); handlePageChange(currentPage + 1); }}
+                      className="inline-flex min-h-[44px] w-full sm:w-auto px-5 items-center justify-center rounded-full border border-border bg-card text-xs font-semibold text-foreground hover:bg-muted cursor-pointer transition-colors"
+                    >
+                      Next <span aria-hidden="true" className="ml-1">›</span>
+                    </a>
+                  )}
                 </nav>
               )}
             </div>

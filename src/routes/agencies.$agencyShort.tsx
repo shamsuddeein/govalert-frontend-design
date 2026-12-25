@@ -107,7 +107,7 @@ function AgencyProfilePage() {
       const agencyData = await api.getAgency(targetKey);
       if (agencyData) {
         setAgency(agencyData);
-        const jobsData = await api.getJobs({ agency: agencyData.acronym });
+        const jobsData = await api.getAllJobs({ agency: agencyData.acronym });
         if (jobsData && jobsData.results) {
           setAllJobs(jobsData.results.map(mapAgencyJob));
         } else {

@@ -1168,6 +1168,8 @@ function AdminNotificationsSocialPage() {
                   const p = await adminApi.testSendNotificationTemplate({
                     template_key: editingTpl.template_key,
                     dry_run: true,
+                    subject_template: tplSubject,
+                    body_template: tplBody,
                   });
                   if (p) setTplPreviewOut({ subject: p.subject, body: p.body });
                 } catch (err) {
@@ -1176,7 +1178,7 @@ function AdminNotificationsSocialPage() {
               }}
               className="px-3 py-1.5 border border-border rounded-[6px] font-semibold cursor-pointer"
             >
-              Dry-Run Test Preview
+              Dry-Run Preview (unsaved edits)
             </button>
             <div className="flex gap-2">
               <button

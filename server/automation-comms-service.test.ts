@@ -362,6 +362,24 @@ describe("Phase 4 Gate 3 — Automation API Keys, Signed Webhooks, Notification 
       expect(dryPreview.mode).toBe("dry_run");
       expect(dryPreview.subject).toBe("Verified: FCSC Recruitment 2027");
 
+      // Dry-run preview must render unsaved editor drafts, not saved text.
+      const draftPreview = await testSendNotificationTemplate(db, {
+        templateKey: "job_published_email",
+        dryRun: true,
+        overrideSubjectTemplate: "Draft: {{job_title}}",
+        overrideBodyTemplate: "Unsaved draft body for {{job_title}} at {{agency_name}}.",
+        sampleVars: { job_title: "FCSC Recruitment 2027", agency_name: "FCSC" },
+      });
+      expect(draftPreview.subject).toBe("Draft: FCSC Recruitment 2027");
+      expect(draftPreview.body).toContain("Unsaved draft body for FCSC Recruitment 2027 at FCSC.");
+      // Saved template unchanged by preview.
+      const savedAgain = await testSendNotificationTemplate(db, {
+        templateKey: "job_published_email",
+        dryRun: true,
+        sampleVars: { job_title: "FCSC Recruitment 2027" },
+      });
+      expect(savedAgain.subject).toBe("Verified: FCSC Recruitment 2027");
+
       // Create staff account (must be blocked by web-user NDPA detail) + regular web user
       await db.execute({
         sql: `INSERT INTO auth_user (username, email, password, first_name, last_name, is_active, is_staff, is_superuser)

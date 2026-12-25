@@ -2544,6 +2544,8 @@ export const adminApi = {
   testSendNotificationTemplate: async (payload: {
     template_key: string;
     dry_run?: boolean;
+    subject_template?: string;
+    body_template?: string;
     recipient_email?: string;
     vars?: Record<string, string>;
   }): Promise<{

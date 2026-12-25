@@ -3,13 +3,13 @@ import { Nav, Footer } from "../components/layout";
 import { SeoHead } from "../components/SeoHead";
 import { Breadcrumb } from "../components/Breadcrumb";
 import { validateAndSanitizeJob, type ApiJob } from "../lib/api";
-import { fetchJobsListForSsr } from "../lib/ssr-data";
+import { fetchAllJobsListForSsr } from "../lib/ssr-data";
 import { getActiveStateHubs } from "../lib/stateHubs";
 
 export const Route = createFileRoute("/jobs-by-state/")({
   loader: async () => {
-    const data = await fetchJobsListForSsr({
-      data: { ordering: "deadline", pageSize: 100 },
+    const data = await fetchAllJobsListForSsr({
+      data: { ordering: "deadline" },
     }).catch(() => null);
     const jobs = Array.isArray(data?.results)
       ? data.results

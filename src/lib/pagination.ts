@@ -36,3 +36,53 @@ export function windowedPages(current: number, totalPages: number): Array<number
   pages.push(total);
   return pages;
 }
+
+/** Public Jobs directory page size from site.jobs_per_page (6-50, fallback 20). */
+export function resolveJobsPerPage(value: unknown): number {
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n)) return 20;
+  return Math.min(50, Math.max(6, Math.floor(n)));
+}
+
+/**
+ * Canonical for /jobs: unfiltered pages self-canonicalise (?page=N) so
+ * crawlers can discover deeper listings; any filter/search/sort variant
+ * canonicalises to plain /jobs to avoid duplicate filtered indexes.
+ */
+export function jobsCanonicalPath(search: {
+  q?: string; agency?: string; category?: string; state?: string;
+  status?: string; sort?: string; page?: number;
+}): string {
+  const filtered = Boolean(
+    search.q || search.agency || search.category || search.state ||
+    search.status || (search.sort && search.sort !== "deadline"),
+  );
+  const page = Math.floor(search.page || 1);
+  if (filtered || !Number.isFinite(page) || page <= 1) return "/jobs";
+  return `/jobs?page=${page}`;
+}
+
+/**
+ * Collect every page of a {results,count} list endpoint. Stops on an
+ * empty/short page or when count is reached; maxPages is a runaway guard
+ * only (default 100 pages), never a silent product cap at current scale.
+ */
+export async function collectPagedResults<T>(
+  fetchPage: (page: number) => Promise<{ results: T[]; count?: number } | null>,
+  pageSize: number,
+  maxPages = 100,
+): Promise<{ results: T[]; count: number } | null> {
+  const first = await fetchPage(1);
+  if (!first || !Array.isArray(first.results)) return null;
+  const results = [...first.results];
+  const count = typeof first.count === "number" ? first.count : results.length;
+  let page = 2;
+  while (results.length < count && page <= maxPages) {
+    const next = await fetchPage(page);
+    if (!next || !Array.isArray(next.results) || next.results.length === 0) break;
+    results.push(...next.results);
+    if (next.results.length < pageSize) break;
+    page += 1;
+  }
+  return { results, count };
+}

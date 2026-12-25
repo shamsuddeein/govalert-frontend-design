@@ -86,7 +86,7 @@ export const Route = createFileRoute("/")({
     const agencyLogos: Record<string, { url: string; darkChip: boolean; wide: boolean }> = {};
     try {
       const [jobsRes, blogRes, cmsRes, agenciesRes] = await Promise.all([
-        fetchJobsListForSsr({ data: { ordering: "deadline", pageSize: 100 } }),
+        fetchJobsListForSsr({ data: { status: "open", ordering: "deadline", pageSize: 100 } }),
         fetchBlogListForSsr(),
         fetchCmsPageForSsr({ data: { pageKey: "home" } }).catch(() => null),
         fetchAgenciesListForSsr().catch(() => null),
@@ -798,7 +798,7 @@ export function Index() {
     setLoading(true);
     setError(null);
     try {
-      const jobsRes = await api.getJobs({ ordering: "deadline", page_size: 100 });
+      const jobsRes = await api.getJobs({ status: "open", ordering: "deadline", page_size: 100 });
       if (jobsRes && jobsRes.results) {
         setJobs(jobsRes.results.map(mapApiJobToJob));
       } else {

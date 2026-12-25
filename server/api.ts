@@ -8872,6 +8872,10 @@ if (
       const res = await testSendNotificationTemplate(client, {
         templateKey: String(body.template_key || "").trim(),
         recipientEmail: body.recipient_email ? String(body.recipient_email) : undefined,
+        overrideSubjectTemplate:
+          dryRun && body.subject_template !== undefined ? String(body.subject_template) : undefined,
+        overrideBodyTemplate:
+          dryRun && body.body_template !== undefined ? String(body.body_template) : undefined,
         sampleVars: (body.vars as Record<string, string>) || {},
         dryRun,
         sendEmailImpl: resendReady ? sendPlainTestEmail : undefined,
