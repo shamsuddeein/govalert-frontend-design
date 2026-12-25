@@ -199,6 +199,20 @@ import {
 import { mediaDeliveryMode, mediaStorageMode, r2ClientFromEnv } from "./r2-media";
 import { getCachedOrLoad, invalidateReadCache } from "./read-cache";
 import {
+  applyVercelCacheTags,
+  entityCacheTag,
+  INTERNAL_CACHE_PURGE_HEADER,
+  isPublicCacheableResponse,
+  mergeCachePurgePlans,
+  mutationCachePurgePlan,
+  parseCachePurgePlanSignal,
+  publicApiCacheTags,
+  purgeMutationCache,
+  serializeCachePurgePlan,
+  workerContentCachePurgePlan,
+  type CachePurgePlan,
+} from "./cache-tags";
+import {
   MediaKeyConflictError,
   MediaValidationError,
   buildEntityUsageSyncStatements,
@@ -1028,10 +1042,14 @@ function validateOfficialSourceUrl(rawUrl: unknown, officialDomains: string[]): 
 }
 
 function jsonResponse(data: unknown, status = 200, headers: Record<string, string> = {}): Response {
-  return new Response(JSON.stringify(data), {
+  const body = JSON.stringify(data);
+  return new Response(body, {
     status,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
+      // Declared length lets the cache-purge wrapper inspect small
+      // mutation responses (saved slug/status) without stream guessing.
+      "Content-Length": String(Buffer.byteLength(body, "utf8")),
       "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
       "Access-Control-Allow-Headers": "Content-Type, Authorization",
       ...headers,
@@ -2948,12 +2966,16 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       if (!meta) return jsonResponse({ error: "Media not found." }, 404);
       // SVG keeps database handling for raster-unwrap/OG behaviour.
       if (meta.mimeType !== "image/svg+xml" && meta.publicUrl && meta.migrationVerifiedAt) {
+        const mediaTag = entityCacheTag("media", `${kind}-${key}`);
         return new Response(null, {
           status: 302,
           headers: {
             Location: meta.publicUrl,
             "Cache-Control": cacheControl,
             "X-Content-Type-Options": "nosniff",
+            // Tag the cached redirect itself so a media replace/delete
+            // purge reaches it; versioned URLs stay immutable by URL.
+            ...(mediaTag ? { "Vercel-Cache-Tag": `${mediaTag},media` } : {}),
           },
         });
       }
@@ -6287,7 +6309,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
     const id = parseInt(pathname.match(/^\/api\/v1\/admin\/blog\/(\d+)$/)![1], 10);
     try {
       const [existing] = await db
-        .select({ id: blogPosts.id, coverImageUrl: blogPosts.coverImageUrl })
+        .select({ id: blogPosts.id, slug: blogPosts.slug, coverImageUrl: blogPosts.coverImageUrl })
         .from(blogPosts)
         .where(eq(blogPosts.id, id))
         .limit(1);
@@ -6313,7 +6335,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         }
       }
       await recordAdminAudit("BLOG_DELETED", `blog:${id}`, actor, ip);
-      return jsonResponse({ detail: "Blog post deleted." });
+      return jsonResponse({ detail: "Blog post deleted.", id, slug: existing.slug });
     } catch (err: any) {
       return serverError(err);
     }
@@ -12833,6 +12855,7 @@ if (
         verification: {
           id: verificationId,
           agency_id: agencyId,
+          agency_slug: ag.slug,
           domain,
           status: nextStatus,
           reviewed_by: reviewer,
@@ -12849,9 +12872,19 @@ if (
   if (pathname.match(/^\/api\/v1\/admin\/agencies\/(\d+)$/) && method === "DELETE") {
     const id = parseInt(pathname.match(/^\/api\/v1\/admin\/agencies\/(\d+)$/)![1], 10);
     try {
+      const [existingAgency] = await db
+        .select({ slug: agencies.slug })
+        .from(agencies)
+        .where(eq(agencies.id, id))
+        .limit(1);
       await db.update(agencies).set({ isActive: false, updatedAt: new Date().toISOString() }).where(eq(agencies.id, id));
       await recordAdminAudit("AGENCY_DEACTIVATED", `agency:${id}`, currentStaffAuth?.username || "admin", clientIp(request));
-      return jsonResponse({ detail: "Agency deactivated.", is_active: false });
+      return jsonResponse({
+        detail: "Agency deactivated.",
+        id,
+        slug: existingAgency?.slug ?? null,
+        is_active: false,
+      });
     } catch (err: any) {
       return serverError(err);
     }
@@ -15545,7 +15578,54 @@ if (
   }
 
   // ─── 8c. Durable Background Operations & Cron Tick (Gate 7) ─────────────────
-  const buildBackgroundJobHandlers = (): JobHandlerMap => ({
+  // Explicit content-change signal for cron/worker CDN purges. Content
+  // handlers record a split purge plan from their actual result counts;
+  // a failed content job records a conservative broad invalidate (it may
+  // have partially committed). The plan travels to the outer wrapper via
+  // an internal header that is stripped before the client. No signal =
+  // no purge: notification/backup/session/reminder/no-op ticks are silent.
+  interface CachePurgeCollector {
+    plan: CachePurgePlan | null;
+  }
+  const withCachePurgeSignal = (
+    response: Response,
+    collector: CachePurgeCollector,
+  ): Response => {
+    const serialized = serializeCachePurgePlan(collector.plan);
+    if (!serialized) return response;
+    const headers = new Headers(response.headers);
+    headers.set(INTERNAL_CACHE_PURGE_HEADER, serialized);
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+  };
+  const buildBackgroundJobHandlers = (collector?: CachePurgeCollector): JobHandlerMap => {
+    const trackContentJob = (
+      jobType: string,
+      handler: (payload: Record<string, unknown>) => Promise<Record<string, unknown>>,
+    ) => async (payload: Record<string, unknown>) => {
+      try {
+        const result = await handler(payload);
+        if (collector) {
+          collector.plan = mergeCachePurgePlans(
+            collector.plan,
+            workerContentCachePurgePlan(jobType, result),
+          );
+        }
+        return result;
+      } catch (err) {
+        if (collector) {
+          collector.plan = mergeCachePurgePlans(
+            collector.plan,
+            workerContentCachePurgePlan(jobType, null, true),
+          );
+        }
+        throw err;
+      }
+    };
+    return {
     notification_queue_drain: async (payload) => {
       await ensureNotificationTables();
       const rawLimit = Number(payload.limit ?? 50);
@@ -15659,15 +15739,15 @@ if (
         generated_at: new Date().toISOString(),
       };
     },
-    portal_health_checks: async (payload) => {
+    portal_health_checks: trackContentJob("portal_health_checks", async (payload) => {
       const limit = Number(payload.limit || 15);
       return runPortalHealthBatch(client, { limit, checkedBy: "ScheduledPortalMonitor" });
-    },
+    }),
     link_check_official_urls: async (payload) => {
       const limit = Number(payload.limit || 20);
       return runAlertLinkCheckBatch(client, { limit, checkedBy: "ScheduledLinkChecker" });
     },
-    job_scheduled_publish: async () => {
+    job_scheduled_publish: trackContentJob("job_scheduled_publish", async () => {
       const [requireCover, verifiedThreshold, requireIndependentReviewer] = await Promise.all([
         isCoverRequiredForPublish(),
         getVerifiedTrustThreshold(),
@@ -15678,8 +15758,8 @@ if (
         verifiedThreshold,
         requireIndependentReviewer,
       });
-    },
-    blog_scheduled_publish: async () => {
+    }),
+    blog_scheduled_publish: trackContentJob("blog_scheduled_publish", async () => {
       const [requireCover, requireIndependentReviewer] = await Promise.all([
         isCoverRequiredForPublish(),
         getRequireIndependentReviewer(),
@@ -15688,11 +15768,11 @@ if (
         requireCoverForPublish: requireCover,
         requireIndependentReviewer,
       });
-    },
-    job_auto_expire: async () => {
+    }),
+    job_auto_expire: trackContentJob("job_auto_expire", async () => {
       const enabled = await getAutoExpireEnabled();
       return runAutoExpireAlerts(client, { enabled });
-    },
+    }),
     job_deadline_reminders: async () => {
       const [windows, emailDigestEnabled] = await Promise.all([
         getReminderWindowsDays(),
@@ -15732,7 +15812,8 @@ if (
       );
       return result as unknown as Record<string, unknown>;
     },
-  });
+    };
+  };
 
   if (pathname === "/api/v1/internal/cron/tick" && (method === "GET" || method === "POST")) {
     const cronAuth = verifyCronAuthorization(
@@ -15748,6 +15829,7 @@ if (
       );
       return jsonResponse({ detail: cronAuth.error, code: cronAuth.code }, cronAuth.status);
     }
+    const purgeCollector: CachePurgeCollector = { plan: null };
     try {
       const body = method === "POST" ? await request.json().catch(() => ({})) : {};
       const maxJobsRaw = Number((body as Record<string, unknown>)?.max_jobs ?? url.searchParams.get("max_jobs") ?? 20);
@@ -15760,7 +15842,7 @@ if (
         maxJobs,
         includeDueSchedules: true,
         actor: "CronScheduler",
-        handlers: buildBackgroundJobHandlers(),
+        handlers: buildBackgroundJobHandlers(purgeCollector),
         // 15-minute lease: long handlers (portal sweep, link check, full
         // backup) must not be reclaimed by the next tick mid-run. A
         // crashed job becomes reclaimable at the following tick.
@@ -15777,9 +15859,11 @@ if (
           after: { ...summary, source: tickSource },
         },
       );
-      return jsonResponse(summary);
+      return withCachePurgeSignal(jsonResponse(summary), purgeCollector);
     } catch (err) {
-      return serverError(err);
+      // Authorized tick failed outside per-job handling. Purge only if a
+      // content handler already recorded an actual/partial change.
+      return withCachePurgeSignal(serverError(err), purgeCollector);
     } finally {
       invalidateBroadPublicAndAdminCaches();
     }
@@ -15929,6 +16013,7 @@ if (
 
   if (pathname === "/api/v1/admin/ops/worker/run" && method === "POST") {
     const actor = currentStaffAuth?.username || "Admin";
+    const purgeCollector: CachePurgeCollector = { plan: null };
     try {
       const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
       const maxJobsRaw = Number(body?.max_jobs ?? 5);
@@ -15938,7 +16023,7 @@ if (
         maxJobs,
         includeDueSchedules,
         actor,
-        handlers: buildBackgroundJobHandlers(),
+        handlers: buildBackgroundJobHandlers(purgeCollector),
         leaseSeconds: 900,
       });
       await recordAdminAudit(
@@ -15952,9 +16037,9 @@ if (
           after: { ...summary },
         },
       );
-      return jsonResponse(summary);
+      return withCachePurgeSignal(jsonResponse(summary), purgeCollector);
     } catch (err) {
-      return serverError(err);
+      return withCachePurgeSignal(serverError(err), purgeCollector);
     }
   }
 
@@ -16148,21 +16233,116 @@ function invalidateReadCachesForMutation(pathname: string): void {
   }
 }
 
+async function readSmallJsonClone(
+  source: Request | Response,
+): Promise<unknown> {
+  const declared = source.headers.get("content-length");
+  const contentLength = declared === null ? null : Number(declared);
+  if (contentLength !== null && (!Number.isFinite(contentLength) || contentLength > 262_144)) {
+    return null;
+  }
+  // Requests: require a declared small length before touching a cloned
+  // stream. Reading one tee branch while the handler has not consumed
+  // the other can deadlock on large bodies (oversized-logo smoke check).
+  // Responses are already fully produced by the handler, so a bounded
+  // clone read is safe even without a declared length; the reader below
+  // cancels past 256KB. jsonResponse now also declares Content-Length.
+  if (source instanceof Request && (contentLength === null || contentLength <= 0)) {
+    return null;
+  }
+  const contentType = (source.headers.get("content-type") || "").toLowerCase();
+  if (contentType && !contentType.includes("json")) return null;
+  const body = source.clone().body;
+  if (!body) return null;
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > 262_144) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return null;
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  const text = new TextDecoder().decode(bytes);
+  if (!text) return null;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return null;
+  }
+}
+
 export async function handleApiRequest(request: Request): Promise<Response | null> {
+  const requestUrl = new URL(request.url);
+  const requestPathname = requestUrl.pathname.replace(/\/$/, "") || "/";
+  const requestMethod = request.method.toUpperCase();
+  const isCronTick = requestPathname === "/api/v1/internal/cron/tick";
+  const isWorkerRun = requestPathname === "/api/v1/admin/ops/worker/run";
+  const isContentMutation =
+    requestMethod !== "GET" &&
+    requestMethod !== "HEAD" &&
+    (/^\/api\/v1\/admin\/(blog|agencies|status-hubs|portals|alerts|jobs|institutions|cms|cms-pages|settings|feature-flags|seo|media|redirects|taxonomies|domains|content-versions|domain-verifications)(\/|$)/.test(
+      requestPathname,
+    ) ||
+      requestPathname === "/api/v1/admin/covers/save" ||
+      requestPathname.startsWith("/api/v1/automation/"));
+  // Clone before the handler consumes the body. Only small JSON payloads
+  // are inspected, solely to identify the saved entity and unpublish /
+  // archive / closed states for the CDN purge plan.
+  const mutationRequestBody = isContentMutation
+    ? await readSmallJsonClone(request)
+    : null;
+
   const response = await handleApiRequestInternal(request);
   if (!response) return response;
-  const url = new URL(request.url);
-  const pathname = url.pathname.replace(/\/$/, "") || "/";
-  const method = request.method.toUpperCase();
-  if (
+  const url = requestUrl;
+  const pathname = requestPathname;
+  const method = requestMethod;
+  const successfulMutation =
     response.status >= 200 &&
     response.status < 300 &&
-    ((method !== "GET" && method !== "HEAD") || pathname === "/api/v1/internal/cron/tick")
-  ) {
+    ((method !== "GET" && method !== "HEAD") || isCronTick);
+  // Explicit internal signal from the authorized cron/worker handler:
+  // present only when a content job actually changed (or partially
+  // changed) public content. Never infer purge from a 500 alone, and
+  // never accept the signal on any other route. Stripped below.
+  const signalPlan =
+    isCronTick || isWorkerRun
+      ? parseCachePurgePlanSignal(response.headers.get(INTERNAL_CACHE_PURGE_HEADER))
+      : null;
+  if (successfulMutation || signalPlan) {
     invalidateReadCachesForMutation(pathname);
+    if (signalPlan) {
+      await purgeMutationCache(signalPlan);
+    } else if (successfulMutation && isContentMutation) {
+      const mutationResponseBody = await readSmallJsonClone(response);
+      await purgeMutationCache(
+        mutationCachePurgePlan({
+          pathname,
+          method,
+          requestBody: mutationRequestBody,
+          responseBody: mutationResponseBody,
+        }),
+      );
+    }
   }
   const origin = request.headers.get("origin") || "";
   const headers = new Headers(response.headers);
+  headers.delete(INTERNAL_CACHE_PURGE_HEADER);
   headers.delete("access-control-allow-origin");
   headers.append("vary", "Origin");
   if (ALLOWED_CORS_ORIGINS.has(origin)) {
@@ -16198,6 +16378,33 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
       headers.set("cdn-cache-control", "public, s-maxage=900, stale-while-revalidate=3600");
       headers.set("vercel-cdn-cache-control", "public, s-maxage=900, stale-while-revalidate=3600");
     }
+  }
+  // Tag only after fallback cache headers are settled and only when the
+  // final response is explicitly public/cacheable. This strips any tag a
+  // handler might have set on staff, draft, degraded, private, or error
+  // responses while preserving Cache-Control/CDN/Vary/CORS exactly.
+  if (
+    isPublicCacheableResponse({
+      method,
+      pathname,
+      searchParams: url.searchParams,
+      status: response.status,
+      headers,
+    })
+  ) {
+    applyVercelCacheTags(headers, publicApiCacheTags(pathname, url.searchParams));
+  } else if (
+    !(
+      method === "GET" &&
+      response.status === 302 &&
+      pathname.startsWith("/api/v1/media/") &&
+      (headers.get("cache-control") || "").includes("public") &&
+      !(headers.get("cache-control") || "").includes("no-store")
+    )
+  ) {
+    // Preserve only the tagged public media redirect (R2 delivery);
+    // every other non-cacheable response loses any handler-set tag.
+    headers.delete("vercel-cache-tag");
   }
   return new Response(response.body, {
     status: response.status,

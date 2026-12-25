@@ -2,6 +2,7 @@ import { eq, desc } from "drizzle-orm";
 import { db, client, agencies, agencyStatusHubs, alerts, blogPosts, cmsPages } from "../db/index";
 import { BLOG_SLUG_REDIRECTS } from "../src/lib/permanent-redirects";
 import { redirectManager } from "./redirects-instance";
+import { publicPageCacheTags } from "./cache-tags";
 import { jobSlug } from "../src/lib/jobSlug";
 import { getActiveStateHubs } from "../src/lib/stateHubs";
 import { hasVerificationEvidence } from "../src/lib/verification";
@@ -346,6 +347,7 @@ export async function handleSitemapRequest(options?: {
       "cache-control": "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400",
       "cdn-cache-control": "public, s-maxage=3600, stale-while-revalidate=86400",
       "vercel-cdn-cache-control": "public, s-maxage=3600, stale-while-revalidate=86400",
+      "vercel-cache-tag": publicPageCacheTags("/sitemap.xml").join(","),
       "x-sitemap-urls": String(finalUrls.length),
     },
   });

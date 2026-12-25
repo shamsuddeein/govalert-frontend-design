@@ -8,6 +8,11 @@ import {
   publicPageCacheControl,
   publicPageCdnCacheControl,
 } from "./lib/securityHeaders";
+import {
+  applyVercelCacheTags,
+  isPublicCacheableResponse,
+  publicPageCacheTags,
+} from "../server/cache-tags";
 
 function redactPreviewTokenInLog(input: unknown): string {
   const text =
@@ -113,6 +118,20 @@ export function applyPublicPageCache(response: Response, request: Request, url: 
   if (PRIVATE_PREFIXES.some((p)=>url.pathname===p||url.pathname.startsWith(p+"/"))) return response;
   if (url.searchParams.has("preview_token") || url.searchParams.has("preview")) return response;
   if (response.headers.has("set-cookie")) return response;
+  const existingCacheControl = (response.headers.get("cache-control") || "").toLowerCase();
+  if (
+    existingCacheControl.includes("private") ||
+    existingCacheControl.includes("no-store") ||
+    existingCacheControl.includes("no-cache")
+  ) {
+    const headers = new Headers(response.headers);
+    headers.delete("vercel-cache-tag");
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+  }
   // Authenticated SSR variants must never enter the shared edge cache.
   if (request.headers.has("authorization")) return response;
   const ct=response.headers.get("content-type")||"";
@@ -126,6 +145,22 @@ export function applyPublicPageCache(response: Response, request: Request, url: 
   headers.set("Cache-Control", cacheControl);
   headers.set("CDN-Cache-Control", cdnCacheControl);
   headers.set("Vercel-CDN-Cache-Control", cdnCacheControl);
+  // Do not label cookie-bearing SSR variants as shared purgeable content.
+  // Their existing cache policy is unchanged; they simply rely on TTL.
+  if (
+    !request.headers.has("cookie") &&
+    isPublicCacheableResponse({
+      method: request.method,
+      pathname: url.pathname,
+      searchParams: url.searchParams,
+      status: response.status,
+      headers,
+    })
+  ) {
+    applyVercelCacheTags(headers, publicPageCacheTags(url.pathname, url.searchParams));
+  } else {
+    headers.delete("vercel-cache-tag");
+  }
   return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
 }
 
