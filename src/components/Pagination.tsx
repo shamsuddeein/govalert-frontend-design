@@ -1,3 +1,4 @@
+import type { MouseEvent, ReactNode } from "react";
 import { clampPage, pageRange, totalPagesFor, windowedPages } from "../lib/pagination";
 
 interface PaginationProps {
@@ -11,10 +12,20 @@ interface PaginationProps {
   onPageSizeChange?: (pageSize: number) => void;
   disabled?: boolean;
   className?: string;
+  /**
+   * When provided, pager controls render as real crawlable links
+   * (href per page, rel prev/next on Previous/Next) while clicks still
+   * SPA-navigate through onPageChange. Omit for button-only pagers
+   * (admin lists, filtered views that must not create indexable URLs).
+   */
+  hrefForPage?: (page: number) => string;
 }
 
 const buttonClass =
   "inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-border bg-card px-4 text-xs font-semibold text-foreground transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-40 cursor-pointer";
+
+const disabledClass =
+  "inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-border bg-card px-4 text-xs font-semibold text-foreground opacity-40 pointer-events-none";
 
 export function Pagination({
   page,
@@ -27,11 +38,86 @@ export function Pagination({
   onPageSizeChange,
   disabled = false,
   className = "",
+  hrefForPage,
 }: PaginationProps) {
   const totalPages = totalPagesFor(total, pageSize);
   const current = clampPage(page, total, pageSize);
   const range = pageRange(total, current, pageSize);
   if (total <= pageSize && !pageSizeOptions?.length) return null;
+
+  const spaClick = (target: number) => (event: MouseEvent) => {
+    // Keep modified clicks (new tab/window) on the real href.
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    event.preventDefault();
+    onPageChange(target);
+  };
+
+  const renderPrevNext = (
+    target: number,
+    rel: "prev" | "next",
+    isDisabled: boolean,
+    children: ReactNode,
+  ) => {
+    if (hrefForPage && !disabled && !isDisabled) {
+      return (
+        <a href={hrefForPage(target)} rel={rel} onClick={spaClick(target)} className={buttonClass}>
+          {children}
+        </a>
+      );
+    }
+    if (hrefForPage) {
+      return (
+        <span aria-disabled="true" className={disabledClass}>
+          {children}
+        </span>
+      );
+    }
+    return (
+      <button
+        type="button"
+        disabled={disabled || isDisabled}
+        onClick={() => onPageChange(target)}
+        className={buttonClass}
+      >
+        {children}
+      </button>
+    );
+  };
+
+  const renderPageNumber = (item: number) => {
+    const className = `inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-xs font-bold transition-colors cursor-pointer ${
+      current === item
+        ? "bg-primary text-primary-foreground"
+        : "border border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
+    }`;
+    if (hrefForPage && !disabled) {
+      return (
+        <a
+          key={item}
+          href={hrefForPage(item)}
+          aria-current={current === item ? "page" : undefined}
+          aria-label={`Page ${item}`}
+          onClick={spaClick(item)}
+          className={className}
+        >
+          {item}
+        </a>
+      );
+    }
+    return (
+      <button
+        key={item}
+        type="button"
+        disabled={disabled}
+        aria-current={current === item ? "page" : undefined}
+        aria-label={`Page ${item}`}
+        onClick={() => onPageChange(item)}
+        className={className}
+      >
+        {item}
+      </button>
+    );
+  };
 
   return (
     <nav
@@ -65,14 +151,14 @@ export function Pagination({
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5">
-        <button
-          type="button"
-          disabled={disabled || current <= 1}
-          onClick={() => onPageChange(current - 1)}
-          className={buttonClass}
-        >
-          <span aria-hidden="true" className="mr-1">‹</span> Previous
-        </button>
+        {renderPrevNext(
+          current - 1,
+          "prev",
+          current <= 1,
+          <>
+            <span aria-hidden="true" className="mr-1">‹</span> Previous
+          </>,
+        )}
         <span className="px-2 text-xs font-semibold text-muted-foreground sm:hidden">
           Page {current} of {totalPages}
         </span>
@@ -83,32 +169,18 @@ export function Pagination({
                 …
               </span>
             ) : (
-              <button
-                key={item}
-                type="button"
-                disabled={disabled}
-                aria-current={current === item ? "page" : undefined}
-                aria-label={`Page ${item}`}
-                onClick={() => onPageChange(item)}
-                className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-xs font-bold transition-colors cursor-pointer ${
-                  current === item
-                    ? "bg-primary text-primary-foreground"
-                    : "border border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
-                }`}
-              >
-                {item}
-              </button>
+              renderPageNumber(item)
             ),
           )}
         </span>
-        <button
-          type="button"
-          disabled={disabled || current >= totalPages}
-          onClick={() => onPageChange(current + 1)}
-          className={buttonClass}
-        >
-          Next <span aria-hidden="true" className="ml-1">›</span>
-        </button>
+        {renderPrevNext(
+          current + 1,
+          "next",
+          current >= totalPages,
+          <>
+            Next <span aria-hidden="true" className="ml-1">›</span>
+          </>,
+        )}
       </div>
     </nav>
   );

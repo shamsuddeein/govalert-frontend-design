@@ -11,7 +11,7 @@ import { BlogCover } from "../components/BlogCover";
 import { fetchBlogListForSsr } from "../lib/ssr-data";
 import { BLOG_SLUG_REDIRECTS } from "../lib/blogSlugRedirects";
 import { Pagination } from "../components/Pagination";
-import { pageSlice } from "../lib/pagination";
+import { blogCanonicalPath, blogPageHref, pageSlice, totalPagesFor } from "../lib/pagination";
 
 const TECH_SLUG_OVERRIDES = new Set([
   "free-ai-course-dubai-s-one-million-prompters-is-open-certificate-included",
@@ -201,6 +201,13 @@ function BlogIndexPage() {
     [filteredPosts, page],
   );
 
+  // SEO P0 discovery: unfiltered listing pages are crawlable and
+  // self-canonical (/blog, /blog?page=N). Search/category filters are
+  // client state only: they reset to page 1, keep the plain /blog
+  // canonical, and use button pagination so no filter URL is indexable.
+  const isFiltered = activeCategory !== "all" || searchQuery.trim().length > 0;
+  const blogTotalPages = totalPagesFor(filteredPosts.length, 9);
+
   const breadcrumbSchema = {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
@@ -215,7 +222,9 @@ function BlogIndexPage() {
       <SeoHead
         title="Nigerian Recruitment Guides and Scam Checks | RecruitmentAlert"
         description="Guides that help you apply safely, prepare documents, check official portals, avoid scams, understand what happens after you apply."
-        canonicalUrl="/blog"
+        canonicalUrl={blogCanonicalPath(page, isFiltered)}
+        prevUrl={!isFiltered && page > 1 ? blogPageHref(page - 1) : undefined}
+        nextUrl={!isFiltered && page < blogTotalPages ? blogPageHref(page + 1) : undefined}
         jsonLd={[breadcrumbSchema]}
       />
       <Nav />
@@ -368,7 +377,7 @@ function BlogIndexPage() {
               );
             })}
           </div>
-          <Pagination label="Blog pagination" itemLabel="guides" page={page} total={filteredPosts.length} pageSize={9} onPageChange={setPage} />
+          <Pagination label="Blog pagination" itemLabel="guides" page={page} total={filteredPosts.length} pageSize={9} onPageChange={setPage} hrefForPage={isFiltered ? undefined : blogPageHref} />
           </div>
         )}
 

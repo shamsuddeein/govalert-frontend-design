@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampPage, collectPagedResults, jobsCanonicalPath, pageRange, pageSlice, resolveJobsPerPage, totalPagesFor, windowedPages } from "./pagination";
+import { blogCanonicalPath, blogPageHref, clampPage, collectPagedResults, jobsCanonicalPath, pageRange, pageSlice, resolveJobsPerPage, totalPagesFor, windowedPages } from "./pagination";
 
 describe("pagination helpers", () => {
   it("calculates pages for large admin lists", () => {
@@ -51,6 +51,15 @@ describe("pagination helpers", () => {
     expect(jobsCanonicalPath({ page: 3, q: "nurse" })).toBe("/jobs");
     expect(jobsCanonicalPath({ page: 3, sort: "recent" })).toBe("/jobs");
     expect(jobsCanonicalPath({ page: 3, sort: "deadline" })).toBe("/jobs?page=3");
+  });
+
+  it("self-canonicalises unfiltered blog pages, filters canonicalise to /blog", () => {
+    expect(blogPageHref(1)).toBe("/blog");
+    expect(blogPageHref(2)).toBe("/blog?page=2");
+    expect(blogPageHref(4)).toBe("/blog?page=4");
+    expect(blogCanonicalPath(1)).toBe("/blog");
+    expect(blogCanonicalPath(2)).toBe("/blog?page=2");
+    expect(blogCanonicalPath(2, true)).toBe("/blog");
   });
 
   it("collects every page past the first 100 with accurate count", async () => {
