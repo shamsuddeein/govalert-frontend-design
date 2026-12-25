@@ -90,7 +90,7 @@ export function ConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto"
       onClick={(e) => {
         if (e.target === e.currentTarget && !busy) onClose();
       }}
@@ -101,15 +101,15 @@ export function ConfirmDialog({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`bg-card border ${variant === "primary" ? "border-primary/30" : "border-destructive/30"} rounded-[12px] p-6 max-w-md w-full space-y-4 shadow-xl text-foreground font-sans outline-none`}
+        className={`bg-card border ${variant === "primary" ? "border-primary/30" : "border-destructive/30"} rounded-[12px] p-4 sm:p-6 max-w-md w-full max-h-[92dvh] overflow-y-auto space-y-4 shadow-xl text-foreground font-sans outline-none`}
       >
-        <div className={`flex items-center gap-3 ${variant === "primary" ? "text-primary" : "text-destructive"}`}>
-          <div className={`p-2 rounded-full border ${variant === "primary" ? "bg-primary/10 border-primary/20" : "bg-destructive/10 border-destructive/20"}`}>
+        <div className={`flex items-start sm:items-center gap-3 ${variant === "primary" ? "text-primary" : "text-destructive"}`}>
+          <div className={`p-2 rounded-full border shrink-0 ${variant === "primary" ? "bg-primary/10 border-primary/20" : "bg-destructive/10 border-destructive/20"}`}>
             {variant === "primary" ? <Shield className="h-6 w-6" aria-hidden="true" /> : <Trash2 className="h-6 w-6" aria-hidden="true" />}
           </div>
-          <div>
-            <h2 id={titleId} className="text-base font-bold">{title}</h2>
-            <p className="text-xs text-muted-foreground">{subtitle || "This action cannot be undone."}</p>
+          <div className="min-w-0">
+            <h2 id={titleId} className="text-base font-bold break-words">{title}</h2>
+            <p className="text-xs text-muted-foreground break-words">{subtitle || "This action cannot be undone."}</p>
           </div>
         </div>
 
@@ -123,7 +123,7 @@ export function ConfirmDialog({
           </div>
         )}
 
-        <div className="flex items-center justify-end gap-3 pt-2">
+        <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
           <button
             type="button"
             onClick={onClose}

@@ -236,8 +236,8 @@ function AdminAuditPage() {
       {activeTab === "audit" ? (
         <>
           {/* Filter controls */}
-          <div className="bg-card border border-border rounded-[10px] p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-            <div className="relative lg:col-span-2">
+          <div className="bg-card border border-border rounded-[10px] p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+            <div className="relative sm:col-span-2 lg:col-span-2">
               <Search className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="search"
@@ -279,7 +279,7 @@ function AdminAuditPage() {
               <option value="feature_flag">Feature Flags</option>
               <option value="redirect">Redirects</option>
             </select>
-            <div className="flex items-center justify-between gap-2">
+            <div className="sm:col-span-2 lg:col-span-2 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
               <input
                 type="text"
                 value={actorFilter}
@@ -289,7 +289,7 @@ function AdminAuditPage() {
                 }}
                 placeholder="Actor"
                 aria-label="Filter by actor"
-                className="w-full min-h-[38px] px-3 py-1.5 rounded-[8px] border border-border bg-background text-xs text-foreground"
+                className="min-w-0 flex-1 min-h-[38px] px-3 py-1.5 rounded-[8px] border border-border bg-background text-xs text-foreground"
               />
               <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-foreground whitespace-nowrap cursor-pointer">
                 <input
@@ -361,11 +361,12 @@ function AdminAuditPage() {
                           {row.details}
                         </td>
                         <td className={cn("py-2.5 px-4 text-right whitespace-nowrap", STICKY_ACTIONS_TD_CLASS)}>
+                          <div className="inline-flex items-center justify-end gap-1.5">
                           {row.has_diff || row.before || row.after ? (
                             <button
                               type="button"
                               onClick={() => setInspectingLog(row)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] border border-primary/30 bg-primary/10 text-primary hover:bg-primary/20 text-[11px] font-semibold cursor-pointer"
+                              className="inline-flex min-h-[44px] sm:min-h-[32px] items-center gap-1 px-2.5 py-1 rounded-[6px] border border-primary/30 bg-primary/10 text-primary hover:bg-primary/20 text-xs sm:text-[11px] font-semibold cursor-pointer"
                             >
                               <Eye className="h-3 w-3" />
                               <span>View Diff</span>
@@ -374,12 +375,13 @@ function AdminAuditPage() {
                             <button
                               type="button"
                               onClick={() => setInspectingLog(row)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] border border-border bg-background hover:bg-muted text-muted-foreground text-[11px] cursor-pointer"
+                              className="inline-flex min-h-[44px] sm:min-h-[32px] items-center gap-1 px-2.5 py-1 rounded-[6px] border border-border bg-background hover:bg-muted text-muted-foreground text-xs sm:text-[11px] cursor-pointer"
                             >
                               <Eye className="h-3 w-3" />
                               <span>Inspect</span>
                             </button>
                           )}
+                          </div>
                         </td>
                       </tr>
                     ))}

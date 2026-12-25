@@ -437,7 +437,7 @@ function AdminUsersComponent() {
 
       {statsError && <p role="alert" className="text-xs text-destructive">{statsError}</p>}
       {/* 1. Stat Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 font-sans">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4 font-sans">
         {/* Total Web Users */}
         <div className="bg-card border border-border rounded-[8px] p-4 space-y-1 shadow-sm">
           <div className="flex items-center justify-between text-muted-foreground text-xs font-sans font-semibold">
@@ -689,7 +689,7 @@ function AdminUsersComponent() {
           )}
 
           {/* Filters */}
-          <div className="flex items-center gap-3 w-full md:w-auto overflow-x-auto pb-1 md:pb-0">
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full md:w-auto">
             {/* User Type Filter */}
             <div className="flex items-center gap-1.5">
               <Filter className="h-3.5 w-3.5 text-muted-foreground" />
@@ -846,13 +846,14 @@ function AdminUsersComponent() {
                       </td>
 
                       {/* Action */}
-                      <td className={cn("h-[48px] py-1.5 px-2.5 md:px-4 text-right whitespace-nowrap", STICKY_ACTIONS_TD_CLASS)}>
+                      <td className={cn("h-[48px] py-1.5 text-right whitespace-nowrap", STICKY_ACTIONS_TD_CLASS)}>
+                        <div className="inline-flex items-center justify-end gap-1.5">
                         {canManageUsers && (
                         <button
                           onClick={() => handleToggleActive(u)}
                           disabled={togglingId === u.id}
                           className={cn(
-                            "px-2 md:px-2.5 py-1 rounded-[4px] text-[10px] md:text-[11px] font-semibold transition-all border cursor-pointer inline-flex items-center gap-1",
+                            "min-h-[44px] sm:min-h-[30px] px-2.5 py-1 rounded-[4px] text-xs sm:text-[11px] font-semibold transition-all border cursor-pointer inline-flex items-center gap-1",
                             u.is_active
                               ? "bg-destructive/10 text-destructive border-destructive/30 hover:bg-destructive/20"
                               : "bg-[#0a5c38]/10 text-[#0a5c38] dark:text-[#3fb68e] border-[#0a5c38]/30 hover:bg-[#0a5c38]/20"
@@ -880,7 +881,7 @@ function AdminUsersComponent() {
                               setPromoteReason("");
                               setPromoteError("");
                             }}
-                            className="ml-1 px-2 md:px-2.5 py-1 rounded-[4px] text-[10px] md:text-[11px] font-semibold transition-all border cursor-pointer inline-flex items-center gap-1 bg-primary/10 text-primary border-primary/30 hover:bg-primary/20"
+                            className="min-h-[44px] sm:min-h-[30px] px-2.5 py-1 rounded-[4px] text-xs sm:text-[11px] font-semibold transition-all border cursor-pointer inline-flex items-center gap-1 bg-primary/10 text-primary border-primary/30 hover:bg-primary/20"
                           >
                             <UserPlus className="h-3 w-3" /> Promote
                           </button>
@@ -900,7 +901,7 @@ function AdminUsersComponent() {
                                 setLoadingDetail(false);
                               }
                             }}
-                            className="ml-1 px-2 py-1 rounded-[4px] text-[10px] md:text-[11px] font-semibold border border-border hover:bg-muted inline-flex items-center gap-1 cursor-pointer"
+                            className="min-h-[44px] sm:min-h-[30px] px-2.5 py-1 rounded-[4px] text-xs sm:text-[11px] font-semibold border border-border bg-background hover:bg-muted inline-flex items-center gap-1 cursor-pointer"
                           >
                             <Eye className="h-3 w-3" /> Profile
                           </button>
@@ -917,7 +918,7 @@ function AdminUsersComponent() {
                                 toast.error(err instanceof Error ? err.message : "Failed to toggle keyword subscription.");
                               }
                             }}
-                            className="ml-1 px-2 py-1 rounded-[4px] text-[10px] md:text-[11px] font-semibold border border-border hover:bg-muted cursor-pointer"
+                            className="min-h-[44px] sm:min-h-[30px] px-2.5 py-1 rounded-[4px] text-xs sm:text-[11px] font-semibold border border-border bg-background hover:bg-muted cursor-pointer"
                           >
                             {u.is_active ? "Disable Watcher" : "Enable Watcher"}
                           </button>
@@ -926,11 +927,12 @@ function AdminUsersComponent() {
                       <button
                         onClick={() => handleDelete(u)}
                         disabled={deletingId === u.id}
-                        className="ml-1 px-2 md:px-2.5 py-1 rounded-[4px] text-[10px] md:text-[11px] font-semibold transition-all border cursor-pointer inline-flex items-center gap-1 bg-destructive/10 text-destructive border-destructive/30 hover:bg-destructive/20"
+                        className="min-h-[44px] sm:min-h-[30px] px-2.5 py-1 rounded-[4px] text-xs sm:text-[11px] font-semibold transition-all border cursor-pointer inline-flex items-center gap-1 bg-destructive/10 text-destructive border-destructive/30 hover:bg-destructive/20"
                     >
                         {deletingId === u.id ? <Loader2 className="h-3 w-3 animate-spin" /> : "Delete"}
                       </button>
                       )}
+                        </div>
                       </td>
                     </tr>
                   );

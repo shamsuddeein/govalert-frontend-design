@@ -289,7 +289,7 @@ function AdminAcceptInvitePage() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="14+ chars, upper/lower, number & symbol"
-                    className="w-full min-h-[40px] pl-3 pr-10 py-2 bg-background border border-border rounded-[8px] text-sm text-foreground"
+                    className="w-full min-h-[44px] pl-3 pr-12 py-2 bg-background border border-border rounded-[8px] text-base sm:text-sm text-foreground"
                     disabled={submitting}
                     required
                   />
@@ -297,7 +297,7 @@ function AdminAcceptInvitePage() {
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
                     aria-label={showPassword ? "Hide password" : "Show password"}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                    className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex size-11 items-center justify-center rounded-[6px] text-muted-foreground hover:text-foreground cursor-pointer"
                   >
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
@@ -318,7 +318,7 @@ function AdminAcceptInvitePage() {
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="Re-enter password"
-                  className="w-full min-h-[40px] px-3 py-2 bg-background border border-border rounded-[8px] text-sm text-foreground"
+                  className="w-full min-h-[44px] px-3 py-2 bg-background border border-border rounded-[8px] text-base sm:text-sm text-foreground"
                   disabled={submitting}
                   required
                 />

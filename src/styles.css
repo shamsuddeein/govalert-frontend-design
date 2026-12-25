@@ -314,33 +314,39 @@
   }
 }
 
-/* Admin mobile operability (owner report 24 Dec 2026: admin cannot be
-   operated with phones). Audit found ~18px icon row actions, blind
-   table swiping, long unbreakable slugs/emails/paths, and small
-   inputs. These rules apply only inside admin main content on
-   phone widths; desktop layout is untouched. */
-@media (max-width: 767px) {
-  /* Touch targets: every table action at least 44x44px. */
-  #main-content table button,
-  #main-content table a {
+/* Admin mobile & touch-tablet operability across phones (<768px) and
+   touch tablets/compact viewports (<1024px). Guarantees 44px tap targets,
+   16px inputs to prevent iOS/iPadOS zoom, safe modal dimensions, and clean
+   wrapping inside pinned table action columns. */
+@media (max-width: 1023px) {
+  [data-admin-shell="true"] input:not([type="checkbox"]):not([type="radio"]),
+  [data-admin-shell="true"] select,
+  [data-admin-shell="true"] textarea,
+  [role="dialog"] input:not([type="checkbox"]):not([type="radio"]),
+  [role="dialog"] select,
+  [role="dialog"] textarea,
+  [role="alertdialog"] input:not([type="checkbox"]):not([type="radio"]),
+  [role="alertdialog"] select,
+  [role="alertdialog"] textarea {
+    min-height: 44px;
+    font-size: 16px;
+    max-width: 100%;
+  }
+  [data-admin-shell="true"] table button,
+  [data-admin-shell="true"] table a {
     min-width: 44px;
     min-height: 44px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
   }
-  /* Form controls: 44px tall, 16px text stops iOS focus zoom. */
-  #main-content input:not([type="checkbox"]):not([type="radio"]),
-  #main-content select,
-  #main-content textarea {
+}
+
+@media (max-width: 767px) {
+  [data-admin-shell="true"] #main-content button {
     min-height: 44px;
-    font-size: 16px;
-    max-width: 100%;
   }
-  #main-content button {
-    min-height: 40px;
-  }
-  /* Tables: tighter cell padding, long values wrap instead of
+  /* Tables: tighter cell padding, long values wrap cleanly without
      forcing blind sideways swiping for every column. */
   #main-content th,
   #main-content td {
@@ -352,27 +358,25 @@
     overflow-wrap: anywhere;
     word-break: break-word;
   }
-  /* Fixed-width toolbar controls never exceed the screen. */
-  #main-content select,
-  #main-content input {
-    max-width: 100%;
+  /* Pinned action clusters wrap cleanly inside a bounded column width
+     whether wrapped in a child <div> or placed directly inside <td>. */
+  [data-admin-shell="true"] td:last-child {
+    max-width: 164px;
   }
-  /* Pinned action clusters wrap 3-per-row instead of crushing the
-     title column (500px check: 6x44px pinned = ~300px, title ~55px). */
-  #main-content td:last-child > div {
+  [data-admin-shell="true"] td:last-child > div {
     flex-wrap: wrap;
     max-width: 148px;
     justify-content: flex-end;
     margin-left: auto;
   }
-  #main-content td:first-child,
-  #main-content td:nth-child(2) {
-    min-width: 150px;
+  [data-admin-shell="true"] td:first-child {
+    min-width: 132px;
   }
   /* Dialogs always fit the phone screen and scroll internally. */
-  [role="dialog"] {
-    max-width: calc(100vw - 2rem);
-    max-height: calc(100dvh - 2rem);
+  [role="dialog"],
+  [role="alertdialog"] {
+    max-width: calc(100vw - 1.5rem);
+    max-height: calc(100dvh - 1.5rem);
     overflow-y: auto;
   }
 }

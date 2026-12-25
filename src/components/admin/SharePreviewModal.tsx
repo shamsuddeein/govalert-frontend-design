@@ -126,7 +126,7 @@ export function SharePreviewModal({
               id="preview-ttl-select"
               value={ttlHours}
               onChange={(e) => setTtlHours(Number(e.target.value))}
-              className="bg-background border border-border rounded-[6px] px-2.5 py-1.5 text-xs text-foreground"
+              className="min-h-[44px] sm:min-h-[36px] bg-background border border-border rounded-[6px] px-2.5 py-1.5 text-base sm:text-xs text-foreground"
             >
               <option value={4}>4 hours</option>
               <option value={24}>24 hours (Recommended)</option>
@@ -152,18 +152,18 @@ export function SharePreviewModal({
             <div className="font-semibold text-emerald-700 dark:text-emerald-300">
               Generated Preview URL (copy &amp; share privately):
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <input
                 type="text"
                 readOnly
                 value={latestUrl}
                 aria-label="Generated signed preview URL"
-                className="flex-1 bg-background border border-border rounded-[6px] px-2.5 py-1.5 font-mono text-[11px] text-foreground"
+                className="min-w-0 flex-1 bg-background border border-border rounded-[6px] px-2.5 py-2 sm:py-1.5 font-mono text-sm sm:text-[11px] text-foreground"
               />
               <button
                 type="button"
                 onClick={() => void handleCopy()}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[6px] border border-border bg-background hover:bg-muted font-medium cursor-pointer"
+                className="inline-flex min-h-[44px] sm:min-h-[34px] items-center gap-1 px-3 py-1.5 rounded-[6px] border border-border bg-background hover:bg-muted font-medium cursor-pointer shrink-0"
               >
                 {copied ? <Check className="size-3.5 text-emerald-600" /> : <Copy className="size-3.5" />}
                 <span>{copied ? "Copied" : "Copy"}</span>
@@ -209,7 +209,7 @@ export function SharePreviewModal({
                       type="button"
                       onClick={() => void handleRevoke(t.id)}
                       disabled={revokingId === t.id}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded border border-destructive/40 text-destructive hover:bg-destructive/10 text-[11px] font-semibold shrink-0 cursor-pointer"
+                      className="inline-flex min-h-[44px] sm:min-h-[32px] items-center gap-1 px-2.5 py-1 rounded border border-destructive/40 text-destructive hover:bg-destructive/10 text-xs sm:text-[11px] font-semibold shrink-0 cursor-pointer"
                     >
                       {revokingId === t.id ? (
                         <Loader2 className="size-3 animate-spin" />

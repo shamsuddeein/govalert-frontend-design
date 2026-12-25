@@ -140,7 +140,7 @@ function AdminIndexComponent() {
       </div>
 
       {/* 2. AUDIENCE & REVIEW METRICS — every figure below comes from the admin API */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 font-sans">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-6 font-sans">
         {/* Subscribers & Audience Card */}
         <div className="bg-card border border-border rounded-[10px] p-5 space-y-4 shadow-sm">
           <div className="flex items-center justify-between border-b border-border pb-2">
@@ -391,7 +391,7 @@ function AdminIndexComponent() {
               <Link
                 key={alert.id}
                 to="/admin/alerts"
-                className="group flex items-center justify-between gap-4 p-3 rounded-[8px] border border-border hover:bg-muted/40 transition-colors"
+                className="group flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-4 p-3 rounded-[8px] border border-border hover:bg-muted/40 transition-colors"
               >
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-semibold text-foreground truncate group-hover:text-primary transition-colors">
@@ -427,7 +427,7 @@ function AdminIndexComponent() {
       {/* 5. PUBLISHING QUALITY AUDIT */}
       {contentAudit && (
         <div className="bg-card border border-border rounded-[10px] p-5 shadow-sm">
-          <div className="flex items-center justify-between border-b border-border pb-3 mb-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3 mb-4">
             <h3 className="font-bold text-sm text-primary">Content &amp; Quality Audit</h3>
             <span
               className={cn(

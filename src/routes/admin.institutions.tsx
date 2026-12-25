@@ -514,14 +514,14 @@ function AdminInstitutionsPage() {
       {tab === "directory" && (
         <>
           {/* Filters */}
-          <div className="bg-card border border-border rounded-[8px] p-4 grid gap-3 md:grid-cols-5">
+          <div className="bg-card border border-border rounded-[8px] p-4 grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 setPage(1);
                 setSearch(searchInput.trim());
               }}
-              className="relative md:col-span-2"
+              className="relative sm:col-span-2 lg:col-span-3 xl:col-span-2"
             >
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <input
@@ -530,7 +530,7 @@ function AdminInstitutionsPage() {
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 placeholder="Search name or abbreviation, e.g. UNIZIK (live, no Enter needed)…"
-                className="pl-9 pr-4 h-[40px] w-full bg-background border border-border rounded-[6px] text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary"
+                className="pl-9 pr-4 h-[44px] sm:h-[40px] w-full bg-background border border-border rounded-[6px] text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary"
               />
             </form>
 
@@ -541,7 +541,7 @@ function AdminInstitutionsPage() {
                 setCategory(e.target.value);
                 setPage(1);
               }}
-              className="h-[40px] px-3 bg-background border border-border rounded-[6px] text-xs text-foreground outline-none focus:border-primary"
+              className="h-[44px] sm:h-[40px] px-3 bg-background border border-border rounded-[6px] text-xs text-foreground outline-none focus:border-primary"
             >
               <option value="">All categories</option>
               {INSTITUTION_CATEGORIES.map((c) => (
@@ -682,13 +682,14 @@ function AdminInstitutionsPage() {
                             </span>
                           )}
                         </td>
-                        <td className={`p-2 md:p-3 text-right whitespace-nowrap space-x-1 ${STICKY_ACTIONS_TD_CLASS}`}>
+                        <td className={`text-right whitespace-nowrap ${STICKY_ACTIONS_TD_CLASS}`}>
+                          <div className="inline-flex items-center justify-end gap-1.5 flex-wrap">
                           {canWrite && (
                             <>
                               <button
                                 type="button"
                                 onClick={() => openEditModal(r)}
-                                className="px-2 py-1 rounded border border-border hover:bg-muted text-foreground text-[10px] md:text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                                className="min-h-[44px] sm:min-h-[30px] px-2.5 py-1 rounded border border-border bg-background hover:bg-muted text-foreground text-xs sm:text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
                               >
                                 <Edit2 className="h-3 w-3" /> Edit
                               </button>
@@ -696,7 +697,7 @@ function AdminInstitutionsPage() {
                                 type="button"
                                 disabled={busyId === r.id || r.review_status === "approved"}
                                 onClick={() => handleStatusChange(r, "approved")}
-                                className="px-2 py-1 rounded bg-[#0a5c38] hover:bg-[#0f7a4a] text-white text-[10px] md:text-[11px] font-semibold disabled:opacity-40 cursor-pointer"
+                                className="min-h-[44px] sm:min-h-[30px] px-2.5 py-1 rounded bg-[#0a5c38] hover:bg-[#0f7a4a] text-white text-xs sm:text-[11px] font-semibold disabled:opacity-40 cursor-pointer"
                               >
                                 Approve
                               </button>
@@ -704,7 +705,7 @@ function AdminInstitutionsPage() {
                                 type="button"
                                 disabled={busyId === r.id || r.review_status === "pending"}
                                 onClick={() => handleStatusChange(r, "pending")}
-                                className="px-2 py-1 rounded border border-border hover:bg-muted text-foreground text-[10px] md:text-[11px] font-medium disabled:opacity-40 cursor-pointer"
+                                className="min-h-[44px] sm:min-h-[30px] px-2.5 py-1 rounded border border-border bg-background hover:bg-muted text-foreground text-xs sm:text-[11px] font-medium disabled:opacity-40 cursor-pointer"
                               >
                                 Hold
                               </button>
@@ -714,12 +715,13 @@ function AdminInstitutionsPage() {
                             <button
                               type="button"
                               onClick={() => setDeleteTarget(r)}
-                              className="px-2 py-1 rounded border border-red-300 dark:border-red-800 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/30 text-[10px] md:text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                              className="min-h-[44px] min-w-[44px] sm:min-h-[30px] sm:min-w-[30px] px-2 py-1 rounded border border-red-300 dark:border-red-800 bg-background text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/30 text-xs sm:text-[11px] font-medium inline-flex items-center justify-center gap-1 cursor-pointer"
                               aria-label={`Delete ${r.name}`}
                             >
                               <Trash2 className="h-3 w-3" />
                             </button>
                           )}
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -798,10 +800,10 @@ function AdminInstitutionsPage() {
               </div>
             ))
           )}
+          <Pagination label="Duplicate groups pagination" itemLabel="duplicate groups" page={dupPage} total={dupGroups.length} pageSize={25} onPageChange={setDupPage} disabled={loadingDups} />
         </div>
       )}
 
-      <Pagination label="Duplicate groups pagination" itemLabel="duplicate groups" page={dupPage} total={dupGroups.length} pageSize={25} onPageChange={setDupPage} disabled={loadingDups} />
       {tab === "quality" && (
         <div className="space-y-5">
           {loadingQuality || !qualityReport ? (
@@ -810,7 +812,7 @@ function AdminInstitutionsPage() {
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
                 {[
                   { label: "Total Records", val: qualityReport.summary.total },
                   { label: "Published Hubs", val: qualityReport.summary.published },

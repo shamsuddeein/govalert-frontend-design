@@ -499,7 +499,8 @@ function AdminBlogManagementComponent() {
                   <td className="p-3.5 font-mono text-muted-foreground">
                     {safeFormatDateTime(post.created_at, "Recent")}
                   </td>
-                  <td className={`p-3.5 text-right space-x-1 whitespace-nowrap ${STICKY_ACTIONS_TD_CLASS}`}>
+                  <td className={`text-right whitespace-nowrap ${STICKY_ACTIONS_TD_CLASS}`}>
+                    <div className="inline-flex items-center justify-end gap-1.5">
                     {!post.is_published && post.workflow_status !== "in_review" && (
                       <button
                         type="button"
@@ -516,7 +517,7 @@ function AdminBlogManagementComponent() {
                             setError(msg);
                           }
                         }}
-                        className="p-1.5 hover:bg-muted rounded text-foreground transition-colors cursor-pointer"
+                        className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] items-center justify-center p-1.5 bg-background border border-border hover:bg-muted rounded text-foreground transition-colors cursor-pointer"
                         title="Submit draft for review"
                         aria-label={`Submit ${post.title} for review`}
                       >
@@ -533,7 +534,7 @@ function AdminBlogManagementComponent() {
                             : "",
                         );
                       }}
-                      className="p-1.5 hover:bg-muted rounded text-foreground transition-colors cursor-pointer"
+                      className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] items-center justify-center p-1.5 bg-background border border-border hover:bg-muted rounded text-foreground transition-colors cursor-pointer"
                       title="Schedule publication"
                       aria-label={`Schedule publication for ${post.title}`}
                     >
@@ -542,7 +543,7 @@ function AdminBlogManagementComponent() {
                     <button
                       type="button"
                       onClick={() => setPreviewPost(post)}
-                      className="p-1.5 hover:bg-muted rounded text-foreground transition-colors cursor-pointer"
+                      className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] items-center justify-center p-1.5 bg-background border border-border hover:bg-muted rounded text-foreground transition-colors cursor-pointer"
                       title="Generate signed expiring preview link"
                       aria-label={`Share preview link for ${post.title}`}
                     >
@@ -554,7 +555,7 @@ function AdminBlogManagementComponent() {
                       search={post.is_published ? undefined : { preview: "1" }}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex p-1.5 hover:bg-muted rounded text-foreground transition-colors"
+                      className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] items-center justify-center p-1.5 bg-background border border-border hover:bg-muted rounded text-foreground transition-colors"
                       title={post.is_published ? "View public article" : "Preview draft (staff-only)"}
                       aria-label={post.is_published ? `View ${post.title}` : `Preview draft ${post.title}`}
                     >
@@ -563,7 +564,7 @@ function AdminBlogManagementComponent() {
                     <button
                       type="button"
                       onClick={() => setHistoryPost(post)}
-                      className="p-1.5 hover:bg-muted rounded text-foreground transition-colors cursor-pointer"
+                      className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] items-center justify-center p-1.5 bg-background border border-border hover:bg-muted rounded text-foreground transition-colors cursor-pointer"
                       title="Version history"
                       aria-label={`Version history for ${post.title}`}
                     >
@@ -572,7 +573,7 @@ function AdminBlogManagementComponent() {
                     {canWriteBlog && (
                     <button
                       onClick={() => openEditModal(post)}
-                      className="p-1.5 hover:bg-muted rounded text-foreground transition-colors cursor-pointer"
+                      className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] items-center justify-center p-1.5 bg-background border border-border hover:bg-muted rounded text-foreground transition-colors cursor-pointer"
                       title="Edit article"
                     >
                       <Edit className="size-4" />
@@ -581,12 +582,13 @@ function AdminBlogManagementComponent() {
                     {canDeleteBlog && (
                     <button
                       onClick={() => handleDelete(post)}
-                      className="p-1.5 hover:bg-destructive/10 text-destructive rounded transition-colors cursor-pointer"
+                      className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] items-center justify-center p-1.5 bg-background border border-destructive/30 hover:bg-destructive/10 text-destructive rounded transition-colors cursor-pointer"
                       title="Delete article"
                     >
                       <Trash2 className="size-4" />
                     </button>
                     )}
+                    </div>
                   </td>
                 </tr>
               ))}

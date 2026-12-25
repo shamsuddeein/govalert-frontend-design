@@ -368,7 +368,7 @@ function AdminSeoPage() {
 
       {!loading && config && tab === "sitemap" && (
         <form onSubmit={(e) => void handleSaveSeo("sitemap", e)} className="space-y-6">
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
             <div className="rounded-2xl border border-border bg-card p-4">
               <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Sitemap URLs</p>
               <p className="mt-1 text-2xl font-bold tabular-nums">{config.last_sitemap_generated_at ? config.last_sitemap_url_count : "—"}</p>
@@ -644,7 +644,7 @@ function AdminSeoPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <div>
                 <label className="block text-xs font-medium text-muted-foreground mb-1">Cover Kind</label>
                 <select
@@ -743,7 +743,7 @@ function AdminSeoPage() {
                 {generated.resolved_prompt}
               </p>
 
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
                 {generated.variants.map((v) => {
                   const selected = selectedVariantId === v.variant_id;
                   return (
@@ -853,7 +853,7 @@ function AdminSeoPage() {
             </div>
 
             {canEditSeo && (
-              <form onSubmit={handleCreateTemplate} className="grid grid-cols-1 gap-3 border-t border-border pt-4 sm:grid-cols-4 items-end">
+              <form onSubmit={handleCreateTemplate} className="grid grid-cols-1 gap-3 border-t border-border pt-4 sm:grid-cols-2 xl:grid-cols-4 items-end">
                 <div>
                   <label className="block text-xs font-medium text-muted-foreground mb-1">Template Key</label>
                   <input

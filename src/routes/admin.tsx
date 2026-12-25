@@ -151,8 +151,9 @@ function AdminLayout() {
     return () => clearInterval(interval);
   }, [isLoginPage, authReady, user]);
 
-  // Sync user state & theme preference on navigation
+  // Sync user state & theme preference on navigation, close mobile drawer
   useEffect(() => {
+    setMobileMenuOpen(false);
     const cached = getAdminUser();
     if (cached) setUser(cached);
     try {
@@ -166,6 +167,21 @@ function AdminLayout() {
       // ignore storage errors
     }
   }, [location.pathname]);
+
+  // Lock body scroll & handle Escape while mobile/tablet drawer is open
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [mobileMenuOpen]);
 
   const handleLogout = async () => {
     await adminApi.logout();
@@ -315,7 +331,10 @@ function AdminLayout() {
   ].filter((item) => hasPerm(item.permission));
 
   return (
-    <div className="min-h-screen bg-background dark:bg-[#0a2416] text-foreground font-sans antialiased flex flex-col">
+    <div
+      data-admin-shell="true"
+      className="min-h-screen bg-background dark:bg-[#0a2416] text-foreground font-sans antialiased flex flex-col"
+    >
       <SeoHead
         title={`${pageLabel} | Admin | RecruitmentAlert`}
         description="RecruitmentAlert editorial console."
@@ -324,48 +343,95 @@ function AdminLayout() {
       {/* STEP 6: Top Brand Border Indicator (RecruitmentAlert emerald; gold in dark mode) */}
       <div className="h-[3px] w-full bg-[#0e311d] dark:bg-[#d3ab56] shrink-0" />
 
-      <div className="flex-1 flex flex-col md:flex-row min-h-0">
-        {/* Mobile Nav Top Bar */}
-        <div className="md:hidden flex items-center justify-between px-4 py-3 bg-card border-b border-border">
-          <div className="flex items-center gap-2">
-            <Logo />
-            <span className="text-[11px] uppercase font-semibold tracking-wider bg-[#0e311d] text-white border border-[#0e311d] px-2 py-0.5 rounded-[6px] font-sans">
-              ADMIN
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <ThemeToggle />
+      <div className="flex-1 flex flex-col lg:flex-row min-h-0">
+        {/* Mobile & Tablet Top Bar (< 1024px) */}
+        <div className="lg:hidden sticky top-0 z-30 flex items-center justify-between gap-2 px-3 sm:px-4 py-2 bg-card/95 backdrop-blur border-b border-border min-h-[56px]">
+          <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-1.5 text-muted-foreground hover:text-foreground rounded-md bg-muted"
+              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-muted-foreground hover:text-foreground rounded-md bg-muted shrink-0 cursor-pointer"
               aria-label="Toggle navigation"
               aria-expanded={mobileMenuOpen}
             >
               {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <Logo />
+              <span className="hidden xs:inline-block text-[10px] uppercase font-semibold tracking-wider bg-[#0e311d] text-white border border-[#0e311d] px-1.5 py-0.5 rounded-[6px] font-sans shrink-0">
+                ADMIN
+              </span>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <div
+              title={apiConnected === false ? "API Disconnected" : apiConnected === true ? "API Connected" : "Checking API…"}
+              className={cn(
+                "flex items-center gap-1.5 px-2 py-1.5 rounded-[6px] border font-sans text-[11px] font-semibold whitespace-nowrap",
+                apiConnected === false
+                  ? "bg-destructive/10 border-destructive/30 text-destructive"
+                  : "bg-[#0e311d]/5 dark:bg-white/10 border-[#0e311d]/20 dark:border-white/20 text-[#0e311d] dark:text-white"
+              )}
+            >
+              <span
+                className={cn(
+                  "h-2 w-2 rounded-full shrink-0",
+                  apiConnected === false
+                    ? "bg-destructive"
+                    : apiConnected === true
+                      ? "bg-[#0a5c38] dark:bg-[#3fb68e]"
+                      : "bg-muted-foreground animate-pulse"
+                )}
+              />
+              <span className="hidden sm:inline">
+                {apiConnected === false ? "Disconnected" : apiConnected === true ? "Connected" : "Checking…"}
+              </span>
+            </div>
+            <ThemeToggle />
           </div>
         </div>
 
-        {/* Sidebar (240px) */}
+        {/* Slide-over drawer backdrop on phone/tablet (< 1024px) */}
+        {mobileMenuOpen && (
+          <div
+            aria-hidden="true"
+            onClick={() => setMobileMenuOpen(false)}
+            className="fixed inset-0 z-40 bg-black/55 backdrop-blur-[1px] lg:hidden"
+          />
+        )}
+
+        {/* Sidebar (Slide-over drawer < lg; sticky 224px-240px on laptop >= lg) */}
         <aside
+          aria-label="Admin navigation"
           className={cn(
-            "w-full md:w-60 bg-card dark:bg-[#0e311d] border-r border-border dark:border-[#0a2416] flex flex-col justify-between shrink-0 transition-all z-30",
-            mobileMenuOpen ? "block" : "hidden md:flex"
+            "bg-card dark:bg-[#0e311d] border-r border-border dark:border-[#0a2416] flex flex-col justify-between shrink-0 transition-transform duration-200",
+            "fixed inset-y-0 left-0 z-50 w-[min(86vw,296px)] h-[100dvh] overflow-y-auto shadow-2xl",
+            "lg:static lg:sticky lg:top-0 lg:z-20 lg:w-56 xl:w-60 lg:h-[100dvh] lg:overflow-y-auto lg:shadow-none lg:translate-x-0",
+            mobileMenuOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
           )}
         >
           <div>
-            {/* Logo & Admin Badge Header */}
-            <div className="hidden md:flex flex-col gap-2 px-5 py-4 border-b border-border dark:border-white/10">
-              <Logo />
-              <span className="self-start text-[10px] uppercase font-bold tracking-wider bg-[#0e311d] text-white dark:bg-[#d3ab56] dark:text-[#0e311d] border border-[#0e311d] dark:border-[#d3ab56] px-2 py-0.5 rounded-[6px] font-sans">
-                Admin
-              </span>
+            {/* Logo & Admin Badge Header (Desktop >= lg and Drawer Header < lg) */}
+            <div className="flex items-center justify-between gap-2 px-4 sm:px-5 py-3.5 border-b border-border dark:border-white/10">
+              <div className="flex flex-col gap-1.5 min-w-0">
+                <Logo />
+                <span className="self-start text-[10px] uppercase font-bold tracking-wider bg-[#0e311d] text-white dark:bg-[#d3ab56] dark:text-[#0e311d] border border-[#0e311d] dark:border-[#d3ab56] px-2 py-0.5 rounded-[6px] font-sans">
+                  Admin
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                aria-label="Close navigation menu"
+                className="lg:hidden inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[6px] text-muted-foreground hover:bg-muted hover:text-foreground dark:text-emerald-100/80 dark:hover:bg-white/10 cursor-pointer shrink-0"
+              >
+                <X className="h-5 w-5" />
+              </button>
             </div>
 
             {/* Navigation */}
-            <nav className="p-3 space-y-1 font-sans">
-              <div className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground dark:text-emerald-100/60">
+            <nav className="p-2.5 sm:p-3 space-y-1 font-sans">
+              <div className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground dark:text-emerald-100/60">
                 Navigation
               </div>
               {navItems.map((item) => {
@@ -379,23 +445,23 @@ function AdminLayout() {
                     to={item.to}
                     onClick={() => setMobileMenuOpen(false)}
                     className={cn(
-                      "flex items-center justify-between px-3 py-2.5 rounded-[6px] text-sm font-medium transition-all group font-sans",
+                      "flex min-h-[44px] items-center justify-between px-3 py-2 rounded-[6px] text-sm font-medium transition-all group font-sans",
                       isActive
                         ? "bg-[#0e311d] text-white border border-[#0e311d] dark:bg-white/10 dark:border-white/20"
                         : "text-muted-foreground hover:bg-[#0e311d]/5 hover:text-[#0e311d] dark:text-emerald-50/75 dark:hover:bg-white/10 dark:hover:text-white"
                     )}
                   >
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
                       <Icon
                         className={cn(
                           "h-4 w-4 shrink-0 transition-colors",
                           isActive ? "text-[#d3ab56]" : "text-muted-foreground group-hover:text-[#0e311d] dark:text-emerald-100/60 dark:group-hover:text-white"
                         )}
                       />
-                      <span>{item.label}</span>
+                      <span className="truncate">{item.label}</span>
                     </div>
                     {item.badge !== null && item.badge !== undefined && (
-                      <span className="ml-auto font-mono text-[11px] bg-[#d3ab56]/15 text-[#8a6d1f] dark:text-[#d3ab56] border border-[#d3ab56]/40 font-semibold px-2 py-0.5 rounded-[6px]">
+                      <span className="ml-2 shrink-0 font-mono text-[11px] bg-[#d3ab56]/15 text-[#8a6d1f] dark:text-[#d3ab56] border border-[#d3ab56]/40 font-semibold px-2 py-0.5 rounded-[6px]">
                         {item.badge}
                       </span>
                     )}
@@ -406,10 +472,10 @@ function AdminLayout() {
           </div>
 
           {/* Sidebar Footer : User Info & Logout */}
-          <div className="p-3 border-t border-border dark:border-white/10 bg-muted/30 dark:bg-white/5">
-            <div className="flex items-center justify-between px-3 py-2 rounded-[6px] bg-card dark:bg-white/5 border border-border dark:border-white/10">
-              <div className="overflow-hidden pr-2">
-                <div className="flex items-center gap-1.5">
+          <div className="p-3 border-t border-border dark:border-white/10 bg-muted/30 dark:bg-white/5 shrink-0">
+            <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-[6px] bg-card dark:bg-white/5 border border-border dark:border-white/10">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 min-w-0">
                   <span className="block text-xs font-semibold text-foreground dark:text-white truncate font-sans">
                     {user?.username || "Staff Admin"}
                   </span>
@@ -422,7 +488,7 @@ function AdminLayout() {
                 {user?.email && (
                   <span
                     title={user.email}
-                    className="block text-[11px] text-muted-foreground dark:text-emerald-100/70 font-sans w-full max-w-[130px] whitespace-nowrap overflow-hidden text-ellipsis"
+                    className="block text-[11px] text-muted-foreground dark:text-emerald-100/70 font-sans truncate"
                   >
                     {user.email}
                   </span>
@@ -433,7 +499,7 @@ function AdminLayout() {
                 onClick={handleLogout}
                 title="Log out"
                 aria-label="Log out"
-                className="p-1.5 text-muted-foreground dark:text-emerald-100/70 hover:text-destructive dark:hover:text-white hover:bg-destructive/10 dark:hover:bg-white/10 rounded transition-colors cursor-pointer"
+                className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center text-muted-foreground dark:text-emerald-100/70 hover:text-destructive dark:hover:text-white hover:bg-destructive/10 dark:hover:bg-white/10 rounded transition-colors cursor-pointer"
               >
                 <LogOut className="h-4 w-4" />
               </button>
@@ -443,23 +509,23 @@ function AdminLayout() {
 
         {/* Main Content Area */}
         <main id="main-content" tabIndex={-1} className="flex-1 min-w-0 bg-background dark:bg-[#0a2416] flex flex-col min-h-screen outline-none">
-          {/* Top bar header */}
-          <header className="h-14 border-b border-border dark:border-[#0a2416] bg-card dark:bg-[#0e311d] px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0 min-w-0">
+          {/* Desktop/Breadcrumb Header */}
+          <header className="min-h-[44px] lg:h-14 border-b border-border dark:border-[#0a2416] bg-card dark:bg-[#0e311d] px-4 lg:px-6 py-2 lg:py-0 flex items-center justify-between gap-3 shrink-0 min-w-0">
             <div className="flex min-w-0 items-center gap-2 text-xs font-sans text-muted-foreground dark:text-emerald-100/70">
-              <span className="text-muted-foreground dark:text-emerald-100/70 font-medium">Admin</span>
-              <ChevronRight className="h-3.5 w-3.5 text-muted-foreground dark:text-emerald-100/70" />
-              <span className="text-[#0e311d] dark:text-white font-semibold capitalize">
+              <span className="text-muted-foreground dark:text-emerald-100/70 font-medium shrink-0">Admin</span>
+              <ChevronRight className="h-3.5 w-3.5 text-muted-foreground dark:text-emerald-100/70 shrink-0" />
+              <span className="text-[#0e311d] dark:text-white font-semibold capitalize truncate">
                 {pageLabel}
               </span>
             </div>
 
-            <div className="flex items-center gap-3 text-xs font-sans">
-              <span className="hidden md:inline-flex">
+            <div className="hidden lg:flex items-center gap-3 text-xs font-sans shrink-0">
+              <span className="hidden lg:inline-flex">
                 <ThemeToggle />
               </span>
               <div
                 className={cn(
-                  "flex items-center gap-2 px-2.5 py-1 rounded-[6px] border font-sans text-[11px] font-semibold",
+                  "flex items-center gap-2 px-2.5 py-1 rounded-[6px] border font-sans text-[11px] font-semibold whitespace-nowrap",
                   apiConnected === false
                     ? "bg-destructive/10 border-destructive/30 text-destructive"
                     : "bg-[#0e311d]/5 dark:bg-white/10 border-[#0e311d]/20 dark:border-white/20 text-[#0e311d] dark:text-white"
@@ -467,7 +533,7 @@ function AdminLayout() {
               >
                 <span
                   className={cn(
-                    "h-2 w-2 rounded-full",
+                    "h-2 w-2 rounded-full shrink-0",
                     apiConnected === false
                       ? "bg-destructive"
                       : apiConnected === true
@@ -481,7 +547,7 @@ function AdminLayout() {
           </header>
 
           {/* Dynamic page content */}
-          <div className="min-w-0 p-4 md:p-6 flex-1">
+          <div className="min-w-0 p-3 sm:p-5 lg:p-6 flex-1">
             <Outlet />
           </div>
         </main>

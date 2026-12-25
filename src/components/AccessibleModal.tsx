@@ -108,7 +108,7 @@ export function AccessibleModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm animate-in fade-in-0 duration-200 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-3 sm:p-4 bg-background/80 backdrop-blur-sm animate-in fade-in-0 duration-200 overflow-y-auto"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           onClose();
@@ -122,15 +122,15 @@ export function AccessibleModal({
         aria-labelledby={titleId}
         aria-describedby={descId}
         tabIndex={-1}
-        className={`w-full ${maxWidth} max-h-[90vh] overflow-y-auto rounded-[8px] border border-border bg-card p-6 shadow-xl outline-none font-sans space-y-4 ${className}`}
+        className={`w-full ${maxWidth} max-h-[92dvh] overflow-y-auto rounded-[8px] border border-border bg-card p-4 sm:p-6 shadow-xl outline-none font-sans space-y-4 ${className}`}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-border pb-4">
-          <div>
-            <h2 id={titleId} className="text-lg font-bold text-foreground tracking-tight font-sans">
+        <div className="flex items-start justify-between gap-3 sm:gap-4 border-b border-border pb-3 sm:pb-4">
+          <div className="min-w-0">
+            <h2 id={titleId} className="text-base sm:text-lg font-bold text-foreground tracking-tight font-sans break-words">
               {title}
             </h2>
             {description && (
-              <p id={descId} className="mt-1 text-xs text-muted-foreground font-sans">
+              <p id={descId} className="mt-1 text-xs text-muted-foreground font-sans break-words">
                 {description}
               </p>
             )}
@@ -139,13 +139,13 @@ export function AccessibleModal({
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="inline-flex size-9 items-center justify-center rounded-[6px] text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer shrink-0"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[6px] text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer shrink-0"
           >
             <X className="size-4" aria-hidden="true" />
           </button>
         </div>
 
-        <div>{children}</div>
+        <div className="min-w-0">{children}</div>
       </div>
     </div>
   );

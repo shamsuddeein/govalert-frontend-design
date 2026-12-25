@@ -16,9 +16,9 @@ describe("Stage 3.1 Mobile Admin UI Regressions", () => {
       path.join(process.cwd(), "src", "routes", "admin.tsx"),
       "utf8",
     );
-    // Mobile top bar is md:hidden; desktop header toggle is hidden md:inline-flex
-    expect(adminLayoutSrc).toContain("md:hidden flex items-center justify-between");
-    expect(adminLayoutSrc).toContain('<span className="hidden md:inline-flex">');
+    // Mobile/tablet top bar is lg:hidden; desktop header toggle is hidden lg:inline-flex
+    expect(adminLayoutSrc).toContain("lg:hidden sticky top-0");
+    expect(adminLayoutSrc).toContain('<span className="hidden lg:inline-flex">');
     const toggleMatches = adminLayoutSrc.match(/<ThemeToggle\s*\/>/g) || [];
     expect(toggleMatches).toHaveLength(2);
   });

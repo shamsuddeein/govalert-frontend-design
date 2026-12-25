@@ -29,6 +29,7 @@ import {
 import { safeFormatDateTime } from "../lib/formatDate";
 import { ConfirmDialog } from "../components/admin/ConfirmDialog";
 import { StepUpModal } from "../components/admin/StepUpModal";
+import { AdminTableScrollContainer, STICKY_ACTIONS_TD_CLASS, STICKY_ACTIONS_TH_CLASS } from "../components/admin/AdminTableWrapper";
 
 export const Route = createFileRoute("/admin/automation")({
   component: AdminAutomationPage,
@@ -409,7 +410,8 @@ function AdminAutomationPage() {
             </button>
           </form>
 
-          <div className="rounded-xl border border-border bg-card overflow-x-auto text-xs">
+          <div className="rounded-xl border border-border bg-card overflow-hidden text-xs">
+            <AdminTableScrollContainer>
             <table className="w-full min-w-[960px] text-left">
               <thead className="bg-muted border-b border-border text-muted-foreground uppercase tracking-wider">
                 <tr>
@@ -419,7 +421,7 @@ function AdminAutomationPage() {
                   <th className="p-3">Last Used</th>
                   <th className="p-3">Expires</th>
                   <th className="p-3">Status</th>
-                  <th className="p-3 text-right">Action</th>
+                  <th className={`text-right whitespace-nowrap ${STICKY_ACTIONS_TH_CLASS}`}>Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -455,22 +457,25 @@ function AdminAutomationPage() {
                           {k.is_active ? "Active" : k.revoked_at ? "Revoked" : "Expired"}
                         </span>
                       </td>
-                      <td className="p-3 text-right">
+                      <td className={`text-right whitespace-nowrap ${STICKY_ACTIONS_TD_CLASS}`}>
+                        <div className="inline-flex items-center justify-end gap-1.5">
                         {k.is_active && (
                           <button
                             type="button"
                             onClick={() => setRevokeKeyTarget(k)}
-                            className="px-2.5 py-1 rounded border border-red-300 dark:border-red-800 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/30 inline-flex items-center gap-1 cursor-pointer"
+                            className="min-h-[44px] sm:min-h-[30px] px-2.5 py-1 rounded border border-red-300 dark:border-red-800 bg-background text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/30 inline-flex items-center gap-1 cursor-pointer"
                           >
                             <Ban className="h-3 w-3" /> Revoke
                           </button>
                         )}
+                        </div>
                       </td>
                     </tr>
                   ))
                 )}
               </tbody>
             </table>
+            </AdminTableScrollContainer>
           </div>
           <Pagination label="API keys pagination" itemLabel="API keys" page={keysPage} total={keys.length} pageSize={25} onPageChange={setKeysPage} disabled={loading} />
           {keys.length >= 100 && <p className="text-xs text-muted-foreground">Showing first 100 API keys returned by the server.</p>}
@@ -553,7 +558,8 @@ function AdminAutomationPage() {
             </button>
           </form>
 
-          <div className="rounded-xl border border-border bg-card overflow-x-auto text-xs">
+          <div className="rounded-xl border border-border bg-card overflow-hidden text-xs">
+            <AdminTableScrollContainer>
             <table className="w-full min-w-[960px] text-left">
               <thead className="bg-muted border-b border-border text-muted-foreground uppercase tracking-wider">
                 <tr>
@@ -561,7 +567,7 @@ function AdminAutomationPage() {
                   <th className="p-3">Events</th>
                   <th className="p-3">Last Delivery</th>
                   <th className="p-3">Status</th>
-                  <th className="p-3 text-right">Actions</th>
+                  <th className={`text-right whitespace-nowrap ${STICKY_ACTIONS_TH_CLASS}`}>Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -593,7 +599,8 @@ function AdminAutomationPage() {
                           {w.is_active ? "Active" : "Paused"}
                         </span>
                       </td>
-                      <td className="p-3 text-right space-x-1 whitespace-nowrap">
+                      <td className={`text-right whitespace-nowrap ${STICKY_ACTIONS_TD_CLASS}`}>
+                        <div className="inline-flex items-center justify-end gap-1.5">
                         <button
                           type="button"
                           onClick={() => {
@@ -617,7 +624,7 @@ function AdminAutomationPage() {
                             };
                             void toggleHook();
                           }}
-                          className="px-2.5 py-1 rounded border border-border hover:bg-muted cursor-pointer"
+                          className="min-h-[44px] sm:min-h-[30px] px-2.5 py-1 rounded border border-border bg-background hover:bg-muted cursor-pointer"
                         >
                           {w.is_active ? "Pause" : "Enable"}
                         </button>
@@ -629,12 +636,14 @@ function AdminAutomationPage() {
                         >
                           <Trash2 className="h-3 w-3" />
                         </button>
+                        </div>
                       </td>
                     </tr>
                   ))
                 )}
               </tbody>
             </table>
+            </AdminTableScrollContainer>
           </div>
           <Pagination label="Webhooks pagination" itemLabel="webhooks" page={hooksPage} total={webhooks.length} pageSize={25} onPageChange={setHooksPage} disabled={loading} />
           {webhooks.length >= 100 && <p className="text-xs text-muted-foreground">Showing first 100 webhooks returned by the server.</p>}
@@ -644,7 +653,7 @@ function AdminAutomationPage() {
             {deliveries.length === 0 ? (
               <p className="text-muted-foreground">No delivery attempts recorded yet.</p>
             ) : (
-              <div className="overflow-x-auto">
+              <AdminTableScrollContainer>
                 <table className="w-full min-w-[960px] text-left">
                   <thead className="bg-muted border-b border-border text-muted-foreground uppercase tracking-wider">
                     <tr>
@@ -687,7 +696,7 @@ function AdminAutomationPage() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </AdminTableScrollContainer>
             )}
             <Pagination label="Webhook deliveries pagination" itemLabel="deliveries" page={deliveriesPage} total={deliveries.length} pageSize={25} onPageChange={setDeliveriesPage} disabled={loading} />
             {deliveries.length >= 50 && <p className="text-xs text-muted-foreground">Showing latest 50 delivery attempts returned by the server.</p>}

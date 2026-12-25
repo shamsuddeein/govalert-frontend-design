@@ -362,19 +362,20 @@ function AdminJobsCreate() {
   return (
     <div className="space-y-6 max-w-7xl mx-auto font-sans antialiased pb-12">
       {/* Header Bar */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border pb-5">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border pb-4 sm:pb-5">
+        <div className="flex items-start sm:items-center gap-3 min-w-0">
           <Link
             to="/admin/alerts"
-            className="p-2 rounded-[8px] bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground transition-colors"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center p-2 rounded-[8px] bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground transition-colors shrink-0"
             title="Back to Alert Queue"
+            aria-label="Back to Alert Queue"
           >
             <ArrowLeft className="h-5 w-5" />
           </Link>
-          <div>
-            <h1 className="text-lg sm:text-xl font-bold font-sans tracking-tight text-foreground flex items-center gap-2.5">
-              <PlusCircle className="h-6 w-6 text-[#0a5c38] dark:text-[#3fb68e]" />
-              Post New Job / Alert
+          <div className="min-w-0">
+            <h1 className="text-lg sm:text-xl font-bold font-sans tracking-tight text-foreground flex items-center gap-2">
+              <PlusCircle className="h-5 w-5 sm:h-6 sm:w-6 text-[#0a5c38] dark:text-[#3fb68e] shrink-0" />
+              <span className="truncate">Post New Job / Alert</span>
             </h1>
             <p className="text-xs text-muted-foreground mt-1 font-sans">
               Manually post any recruitment opening, deadline extension, shortlist, or official notice.
@@ -382,20 +383,20 @@ function AdminJobsCreate() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 self-start md:self-auto">
+        <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
           <Link
             to="/admin/alerts"
-            className="px-4 py-2 bg-muted text-foreground font-semibold rounded-[8px] text-xs hover:bg-muted/80 transition-all cursor-pointer"
+            className="inline-flex min-h-[44px] sm:min-h-[36px] items-center px-4 py-2 bg-muted text-foreground font-semibold rounded-[8px] text-xs hover:bg-muted/80 transition-all cursor-pointer"
           >
             Cancel
           </Link>
         </div>
       </div>
 
-      {/* Main Grid: Form (Left) & Preview (Right) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      {/* Main Grid: Form (Left) & Preview (Right at xl >= 1280px so 1024px laptops stay roomy) */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 xl:gap-8 items-start">
         {/* Form Column */}
-        <form onSubmit={handleSubmit} noValidate className="lg:col-span-7 space-y-6">
+        <form onSubmit={handleSubmit} noValidate className="xl:col-span-7 min-w-0 space-y-6">
           <FormSteps steps={JOB_STEPS} currentStep={step} onStepChange={(next) => { setStep(next); setStepError(""); }} />
           {stepError && (
             <div role="alert" tabIndex={-1} className="rounded-[10px] border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
@@ -403,24 +404,23 @@ function AdminJobsCreate() {
             </div>
           )}
           {/* Section 1: Agency & Target */}
-          <details open className={`bg-card border border-border rounded-[10px] p-5 shadow-sm [&>*:not(summary)]:mt-4 ${step === 0 ? "" : "hidden"}`}>
+          <details open className={`bg-card border border-border rounded-[10px] p-4 sm:p-5 shadow-sm [&>*:not(summary)]:mt-4 ${step === 0 ? "" : "hidden"}`}>
             <summary className="flex items-center justify-between border-b border-border pb-3 cursor-pointer list-none min-h-[44px]">
               <div className="flex items-center gap-2 text-sm font-bold text-foreground">
                 <Building2 className="h-4 w-4 text-[#0a5c38] dark:text-[#3fb68e]" />
-                <span>1. Agency & Destination</span>
+                <span>1. Agency &amp; Destination</span>
               </div>
+            </summary>
+
+            <div className="flex justify-end">
               <button
                 type="button"
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setIsCustomAgency((prev) => !prev);
-                }}
-                className="text-xs font-semibold text-[#0a5c38] dark:text-[#3fb68e] hover:underline cursor-pointer"
+                onClick={() => setIsCustomAgency((prev) => !prev)}
+                className="inline-flex min-h-[44px] sm:min-h-[32px] items-center text-xs font-semibold text-[#0a5c38] dark:text-[#3fb68e] hover:underline cursor-pointer"
               >
                 {isCustomAgency ? "← Select Tracked Agency" : "+ Custom / External Agency"}
               </button>
-            </summary>
+            </div>
 
             {isCustomAgency ? (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -562,7 +562,7 @@ function AdminJobsCreate() {
             {/* Event Type Selector Pills */}
             <div className="space-y-2">
               <label className="text-xs font-semibold text-foreground">Event Category</label>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 gap-2">
                 {EVENT_TYPES.map((type) => {
                   const isSelected = eventType === type.id;
                   return (
@@ -733,7 +733,7 @@ function AdminJobsCreate() {
                 <label className="text-xs font-semibold text-foreground block">Initial Status</label>
                 <div className="space-y-2 font-sans">
                   {canPublishAlerts && (
-                  <label className="flex items-center gap-2.5 cursor-pointer text-xs">
+                  <label className="flex min-h-[44px] items-center gap-2.5 cursor-pointer text-xs rounded-[6px] px-1">
                     <input
                       type="radio"
                       name="status"
@@ -747,7 +747,7 @@ function AdminJobsCreate() {
                   </label>
                   )}
 
-                  <label className="flex items-center gap-2.5 cursor-pointer text-xs">
+                  <label className="flex min-h-[44px] items-center gap-2.5 cursor-pointer text-xs rounded-[6px] px-1">
                     <input
                       type="radio"
                       name="status"
@@ -760,7 +760,7 @@ function AdminJobsCreate() {
                     <span className="text-muted-foreground">(Save to admin queue for team review)</span>
                   </label>
 
-                  <label className="flex items-center gap-2.5 cursor-pointer text-xs">
+                  <label className="flex min-h-[44px] items-center gap-2.5 cursor-pointer text-xs rounded-[6px] px-1">
                     <input
                       type="radio"
                       name="status"
@@ -904,8 +904,8 @@ function AdminJobsCreate() {
         </form>
 
         {/* Right Column: Live Card Preview */}
-        <div className="lg:col-span-5 sticky top-[24px] max-h-[calc(100vh-48px)] overflow-y-auto space-y-4 pr-1">
-          <div className="flex items-center justify-between">
+        <div className="xl:col-span-5 xl:sticky xl:top-6 xl:max-h-[calc(100vh-48px)] xl:overflow-y-auto space-y-4 min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
               <Eye className="h-4 w-4 text-[#0a5c38] dark:text-[#3fb68e]" />
               Live Public Card Preview

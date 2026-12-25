@@ -500,7 +500,7 @@ function AdminOperationsPage() {
       })()}
 
       {/* Queue Stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
         {[
           { label: "Queued", value: stats?.queued, tone: "text-sky-600 dark:text-sky-300" },
           { label: "Running", value: stats?.running, tone: "text-amber-600 dark:text-amber-300" },
@@ -523,7 +523,7 @@ function AdminOperationsPage() {
 
       {/* Scheduled Tasks */}
       <section className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
-        <div className="px-4 py-3 border-b border-border flex items-center justify-between">
+        <div className="px-4 py-3 border-b border-border flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold flex items-center gap-2">
             <CalendarClock className="w-4 h-4 text-[#0e311d] dark:text-[#d3ab56]" />
             Scheduled Maintenance Tasks
@@ -903,7 +903,7 @@ function AdminOperationsPage() {
 
           {/* Portal Health Table */}
           <section className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
-            <div className="px-4 py-3 border-b border-border flex items-center justify-between">
+            <div className="px-4 py-3 border-b border-border flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-semibold flex items-center gap-2">
                 <Globe className="w-4 h-4 text-[#0e311d] dark:text-[#d3ab56]" />
                 Agency Portal Health Status

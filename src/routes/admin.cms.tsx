@@ -749,7 +749,7 @@ function VisualCmsSectionEditor({
           </div>
           <div className="space-y-2">
             {primaryLinks.map((link, idx) => (
-              <div key={idx} className="grid grid-cols-[1fr_1fr_auto] gap-2 items-center">
+              <div key={idx} className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2 items-center rounded border border-border/50 sm:border-0 p-2 sm:p-0">
                 <input
                   type="text"
                   value={link.label || ""}

@@ -395,8 +395,8 @@ function AdminAgenciesComponent() {
       )}
 
       {/* Filter & Search Bar */}
-      <div className="flex flex-col md:flex-row items-center justify-between gap-3 bg-card p-3.5 rounded-[8px] border border-border">
-        <form onSubmit={handleSearchSubmit} className="relative w-full md:w-80 font-sans">
+      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 bg-card p-3.5 rounded-[8px] border border-border">
+        <form onSubmit={handleSearchSubmit} className="relative w-full md:flex-1 md:max-w-sm font-sans">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <input
             type="text"
@@ -407,7 +407,7 @@ function AdminAgenciesComponent() {
           />
         </form>
 
-        <div className="w-full sm:w-56">
+        <div className="w-full md:w-56 shrink-0">
           <select
             aria-label="Filter agencies by category"
             value={category}
@@ -511,7 +511,7 @@ function AdminAgenciesComponent() {
                     <td className="hidden p-3.5 font-mono text-muted-foreground whitespace-nowrap 2xl:table-cell">
                       {safeFormatDate(agency.updated_at || agency.created_at, "-")}
                     </td>
-                    <td className={`p-2.5 md:p-3.5 text-right whitespace-nowrap ${STICKY_ACTIONS_TD_CLASS}`}>
+                    <td className={`text-right whitespace-nowrap ${STICKY_ACTIONS_TD_CLASS}`}>
                       <div className="inline-flex items-center gap-1.5">
                         <button
                           type="button"
@@ -521,7 +521,7 @@ function AdminAgenciesComponent() {
                           }}
                           title="Version History"
                           aria-label={`Version history for ${agency.name}`}
-                          className="inline-flex shrink-0 items-center justify-center p-1.5 rounded border border-border bg-background hover:bg-muted text-foreground cursor-pointer"
+                          className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] shrink-0 items-center justify-center p-1.5 rounded border border-border bg-background hover:bg-muted text-foreground cursor-pointer"
                         >
                           <History className="h-4 w-4 shrink-0" />
                         </button>
@@ -532,7 +532,7 @@ function AdminAgenciesComponent() {
                             e.stopPropagation();
                             setSelectedAgency(agency);
                           }}
-                          className="px-2.5 py-1 rounded border border-border bg-background hover:bg-muted text-foreground text-[11px] font-semibold cursor-pointer"
+                          className="inline-flex min-h-[44px] sm:min-h-[32px] items-center justify-center px-3 sm:px-2.5 py-1 rounded border border-border bg-background hover:bg-muted text-foreground text-xs sm:text-[11px] font-semibold cursor-pointer"
                         >
                           Edit
                         </button>

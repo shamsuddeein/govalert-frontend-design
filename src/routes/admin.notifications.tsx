@@ -403,7 +403,7 @@ function AdminNotificationsSocialPage() {
             type="button"
             onClick={() => setTab("notifications")}
             className={cn(
-              "px-4 py-2 rounded-[6px] text-xs font-semibold flex items-center gap-1.5 cursor-pointer",
+              "min-h-[44px] sm:min-h-[36px] shrink-0 whitespace-nowrap px-4 py-2 rounded-[6px] text-xs font-semibold flex items-center gap-1.5 cursor-pointer",
               tab === "notifications" ? "bg-[#0e311d] text-white" : "text-muted-foreground hover:bg-muted",
             )}
           >
@@ -416,7 +416,7 @@ function AdminNotificationsSocialPage() {
             type="button"
             onClick={() => setTab("templates")}
             className={cn(
-              "px-4 py-2 rounded-[6px] text-xs font-semibold flex items-center gap-1.5 cursor-pointer",
+              "min-h-[44px] sm:min-h-[36px] shrink-0 whitespace-nowrap px-4 py-2 rounded-[6px] text-xs font-semibold flex items-center gap-1.5 cursor-pointer",
               tab === "templates" ? "bg-[#0e311d] text-white" : "text-muted-foreground hover:bg-muted",
             )}
           >
@@ -429,7 +429,7 @@ function AdminNotificationsSocialPage() {
             type="button"
             onClick={() => setTab("telegram")}
             className={cn(
-              "px-4 py-2 rounded-[6px] text-xs font-semibold flex items-center gap-1.5 cursor-pointer",
+              "min-h-[44px] sm:min-h-[36px] shrink-0 whitespace-nowrap px-4 py-2 rounded-[6px] text-xs font-semibold flex items-center gap-1.5 cursor-pointer",
               tab === "telegram" ? "bg-[#0e311d] text-white" : "text-muted-foreground hover:bg-muted",
             )}
           >
@@ -442,7 +442,7 @@ function AdminNotificationsSocialPage() {
             type="button"
             onClick={() => setTab("social")}
             className={cn(
-              "px-4 py-2 rounded-[6px] text-xs font-semibold flex items-center gap-1.5 cursor-pointer",
+              "min-h-[44px] sm:min-h-[36px] shrink-0 whitespace-nowrap px-4 py-2 rounded-[6px] text-xs font-semibold flex items-center gap-1.5 cursor-pointer",
               tab === "social" ? "bg-[#0e311d] text-white" : "text-muted-foreground hover:bg-muted",
             )}
           >
@@ -461,7 +461,7 @@ function AdminNotificationsSocialPage() {
       {/* TAB 1: NOTIFICATIONS QUEUE */}
       {canReadNotifs && tab === "notifications" && (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 sm:grid-cols-6 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
             {[
               ["Queued", notifStats.queued, "text-sky-600 dark:text-sky-400"],
               ["Paused (No Key)", notifStats.paused, "text-amber-600 dark:text-amber-400"],
@@ -545,7 +545,8 @@ function AdminNotificationsSocialPage() {
                         {d.last_error || d.detail || "-"}
                         {d.next_retry_at ? <div className="font-mono mt-0.5">Retry: {safeFormatDateTime(d.next_retry_at)}</div> : null}
                       </td>
-                      <td className={cn("p-3 whitespace-nowrap", STICKY_ACTIONS_TD_CLASS)}>
+                      <td className={cn("whitespace-nowrap", STICKY_ACTIONS_TD_CLASS)}>
+                        <div className="inline-flex items-center justify-end gap-1.5">
                         {canManageNotifs && (d.status === "failed" || d.status === "dead_letter" || d.status === "paused") ? (
                           <button
                             type="button"
@@ -560,7 +561,7 @@ function AdminNotificationsSocialPage() {
                                 },
                               })
                             }
-                            className="px-2.5 py-1 rounded border border-border bg-card hover:bg-muted text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                            className="min-h-[44px] sm:min-h-[32px] px-2.5 py-1 rounded border border-border bg-card hover:bg-muted text-xs sm:text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
                           >
                             <RotateCcw className="h-3 w-3" />
                             Retry
@@ -568,6 +569,7 @@ function AdminNotificationsSocialPage() {
                         ) : (
                           <span className="text-[11px] text-muted-foreground">-</span>
                         )}
+                        </div>
                       </td>
                     </tr>
                   ))
@@ -582,7 +584,7 @@ function AdminNotificationsSocialPage() {
       {/* TAB 2: TELEGRAM QUEUE */}
       {canReadTelegram && tab === "telegram" && (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3">
             {[
               ["Drafts", tgStats.draft, "text-foreground"],
               ["Approved", tgStats.approved, "text-sky-600 dark:text-sky-400"],

@@ -11,6 +11,7 @@ import {
 import { ConfirmDialog } from "../components/admin/ConfirmDialog";
 import { AccessibleModal } from "../components/AccessibleModal";
 import { Pagination } from "../components/Pagination";
+import { AdminTableScrollContainer, STICKY_ACTIONS_TD_CLASS, STICKY_ACTIONS_TH_CLASS } from "../components/admin/AdminTableWrapper";
 import { FormSteps, FormStepFooter } from "../components/FormSteps";
 
 export const Route = createFileRoute("/admin/taxonomies")({
@@ -351,68 +352,72 @@ function AdminTaxonomiesPage() {
           No taxonomy entries found for this filter.
         </div>
       ) : (
-        <div className="bg-card border border-border rounded-[8px] overflow-x-auto">
-          <table className="w-full min-w-[820px] text-left text-xs">
-            <thead className="bg-muted border-b border-border text-muted-foreground uppercase tracking-wider">
-              <tr>
-                <th className="p-3">Order</th>
-                <th className="p-3">Name</th>
-                <th className="p-3">Slug</th>
-                {activeType === "lga" && <th className="p-3">State</th>}
-                <th className="p-3">Status</th>
-                <th className="p-3 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {rows.map((r) => (
-                <tr key={r.id} className="hover:bg-muted/30">
-                  <td className="p-3 font-mono text-muted-foreground">{r.sort_order}</td>
-                  <td className="p-3">
-                    <div className="font-semibold text-foreground">{r.name}</div>
-                    {r.description && (
-                      <div className="text-[11px] text-muted-foreground truncate max-w-md">{r.description}</div>
-                    )}
-                  </td>
-                  <td className="p-3 font-mono text-muted-foreground">{r.slug}</td>
-                  {activeType === "lga" && (
-                    <td className="p-3 font-mono text-muted-foreground">{r.parent_slug || "—"}</td>
-                  )}
-                  <td className="p-3">
-                    <span
-                      className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
-                        r.is_active
-                          ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                          : "bg-muted text-muted-foreground"
-                      }`}
-                    >
-                      {r.is_active ? "Active" : "Inactive"}
-                    </span>
-                  </td>
-                  <td className="p-3 text-right whitespace-nowrap space-x-1">
-                    {canWrite && (
-                      <button
-                        type="button"
-                        onClick={() => openEdit(r)}
-                        className="px-2.5 py-1 rounded border border-border hover:bg-muted inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <Edit2 className="h-3 w-3" /> Edit
-                      </button>
-                    )}
-                    {canDelete && (
-                      <button
-                        type="button"
-                        onClick={() => setDeleteTarget(r)}
-                        className="px-2.5 py-1 rounded border border-red-300 dark:border-red-800 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/30 inline-flex items-center gap-1 cursor-pointer"
-                        aria-label={`Delete ${r.name}`}
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
-                    )}
-                  </td>
+        <div className="bg-card border border-border rounded-[8px] overflow-hidden shadow-sm">
+          <AdminTableScrollContainer>
+            <table className="w-full min-w-[820px] text-left text-xs">
+              <thead className="bg-muted border-b border-border text-muted-foreground uppercase tracking-wider">
+                <tr>
+                  <th className="p-3">Order</th>
+                  <th className="p-3">Name</th>
+                  <th className="p-3">Slug</th>
+                  {activeType === "lga" && <th className="p-3">State</th>}
+                  <th className="p-3">Status</th>
+                  <th className={`text-right whitespace-nowrap ${STICKY_ACTIONS_TH_CLASS}`}>Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {rows.map((r) => (
+                  <tr key={r.id} className="hover:bg-muted/30">
+                    <td className="p-3 font-mono text-muted-foreground">{r.sort_order}</td>
+                    <td className="p-3">
+                      <div className="font-semibold text-foreground">{r.name}</div>
+                      {r.description && (
+                        <div className="text-[11px] text-muted-foreground truncate max-w-md">{r.description}</div>
+                      )}
+                    </td>
+                    <td className="p-3 font-mono text-muted-foreground">{r.slug}</td>
+                    {activeType === "lga" && (
+                      <td className="p-3 font-mono text-muted-foreground">{r.parent_slug || "—"}</td>
+                    )}
+                    <td className="p-3">
+                      <span
+                        className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
+                          r.is_active
+                            ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                            : "bg-muted text-muted-foreground"
+                        }`}
+                      >
+                        {r.is_active ? "Active" : "Inactive"}
+                      </span>
+                    </td>
+                    <td className={`text-right whitespace-nowrap ${STICKY_ACTIONS_TD_CLASS}`}>
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        {canWrite && (
+                          <button
+                            type="button"
+                            onClick={() => openEdit(r)}
+                            className="px-2.5 py-1 min-h-[44px] sm:min-h-[32px] rounded border border-border bg-background hover:bg-muted inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Edit2 className="h-3 w-3" /> Edit
+                          </button>
+                        )}
+                        {canDelete && (
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(r)}
+                            className="p-2 min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] rounded border border-red-300 dark:border-red-800 bg-background text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/30 inline-flex items-center justify-center cursor-pointer"
+                            aria-label={`Delete ${r.name}`}
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </AdminTableScrollContainer>
         </div>
       )}
 
@@ -450,7 +455,7 @@ function AdminTaxonomiesPage() {
                 className="w-full rounded-[6px] border border-border bg-background px-3 py-2"
               />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block font-medium text-muted-foreground mb-1">Slug (auto if blank)</label>
                 <input

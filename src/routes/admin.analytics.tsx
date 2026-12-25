@@ -12,6 +12,7 @@ import {
   type AdminWeeklyDelta,
 } from "../lib/adminApi";
 import { ConfirmDialog } from "../components/admin/ConfirmDialog";
+import { AdminTableScrollContainer } from "../components/admin/AdminTableWrapper";
 
 export const Route = createFileRoute("/admin/analytics")({ component: Page });
 
@@ -296,8 +297,8 @@ function Page() {
   return (
     <main className="mx-auto w-full min-w-0 max-w-6xl overflow-x-hidden px-0 py-1 sm:py-2">
       <p className="text-xs uppercase tracking-widest text-muted-foreground">RecruitmentAlert</p>
-      <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl md:text-5xl">
-        Analytics, CEO Scorecard & Backups
+      <h1 className="mt-2 text-2xl sm:text-3xl xl:text-4xl font-semibold tracking-tight">
+        Analytics, CEO Scorecard &amp; Backups
       </h1>
       <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground sm:text-base">
         Privacy-first first-party metrics (aggregate only, zero raw IP storage), weekly CEO scorecard with manual
@@ -382,7 +383,7 @@ function Page() {
 
           {data && (
             <>
-              <section className="mt-6 grid grid-cols-2 gap-2.5 sm:gap-3 md:grid-cols-5">
+              <section className="mt-6 grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 xl:grid-cols-5">
                 {cards.map(([l, v]) => (
                   <div key={String(l)} className="min-w-0 rounded-2xl bg-muted/50 p-3.5 sm:rounded-3xl sm:p-5">
                     <p className="text-[13px] leading-snug text-muted-foreground sm:text-sm">{l}</p>
@@ -600,7 +601,7 @@ function Page() {
                 </div>
 
                 {canEditScorecard && (
-                  <form onSubmit={handleAddRevenue} className="grid grid-cols-1 gap-3 sm:grid-cols-5 items-end">
+                  <form onSubmit={handleAddRevenue} className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5 items-end">
                     <div>
                       <label htmlFor="rev-date" className="block text-xs font-medium text-muted-foreground mb-1">
                         Period date
@@ -672,7 +673,7 @@ function Page() {
                 {scorecard.revenue.entries.length === 0 ? (
                   <p className="text-sm text-muted-foreground">No manual revenue entries recorded yet.</p>
                 ) : (
-                  <div className="overflow-x-auto">
+                  <AdminTableScrollContainer>
                     <table className="w-full min-w-[900px] text-left text-sm">
                       <thead className="border-b border-border text-xs uppercase text-muted-foreground">
                         <tr>
@@ -709,7 +710,7 @@ function Page() {
                         ))}
                       </tbody>
                     </table>
-                  </div>
+                  </AdminTableScrollContainer>
                 )}
               </div>
             </>
@@ -809,7 +810,7 @@ function Page() {
                     No backup snapshots recorded yet. Click "Record Snapshot" or wait for the scheduled daily task.
                   </p>
                 ) : (
-                  <div className="overflow-x-auto">
+                  <AdminTableScrollContainer>
                     <table className="w-full min-w-[900px] text-left text-xs sm:text-sm">
                       <thead className="border-b border-border text-xs uppercase text-muted-foreground">
                         <tr>
@@ -859,7 +860,7 @@ function Page() {
                         ))}
                       </tbody>
                     </table>
-                  </div>
+                  </AdminTableScrollContainer>
                 )}
               </div>
             </>

@@ -167,7 +167,7 @@ export function ContentHistoryModal({
               <p>Snapshots are captured automatically whenever this record is created, updated, moderated, or restored.</p>
             </div>
           ) : (
-            <div className="space-y-3 max-h-[60vh] overflow-y-auto pr-1">
+            <div className="space-y-3">
               {versions.map((ver, idx) => {
                 const diffEntries = Object.entries(ver.diff || {});
                 const isLatest = idx === 0;
@@ -195,7 +195,7 @@ export function ContentHistoryModal({
                             setRestoreReason("");
                             setRestoreTarget(ver);
                           }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] border border-border bg-background hover:bg-muted text-foreground font-semibold cursor-pointer text-[11px]"
+                          className="inline-flex min-h-[44px] sm:min-h-[34px] items-center gap-1 px-3 sm:px-2.5 py-1 rounded-[6px] border border-border bg-background hover:bg-muted text-foreground font-semibold cursor-pointer text-xs sm:text-[11px]"
                         >
                           <RotateCcw className="h-3 w-3" />
                           <span>Restore v{ver.version}</span>
@@ -274,7 +274,7 @@ export function ContentHistoryModal({
                 onChange={(e) => setRestoreReason(e.target.value)}
                 placeholder={`Restoring snapshot v${restoreTarget.version} for review`}
                 maxLength={250}
-                className="w-full px-3 py-1.5 rounded-[6px] border border-border bg-background text-xs text-foreground"
+                className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded-[6px] border border-border bg-background text-base sm:text-xs text-foreground"
               />
             </div>
           }

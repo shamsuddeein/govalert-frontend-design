@@ -914,7 +914,7 @@ function CompactAlertsTable({
                   <td className="p-3.5 font-mono text-muted-foreground whitespace-nowrap">
                     {alert.verified_at ? timeAgo(alert.verified_at) : "-"}
                   </td>
-                  <td className={cn("p-2.5 md:p-3.5 text-right whitespace-nowrap", STICKY_ACTIONS_TD_CLASS)}>
+                  <td className={cn("text-right whitespace-nowrap", STICKY_ACTIONS_TD_CLASS)}>
                     <div className="flex items-center justify-end gap-1.5">
                       {canEdit && (
                       <button
@@ -922,7 +922,7 @@ function CompactAlertsTable({
                         onClick={() => onEdit(alert)}
                         title="Edit Alert Post"
                         aria-label={`Edit alert ${alert.id}`}
-                        className="p-1.5 text-muted-foreground hover:text-[#0e311d] dark:hover:text-[#d3ab56] rounded bg-background border border-border cursor-pointer transition-colors"
+                        className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] items-center justify-center p-1.5 text-muted-foreground hover:text-[#0e311d] dark:hover:text-[#d3ab56] rounded bg-background border border-border cursor-pointer transition-colors"
                       >
                         <Pencil className="h-3.5 w-3.5" />
                       </button>
@@ -932,7 +932,7 @@ function CompactAlertsTable({
                         onClick={() => onPreview(alert)}
                         title="Signed Expiring Preview Link"
                         aria-label={`Share preview link for alert ${alert.id}`}
-                        className="p-1.5 text-muted-foreground hover:text-primary rounded bg-background border border-border cursor-pointer transition-colors"
+                        className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] items-center justify-center p-1.5 text-muted-foreground hover:text-primary rounded bg-background border border-border cursor-pointer transition-colors"
                       >
                         <Link2 className="h-3.5 w-3.5" />
                       </button>
@@ -942,7 +942,7 @@ function CompactAlertsTable({
                         onClick={() => onClone(alert)}
                         title="Clone Alert to New Draft"
                         aria-label={`Clone alert ${alert.id}`}
-                        className="p-1.5 text-muted-foreground hover:text-primary rounded bg-background border border-border cursor-pointer transition-colors"
+                        className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] items-center justify-center p-1.5 text-muted-foreground hover:text-primary rounded bg-background border border-border cursor-pointer transition-colors"
                       >
                         <Copy className="h-3.5 w-3.5" />
                       </button>
@@ -953,7 +953,7 @@ function CompactAlertsTable({
                           onClick={() => onSchedule(alert)}
                           title="Schedule Publication"
                           aria-label={`Schedule alert ${alert.id}`}
-                          className="p-1.5 text-muted-foreground hover:text-primary rounded bg-background border border-border cursor-pointer transition-colors"
+                          className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] items-center justify-center p-1.5 text-muted-foreground hover:text-primary rounded bg-background border border-border cursor-pointer transition-colors"
                         >
                           <CalendarClock className="h-3.5 w-3.5" />
                         </button>
@@ -963,7 +963,7 @@ function CompactAlertsTable({
                         onClick={() => onHistory(alert)}
                         title="Version History & Restore"
                         aria-label={`Version history for alert ${alert.id}`}
-                        className="p-1.5 text-muted-foreground hover:text-primary rounded bg-background border border-border cursor-pointer transition-colors"
+                        className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] items-center justify-center p-1.5 text-muted-foreground hover:text-primary rounded bg-background border border-border cursor-pointer transition-colors"
                       >
                         <History className="h-3.5 w-3.5" />
                       </button>
@@ -973,7 +973,7 @@ function CompactAlertsTable({
                         onClick={() => onDelete(alert)}
                         title="Delete Alert Post"
                         aria-label={`Delete alert ${alert.id}`}
-                        className="p-1.5 text-muted-foreground hover:text-destructive rounded bg-background border border-border cursor-pointer transition-colors"
+                        className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] items-center justify-center p-1.5 text-muted-foreground hover:text-destructive rounded bg-background border border-border cursor-pointer transition-colors"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -982,7 +982,7 @@ function CompactAlertsTable({
                         type="button"
                         onClick={() => setExpandedId(isExpanded ? null : alert.id)}
                         aria-label={isExpanded ? `Collapse alert ${alert.id}` : `Expand alert ${alert.id}`}
-                        className="p-1.5 text-muted-foreground hover:text-foreground rounded bg-background border border-border cursor-pointer transition-colors"
+                        className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] items-center justify-center p-1.5 text-muted-foreground hover:text-foreground rounded bg-background border border-border cursor-pointer transition-colors"
                       >
                         {isExpanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
                       </button>

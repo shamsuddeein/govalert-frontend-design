@@ -211,7 +211,7 @@ export function StatusHubsPanel({ agencies }: StatusHubsPanelProps) {
                         onClick={(e) => e.stopPropagation()}
                         title={`View /agencies/${hub.agency_slug}`}
                         aria-label={`View public status hub /agencies/${hub.agency_slug}`}
-                        className="p-1.5 rounded border border-border bg-background hover:bg-muted text-foreground"
+                        className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] items-center justify-center p-1.5 rounded border border-border bg-background hover:bg-muted text-foreground"
                       >
                         <ExternalLink className="h-3.5 w-3.5" />
                       </a>
@@ -223,7 +223,7 @@ export function StatusHubsPanel({ agencies }: StatusHubsPanelProps) {
                         }}
                         title="Version History"
                         aria-label={`Version history for ${hub.agency_slug} status hub`}
-                        className="p-1.5 rounded border border-border bg-background hover:bg-muted text-foreground cursor-pointer"
+                        className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] items-center justify-center p-1.5 rounded border border-border bg-background hover:bg-muted text-foreground cursor-pointer"
                       >
                         <History className="h-3.5 w-3.5" />
                       </button>
@@ -234,7 +234,7 @@ export function StatusHubsPanel({ agencies }: StatusHubsPanelProps) {
                           e.stopPropagation();
                           setEditingHub(hub);
                         }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-border bg-background hover:bg-muted text-foreground text-[11px] font-semibold cursor-pointer"
+                        className="inline-flex min-h-[44px] sm:min-h-[32px] items-center gap-1 px-3 sm:px-2.5 py-1 rounded border border-border bg-background hover:bg-muted text-foreground text-xs sm:text-[11px] font-semibold cursor-pointer"
                       >
                         <Pencil className="h-3 w-3" /> Edit
                       </button>
@@ -648,7 +648,7 @@ function StatusHubFormModal({
                 </button>
               </div>
               {fees.map((f, idx) => (
-                <div key={idx} className="grid grid-cols-5 gap-2 items-center">
+                <div key={idx} className="grid grid-cols-1 sm:grid-cols-5 gap-2 items-center">
                   <input
                     type="text"
                     placeholder="Item"
@@ -656,7 +656,7 @@ function StatusHubFormModal({
                     onChange={(e) =>
                       setFees(fees.map((x, i) => (i === idx ? { ...x, label: e.target.value } : x)))
                     }
-                    className="col-span-2 px-2.5 py-1.5 bg-background border border-border rounded"
+                    className="sm:col-span-2 min-w-0 px-2.5 py-2 sm:py-1.5 bg-background border border-border rounded"
                   />
                   <input
                     type="text"
@@ -665,13 +665,13 @@ function StatusHubFormModal({
                     onChange={(e) =>
                       setFees(fees.map((x, i) => (i === idx ? { ...x, value: e.target.value } : x)))
                     }
-                    className="col-span-2 px-2.5 py-1.5 bg-background border border-border rounded"
+                    className="sm:col-span-2 min-w-0 px-2.5 py-2 sm:py-1.5 bg-background border border-border rounded"
                   />
                   <button
                     type="button"
                     onClick={() => setFees(fees.filter((_, i) => i !== idx))}
                     aria-label="Remove fee row"
-                    className="p-1.5 text-destructive hover:bg-destructive/10 rounded justify-self-end cursor-pointer"
+                    className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px] items-center justify-center p-1.5 text-destructive hover:bg-destructive/10 rounded justify-self-end cursor-pointer"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -693,18 +693,18 @@ function StatusHubFormModal({
               </div>
               {steps.map((s, idx) => (
                 <div key={idx} className="flex gap-2 items-center">
-                  <span className="font-mono text-muted-foreground w-5">{idx + 1}.</span>
+                  <span className="font-mono text-muted-foreground w-5 shrink-0">{idx + 1}.</span>
                   <input
                     type="text"
                     value={s}
                     onChange={(e) => setSteps(steps.map((x, i) => (i === idx ? e.target.value : x)))}
-                    className="flex-1 px-2.5 py-1.5 bg-background border border-border rounded"
+                    className="min-w-0 flex-1 px-2.5 py-2 sm:py-1.5 bg-background border border-border rounded"
                   />
                   <button
                     type="button"
                     onClick={() => setSteps(steps.filter((_, i) => i !== idx))}
                     aria-label="Remove step"
-                    className="p-1.5 text-destructive hover:bg-destructive/10 rounded cursor-pointer"
+                    className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px] items-center justify-center p-1.5 text-destructive hover:bg-destructive/10 rounded shrink-0 cursor-pointer"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>

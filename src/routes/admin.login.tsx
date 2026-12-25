@@ -211,7 +211,7 @@ function AdminLoginComponent() {
                     onClick={() => setShowPassword((prev) => !prev)}
                     aria-label={showPassword ? "Hide password" : "Show password"}
                     aria-pressed={showPassword}
-                    className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex size-10 items-center justify-center rounded-[6px] text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary transition-colors cursor-pointer"
+                    className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex size-11 items-center justify-center rounded-[6px] text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary transition-colors cursor-pointer"
                     disabled={loading}
                   >
                     {showPassword ? (

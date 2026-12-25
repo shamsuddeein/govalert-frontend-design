@@ -328,7 +328,7 @@ function AdminSecurityPage() {
                 </p>
               </div>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
               {recoveryCodes.map((code) => (
                 <code
                   key={code}

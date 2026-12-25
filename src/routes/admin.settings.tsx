@@ -670,7 +670,7 @@ function AdminSettingsPage() {
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-[auto_180px_minmax(0,1fr)_auto] gap-3 items-end pt-1">
+                <div className="grid grid-cols-1 xl:grid-cols-[auto_180px_minmax(0,1fr)_auto] gap-3 items-end pt-1">
                   <div>
                     <span className="block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">
                       State

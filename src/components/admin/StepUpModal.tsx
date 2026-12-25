@@ -115,7 +115,7 @@ export function StepUpModal({
               value={code}
               onChange={(e) => setCode(e.target.value)}
               placeholder="123456 or A1B2C3D4-..."
-              className="w-full min-h-[40px] rounded-[8px] border border-border bg-background px-3 py-2 text-sm font-mono text-foreground"
+              className="w-full min-h-[44px] rounded-[8px] border border-border bg-background px-3 py-2 text-base sm:text-sm font-mono text-foreground"
               disabled={busy}
               autoFocus
               required
@@ -136,7 +136,7 @@ export function StepUpModal({
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Enter your password"
-              className="w-full min-h-[40px] rounded-[8px] border border-border bg-background px-3 py-2 text-sm text-foreground"
+              className="w-full min-h-[44px] rounded-[8px] border border-border bg-background px-3 py-2 text-base sm:text-sm text-foreground"
               disabled={busy}
               autoFocus
               required
@@ -144,19 +144,19 @@ export function StepUpModal({
           </div>
         )}
 
-        <div className="flex items-center justify-end gap-2 pt-2">
+        <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
           <button
             type="button"
             onClick={onClose}
             disabled={busy}
-            className="min-h-[38px] px-4 rounded-[8px] border border-border bg-background text-sm font-medium text-foreground hover:bg-muted cursor-pointer disabled:opacity-50"
+            className="min-h-[44px] px-4 rounded-[8px] border border-border bg-background text-sm font-medium text-foreground hover:bg-muted cursor-pointer disabled:opacity-50"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={busy}
-            className="min-h-[38px] px-4 rounded-[8px] bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 cursor-pointer inline-flex items-center gap-2 disabled:opacity-50"
+            className="min-h-[44px] px-4 rounded-[8px] bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 cursor-pointer inline-flex items-center gap-2 disabled:opacity-50"
           >
             {busy && <Loader2 className="h-4 w-4 animate-spin" />}
             <span>Verify &amp; Continue</span>

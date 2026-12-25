@@ -662,7 +662,7 @@ function AdminMediaPage() {
               )}
 
               {r2Result.items && r2Result.items.length > 0 ? (
-                <div className="overflow-x-auto">
+                <AdminTableScrollContainer>
                   <table className="w-full min-w-[960px] text-xs text-left">
                     <thead className="text-muted-foreground border-b border-border">
                       <tr>
@@ -683,7 +683,7 @@ function AdminMediaPage() {
                       ))}
                     </tbody>
                   </table>
-                </div>
+                </AdminTableScrollContainer>
               ) : (
                 <p className="text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
                   <CheckCircle2 className="w-3.5 h-3.5" /> No pending assets. Every active asset is verified in R2.
@@ -735,14 +735,14 @@ function AdminMediaPage() {
             <option value="blog-cover">Blog Covers</option>
           </select>
 
-          <div className="relative">
+          <div className="relative flex-1 min-w-0 sm:flex-none">
             <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search key, alt, URL..."
-              className="pl-8 pr-3 py-1.5 text-xs rounded-lg border border-border bg-background w-52 focus:outline-none focus:ring-2 focus:ring-primary/30"
+              className="pl-8 pr-3 py-1.5 text-xs rounded-lg border border-border bg-background w-full sm:w-52 focus:outline-none focus:ring-2 focus:ring-primary/30"
             />
           </div>
         </div>
@@ -952,7 +952,7 @@ function AdminMediaPage() {
               )}
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 bg-muted/30 p-3 rounded-lg">
+            <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-3 gap-2 bg-muted/30 p-3 rounded-lg">
               <div>
                 <span className="text-muted-foreground">Kind:</span>{" "}
                 <span className="font-mono font-semibold">{selectedDetail.kind}</span>
