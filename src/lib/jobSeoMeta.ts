@@ -57,7 +57,7 @@ export function buildJobFreeText(input: {
   };
 }
 
-function clampMetaDescription(text: string, maxLength = 160): string {
+export function clampMetaDescription(text: string, maxLength = 160): string {
   const clean = text.replace(/\s+/g, " ").trim();
   if (clean.length <= maxLength) return clean;
   // Prefer dropping trailing sentence(s) cleanly over mid-word truncation.

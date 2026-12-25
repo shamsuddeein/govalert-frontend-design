@@ -1,7 +1,7 @@
-import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import { Pagination } from "./Pagination";
-import { pageSlice } from "../lib/pagination";
+import { pageSlice, totalPagesFor } from "../lib/pagination";
 import { Footer, Nav } from "./layout";
 import { SeoHead } from "./SeoHead";
 import {
@@ -67,11 +67,13 @@ export function SeoHubPage({
   jobs,
   agencies,
   rawCms,
+  initialPage = 1,
 }: {
   kind: SeoHubKind;
   jobs: ApiJob[];
   agencies: ApiAgency[];
   rawCms?: Record<string, unknown> | null;
+  initialPage?: number;
 }) {
   const defaultCopy = HUB_COPY[kind];
   const pageKey = kind === "university" ? "university-jobs" : "healthcare-jobs";
@@ -97,10 +99,17 @@ export function SeoHubPage({
         ? cmsPage.content.guideSlug || null
         : defaultCopy.guideSlug,
   };
-  const [page, setPage] = useState(1);
+  const navigate = useNavigate();
+  const [page, setPage] = useState(initialPage);
+  useEffect(() => {
+    setPage(initialPage);
+  }, [initialPage]);
   const matchingJobs = jobs.filter((job) => matchesSeoHub(kind, job));
   const openJobs = matchingJobs.filter((job) => !isJobClosed(job.status, job.closing_date));
   const closedJobs = matchingJobs.filter((job) => isJobClosed(job.status, job.closing_date));
+  const totalPages = totalPagesFor(openJobs.length, 20);
+  const pageHref = (targetPage: number) =>
+    targetPage <= 1 ? copy.path : `${copy.path}?page=${targetPage}`;
   const matchingAgencies = agencies
     .filter((agency) => matchesSeoHub(kind, agency))
     .sort((a, b) => a.name.localeCompare(b.name))
@@ -137,9 +146,11 @@ export function SeoHubPage({
   return (
     <div className="min-h-screen bg-background text-foreground font-sans">
       <SeoHead
-        title={copy.title}
+        title={page > 1 ? `${copy.title.replace(/\s*\|\s*RecruitmentAlert$/i, "")} (Page ${page}) | RecruitmentAlert` : copy.title}
         description={copy.description}
-        canonicalUrl={copy.path}
+        canonicalUrl={pageHref(page)}
+        prevUrl={page > 1 ? pageHref(page - 1) : undefined}
+        nextUrl={page < totalPages ? pageHref(page + 1) : undefined}
         jsonLd={[itemListSchema, breadcrumbSchema]}
       />
       <Nav />
@@ -196,7 +207,19 @@ export function SeoHubPage({
               </p>
             </div>
           )}
-                  <Pagination label="Hub jobs pagination" itemLabel="jobs" page={page} total={openJobs.length} pageSize={20} onPageChange={setPage} />
+                  <Pagination
+                    label="Hub jobs pagination"
+                    itemLabel="jobs"
+                    page={page}
+                    total={openJobs.length}
+                    pageSize={20}
+                    hrefForPage={pageHref}
+                    onPageChange={(next) => {
+                      setPage(next);
+                      void navigate({ to: copy.path as "/university-jobs", search: (next > 1 ? { page: next } : {}) as any });
+                      if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+                    }}
+                  />
         </section>
 
         <section className="mx-auto grid w-full max-w-[1184px] gap-10 px-4 pb-12 sm:px-6 lg:grid-cols-2">

@@ -217,15 +217,37 @@ function BlogIndexPage() {
     ],
   };
 
+  const collectionSchema = {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    name: "Nigerian Recruitment Guides and Scam Checks",
+    url: `https://www.recruitmentalert.com.ng${blogCanonicalPath(page, isFiltered)}`,
+    mainEntity: {
+      "@type": "ItemList",
+      numberOfItems: displayedPosts.length,
+      itemListElement: displayedPosts.map((post, idx) => ({
+        "@type": "ListItem",
+        position: idx + 1,
+        name: post.title,
+        url: `https://www.recruitmentalert.com.ng/blog/${post.slug}`,
+      })),
+    },
+  };
+
+  const blogTitle =
+    !isFiltered && page > 1
+      ? `Nigerian Recruitment Guides and Scam Checks (Page ${page}) | RecruitmentAlert`
+      : "Nigerian Recruitment Guides and Scam Checks | RecruitmentAlert";
+
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between font-sans selection:bg-secondary/25">
       <SeoHead
-        title="Nigerian Recruitment Guides and Scam Checks | RecruitmentAlert"
+        title={blogTitle}
         description="Guides that help you apply safely, prepare documents, check official portals, avoid scams, understand what happens after you apply."
         canonicalUrl={blogCanonicalPath(page, isFiltered)}
         prevUrl={!isFiltered && page > 1 ? blogPageHref(page - 1) : undefined}
         nextUrl={!isFiltered && page < blogTotalPages ? blogPageHref(page + 1) : undefined}
-        jsonLd={[breadcrumbSchema]}
+        jsonLd={[collectionSchema, breadcrumbSchema]}
       />
       <Nav />
       <main id="main-content" tabIndex={-1} className="flex-1 mx-auto max-w-[1184px] w-full px-4 sm:px-6 py-8 sm:py-12 space-y-10 outline-none">

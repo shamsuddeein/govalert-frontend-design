@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Nav, Footer } from "../components/layout";
 import { SeoHead } from "../components/SeoHead";
 import { Breadcrumb } from "../components/Breadcrumb";
@@ -12,13 +12,17 @@ import { validateAndSanitizeJob, type ApiJob } from "../lib/api";
 import { isJobClosed } from "../lib/formatDate";
 import { jobSlug } from "../lib/jobSlug";
 import { fetchAllJobsListForSsr } from "../lib/ssr-data";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pagination } from "../components/Pagination";
-import { pageSlice } from "../lib/pagination";
+import { pageSlice, totalPagesFor } from "../lib/pagination";
 
 const PAGE_URL = "https://www.recruitmentalert.com.ng/latest-recruitment-in-nigeria";
 
 export const Route = createFileRoute("/latest-recruitment-in-nigeria")({
+  validateSearch: (search: Record<string, unknown>): { page?: number } => {
+    const page = Math.max(1, parseInt(String(search.page ?? "1"), 10) || 1);
+    return page > 1 ? { page } : {};
+  },
   staleTime: 0,
   pendingMs: 0,
   pendingComponent: () => (
@@ -47,9 +51,17 @@ export const Route = createFileRoute("/latest-recruitment-in-nigeria")({
 
 function LatestRecruitmentPage() {
   const { jobs } = Route.useLoaderData();
+  const urlSearch = Route.useSearch();
+  const navigate = useNavigate({ from: "/latest-recruitment-in-nigeria" });
   const mappedJobs = jobs.map((j) => mapApiJobToJob(j) as Job);
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(urlSearch.page ?? 1);
+  useEffect(() => {
+    setPage(urlSearch.page ?? 1);
+  }, [urlSearch.page]);
   const count = mappedJobs.length;
+  const totalPages = totalPagesFor(count, 20);
+  const pageHref = (targetPage: number) =>
+    targetPage <= 1 ? "/latest-recruitment-in-nigeria" : `/latest-recruitment-in-nigeria?page=${targetPage}`;
 
   const itemListSchema = {
     "@context": "https://schema.org",
@@ -107,9 +119,11 @@ function LatestRecruitmentPage() {
   return (
     <div className="min-h-screen bg-background text-foreground font-sans">
       <SeoHead
-        title="Latest Recruitment in Nigeria 2026: Open Jobs and Closing Dates | RecruitmentAlert"
-        description={`Latest recruitment in Nigeria: ${count} verified open government, university and healthcare jobs with real closing dates and official application links. Updated as new adverts open.`}
-        canonicalUrl="/latest-recruitment-in-nigeria"
+        title={page > 1 ? `Latest Recruitment in Nigeria 2026 (Page ${page}) | RecruitmentAlert` : "Latest Recruitment in Nigeria 2026: Open Jobs and Closing Dates | RecruitmentAlert"}
+        description={`${count} verified open government, university and healthcare jobs in Nigeria with real closing dates and official application links. Updated daily.`}
+        canonicalUrl={pageHref(page)}
+        prevUrl={page > 1 ? pageHref(page - 1) : undefined}
+        nextUrl={page < totalPages ? pageHref(page + 1) : undefined}
         jsonLd={[itemListSchema, breadcrumbSchema, faqSchema]}
       />
       <Nav />
@@ -185,7 +199,19 @@ function LatestRecruitmentPage() {
               </div>
             </div>
           )}
-                  <Pagination label="Latest recruitment pagination" itemLabel="jobs" page={page} total={mappedJobs.length} pageSize={20} onPageChange={setPage} />
+                  <Pagination
+                    label="Latest recruitment pagination"
+                    itemLabel="jobs"
+                    page={page}
+                    total={mappedJobs.length}
+                    pageSize={20}
+                    hrefForPage={pageHref}
+                    onPageChange={(next) => {
+                      setPage(next);
+                      void navigate({ search: next > 1 ? { page: next } : {} });
+                      if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+                    }}
+                  />
         </section>
 
         <section

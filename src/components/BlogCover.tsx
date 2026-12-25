@@ -30,8 +30,10 @@ export function BlogCover({
   // panoramic (3:1) cover switches to contain/3:1 on load.
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
   const imgWidth = natural?.w ?? 1200;
-  const imgHeight = natural?.h ?? 600;
-  const isPanoramic = imgWidth / imgHeight >= 2.4;
+  const imgHeight = natural?.h ?? 675;
+  const ratio = imgWidth / imgHeight;
+  const isPanoramic = ratio >= 2.4;
+  const isSixteenNine = ratio <= 1.85;
   const onImgLoad = (e: { currentTarget: HTMLImageElement }) => {
     const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
     if (w > 0 && h > 0) setNatural((prev) => (prev?.w === w && prev?.h === h ? prev : { w, h }));
@@ -70,7 +72,7 @@ export function BlogCover({
     return (
       <div
         className={`relative w-full overflow-hidden rounded-[16px] border border-border bg-muted dark:bg-white/[0.06] ${
-          isPanoramic ? "aspect-[3/1]" : "aspect-[2/1]"
+          isPanoramic ? "aspect-[3/1]" : isSixteenNine ? "aspect-[16/9]" : "aspect-[2/1]"
         }`}
       >
         <span aria-hidden="true" className="absolute inset-0 grid place-items-center text-5xl font-bold text-muted-foreground/40">

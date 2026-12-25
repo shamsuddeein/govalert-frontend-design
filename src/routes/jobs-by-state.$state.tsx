@@ -1,4 +1,4 @@
-import { createFileRoute, Link, notFound, redirect } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound, redirect, useNavigate } from "@tanstack/react-router";
 import { Nav, Footer } from "../components/layout";
 import { SeoHead } from "../components/SeoHead";
 import { Breadcrumb } from "../components/Breadcrumb";
@@ -12,12 +12,16 @@ import { validateAndSanitizeJob, type ApiJob } from "../lib/api";
 import { isJobClosed } from "../lib/formatDate";
 import { jobSlug } from "../lib/jobSlug";
 import { fetchAllJobsListForSsr, fetchTaxonomiesForSsr } from "../lib/ssr-data";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pagination } from "../components/Pagination";
-import { pageSlice } from "../lib/pagination";
+import { pageSlice, totalPagesFor } from "../lib/pagination";
 import { jobMatchesState, stateFromSlug } from "../lib/stateHubs";
 
 export const Route = createFileRoute("/jobs-by-state/$state")({
+  validateSearch: (search: Record<string, unknown>): { page?: number } => {
+    const page = Math.max(1, parseInt(String(search.page ?? "1"), 10) || 1);
+    return page > 1 ? { page } : {};
+  },
   loader: async ({ params }) => {
     if (String(params.state || "").trim().toLowerCase() === "federal") {
       throw redirect({
@@ -77,16 +81,24 @@ function JobsByStateDetailPage() {
     taxonomySeoDescription,
     taxonomyHubIntro,
   } = Route.useLoaderData();
+  const urlSearch = Route.useSearch();
+  const navigate = useNavigate({ from: "/jobs-by-state/$state" });
   const displayState = stateName === "FCT" ? "FCT (Abuja)" : `${stateName} State`;
   const openJobs = jobs
     .filter((job) => !isJobClosed(job.status, job.closing_date))
     .map((job) => mapApiJobToJob(job) as Job);
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(urlSearch.page ?? 1);
+  useEffect(() => {
+    setPage(urlSearch.page ?? 1);
+  }, [urlSearch.page]);
   const closedJobs = jobs
     .filter((job) => isJobClosed(job.status, job.closing_date))
     .map((job) => mapApiJobToJob(job) as Job);
 
   const canonicalPath = `/jobs-by-state/${stateSlugValue}`;
+  const totalPages = totalPagesFor(openJobs.length, 20);
+  const pageHref = (targetPage: number) =>
+    targetPage <= 1 ? canonicalPath : `${canonicalPath}?page=${targetPage}`;
   const itemListSchema = {
     "@context": "https://schema.org",
     "@type": "ItemList",
@@ -119,12 +131,18 @@ function JobsByStateDetailPage() {
   return (
     <div className="min-h-screen bg-background text-foreground font-sans">
       <SeoHead
-        title={taxonomySeoTitle || `Jobs in ${displayState} 2026 | RecruitmentAlert`}
+        title={
+          page > 1
+            ? `${(taxonomySeoTitle || `Jobs in ${displayState} 2026 | RecruitmentAlert`).replace(/\s*\|\s*RecruitmentAlert$/i, "")} (Page ${page}) | RecruitmentAlert`
+            : taxonomySeoTitle || `Jobs in ${displayState} 2026 | RecruitmentAlert`
+        }
         description={
           taxonomySeoDescription ||
           `Open verified government, university and healthcare jobs in ${displayState} with official closing dates and application instructions.`
         }
-        canonicalUrl={canonicalPath}
+        canonicalUrl={pageHref(page)}
+        prevUrl={page > 1 ? pageHref(page - 1) : undefined}
+        nextUrl={page < totalPages ? pageHref(page + 1) : undefined}
         noindex={openJobs.length === 0}
         jsonLd={openJobs.length > 0 ? [itemListSchema, breadcrumbSchema] : [breadcrumbSchema]}
       />
@@ -193,7 +211,19 @@ function JobsByStateDetailPage() {
               </div>
             </div>
           )}
-                  <Pagination label="State jobs pagination" itemLabel="jobs" page={page} total={openJobs.length} pageSize={20} onPageChange={setPage} />
+                  <Pagination
+                    label="State jobs pagination"
+                    itemLabel="jobs"
+                    page={page}
+                    total={openJobs.length}
+                    pageSize={20}
+                    hrefForPage={pageHref}
+                    onPageChange={(next) => {
+                      setPage(next);
+                      void navigate({ params: { state: stateSlugValue }, search: next > 1 ? { page: next } : {} });
+                      if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+                    }}
+                  />
         </section>
 
         {closedJobs.length > 0 ? (
