@@ -2875,6 +2875,12 @@ const ensurePhase4Schema = (): Promise<void> => {
   return phase4SchemaPromiseLocal;
 };
 
+const NO_STORE_CDN_HEADERS: Record<string, string> = {
+  "Cache-Control": "private, no-store",
+  "CDN-Cache-Control": "no-store",
+  "Vercel-CDN-Cache-Control": "no-store",
+};
+
 async function handleApiRequestInternal(request: Request): Promise<Response | null> {
   const url = new URL(request.url);
   const pathname = url.pathname.replace(/\/$/, "") || "/";
@@ -4421,6 +4427,14 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
             { shouldCache: (rows) => Array.isArray(rows) && rows.length > 0 },
           )
         : await loadTaxonomies();
+      const cacheHeaders: Record<string, string> =
+        !validParent || results.length === 0
+          ? NO_STORE_CDN_HEADERS
+          : {
+              "Cache-Control": "public, max-age=300, s-maxage=900, stale-while-revalidate=3600",
+              "CDN-Cache-Control": "public, s-maxage=900, stale-while-revalidate=3600",
+              "Vercel-CDN-Cache-Control": "public, s-maxage=900, stale-while-revalidate=3600",
+            };
       return jsonResponse(
         {
           results,
@@ -4429,11 +4443,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           type_labels: TAXONOMY_TYPE_LABELS,
         },
         200,
-        {
-          "Cache-Control": "public, max-age=300, s-maxage=900, stale-while-revalidate=3600",
-          "CDN-Cache-Control": "public, s-maxage=900, stale-while-revalidate=3600",
-          "Vercel-CDN-Cache-Control": "public, s-maxage=900, stale-while-revalidate=3600",
-        },
+        cacheHeaders,
       );
     } catch (err: any) {
       return serverError(err);
@@ -4824,7 +4834,11 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       );
 
       if (!payload) return jsonResponse({ detail: "Agency not found" }, 404);
-      return jsonResponse(payload.data);
+      return jsonResponse(
+        payload.data,
+        200,
+        payload._transientError ? NO_STORE_CDN_HEADERS : undefined,
+      );
     } catch (err: any) {
       return serverError(err);
     }
@@ -14577,17 +14591,22 @@ if (
       const isStaff = Boolean(staffAuth?.isStaff);
 
       const loadSiteConfig = async (staffMode: boolean) => {
-        let cmsTransientError = false;
+        let transientError = false;
         const [cfg, cmsMap, seoVerification] = await Promise.all([
           settingsFlagsStore.getPublicSiteConfig({ isStaff: staffMode }),
           loadCmsDbMapCached().catch(() => {
-            cmsTransientError = true;
+            transientError = true;
             return {} as Record<string, Record<string, unknown>>;
           }),
-          getPublicSeoVerification(client).catch(() => ({
-            google: "kR7UcDpncxOJecVqCmw0GrzlmRq77nWrG8Nd_UsTjjk",
-            bing: "",
-          })),
+          getPublicSeoVerification(client).catch((err: any) => {
+            if (!/no such table/i.test(String(err?.message || err))) {
+              transientError = true;
+            }
+            return {
+              google: "kR7UcDpncxOJecVqCmw0GrzlmRq77nWrG8Nd_UsTjjk",
+              bing: "",
+            };
+          }),
         ]);
 
         let siteChromeContent = getDefaultCmsPage("site_chrome")?.content ?? {};
@@ -14602,7 +14621,7 @@ if (
         }
 
         return {
-          _transientError: cmsTransientError,
+          _transientError: transientError,
           data: {
             ...cfg,
             site_chrome: siteChromeContent,
@@ -14620,8 +14639,8 @@ if (
       return jsonResponse(
         resolved.data,
         200,
-        isStaff
-          ? { "Cache-Control": "private, no-store", Vary: "Cookie, Authorization" }
+        isStaff || resolved._transientError
+          ? { ...NO_STORE_CDN_HEADERS, Vary: "Cookie, Authorization" }
           : {
               "Cache-Control": "public, max-age=30, s-maxage=900, stale-while-revalidate=3600",
               "CDN-Cache-Control": "public, s-maxage=900, stale-while-revalidate=3600",
@@ -14637,7 +14656,11 @@ if (
   if (pathname === "/api/v1/cms" && method === "GET") {
     try {
       const pageTypeFilter = String(url.searchParams.get("page_type") || "").trim().toLowerCase();
-      const dbByKey = await loadCmsDbMapCached().catch(() => ({} as Record<string, Record<string, unknown>>));
+      let cmsTransientError = false;
+      const dbByKey = await loadCmsDbMapCached().catch(() => {
+        cmsTransientError = true;
+        return {} as Record<string, Record<string, unknown>>;
+      });
 
       const keys = new Set<string>([
         ...ALL_DEFAULT_CMS_PAGES.map((p) => p.pageKey.toLowerCase()),
@@ -14654,7 +14677,11 @@ if (
         results.push(merged);
         pages[merged.pageKey] = merged;
       }
-      return jsonResponse({ results, pages, count: results.length });
+      return jsonResponse(
+        { results, pages, count: results.length },
+        200,
+        cmsTransientError ? NO_STORE_CDN_HEADERS : undefined,
+      );
     } catch (err: any) {
       return serverError(err);
     }
@@ -14667,7 +14694,11 @@ if (
       return jsonResponse({ error: "Invalid CMS page key." }, 400);
     }
     try {
-      const dbByKey = await loadCmsDbMapCached().catch(() => ({} as Record<string, Record<string, unknown>>));
+      let cmsTransientError = false;
+      const dbByKey = await loadCmsDbMapCached().catch(() => {
+        cmsTransientError = true;
+        return {} as Record<string, Record<string, unknown>>;
+      });
       const dbRow = dbByKey[rawKey] ?? null;
 
       if (dbRow && !dbRow.is_active) {
@@ -14678,7 +14709,11 @@ if (
       if (!merged) {
         return jsonResponse({ error: "CMS page not found." }, 404);
       }
-      return jsonResponse(merged);
+      return jsonResponse(
+        merged,
+        200,
+        cmsTransientError ? NO_STORE_CDN_HEADERS : undefined,
+      );
     } catch (err: any) {
       return serverError(err);
     }
@@ -15738,10 +15773,11 @@ if (
           after: { ...summary, source: tickSource },
         },
       );
-      invalidateBroadPublicAndAdminCaches();
       return jsonResponse(summary);
     } catch (err) {
       return serverError(err);
+    } finally {
+      invalidateBroadPublicAndAdminCaches();
     }
   }
 

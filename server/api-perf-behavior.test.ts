@@ -214,6 +214,11 @@ describe("API speed optimization runtime behavior & security guarantees", () => 
       const cachedJobs = await apiReq("/api/v1/jobs");
       expect(cachedJobs.json.count).toBe(1);
 
+      // Unauthorized GET cron tick must return 401 WITHOUT invalidating cache
+      const unauthCron = await apiReq("/api/v1/internal/cron/tick", { method: "GET" });
+      expect(unauthCron.status).toBe(401);
+      expect((await apiReq("/api/v1/jobs")).json.count).toBe(1);
+
       // Daily Vercel cron uses GET
       const cronRes = await apiReq("/api/v1/internal/cron/tick?max_jobs=1", {
         method: "GET",
@@ -226,7 +231,28 @@ describe("API speed optimization runtime behavior & security guarantees", () => 
       const postBlog = await apiReq("/api/v1/blog");
       expect(postJobs.json.count).toBe(2);
       expect(postBlog.json.count).toBe(2);
+
+      // Authorized cron partial failure (500 inside batch) STILL invalidates in finally
+      const origExec = dbClient.execute.bind(dbClient);
+      vi.spyOn(dbClient, "execute").mockImplementation((async (stmt: any) => {
+        const sql = typeof stmt === "string" ? stmt : String(stmt?.sql || "");
+        if (sql.includes("FROM scheduled_tasks")) {
+          throw new Error("Simulated worker partial failure");
+        }
+        return origExec(stmt);
+      }) as any);
+      await dbClient.execute("UPDATE alerts SET status = 'PENDING', is_verified = 0, verified_at = NULL WHERE id = 2");
+      expect((await apiReq("/api/v1/jobs")).json.count).toBe(2); // still cached
+
+      const failedCron = await apiReq("/api/v1/internal/cron/tick?max_jobs=1", {
+        method: "GET",
+        headers: { authorization: `Bearer ${TEST_CRON_SECRET}` },
+      });
+      expect(failedCron.status).toBe(500);
+      vi.restoreAllMocks();
+      expect((await apiReq("/api/v1/jobs")).json.count).toBe(1);
     } finally {
+      vi.restoreAllMocks();
       await dbClient.execute("UPDATE alerts SET status = 'PENDING', is_verified = 0, verified_at = NULL WHERE id = 2");
       await dbClient.execute("UPDATE blog_posts SET is_published = 0, workflow_status = 'draft' WHERE id = 2");
     }
@@ -248,27 +274,36 @@ describe("API speed optimization runtime behavior & security guarantees", () => 
       return origExecute(stmt);
     }) as any);
 
-    // Degraded responses on transient errors must succeed via fallback without caching
+    // Degraded responses on transient errors must succeed via fallback without caching OR CDN caching
     const cmsErr = await apiReq("/api/v1/cms/about");
+    const cmsListErr = await apiReq("/api/v1/cms");
     const siteCfgErr = await apiReq("/api/v1/site-config");
     const agencyErr = await apiReq("/api/v1/agencies/cbn");
-    expect(cmsErr.status).toBe(200);
+    for (const resp of [cmsErr, cmsListErr, siteCfgErr, agencyErr]) {
+      expect(resp.status).toBe(200);
+      expect(resp.headers.get("cache-control")).toBe("private, no-store");
+      expect(resp.headers.get("cdn-cache-control")).toBe("no-store");
+      expect(resp.headers.get("vercel-cdn-cache-control")).toBe("no-store");
+    }
     expect(cmsErr.json.headline).not.toBe("Custom DB About Headline");
-    expect(siteCfgErr.status).toBe(200);
-    expect(agencyErr.status).toBe(200);
     expect(agencyErr.json.status_hub).toBeNull();
 
-    // Recover DB and retry IMMEDIATELY (must not be poisoned for 10–15 min!)
+    // Recover DB and retry IMMEDIATELY (must not be poisoned in origin OR edge!)
     failCms = false;
     failAgencyHub = false;
 
     const cmsOk = await apiReq("/api/v1/cms/about");
+    const cmsListOk = await apiReq("/api/v1/cms");
     const siteCfgOk = await apiReq("/api/v1/site-config");
     const agencyOk = await apiReq("/api/v1/agencies/cbn");
     expect(cmsOk.json.headline).toBe("Custom DB About Headline");
+    expect(cmsListOk.headers.get("cdn-cache-control")).toContain("s-maxage=900");
+    expect(cmsOk.headers.get("cdn-cache-control")).toContain("s-maxage=900");
     expect(siteCfgOk.json.site_chrome?.announcement?.text).toBe("DB Banner Live");
+    expect(siteCfgOk.headers.get("cdn-cache-control")).toContain("s-maxage=900");
     expect(agencyOk.json.status_hub?.headline).toBe("CBN Hub Live");
     expect(agencyOk.json.related_status_links?.map((l: any) => l.slug)).toContain("inec");
+    expect(agencyOk.headers.get("cdn-cache-control")).toContain("s-maxage=900");
   });
 
   it("normalizes /api/v1/taxonomies cache keys, prevents collisions, and refuses caching empty/junk filters", async () => {
@@ -280,22 +315,29 @@ describe("API speed optimization runtime behavior & security guarantees", () => 
 
     const beforeCount = getReadCacheStats().entryCount;
 
-    // Unsafe parent_slug with ':' bypasses cache and returns empty
+    // Unsafe parent_slug with ':' bypasses cache and returns empty + no-store CDN headers
     const unsafeRes = await apiReq("/api/v1/taxonomies?type=STATE&parent_slug=lagos:bad");
     expect(unsafeRes.status).toBe(200);
     expect(unsafeRes.json.count).toBe(0);
+    expect(unsafeRes.headers.get("cache-control")).toBe("private, no-store");
+    expect(unsafeRes.headers.get("cdn-cache-control")).toBe("no-store");
+    expect(unsafeRes.headers.get("vercel-cdn-cache-control")).toBe("no-store");
     expect(getReadCacheStats().entryCount).toBe(beforeCount);
 
-    // Valid slug returning empty rows must not consume cache entries
+    // Valid slug returning empty rows must not consume cache entries OR get edge cached
     const emptyValid = await apiReq("/api/v1/taxonomies?type=lga&parent_slug=nonexistent-state");
     expect(emptyValid.status).toBe(200);
     expect(emptyValid.json.count).toBe(0);
+    expect(emptyValid.headers.get("cache-control")).toBe("private, no-store");
+    expect(emptyValid.headers.get("cdn-cache-control")).toBe("no-store");
+    expect(emptyValid.headers.get("vercel-cdn-cache-control")).toBe("no-store");
     expect(getReadCacheStats().entryCount).toBe(beforeCount);
 
-    // Valid non-empty uppercase type normalizes cleanly and caches 1 slot
+    // Valid non-empty uppercase type normalizes cleanly, caches 1 slot, and emits public CDN headers
     const validRes = await apiReq("/api/v1/taxonomies?type=LGA&parent_slug=LAGOS");
     expect(validRes.status).toBe(200);
     expect(validRes.json.count).toBeGreaterThanOrEqual(1);
+    expect(validRes.headers.get("cdn-cache-control")).toContain("s-maxage=900");
     expect(getReadCacheStats().entryCount).toBe(beforeCount + 1);
   });
 
