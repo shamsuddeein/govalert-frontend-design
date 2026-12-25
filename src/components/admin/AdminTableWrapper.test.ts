@@ -48,6 +48,7 @@ describe("Stage 3.1 Mobile Admin UI Regressions", () => {
 
     const stylesSrc = fs.readFileSync(path.join(process.cwd(), "src", "styles.css"), "utf8");
     expect(stylesSrc).toContain(".ra-sticky-actions-td button");
+    expect(stylesSrc).toContain("width: 1%;");
     expect(stylesSrc).not.toContain('td:first-child {\r\n    min-width: 132px;');
     expect(stylesSrc).not.toContain('td:first-child {\n    min-width: 132px;');
 
@@ -57,7 +58,14 @@ describe("Stage 3.1 Mobile Admin UI Regressions", () => {
     );
     expect(adminLayoutSrc).toContain('aria-controls="admin-sidebar-drawer"');
     expect(adminLayoutSrc).toContain("asideEl.inert = !isDesktopViewport && !mobileMenuOpen");
+    expect(adminLayoutSrc).toContain("[isDesktopViewport, mobileMenuOpen, authReady, isLoginPage]");
     expect(adminLayoutSrc).toContain("lg:inset-auto lg:sticky lg:top-0");
     expect(adminLayoutSrc).toContain("sr-only sm:not-sr-only");
+
+    const analyticsSrc = fs.readFileSync(
+      path.join(process.cwd(), "src", "routes", "admin.analytics.tsx"),
+      "utf8",
+    );
+    expect(analyticsSrc).not.toContain("<main ");
   });
 });

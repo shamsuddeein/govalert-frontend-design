@@ -348,6 +348,7 @@
      so 4-7 icon/text actions wrap 2-3 per row instead of consuming 40%+ width. */
   [data-admin-shell="true"] .ra-sticky-actions-th,
   [data-admin-shell="true"] .ra-sticky-actions-td {
+    width: 1%;
     max-width: 176px;
     white-space: normal;
   }
@@ -358,6 +359,17 @@
     justify-content: flex-end;
     margin-left: auto;
     gap: 0.375rem;
+  }
+}
+
+@media (max-width: 639px) {
+  [data-admin-shell="true"] .ra-sticky-actions-th,
+  [data-admin-shell="true"] .ra-sticky-actions-td {
+    max-width: 148px;
+  }
+  [data-admin-shell="true"] .ra-sticky-actions-td > div {
+    max-width: 132px;
+    gap: 0.25rem;
   }
 }
 

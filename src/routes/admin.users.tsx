@@ -886,7 +886,7 @@ function AdminUsersComponent() {
                             <UserPlus className="h-3 w-3" /> Promote
                           </button>
                         )}
-                        {isWeb && (
+                        {isWeb && !u.is_staff && !u.is_superuser && (
                           <button
                             type="button"
                             disabled={loadingDetail}

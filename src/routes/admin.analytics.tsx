@@ -299,7 +299,7 @@ function Page() {
   const searchTerms = data?.search_terms || [];
 
   return (
-    <main className="mx-auto w-full min-w-0 max-w-6xl overflow-x-hidden px-0 py-1 sm:py-2">
+    <div className="mx-auto w-full min-w-0 max-w-6xl overflow-x-hidden px-0 py-1 sm:py-2">
       <p className="text-xs uppercase tracking-widest text-muted-foreground">RecruitmentAlert</p>
       <h1 className="mt-2 text-2xl sm:text-3xl xl:text-4xl font-semibold tracking-tight">
         Analytics, CEO Scorecard &amp; Backups
@@ -888,6 +888,6 @@ function Page() {
           onConfirm={handleConfirmDeleteRevenue}
         />
       ) : null}
-    </main>
+    </div>
   );
 }

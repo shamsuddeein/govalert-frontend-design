@@ -195,11 +195,12 @@ function AdminLayout() {
   }, []);
 
   // Keep closed mobile/tablet drawer out of sequential keyboard navigation
+  // (must depend on authReady/isLoginPage so initial mount sets inert once <aside> renders)
   useEffect(() => {
     const asideEl = drawerRef.current;
     if (!asideEl) return;
     asideEl.inert = !isDesktopViewport && !mobileMenuOpen;
-  }, [isDesktopViewport, mobileMenuOpen]);
+  }, [isDesktopViewport, mobileMenuOpen, authReady, isLoginPage]);
 
   // Move focus into drawer when opened, restore focus to trigger on close
   useEffect(() => {
