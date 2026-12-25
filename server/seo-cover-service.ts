@@ -641,7 +641,7 @@ function getDefaultSeoConfigRecord(): SeoConfigRecord {
  */
 export async function getSeoConfigReadOnly(
   dbClient: Pick<Client, "execute">,
-  options?: { bypassCache?: boolean },
+  options?: { bypassCache?: boolean; throwOnTransient?: boolean },
 ): Promise<SeoConfigRecord> {
   const now = Date.now();
   if (!options?.bypassCache) {
@@ -658,15 +658,22 @@ export async function getSeoConfigReadOnly(
         : getDefaultSeoConfigRecord();
     seoConfigReadCache.set(dbClient, { config: cfg, expiresAt: now + SEO_CACHE_TTL_MS });
     return cfg;
-  } catch {
+  } catch (err: any) {
+    const message = String(err?.message || err || "");
+    if (options?.throwOnTransient && !/no such table/i.test(message)) {
+      throw err;
+    }
     return getDefaultSeoConfigRecord();
   }
 }
 
 export async function getPublicSeoVerification(
   dbClient: Pick<Client, "execute">,
+  options?: { bypassCache?: boolean; throwOnTransient?: boolean },
 ): Promise<{ google: string; bing: string }> {
-  const cfg = await getSeoConfigReadOnly(dbClient).catch(() => getDefaultSeoConfigRecord());
+  const cfg = options?.throwOnTransient
+    ? await getSeoConfigReadOnly(dbClient, options)
+    : await getSeoConfigReadOnly(dbClient, options).catch(() => getDefaultSeoConfigRecord());
   const envBing = String(process.env.VITE_BING_SITE_VERIFICATION || "").trim();
   return {
     google: cfg.google_verification_code,

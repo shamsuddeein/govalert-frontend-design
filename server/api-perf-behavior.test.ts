@@ -17,11 +17,13 @@ const PNG_1X1_DATA_URL = `data:image/png;base64,${PNG_1X1_B64}`;
 
 type ApiMod = typeof import("./api");
 type CacheMod = typeof import("./read-cache");
+type SeoMod = typeof import("./seo-cover-service");
 type DbMod = typeof import("../db/index");
 
 let handleApiRequest!: ApiMod["handleApiRequest"];
 let clearAllReadCaches!: CacheMod["clearAllReadCaches"];
 let getReadCacheStats!: CacheMod["getReadCacheStats"];
+let invalidateSeoConfigCache!: SeoMod["invalidateSeoConfigCache"];
 let dbClient!: DbMod["client"];
 
 function signAccessJwt(opts: {
@@ -167,10 +169,12 @@ describe("API speed optimization runtime behavior & security guarantees", () => 
     const dbMod = await import("../db/index");
     const apiMod = await import("./api");
     const cacheMod = await import("./read-cache");
+    const seoMod = await import("./seo-cover-service");
     dbClient = dbMod.client;
     handleApiRequest = apiMod.handleApiRequest;
     clearAllReadCaches = cacheMod.clearAllReadCaches;
     getReadCacheStats = cacheMod.getReadCacheStats;
+    invalidateSeoConfigCache = seoMod.invalidateSeoConfigCache;
     await dbClient.execute("PRAGMA busy_timeout = 10000").catch(() => {});
     // Warm up one-time cold-start schema/migration checks sequentially before tests start
     const contentSysMod = await import("./content-system");
@@ -197,6 +201,7 @@ describe("API speed optimization runtime behavior & security guarantees", () => 
   beforeEach(() => {
     vi.restoreAllMocks();
     clearAllReadCaches();
+    invalidateSeoConfigCache?.(dbClient);
   });
 
   it("invalidates broad public read caches on successful GET /api/v1/internal/cron/tick", async () => {
@@ -528,5 +533,81 @@ describe("API speed optimization runtime behavior & security guarantees", () => 
     });
     expect(staffCfg.headers.get("cache-control")).toContain("no-store");
     expect("ops.media_library_beta" in (staffCfg.json.flags || {})).toBe(true);
+  });
+
+  it("returns private/no-store CDN headers and skips cache on transient seo_config failure, then recovers custom verification codes", async () => {
+    await dbClient.execute({
+      sql: `INSERT OR REPLACE INTO seo_config (id, robots_txt, llms_txt, google_verification_code, bing_verification_code, updated_by)
+            VALUES (1, 'User-agent: *\nAllow: /', '# RecruitmentAlert', ?, ?, 'Super')`,
+      args: ["CustomGoogleTestCode123", "CustomBingTestCode456"],
+    });
+    clearAllReadCaches();
+    invalidateSeoConfigCache(dbClient);
+
+    const origExec = dbClient.execute.bind(dbClient);
+    const spy = vi.spyOn(dbClient, "execute").mockImplementation((stmt: any, ...rest: any[]) => {
+      const sql = typeof stmt === "string" ? stmt : String(stmt?.sql || "");
+      if (sql.includes("FROM seo_config")) {
+        return Promise.reject(new Error("Simulated transient Turso timeout on seo_config"));
+      }
+      return origExec(stmt, ...rest);
+    });
+
+    const degraded = await apiReq("/api/v1/site-config");
+    expect(degraded.status).toBe(200);
+    expect(degraded.headers.get("cache-control")).toBe("private, no-store");
+    expect(degraded.headers.get("cdn-cache-control")).toBe("no-store");
+    expect(degraded.headers.get("vercel-cdn-cache-control")).toBe("no-store");
+    expect(degraded.json?.seo_verification?.google).not.toBe("CustomGoogleTestCode123");
+
+    spy.mockRestore();
+
+    const recoverySpy = vi.spyOn(dbClient, "execute");
+    const recovered = await apiReq("/api/v1/site-config");
+    expect(recovered.status).toBe(200);
+    expect(recovered.json?.seo_verification?.google).toBe("CustomGoogleTestCode123");
+    expect(recovered.json?.seo_verification?.bing).toBe("CustomBingTestCode456");
+    expect(recovered.headers.get("cdn-cache-control") || "").toContain("s-maxage=900");
+    // Proves degraded response did not enter site-config:public cache (recovery queried DB)
+    expect(recoverySpy).toHaveBeenCalled();
+
+    const callsAfterRecovery = recoverySpy.mock.calls.length;
+    const warmHit = await apiReq("/api/v1/site-config");
+    expect(warmHit.status).toBe(200);
+    expect(warmHit.json?.seo_verification?.google).toBe("CustomGoogleTestCode123");
+    // Proves healthy response DID enter site-config:public cache
+    expect(recoverySpy.mock.calls.length).toBe(callsAfterRecovery);
+    recoverySpy.mockRestore();
+  });
+
+  it("keeps missing seo_config table healthy/cacheable and sets explicit no-store headers on CMS and agency 404s", async () => {
+    clearAllReadCaches();
+    invalidateSeoConfigCache(dbClient);
+
+    const origExec = dbClient.execute.bind(dbClient);
+    const spy = vi.spyOn(dbClient, "execute").mockImplementation((stmt: any, ...rest: any[]) => {
+      const sql = typeof stmt === "string" ? stmt : String(stmt?.sql || "");
+      if (sql.includes("FROM seo_config")) {
+        return Promise.reject(new Error("no such table: seo_config"));
+      }
+      return origExec(stmt, ...rest);
+    });
+
+    const missingTableRes = await apiReq("/api/v1/site-config");
+    expect(missingTableRes.status).toBe(200);
+    expect(missingTableRes.headers.get("cdn-cache-control") || "").toContain("s-maxage=900");
+    spy.mockRestore();
+
+    const agency404 = await apiReq("/api/v1/agencies/does-not-exist-agency");
+    expect(agency404.status).toBe(404);
+    expect(agency404.headers.get("cache-control")).toBe("private, no-store");
+    expect(agency404.headers.get("cdn-cache-control")).toBe("no-store");
+    expect(agency404.headers.get("vercel-cdn-cache-control")).toBe("no-store");
+
+    const cms404 = await apiReq("/api/v1/cms/does_not_exist_cms");
+    expect(cms404.status).toBe(404);
+    expect(cms404.headers.get("cache-control")).toBe("private, no-store");
+    expect(cms404.headers.get("cdn-cache-control")).toBe("no-store");
+    expect(cms404.headers.get("vercel-cdn-cache-control")).toBe("no-store");
   });
 });

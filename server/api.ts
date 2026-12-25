@@ -4833,7 +4833,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         { shouldCache: (val) => val !== null && !val._transientError },
       );
 
-      if (!payload) return jsonResponse({ detail: "Agency not found" }, 404);
+      if (!payload) return jsonResponse({ detail: "Agency not found" }, 404, NO_STORE_CDN_HEADERS);
       return jsonResponse(
         payload.data,
         200,
@@ -14598,7 +14598,7 @@ if (
             transientError = true;
             return {} as Record<string, Record<string, unknown>>;
           }),
-          getPublicSeoVerification(client).catch((err: any) => {
+          getPublicSeoVerification(client, { throwOnTransient: true }).catch((err: any) => {
             if (!/no such table/i.test(String(err?.message || err))) {
               transientError = true;
             }
@@ -14702,12 +14702,16 @@ if (
       const dbRow = dbByKey[rawKey] ?? null;
 
       if (dbRow && !dbRow.is_active) {
-        return jsonResponse({ error: "CMS page is inactive.", is_active: false }, 404);
+        return jsonResponse(
+          { error: "CMS page is inactive.", is_active: false },
+          404,
+          NO_STORE_CDN_HEADERS,
+        );
       }
 
       const merged = mergeCmsPageWithFallback(rawKey, dbRow);
       if (!merged) {
-        return jsonResponse({ error: "CMS page not found." }, 404);
+        return jsonResponse({ error: "CMS page not found." }, 404, NO_STORE_CDN_HEADERS);
       }
       return jsonResponse(
         merged,
