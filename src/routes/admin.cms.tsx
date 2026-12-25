@@ -780,7 +780,7 @@ function VisualCmsSectionEditor({
                       type="button"
                       onClick={() => movePrimary(idx, -1)}
                       disabled={idx === 0}
-                      className="p-1 rounded border border-border disabled:opacity-40 cursor-pointer"
+                      className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[28px] sm:min-w-[28px] items-center justify-center p-1 rounded border border-border disabled:opacity-40 cursor-pointer"
                     >
                       <ArrowUp className="size-3" />
                     </button>
@@ -788,7 +788,7 @@ function VisualCmsSectionEditor({
                       type="button"
                       onClick={() => movePrimary(idx, 1)}
                       disabled={idx === primaryLinks.length - 1}
-                      className="p-1 rounded border border-border disabled:opacity-40 cursor-pointer"
+                      className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[28px] sm:min-w-[28px] items-center justify-center p-1 rounded border border-border disabled:opacity-40 cursor-pointer"
                     >
                       <ArrowDown className="size-3" />
                     </button>
@@ -800,7 +800,7 @@ function VisualCmsSectionEditor({
                           primaryLinks: primaryLinks.filter((_, i) => i !== idx),
                         })
                       }
-                      className="p-1 rounded border border-border text-destructive hover:bg-destructive/10 cursor-pointer"
+                      className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[28px] sm:min-w-[28px] items-center justify-center p-1 rounded border border-border text-destructive hover:bg-destructive/10 cursor-pointer"
                     >
                       <Trash2 className="size-3" />
                     </button>
@@ -886,7 +886,7 @@ function VisualCmsSectionEditor({
                       type="button"
                       onClick={() => moveFaq(idx, -1)}
                       disabled={idx === 0}
-                      className="p-1 rounded border border-border disabled:opacity-40 cursor-pointer"
+                      className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[28px] sm:min-w-[28px] items-center justify-center p-1 rounded border border-border disabled:opacity-40 cursor-pointer"
                     >
                       <ArrowUp className="size-3" />
                     </button>
@@ -894,7 +894,7 @@ function VisualCmsSectionEditor({
                       type="button"
                       onClick={() => moveFaq(idx, 1)}
                       disabled={idx === faqs.length - 1}
-                      className="p-1 rounded border border-border disabled:opacity-40 cursor-pointer"
+                      className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[28px] sm:min-w-[28px] items-center justify-center p-1 rounded border border-border disabled:opacity-40 cursor-pointer"
                     >
                       <ArrowDown className="size-3" />
                     </button>
@@ -906,7 +906,7 @@ function VisualCmsSectionEditor({
                           faqs: faqs.filter((_, i) => i !== idx),
                         })
                       }
-                      className="p-1 rounded border border-border text-destructive hover:bg-destructive/10 cursor-pointer"
+                      className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[28px] sm:min-w-[28px] items-center justify-center p-1 rounded border border-border text-destructive hover:bg-destructive/10 cursor-pointer"
                     >
                       <Trash2 className="size-3" />
                     </button>

@@ -6,10 +6,10 @@ import { ArrowRight } from "lucide-react";
  * Wide tables can overflow on desktop too, so actions must stay reachable.
  */
 export const STICKY_ACTIONS_TH_CLASS =
-  "sticky right-0 z-20 px-2.5 sm:px-3.5 py-2.5 bg-muted border-l border-border shadow-[-6px_0_12px_-8px_rgba(0,0,0,0.22)]";
+  "ra-sticky-actions-th sticky right-0 z-20 px-2.5 sm:px-3.5 py-2.5 bg-muted border-l border-border shadow-[-6px_0_12px_-8px_rgba(0,0,0,0.22)]";
 
 export const STICKY_ACTIONS_TD_CLASS =
-  "sticky right-0 z-10 px-2.5 sm:px-3.5 py-2.5 bg-card border-l border-border shadow-[-6px_0_12px_-8px_rgba(0,0,0,0.18)]";
+  "ra-sticky-actions-td sticky right-0 z-10 px-2.5 sm:px-3.5 py-2.5 bg-card border-l border-border shadow-[-6px_0_12px_-8px_rgba(0,0,0,0.18)]";
 
 /**
  * Wraps wide admin data tables with a subtle responsive scroll affordance

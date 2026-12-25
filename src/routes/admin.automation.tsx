@@ -631,7 +631,7 @@ function AdminAutomationPage() {
                         <button
                           type="button"
                           onClick={() => setDeleteHookTarget(w)}
-                          className="px-2.5 py-1 rounded border border-red-300 dark:border-red-800 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/30 inline-flex items-center gap-1 cursor-pointer"
+                          className="min-h-[44px] sm:min-h-[30px] px-2.5 py-1 rounded border border-red-300 dark:border-red-800 bg-background text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/30 inline-flex items-center gap-1 cursor-pointer"
                           aria-label={`Delete ${w.name}`}
                         >
                           <Trash2 className="h-3 w-3" />
@@ -661,7 +661,7 @@ function AdminAutomationPage() {
                       <th className="p-2.5">Endpoint</th>
                       <th className="p-2.5">Status / Code</th>
                       <th className="p-2.5">Attempts</th>
-                      <th className="p-2.5 text-right">Retry</th>
+                      <th className={`p-2.5 text-right whitespace-nowrap ${STICKY_ACTIONS_TH_CLASS}`}>Retry</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
@@ -673,7 +673,8 @@ function AdminAutomationPage() {
                           {d.status} {d.response_status ? `(${d.response_status})` : d.last_error || ""}
                         </td>
                         <td className="p-2.5 font-mono">{d.attempts}/{d.max_attempts}</td>
-                        <td className="p-2.5 text-right">
+                        <td className={`p-2.5 text-right whitespace-nowrap ${STICKY_ACTIONS_TD_CLASS}`}>
+                          <div className="inline-flex items-center justify-end">
                           {d.status !== "delivered" && (
                             <button
                               type="button"
@@ -686,11 +687,12 @@ function AdminAutomationPage() {
                                   toast.error(err instanceof Error ? err.message : "Could not retry webhook delivery.");
                                 }
                               }}
-                              className="px-2 py-1 rounded border border-border hover:bg-muted inline-flex items-center gap-1 cursor-pointer"
+                              className="min-h-[44px] sm:min-h-[30px] px-2.5 py-1 rounded border border-border bg-background hover:bg-muted inline-flex items-center gap-1 cursor-pointer"
                             >
                               <RotateCcw className="h-3 w-3" /> Retry
                             </button>
                           )}
+                          </div>
                         </td>
                       </tr>
                     ))}

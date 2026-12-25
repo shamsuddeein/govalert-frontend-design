@@ -897,7 +897,7 @@ function AdminSeoPage() {
                     className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs font-mono"
                   />
                 </div>
-                <div className="sm:col-span-3">
+                <div className="sm:col-span-2 xl:col-span-3">
                   <label className="block text-xs font-medium text-muted-foreground mb-1">Prompt Template</label>
                   <input
                     type="text"

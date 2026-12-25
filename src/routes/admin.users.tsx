@@ -1217,7 +1217,7 @@ function AdminUsersComponent() {
           maxWidth="max-w-xl"
         >
           <div className="space-y-4 text-xs">
-            <div className="grid grid-cols-2 gap-2 rounded-lg border border-border bg-muted/40 p-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 rounded-lg border border-border bg-muted/40 p-3">
               <div><strong>Username:</strong> {detailModal.account.username}</div>
               <div><strong>Provider:</strong> {detailModal.account.auth_provider}</div>
               <div><strong>Email Alerts:</strong> {detailModal.account.email_alerts_enabled ? "On" : "Off"}</div>

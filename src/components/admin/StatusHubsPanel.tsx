@@ -627,7 +627,7 @@ function StatusHubFormModal({
                     type="button"
                     onClick={() => setKeyDates(keyDates.filter((_, i) => i !== idx))}
                     aria-label="Remove key date"
-                    className="p-1.5 text-destructive hover:bg-destructive/10 rounded justify-self-end cursor-pointer"
+                    className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px] items-center justify-center p-1.5 text-destructive hover:bg-destructive/10 rounded justify-self-end cursor-pointer"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -814,7 +814,7 @@ function StatusHubFormModal({
                     type="button"
                     onClick={() => setOfficialLinks(officialLinks.filter((_, i) => i !== idx))}
                     aria-label="Remove official link"
-                    className="p-1.5 text-destructive hover:bg-destructive/10 rounded justify-self-end cursor-pointer"
+                    className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px] items-center justify-center p-1.5 text-destructive hover:bg-destructive/10 rounded justify-self-end cursor-pointer"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -835,7 +835,7 @@ function StatusHubFormModal({
                 </button>
               </div>
               {guideLinks.map((g, idx) => (
-                <div key={idx} className="grid grid-cols-5 gap-2 items-center">
+                <div key={idx} className="grid grid-cols-1 sm:grid-cols-5 gap-2 items-center">
                   <input
                     type="text"
                     placeholder="blog-article-slug"
@@ -843,7 +843,7 @@ function StatusHubFormModal({
                     onChange={(e) =>
                       setGuideLinks(guideLinks.map((x, i) => (i === idx ? { ...x, slug: e.target.value } : x)))
                     }
-                    className="col-span-2 px-2.5 py-1.5 bg-background border border-border rounded font-mono"
+                    className="sm:col-span-2 min-w-0 px-2.5 py-2 sm:py-1.5 bg-background border border-border rounded font-mono"
                   />
                   <input
                     type="text"
@@ -852,13 +852,13 @@ function StatusHubFormModal({
                     onChange={(e) =>
                       setGuideLinks(guideLinks.map((x, i) => (i === idx ? { ...x, label: e.target.value } : x)))
                     }
-                    className="col-span-2 px-2.5 py-1.5 bg-background border border-border rounded"
+                    className="sm:col-span-2 min-w-0 px-2.5 py-2 sm:py-1.5 bg-background border border-border rounded"
                   />
                   <button
                     type="button"
                     onClick={() => setGuideLinks(guideLinks.filter((_, i) => i !== idx))}
                     aria-label="Remove guide link"
-                    className="p-1.5 text-destructive hover:bg-destructive/10 rounded justify-self-end cursor-pointer"
+                    className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px] items-center justify-center p-1.5 text-destructive hover:bg-destructive/10 rounded justify-self-end cursor-pointer"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -993,7 +993,7 @@ function StatusHubFormModal({
                       type="button"
                       onClick={() => setFaqs(faqs.filter((_, i) => i !== idx))}
                       aria-label={`Remove FAQ ${idx + 1}`}
-                      className="p-1 text-destructive hover:bg-destructive/10 rounded cursor-pointer"
+                      className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] items-center justify-center p-1 text-destructive hover:bg-destructive/10 rounded cursor-pointer"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>

@@ -317,7 +317,7 @@
 /* Admin mobile & touch-tablet operability across phones (<768px) and
    touch tablets/compact viewports (<1024px). Guarantees 44px tap targets,
    16px inputs to prevent iOS/iPadOS zoom, safe modal dimensions, and clean
-   wrapping inside pinned table action columns. */
+   wrapping strictly inside sticky action columns. */
 @media (max-width: 1023px) {
   [data-admin-shell="true"] input:not([type="checkbox"]):not([type="radio"]),
   [data-admin-shell="true"] select,
@@ -332,13 +332,32 @@
     font-size: 16px;
     max-width: 100%;
   }
-  [data-admin-shell="true"] table button,
-  [data-admin-shell="true"] table a {
+  /* Scope 44x44px table tap targets specifically to pinned action cells
+     so inline links (e.g. institution `site`) and text-left acronym cells
+     stay naturally aligned without distorting row height. */
+  [data-admin-shell="true"] .ra-sticky-actions-td button,
+  [data-admin-shell="true"] .ra-sticky-actions-td a {
     min-width: 44px;
     min-height: 44px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    white-space: nowrap;
+  }
+  /* Constrain pinned sticky action columns on BOTH phones and touch tablets
+     so 4-7 icon/text actions wrap 2-3 per row instead of consuming 40%+ width. */
+  [data-admin-shell="true"] .ra-sticky-actions-th,
+  [data-admin-shell="true"] .ra-sticky-actions-td {
+    max-width: 176px;
+    white-space: normal;
+  }
+  [data-admin-shell="true"] .ra-sticky-actions-td > div {
+    display: inline-flex;
+    flex-wrap: wrap;
+    max-width: 156px;
+    justify-content: flex-end;
+    margin-left: auto;
+    gap: 0.375rem;
   }
 }
 
@@ -346,31 +365,17 @@
   [data-admin-shell="true"] #main-content button {
     min-height: 44px;
   }
-  /* Tables: tighter cell padding, long values wrap cleanly without
-     forcing blind sideways swiping for every column. */
+  /* Tables: tighter cell padding and natural text wrapping on content cells,
+     leaving sticky action buttons unwrapped inside their bounded flex container. */
   #main-content th,
   #main-content td {
     padding-left: 0.625rem;
     padding-right: 0.625rem;
   }
-  #main-content td {
+  #main-content td:not(.ra-sticky-actions-td) {
     white-space: normal;
     overflow-wrap: anywhere;
     word-break: break-word;
-  }
-  /* Pinned action clusters wrap cleanly inside a bounded column width
-     whether wrapped in a child <div> or placed directly inside <td>. */
-  [data-admin-shell="true"] td:last-child {
-    max-width: 164px;
-  }
-  [data-admin-shell="true"] td:last-child > div {
-    flex-wrap: wrap;
-    max-width: 148px;
-    justify-content: flex-end;
-    margin-left: auto;
-  }
-  [data-admin-shell="true"] td:first-child {
-    min-width: 132px;
   }
   /* Dialogs always fit the phone screen and scroll internally. */
   [role="dialog"],

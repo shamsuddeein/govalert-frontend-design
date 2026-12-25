@@ -974,7 +974,7 @@ function AdminMediaPage() {
                 {selectedDetail.migrationVerifiedAt ? "Verified" : "Not migrated"}
               </div>
               {selectedDetail.publicUrl && (
-                <div className="col-span-2 sm:col-span-3">
+                <div className="col-span-1 xs:col-span-2 sm:col-span-3">
                   <span className="text-muted-foreground">R2 URL:</span>{" "}
                   <span className="font-mono break-all">{selectedDetail.publicUrl}</span>
                 </div>

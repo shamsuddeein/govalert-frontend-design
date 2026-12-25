@@ -1,5 +1,5 @@
 import { createFileRoute, Outlet, Link, useLocation, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ShieldAlert,
   ShieldCheck,
@@ -80,8 +80,15 @@ function AdminLayout() {
   const [pendingCount, setPendingCount] = useState<number>(0);
   const [apiConnected, setApiConnected] = useState<boolean | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
+  const [isDesktopViewport, setIsDesktopViewport] = useState<boolean>(() =>
+    typeof window !== "undefined" ? window.matchMedia("(min-width: 1024px)").matches : true
+  );
   const [user, setUser] = useState<AdminUser | null>(null);
   const [authReady, setAuthReady] = useState<boolean>(false);
+  const menuButtonRef = useRef<HTMLButtonElement | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const drawerRef = useRef<HTMLElement | null>(null);
+  const wasDrawerOpenRef = useRef<boolean>(false);
 
   // 1. Auth Guard for all /admin/* except /admin/login (verifies HttpOnly cookie session via /auth/me/)
   useEffect(() => {
@@ -168,20 +175,82 @@ function AdminLayout() {
     }
   }, [location.pathname]);
 
-  // Lock body scroll & handle Escape while mobile/tablet drawer is open
+  // Track desktop (>= 1024px) breakpoint; auto-close mobile drawer on resize
   useEffect(() => {
-    if (!mobileMenuOpen) return;
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const syncViewport = () => {
+      setIsDesktopViewport(mq.matches);
+      if (mq.matches) {
+        setMobileMenuOpen(false);
+      }
+    };
+    syncViewport();
+    if (typeof mq.addEventListener === "function") {
+      mq.addEventListener("change", syncViewport);
+      return () => mq.removeEventListener("change", syncViewport);
+    }
+    mq.addListener(syncViewport);
+    return () => mq.removeListener(syncViewport);
+  }, []);
+
+  // Keep closed mobile/tablet drawer out of sequential keyboard navigation
+  useEffect(() => {
+    const asideEl = drawerRef.current;
+    if (!asideEl) return;
+    asideEl.inert = !isDesktopViewport && !mobileMenuOpen;
+  }, [isDesktopViewport, mobileMenuOpen]);
+
+  // Move focus into drawer when opened, restore focus to trigger on close
+  useEffect(() => {
+    if (mobileMenuOpen && !isDesktopViewport) {
+      wasDrawerOpenRef.current = true;
+      const frame = window.requestAnimationFrame(() => {
+        closeButtonRef.current?.focus();
+      });
+      return () => window.cancelAnimationFrame(frame);
+    }
+    if (wasDrawerOpenRef.current && !mobileMenuOpen) {
+      wasDrawerOpenRef.current = false;
+      if (!isDesktopViewport) {
+        menuButtonRef.current?.focus();
+      }
+    }
+  }, [mobileMenuOpen, isDesktopViewport]);
+
+  // Lock body scroll, handle Escape, and trap Tab while mobile/tablet drawer is open
+  useEffect(() => {
+    if (!mobileMenuOpen || isDesktopViewport) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMobileMenuOpen(false);
+      if (e.key === "Escape") {
+        setMobileMenuOpen(false);
+        return;
+      }
+      if (e.key !== "Tab" || !drawerRef.current) return;
+      const focusable = Array.from(
+        drawerRef.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter((el) => !el.hasAttribute("disabled") && el.offsetParent !== null);
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => {
       document.body.style.overflow = prevOverflow;
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [mobileMenuOpen]);
+  }, [mobileMenuOpen, isDesktopViewport]);
 
   const handleLogout = async () => {
     await adminApi.logout();
@@ -348,11 +417,13 @@ function AdminLayout() {
         <div className="lg:hidden sticky top-0 z-30 flex items-center justify-between gap-2 px-3 sm:px-4 py-2 bg-card/95 backdrop-blur border-b border-border min-h-[56px]">
           <div className="flex items-center gap-2 min-w-0">
             <button
+              ref={menuButtonRef}
               type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-muted-foreground hover:text-foreground rounded-md bg-muted shrink-0 cursor-pointer"
               aria-label="Toggle navigation"
               aria-expanded={mobileMenuOpen}
+              aria-controls="admin-sidebar-drawer"
             >
               {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
@@ -383,7 +454,7 @@ function AdminLayout() {
                       : "bg-muted-foreground animate-pulse"
                 )}
               />
-              <span className="hidden sm:inline">
+              <span className="sr-only sm:not-sr-only">
                 {apiConnected === false ? "Disconnected" : apiConnected === true ? "Connected" : "Checking…"}
               </span>
             </div>
@@ -402,11 +473,16 @@ function AdminLayout() {
 
         {/* Sidebar (Slide-over drawer < lg; sticky 224px-240px on laptop >= lg) */}
         <aside
+          ref={drawerRef}
+          id="admin-sidebar-drawer"
           aria-label="Admin navigation"
+          role={mobileMenuOpen && !isDesktopViewport ? "dialog" : undefined}
+          aria-modal={mobileMenuOpen && !isDesktopViewport ? true : undefined}
+          aria-hidden={!mobileMenuOpen && !isDesktopViewport ? true : undefined}
           className={cn(
             "bg-card dark:bg-[#0e311d] border-r border-border dark:border-[#0a2416] flex flex-col justify-between shrink-0 transition-transform duration-200",
             "fixed inset-y-0 left-0 z-50 w-[min(86vw,296px)] h-[100dvh] overflow-y-auto shadow-2xl",
-            "lg:static lg:sticky lg:top-0 lg:z-20 lg:w-56 xl:w-60 lg:h-[100dvh] lg:overflow-y-auto lg:shadow-none lg:translate-x-0",
+            "lg:inset-auto lg:sticky lg:top-0 lg:z-20 lg:w-56 xl:w-60 lg:h-[100dvh] lg:overflow-y-auto lg:shadow-none lg:translate-x-0",
             mobileMenuOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
           )}
         >
@@ -420,6 +496,7 @@ function AdminLayout() {
                 </span>
               </div>
               <button
+                ref={closeButtonRef}
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
                 aria-label="Close navigation menu"

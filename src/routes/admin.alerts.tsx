@@ -725,11 +725,11 @@ function PendingAlertCard({
         {/* Action Buttons */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1 font-sans">
           {/* Edit & Delete Controls */}
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {canEdit && (
             <button
               onClick={() => onEdit(alert)}
-              className="px-3 py-1.5 border border-border text-foreground hover:bg-muted text-xs font-sans font-semibold rounded-[6px] transition-all flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] sm:min-h-[34px] px-3 py-1.5 border border-border text-foreground hover:bg-muted text-xs font-sans font-semibold rounded-[6px] transition-all flex items-center gap-1.5 cursor-pointer"
             >
               <Pencil className="h-3.5 w-3.5 text-[#0e311d] dark:text-[#d3ab56]" />
               <span>Edit Post</span>
@@ -738,7 +738,7 @@ function PendingAlertCard({
             <button
               type="button"
               onClick={() => onHistory(alert)}
-              className="px-3 py-1.5 border border-border text-foreground hover:bg-muted text-xs font-sans font-semibold rounded-[6px] transition-all flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] sm:min-h-[34px] px-3 py-1.5 border border-border text-foreground hover:bg-muted text-xs font-sans font-semibold rounded-[6px] transition-all flex items-center gap-1.5 cursor-pointer"
             >
               <History className="h-3.5 w-3.5 text-primary" />
               <span>History</span>
@@ -746,7 +746,7 @@ function PendingAlertCard({
             <button
               type="button"
               onClick={() => onPreview(alert)}
-              className="px-3 py-1.5 border border-border text-foreground hover:bg-muted text-xs font-sans font-semibold rounded-[6px] transition-all flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] sm:min-h-[34px] px-3 py-1.5 border border-border text-foreground hover:bg-muted text-xs font-sans font-semibold rounded-[6px] transition-all flex items-center gap-1.5 cursor-pointer"
             >
               <Link2 className="h-3.5 w-3.5 text-primary" />
               <span>Preview Link</span>
@@ -755,7 +755,7 @@ function PendingAlertCard({
             <button
               type="button"
               onClick={() => onClone(alert)}
-              className="px-3 py-1.5 border border-border text-foreground hover:bg-muted text-xs font-sans font-semibold rounded-[6px] transition-all flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] sm:min-h-[34px] px-3 py-1.5 border border-border text-foreground hover:bg-muted text-xs font-sans font-semibold rounded-[6px] transition-all flex items-center gap-1.5 cursor-pointer"
             >
               <Copy className="h-3.5 w-3.5 text-primary" />
               <span>Clone</span>
@@ -765,7 +765,7 @@ function PendingAlertCard({
             <button
               type="button"
               onClick={() => onSchedule(alert)}
-              className="px-3 py-1.5 border border-border text-foreground hover:bg-muted text-xs font-sans font-semibold rounded-[6px] transition-all flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] sm:min-h-[34px] px-3 py-1.5 border border-border text-foreground hover:bg-muted text-xs font-sans font-semibold rounded-[6px] transition-all flex items-center gap-1.5 cursor-pointer"
             >
               <CalendarClock className="h-3.5 w-3.5 text-primary" />
               <span>{alert.workflow_status === "scheduled" ? "Reschedule" : "Schedule"}</span>
@@ -774,7 +774,7 @@ function PendingAlertCard({
             {canDelete && (
             <button
               onClick={() => onDelete(alert)}
-              className="px-3 py-1.5 border border-destructive/30 text-destructive hover:bg-destructive/10 text-xs font-sans font-semibold rounded-[6px] transition-all flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] sm:min-h-[34px] px-3 py-1.5 border border-destructive/30 text-destructive hover:bg-destructive/10 text-xs font-sans font-semibold rounded-[6px] transition-all flex items-center gap-1.5 cursor-pointer"
             >
               <Trash2 className="h-3.5 w-3.5" />
               <span>Delete</span>
@@ -783,14 +783,14 @@ function PendingAlertCard({
           </div>
 
           {/* Workflow Actions */}
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {/* Reject */}
             {canReview && (
             <button
               onClick={handleReject}
               disabled={actionInFlight !== null || !notes.trim()}
               title={!notes.trim() ? "Notes field required before rejecting" : "Reject alert"}
-              className="px-4 py-2 border border-red-600/80 text-destructive hover:bg-destructive/10 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-sans font-semibold rounded-[6px] transition-all flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] sm:min-h-[34px] px-4 py-2 border border-red-600/80 text-destructive hover:bg-destructive/10 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-sans font-semibold rounded-[6px] transition-all flex items-center gap-1.5 cursor-pointer"
             >
               {actionInFlight === "reject" ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -806,7 +806,7 @@ function PendingAlertCard({
             <button
               onClick={handleHold}
               disabled={actionInFlight !== null}
-              className="px-4 py-2 border border-amber-600/80 text-[color:var(--warning)] hover:bg-[color:var(--warning)]/10 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-sans font-semibold rounded-[6px] transition-all flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] sm:min-h-[34px] px-4 py-2 border border-amber-600/80 text-[color:var(--warning)] hover:bg-[color:var(--warning)]/10 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-sans font-semibold rounded-[6px] transition-all flex items-center gap-1.5 cursor-pointer"
             >
               {actionInFlight === "hold" ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -822,7 +822,7 @@ function PendingAlertCard({
             <button
               onClick={handleApprove}
               disabled={actionInFlight !== null}
-              className="px-5 py-2 bg-[#0e311d] hover:bg-[#0f7a4a] dark:bg-[#d3ab56] dark:hover:bg-[#d3ab56]/90 text-white dark:text-[#0c1015] text-xs font-sans font-semibold rounded-[6px] transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
+              className="min-h-[44px] sm:min-h-[34px] px-5 py-2 bg-[#0e311d] hover:bg-[#0f7a4a] dark:bg-[#d3ab56] dark:hover:bg-[#d3ab56]/90 text-white dark:text-[#0c1015] text-xs font-sans font-semibold rounded-[6px] transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
             >
               {actionInFlight === "approve" ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />

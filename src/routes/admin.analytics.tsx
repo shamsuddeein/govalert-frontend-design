@@ -12,7 +12,11 @@ import {
   type AdminWeeklyDelta,
 } from "../lib/adminApi";
 import { ConfirmDialog } from "../components/admin/ConfirmDialog";
-import { AdminTableScrollContainer } from "../components/admin/AdminTableWrapper";
+import {
+  AdminTableScrollContainer,
+  STICKY_ACTIONS_TD_CLASS,
+  STICKY_ACTIONS_TH_CLASS,
+} from "../components/admin/AdminTableWrapper";
 
 export const Route = createFileRoute("/admin/analytics")({ component: Page });
 
@@ -653,7 +657,7 @@ function Page() {
                     >
                       <Plus className="size-4" /> {savingRev ? "Saving…" : "Add Entry"}
                     </button>
-                    <div className="sm:col-span-5">
+                    <div className="sm:col-span-2 xl:col-span-5">
                       <label htmlFor="rev-notes" className="block text-xs font-medium text-muted-foreground mb-1">
                         Notes (optional)
                       </label>
@@ -682,7 +686,9 @@ function Page() {
                           <th className="py-2 pr-3">Amount</th>
                           <th className="py-2 pr-3">Notes</th>
                           <th className="py-2 pr-3">Recorded by</th>
-                          {canEditScorecard && <th className="py-2 text-right">Action</th>}
+                          {canEditScorecard && (
+                            <th className={`py-2 text-right whitespace-nowrap ${STICKY_ACTIONS_TH_CLASS}`}>Action</th>
+                          )}
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-border">
@@ -696,14 +702,16 @@ function Page() {
                             <td className="py-2.5 pr-3 text-muted-foreground">{entry.notes || "-"}</td>
                             <td className="py-2.5 pr-3 text-muted-foreground">{entry.created_by}</td>
                             {canEditScorecard && (
-                              <td className="py-2.5 text-right">
-                                <button
-                                  type="button"
-                                  onClick={() => setDeleteRevId(entry.id)}
-                                  className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-500/10 dark:text-red-300 cursor-pointer"
-                                >
-                                  <Trash2 className="size-3.5" /> Remove
-                                </button>
+                              <td className={`py-2.5 text-right whitespace-nowrap ${STICKY_ACTIONS_TD_CLASS}`}>
+                                <div className="inline-flex items-center justify-end">
+                                  <button
+                                    type="button"
+                                    onClick={() => setDeleteRevId(entry.id)}
+                                    className="inline-flex min-h-[44px] sm:min-h-[32px] items-center gap-1 rounded px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-500/10 dark:text-red-300 cursor-pointer"
+                                  >
+                                    <Trash2 className="size-3.5" /> Remove
+                                  </button>
+                                </div>
                               </td>
                             )}
                           </tr>
@@ -820,7 +828,7 @@ function Page() {
                           <th className="py-2 pr-3">Snapshot Size</th>
                           <th className="py-2 pr-3">SHA-256</th>
                           <th className="py-2 pr-3">Dry-Run</th>
-                          <th className="py-2 text-right">Verify</th>
+                          <th className={`py-2 text-right whitespace-nowrap ${STICKY_ACTIONS_TH_CLASS}`}>Verify</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-border">
@@ -846,15 +854,17 @@ function Page() {
                                   ? "Verified"
                                   : "Failed"}
                             </td>
-                            <td className="py-2.5 text-right">
-                              <button
-                                type="button"
-                                disabled={backupBusy !== null}
-                                onClick={() => void handleDryRunRestore(snap.id)}
-                                className="rounded border border-border px-2.5 py-1 text-xs font-medium hover:bg-muted cursor-pointer"
-                              >
-                                Dry-Run
-                              </button>
+                            <td className={`py-2.5 text-right whitespace-nowrap ${STICKY_ACTIONS_TD_CLASS}`}>
+                              <div className="inline-flex items-center justify-end">
+                                <button
+                                  type="button"
+                                  disabled={backupBusy !== null}
+                                  onClick={() => void handleDryRunRestore(snap.id)}
+                                  className="inline-flex min-h-[44px] sm:min-h-[32px] items-center rounded border border-border bg-background px-2.5 py-1 text-xs font-medium hover:bg-muted cursor-pointer"
+                                >
+                                  Dry-Run
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         ))}

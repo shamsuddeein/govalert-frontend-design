@@ -466,20 +466,22 @@ function AdminAuditPage() {
                           {v.changedFields.length > 0 ? v.changedFields.join(", ") : v.reason || "Initial snapshot"}
                         </td>
                         <td className={cn("py-2.5 px-4 text-right whitespace-nowrap", STICKY_ACTIONS_TD_CLASS)}>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setHistoryTarget({
-                                entityType: v.entityType,
-                                entityId: v.entityId,
-                                label: `${v.entityType} #${v.entityId}`,
-                              })
-                            }
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] border border-border bg-background hover:bg-muted text-foreground text-[11px] font-semibold cursor-pointer"
-                          >
-                            <History className="h-3 w-3" />
-                            <span>Inspect / Restore</span>
-                          </button>
+                          <div className="inline-flex items-center justify-end">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setHistoryTarget({
+                                  entityType: v.entityType,
+                                  entityId: v.entityId,
+                                  label: `${v.entityType} #${v.entityId}`,
+                                })
+                              }
+                              className="inline-flex min-h-[44px] sm:min-h-[32px] items-center gap-1 px-2.5 py-1 rounded-[6px] border border-border bg-background hover:bg-muted text-foreground text-xs sm:text-[11px] font-semibold cursor-pointer"
+                            >
+                              <History className="h-3 w-3" />
+                              <span>Inspect / Restore</span>
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}

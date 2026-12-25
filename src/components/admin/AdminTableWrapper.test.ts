@@ -23,12 +23,16 @@ describe("Stage 3.1 Mobile Admin UI Regressions", () => {
     expect(toggleMatches).toHaveLength(2);
   });
 
-  it("wraps all four wide admin tables with AdminTableScrollContainer and sticky right actions", () => {
+  it("wraps wide admin tables with AdminTableScrollContainer and sticky right actions", () => {
     const routeFiles = [
       "admin.alerts.tsx",
       "admin.agencies.tsx",
       "admin.institutions.tsx",
       "admin.users.tsx",
+      "admin.analytics.tsx",
+      "admin.automation.tsx",
+      "admin.audit.tsx",
+      "admin.redirects.tsx",
     ];
     for (const file of routeFiles) {
       const src = fs.readFileSync(path.join(process.cwd(), "src", "routes", file), "utf8");
@@ -36,5 +40,24 @@ describe("Stage 3.1 Mobile Admin UI Regressions", () => {
       expect(src, `${file} should use STICKY_ACTIONS_TH_CLASS`).toContain("STICKY_ACTIONS_TH_CLASS");
       expect(src, `${file} should use STICKY_ACTIONS_TD_CLASS`).toContain("STICKY_ACTIONS_TD_CLASS");
     }
+  });
+
+  it("scopes table sticky-action constraints and keeps mobile drawer accessible", () => {
+    expect(STICKY_ACTIONS_TH_CLASS).toContain("ra-sticky-actions-th");
+    expect(STICKY_ACTIONS_TD_CLASS).toContain("ra-sticky-actions-td");
+
+    const stylesSrc = fs.readFileSync(path.join(process.cwd(), "src", "styles.css"), "utf8");
+    expect(stylesSrc).toContain(".ra-sticky-actions-td button");
+    expect(stylesSrc).not.toContain('td:first-child {\r\n    min-width: 132px;');
+    expect(stylesSrc).not.toContain('td:first-child {\n    min-width: 132px;');
+
+    const adminLayoutSrc = fs.readFileSync(
+      path.join(process.cwd(), "src", "routes", "admin.tsx"),
+      "utf8",
+    );
+    expect(adminLayoutSrc).toContain('aria-controls="admin-sidebar-drawer"');
+    expect(adminLayoutSrc).toContain("asideEl.inert = !isDesktopViewport && !mobileMenuOpen");
+    expect(adminLayoutSrc).toContain("lg:inset-auto lg:sticky lg:top-0");
+    expect(adminLayoutSrc).toContain("sr-only sm:not-sr-only");
   });
 });

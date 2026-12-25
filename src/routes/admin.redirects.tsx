@@ -409,7 +409,7 @@ function AdminRedirectsPage() {
                               onClick={() => void handleToggleActive(rule)}
                               disabled={togglingId === rule.id}
                               aria-label={rule.isActive ? `Pause redirect ${rule.sourcePath}` : `Activate redirect ${rule.sourcePath}`}
-                              className="inline-flex items-center justify-center min-h-[36px] min-w-[36px] p-1.5 rounded-[6px] border border-border bg-background hover:bg-muted text-foreground cursor-pointer disabled:opacity-50"
+                              className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] p-1.5 rounded-[6px] border border-border bg-background hover:bg-muted text-foreground cursor-pointer disabled:opacity-50"
                               title={rule.isActive ? "Pause redirect" : "Activate redirect"}
                             >
                               <Power className="h-3.5 w-3.5" />
@@ -418,7 +418,7 @@ function AdminRedirectsPage() {
                               type="button"
                               onClick={() => openEditModal(rule)}
                               aria-label={`Edit redirect ${rule.sourcePath}`}
-                              className="inline-flex items-center justify-center min-h-[36px] min-w-[36px] p-1.5 rounded-[6px] border border-border bg-background hover:bg-muted text-foreground cursor-pointer"
+                              className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] p-1.5 rounded-[6px] border border-border bg-background hover:bg-muted text-foreground cursor-pointer"
                               title="Edit redirect"
                             >
                               <Pencil className="h-3.5 w-3.5" />
@@ -430,7 +430,7 @@ function AdminRedirectsPage() {
                             type="button"
                             onClick={() => setDeleteTarget(rule)}
                             aria-label={`Delete redirect ${rule.sourcePath}`}
-                            className="inline-flex items-center justify-center min-h-[36px] min-w-[36px] p-1.5 rounded-[6px] border border-destructive/30 bg-background hover:bg-destructive/10 text-destructive cursor-pointer"
+                            className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] p-1.5 rounded-[6px] border border-destructive/30 bg-background hover:bg-destructive/10 text-destructive cursor-pointer"
                             title="Delete redirect"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
