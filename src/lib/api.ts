@@ -594,6 +594,31 @@ export const api = {
     };
   },
 
+  // Every page of the jobs list (agency fallback): never silently cap
+  // at the first 100 when count says more exist.
+  getAllJobs: async (params?: {
+    search?: string;
+    category?: string;
+    location?: string;
+    status?: string;
+    ordering?: string;
+    agency?: string;
+    agency_slug?: string;
+  }): Promise<JobListResponse | null> => {
+    const first = await api.getJobs({ ...params, page: 1, page_size: 100 });
+    if (!first) return null;
+    const results = [...first.results];
+    let page = 2;
+    while (results.length < first.count && page <= 100) {
+      const next = await api.getJobs({ ...params, page, page_size: 100 });
+      if (!next || next.results.length === 0) break;
+      results.push(...next.results);
+      if (next.results.length < 100) break;
+      page += 1;
+    }
+    return { ...first, results, count: first.count };
+  },
+
   getJob: async (ref: string, opts?: { preview?: boolean; previewToken?: string }): Promise<ApiJob | null> => {
     try {
       const qs = new URLSearchParams();

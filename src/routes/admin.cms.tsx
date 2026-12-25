@@ -22,6 +22,7 @@ import {
   type AdminCmsPageRecord,
 } from "../lib/adminApi";
 import { AccessibleModal } from "../components/AccessibleModal";
+import { ConfirmDialog } from "../components/admin/ConfirmDialog";
 import {
   AdminTableScrollContainer,
   STICKY_ACTIONS_TD_CLASS,
@@ -296,6 +297,14 @@ function AdminCmsComponent() {
   );
 }
 
+function safeParseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
 function CmsPageEditorModal({
   page,
   canEdit,
@@ -332,6 +341,42 @@ function CmsPageEditorModal({
       : "json",
   );
   const [saving, setSaving] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [initialSnapshot] = useState(() =>
+    JSON.stringify({
+      navLabel: page.nav_label || "",
+      routePath: page.route_path || "/",
+      eyebrow: page.eyebrow || "",
+      headline: page.headline || "",
+      subtitle: page.subtitle || "",
+      seoTitle: page.seo_title || "",
+      seoDescription: page.seo_description || "",
+      checkedDate: page.checked_date || "",
+      isActive: Boolean(page.is_active),
+      content: page.content || {},
+    }),
+  );
+  const isDirty =
+    canEdit &&
+    JSON.stringify({
+      navLabel,
+      routePath,
+      eyebrow,
+      headline,
+      subtitle,
+      seoTitle,
+      seoDescription,
+      checkedDate,
+      isActive,
+      content: editorTab === "json" ? safeParseJson(jsonText) ?? jsonText : contentObj,
+    }) !== initialSnapshot;
+  const requestClose = () => {
+    if (isDirty && !saving) {
+      setConfirmDiscard(true);
+      return;
+    }
+    onClose();
+  };
   const [formStep, setFormStep] = useState(0);
   const [formStepError, setFormStepError] = useState("");
   const CMS_STEPS = [
@@ -418,9 +463,10 @@ function CmsPageEditorModal({
   };
 
   return (
+    <>
     <AccessibleModal
       isOpen
-      onClose={onClose}
+      onClose={requestClose}
       title={`${canEdit ? "Edit" : "View"} CMS Entry: ${page.page_key}`}
       maxWidth="max-w-4xl"
     >
@@ -628,7 +674,7 @@ function CmsPageEditorModal({
           <div className="flex justify-end gap-2">
             <button
               type="button"
-              onClick={onClose}
+              onClick={requestClose}
               className="px-4 py-2 rounded-[6px] border border-border text-muted-foreground hover:text-foreground font-semibold cursor-pointer"
             >
               Close
@@ -638,6 +684,19 @@ function CmsPageEditorModal({
         <FormStepFooter currentStep={formStep} totalSteps={CMS_STEPS.length} onBack={() => { setFormStep((value) => Math.max(0, value - 1)); setFormStepError(""); }} onNext={goNextCmsStep} submitLabel={canEdit ? "Save Changes" : "View only"} submitting={saving || !canEdit} />
       </form>
     </AccessibleModal>
+    {confirmDiscard && (
+      <ConfirmDialog
+        title="Discard unsaved CMS changes?"
+        description="You have edits in this CMS entry that have not been saved. Closing now will lose them."
+        confirmLabel="Discard changes"
+        onClose={() => setConfirmDiscard(false)}
+        onConfirm={() => {
+          setConfirmDiscard(false);
+          onClose();
+        }}
+      />
+    )}
+    </>
   );
 }
 

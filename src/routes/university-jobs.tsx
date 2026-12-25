@@ -1,12 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { SeoHubPage } from "../components/SeoHubPage";
 import { validateAndSanitizeJob, type ApiAgency, type ApiJob } from "../lib/api";
-import { fetchAgenciesListForSsr, fetchCmsPageForSsr, fetchJobsListForSsr } from "../lib/ssr-data";
+import { fetchAgenciesListForSsr, fetchCmsPageForSsr, fetchAllJobsListForSsr } from "../lib/ssr-data";
 
 export const Route = createFileRoute("/university-jobs")({
   loader: async () => {
     const [jobsData, agenciesData, rawCms] = await Promise.all([
-      fetchJobsListForSsr({ data: { ordering: "deadline", pageSize: 100 } }).catch(() => null),
+      fetchAllJobsListForSsr({ data: { ordering: "deadline" } }).catch(() => null),
       fetchAgenciesListForSsr().catch(() => null),
       fetchCmsPageForSsr({ data: { pageKey: "university-jobs" } }).catch(() => null),
     ]);

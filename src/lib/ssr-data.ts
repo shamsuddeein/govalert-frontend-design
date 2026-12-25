@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { cleanVisibleValue } from "./cleanCopy";
+import { collectPagedResults } from "./pagination";
 
 // Server-side data loading for public pages.
 //
@@ -214,7 +215,17 @@ export const fetchAgencyJobsForSsr = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     const agency = data.agency;
     if (!agency) return null;
-    return callApi(`/api/v1/jobs?agency=${encodeURIComponent(agency)}&page_size=100`);
+    // Every page, not just the first 100: an agency with more than 100
+    // listings must not silently lose the rest (UI paginates at 20 with
+    // the accurate total from count).
+    const collected = await collectPagedResults(
+      (page) =>
+        callApi(
+          `/api/v1/jobs?agency=${encodeURIComponent(agency)}&page_size=100&page=${page}`,
+        ) as Promise<{ results: Record<string, any>[]; count?: number } | null>,
+      100,
+    );
+    return collected;
   });
 
 // List pages get the same treatment: the homepage, /jobs and /agencies
@@ -257,6 +268,52 @@ export const fetchJobsListForSsr = createServerFn({ method: "GET" })
     if (data.status) qs.set("status", data.status);
     if (data.ordering) qs.set("ordering", data.ordering);
     return callApi(`/api/v1/jobs?${qs.toString()}`);
+  });
+
+/**
+ * All matching jobs across every API page (server-side filters applied
+ * before slicing in /api/v1/jobs). Hub pages that filter further in
+ * memory (healthcare/university/state) and latest/closing-soon must use
+ * this so listings past the first 100 are never silently dropped and
+ * counts stay accurate. In-process callApi hits the cached jobs base,
+ * so extra pages do not re-query Turso.
+ */
+export const fetchAllJobsListForSsr = createServerFn({ method: "GET" })
+  .validator(
+    (data?: {
+      search?: string;
+      agency?: string;
+      category?: string;
+      location?: string;
+      status?: string;
+      ordering?: string;
+    }) => ({
+      search: String(data?.search ?? "").trim().slice(0, 100),
+      agency: String(data?.agency ?? "").trim().slice(0, 80),
+      category: String(data?.category ?? "").trim().slice(0, 80),
+      location: String(data?.location ?? "").trim().slice(0, 80),
+      status: String(data?.status ?? "").trim().slice(0, 40),
+      ordering: String(data?.ordering ?? "").trim().slice(0, 40),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const collected = await collectPagedResults(
+      (page) => {
+        const qs = new URLSearchParams({ page_size: "100", page: String(page) });
+        if (data.search) qs.set("search", data.search);
+        if (data.agency) qs.set("agency", data.agency);
+        if (data.category) qs.set("category", data.category);
+        if (data.location) qs.set("location", data.location);
+        if (data.status) qs.set("status", data.status);
+        if (data.ordering) qs.set("ordering", data.ordering);
+        return callApi(`/api/v1/jobs?${qs.toString()}`) as Promise<{
+          results: Record<string, any>[];
+          count?: number;
+        } | null>;
+      },
+      100,
+    );
+    return collected;
   });
 
 export const fetchAgenciesListForSsr = createServerFn({ method: "GET" }).handler(

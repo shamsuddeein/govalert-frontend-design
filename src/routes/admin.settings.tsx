@@ -167,7 +167,10 @@ function AdminSettingsPage() {
           : `No changes detected for "${item.label}".`,
       );
       setSettingReasons((prev) => ({ ...prev, [item.key]: "" }));
-      await loadAll();
+      // Update only the saved row locally: a full reload reset every
+      // other unsaved setting/flag draft on the page.
+      setSettings((prev) => prev.map((row) => (row.key === item.key ? res.setting : row)));
+      setSettingDrafts((prev) => ({ ...prev, [item.key]: res.setting.value }));
     } catch (err: unknown) {
       const stepUp = isStepUpRequiredError(err);
       if (stepUp.required) {
@@ -208,7 +211,11 @@ function AdminSettingsPage() {
           : `No changes detected for "${item.label}".`,
       );
       setFlagReasons((prev) => ({ ...prev, [item.key]: "" }));
-      await loadAll();
+      setFlags((prev) => prev.map((row) => (row.key === item.key ? res.flag : row)));
+      setFlagDrafts((prev) => ({
+        ...prev,
+        [item.key]: { enabled: res.flag.enabled, rolloutMode: res.flag.rolloutMode },
+      }));
     } catch (err: unknown) {
       const stepUp = isStepUpRequiredError(err);
       if (stepUp.required) {

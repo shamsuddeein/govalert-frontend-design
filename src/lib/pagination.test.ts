@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampPage, pageRange, pageSlice, totalPagesFor, windowedPages } from "./pagination";
+import { clampPage, collectPagedResults, jobsCanonicalPath, pageRange, pageSlice, resolveJobsPerPage, totalPagesFor, windowedPages } from "./pagination";
 
 describe("pagination helpers", () => {
   it("calculates pages for large admin lists", () => {
@@ -30,5 +30,51 @@ describe("pagination helpers", () => {
     expect(windowedPages(1, 3)).toEqual([1, 2, 3]);
     expect(windowedPages(10, 88)).toEqual([1, "ellipsis", 9, 10, 11, "ellipsis", 88]);
     expect(windowedPages(88, 88)).toEqual([1, "ellipsis", 86, 87, 88]);
+  });
+
+  it("resolves jobs_per_page with bounds and fallback", () => {
+    expect(resolveJobsPerPage(20)).toBe(20);
+    expect(resolveJobsPerPage(6)).toBe(6);
+    expect(resolveJobsPerPage(50)).toBe(50);
+    expect(resolveJobsPerPage(500)).toBe(50);
+    expect(resolveJobsPerPage(1)).toBe(6);
+    expect(resolveJobsPerPage("30")).toBe(30);
+    expect(resolveJobsPerPage(undefined)).toBe(20);
+    expect(resolveJobsPerPage("nope")).toBe(20);
+  });
+
+  it("self-canonicalises unfiltered jobs pages, filters canonicalise to /jobs", () => {
+    expect(jobsCanonicalPath({})).toBe("/jobs");
+    expect(jobsCanonicalPath({ page: 1 })).toBe("/jobs");
+    expect(jobsCanonicalPath({ page: 2 })).toBe("/jobs?page=2");
+    expect(jobsCanonicalPath({ page: 3, state: "Kaduna" })).toBe("/jobs");
+    expect(jobsCanonicalPath({ page: 3, q: "nurse" })).toBe("/jobs");
+    expect(jobsCanonicalPath({ page: 3, sort: "recent" })).toBe("/jobs");
+    expect(jobsCanonicalPath({ page: 3, sort: "deadline" })).toBe("/jobs?page=3");
+  });
+
+  it("collects every page past the first 100 with accurate count", async () => {
+    const total = 237;
+    const fetchPage = async (page: number) => ({
+      results: Array.from(
+        { length: Math.max(0, Math.min(100, total - (page - 1) * 100)) },
+        (_, i) => (page - 1) * 100 + i + 1,
+      ),
+      count: total,
+    });
+    const collected = await collectPagedResults(fetchPage, 100);
+    expect(collected?.count).toBe(237);
+    expect(collected?.results).toHaveLength(237);
+    expect(collected?.results[236]).toBe(237);
+  });
+
+  it("collectPagedResults stops on empty page and null first page", async () => {
+    expect(await collectPagedResults(async () => null, 100)).toBeNull();
+    const collected = await collectPagedResults(
+      async (page: number) =>
+        page === 1 ? { results: [1, 2], count: 10 } : { results: [], count: 10 },
+      2,
+    );
+    expect(collected?.results).toEqual([1, 2]);
   });
 });

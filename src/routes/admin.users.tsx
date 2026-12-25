@@ -103,6 +103,11 @@ function AdminUsersComponent() {
   ]);
   const [updatingRoleId, setUpdatingRoleId] = useState<number | null>(null);
   const [resetMfaTarget, setResetMfaTarget] = useState<AdminStaffRecord | null>(null);
+  const [pendingRoleChange, setPendingRoleChange] = useState<{
+    staff: AdminStaffRecord;
+    nextRole: string;
+    nextRoleLabel: string;
+  } | null>(null);
   const [resettingMfaId, setResettingMfaId] = useState<number | null>(null);
 
   // Invitations state
@@ -559,7 +564,13 @@ function AdminUsersComponent() {
                       aria-label={`Role for ${staff.username}`}
                       value={staff.role}
                       disabled={updatingRoleId === staff.id || staff.id === currentAdmin?.id}
-                      onChange={(e) => handleRoleChange(staff, e.target.value)}
+                      onChange={(e) => {
+                        const nextRole = e.target.value;
+                        if (nextRole === staff.role) return;
+                        const label =
+                          availableRoles.find((r) => r.key === nextRole)?.label || nextRole;
+                        setPendingRoleChange({ staff, nextRole, nextRoleLabel: label });
+                      }}
                       className="bg-background border border-border rounded-[6px] px-2.5 py-1.5 text-xs font-medium text-foreground disabled:opacity-50"
                     >
                       {(availableRoles.length > 0
@@ -949,6 +960,21 @@ function AdminUsersComponent() {
           confirmLabel="Revoke Invitation"
           onConfirm={confirmRevokeInvite}
           onClose={() => setInviteToRevoke(null)}
+        />
+      )}
+
+      {pendingRoleChange && (
+        <ConfirmDialog
+          title={`Change role for ${pendingRoleChange.staff.username}?`}
+          description={`This changes ${pendingRoleChange.staff.username} from ${pendingRoleChange.staff.role} to ${pendingRoleChange.nextRoleLabel} (${pendingRoleChange.nextRole}). Their admin permissions change immediately.`}
+          confirmLabel="Change role"
+          variant="primary"
+          onClose={() => setPendingRoleChange(null)}
+          onConfirm={async () => {
+            const pending = pendingRoleChange;
+            setPendingRoleChange(null);
+            await handleRoleChange(pending.staff, pending.nextRole);
+          }}
         />
       )}
 

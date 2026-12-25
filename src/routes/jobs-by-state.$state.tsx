@@ -11,7 +11,7 @@ import {
 import { validateAndSanitizeJob, type ApiJob } from "../lib/api";
 import { isJobClosed } from "../lib/formatDate";
 import { jobSlug } from "../lib/jobSlug";
-import { fetchJobsListForSsr, fetchTaxonomiesForSsr } from "../lib/ssr-data";
+import { fetchAllJobsListForSsr, fetchTaxonomiesForSsr } from "../lib/ssr-data";
 import { useState } from "react";
 import { Pagination } from "../components/Pagination";
 import { pageSlice } from "../lib/pagination";
@@ -22,7 +22,7 @@ export const Route = createFileRoute("/jobs-by-state/$state")({
     if (String(params.state || "").trim().toLowerCase() === "federal") {
       throw redirect({
         to: "/jobs",
-        search: { location: "Federal" } as any,
+        search: { state: "Federal" } as any,
         statusCode: 301,
       });
     }
@@ -37,7 +37,7 @@ export const Route = createFileRoute("/jobs-by-state/$state")({
     }
 
     const [data, stateTaxonomies] = await Promise.all([
-      fetchJobsListForSsr({ data: { ordering: "deadline", pageSize: 100 } }).catch(() => null),
+      fetchAllJobsListForSsr({ data: { ordering: "deadline" } }).catch(() => null),
       fetchTaxonomiesForSsr({ data: { type: "state" } }).catch(() => []),
     ]);
     const jobs = Array.isArray(data?.results)

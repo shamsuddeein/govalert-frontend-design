@@ -1178,6 +1178,9 @@ export async function testSendNotificationTemplate(
   opts: {
     templateKey: string;
     recipientEmail?: string;
+    // Unsaved editor drafts: honoured for dry-run preview only, never sent live.
+    overrideSubjectTemplate?: string;
+    overrideBodyTemplate?: string;
     sampleVars?: Partial<Record<"job_title" | "agency_name" | "closing_date" | "job_url", string>>;
     dryRun?: boolean;
     sendEmailImpl?: (args: { to: string; subject: string; text: string }) => Promise<{ ok: boolean; id?: string; error?: string }>;
@@ -1199,7 +1202,42 @@ export async function testSendNotificationTemplate(
     throw new AutomationCommsError("Notification template not found.", 404, "NOT_FOUND");
   }
   const tpl = mapTemplateRow(res.rows[0] as Record<string, unknown>);
-  const rendered = renderNotificationTemplate(tpl, opts.sampleVars || {});
+  const useOverride =
+    opts.dryRun !== false &&
+    (opts.overrideSubjectTemplate !== undefined || opts.overrideBodyTemplate !== undefined);
+  const effectiveTpl = useOverride
+    ? {
+        ...tpl,
+        subject_template:
+          opts.overrideSubjectTemplate !== undefined
+            ? String(opts.overrideSubjectTemplate).trim()
+            : tpl.subject_template,
+        body_template:
+          opts.overrideBodyTemplate !== undefined
+            ? String(opts.overrideBodyTemplate).trim()
+            : tpl.body_template,
+      }
+    : tpl;
+  if (useOverride) {
+    if (effectiveTpl.body_template.length < 10 || effectiveTpl.body_template.length > 2000) {
+      throw new AutomationCommsError(
+        "Template body (10-2000 chars) is required for preview.",
+        400,
+        "INVALID_TEMPLATE",
+      );
+    }
+    if (
+      hasDisallowedHtmlOrEmDash(effectiveTpl.subject_template) ||
+      hasDisallowedHtmlOrEmDash(effectiveTpl.body_template)
+    ) {
+      throw new AutomationCommsError(
+        "Templates must not contain em dashes or script tags.",
+        400,
+        "DISALLOWED_TEMPLATE_CONTENT",
+      );
+    }
+  }
+  const rendered = renderNotificationTemplate(effectiveTpl, opts.sampleVars || {});
 
   if (opts.dryRun !== false) {
     return {

@@ -11,6 +11,7 @@ import {
   Monitor,
   AlertTriangle,
 } from "lucide-react";
+import { ConfirmDialog } from "../components/admin/ConfirmDialog";
 import {
   adminApi,
   getAdminUser,
@@ -43,6 +44,7 @@ function AdminSecurityPage() {
   const [mfaPassword, setMfaPassword] = useState("");
   const [mfaActionCode, setMfaActionCode] = useState("");
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
+  const [confirmDisableMfa, setConfirmDisableMfa] = useState(false);
   const [mfaMessage, setMfaMessage] = useState("");
   const [mfaError, setMfaError] = useState("");
   const [mfaBusy, setMfaBusy] = useState(false);
@@ -191,8 +193,7 @@ function AdminSecurityPage() {
     }
   }
 
-  async function handleRegenerateCodes(e: FormEvent) {
-    e.preventDefault();
+  async function handleRegenerateCodes() {
     setMfaError("");
     setMfaMessage("");
     if (!mfaPassword || !mfaActionCode.trim()) {
@@ -454,7 +455,7 @@ function AdminSecurityPage() {
         )}
 
         {mfaStatus?.enabled && !mfaSetup && (
-          <form onSubmit={handleRegenerateCodes} className="rounded-xl border border-border bg-muted/20 p-4 space-y-3">
+          <div className="rounded-xl border border-border bg-muted/20 p-4 space-y-3">
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Manage Active MFA
             </p>
@@ -489,7 +490,8 @@ function AdminSecurityPage() {
             </div>
             <div className="flex flex-wrap gap-2 pt-1">
               <button
-                type="submit"
+                type="button"
+                onClick={() => void handleRegenerateCodes()}
                 disabled={mfaBusy}
                 className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-4 py-2 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-50 cursor-pointer"
               >
@@ -507,16 +509,29 @@ function AdminSecurityPage() {
               </button>
               <button
                 type="button"
-                onClick={handleDisableMfa}
+                onClick={() => setConfirmDisableMfa(true)}
                 disabled={mfaBusy}
                 className="inline-flex items-center gap-1.5 rounded-full border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/30 px-4 py-2 text-xs font-semibold text-red-700 dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-950/50 disabled:opacity-50 cursor-pointer"
               >
                 Disable MFA
               </button>
             </div>
-          </form>
+          </div>
         )}
       </section>
+
+      {confirmDisableMfa && (
+        <ConfirmDialog
+          title="Disable MFA?"
+          description="Two-factor authentication will be turned off for your admin account. Your password and current authenticator or recovery code are still checked before it is disabled."
+          confirmLabel="Disable MFA"
+          onClose={() => setConfirmDisableMfa(false)}
+          onConfirm={async () => {
+            setConfirmDisableMfa(false);
+            await handleDisableMfa();
+          }}
+        />
+      )}
 
       {/* Active Sessions */}
       <section className="rounded-2xl border border-border bg-card p-6 shadow-sm space-y-4">

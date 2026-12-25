@@ -11,7 +11,7 @@ import {
 import { validateAndSanitizeJob, type ApiJob } from "../lib/api";
 import { isJobClosed } from "../lib/formatDate";
 import { jobSlug } from "../lib/jobSlug";
-import { fetchJobsListForSsr } from "../lib/ssr-data";
+import { fetchAllJobsListForSsr } from "../lib/ssr-data";
 import { useState } from "react";
 import { Pagination } from "../components/Pagination";
 import { pageSlice } from "../lib/pagination";
@@ -31,8 +31,8 @@ export const Route = createFileRoute("/latest-recruitment-in-nigeria")({
     </div>
   ),
   loader: async () => {
-    const data = await fetchJobsListForSsr({
-      data: { status: "open", ordering: "deadline", pageSize: 100 },
+    const data = await fetchAllJobsListForSsr({
+      data: { status: "open", ordering: "deadline" },
     }).catch(() => null);
     const jobs = Array.isArray(data?.results)
       ? data.results

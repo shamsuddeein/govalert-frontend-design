@@ -112,7 +112,11 @@ function AdminSeoPage() {
     void loadData();
   }, [loadData]);
 
-  const handleSaveSeo = async (e?: React.FormEvent) => {
+  // Scoped save: the sitemap tab sends only sitemap/verification fields
+  // and the crawlers tab only robots/llms/IndexNow fields, so saving one
+  // tab never commits the other tab's unsaved drafts. Server PATCH is
+  // partial (absent fields keep stored values).
+  const handleSaveSeo = async (scope: "sitemap" | "crawlers", e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!config || !canEditSeo) return;
     setSavingSeo(true);
@@ -121,26 +125,45 @@ function AdminSeoPage() {
         .split(/[\n,]+/)
         .map((s) => s.trim())
         .filter(Boolean);
-      const updated = await adminApi.updateSeoConfig({
-        robots_txt: config.robots_txt,
-        llms_txt: config.llms_txt,
-        sitemap_include_jobs: config.sitemap_include_jobs,
-        sitemap_include_agencies: config.sitemap_include_agencies,
-        sitemap_include_blog: config.sitemap_include_blog,
-        sitemap_include_state_hubs: config.sitemap_include_state_hubs,
-        sitemap_excluded_paths: excludedPaths,
-        sitemap_priorities: config.sitemap_priorities,
-        sitemap_changefreqs: config.sitemap_changefreqs,
-        indexnow_enabled: config.indexnow_enabled,
-        indexnow_host: config.indexnow_host,
-        google_verification_code: config.google_verification_code,
-        bing_verification_code: config.bing_verification_code,
-      });
+      const payload =
+        scope === "sitemap"
+          ? {
+              sitemap_include_jobs: config.sitemap_include_jobs,
+              sitemap_include_agencies: config.sitemap_include_agencies,
+              sitemap_include_blog: config.sitemap_include_blog,
+              sitemap_include_state_hubs: config.sitemap_include_state_hubs,
+              sitemap_excluded_paths: excludedPaths,
+              sitemap_priorities: config.sitemap_priorities,
+              sitemap_changefreqs: config.sitemap_changefreqs,
+              google_verification_code: config.google_verification_code,
+              bing_verification_code: config.bing_verification_code,
+            }
+          : {
+              robots_txt: config.robots_txt,
+              llms_txt: config.llms_txt,
+              indexnow_enabled: config.indexnow_enabled,
+              indexnow_host: config.indexnow_host,
+            };
+      const updated = await adminApi.updateSeoConfig(payload);
       if (updated) {
-        setConfig(updated);
-        setExcludedText(updated.sitemap_excluded_paths.join("\n"));
+        // Merge only this scope back, preserving the other tab's drafts.
+        setConfig((prev) => {
+          if (!prev) return updated;
+          const merged = { ...prev };
+          for (const key of Object.keys(payload) as Array<keyof typeof payload>) {
+            (merged as Record<string, unknown>)[key] = (
+              updated as unknown as Record<string, unknown>
+            )[key];
+          }
+          return merged;
+        });
+        if (scope === "sitemap") {
+          setExcludedText(updated.sitemap_excluded_paths.join("\n"));
+        }
       }
-      toast.success("SEO configuration saved cleanly.");
+      toast.success(
+        scope === "sitemap" ? "Sitemap settings saved." : "Crawler settings saved.",
+      );
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Failed to update SEO configuration.");
     } finally {
@@ -344,7 +367,7 @@ function AdminSeoPage() {
       {loading && <p className="text-sm text-muted-foreground">Loading SEO settings…</p>}
 
       {!loading && config && tab === "sitemap" && (
-        <form onSubmit={handleSaveSeo} className="space-y-6">
+        <form onSubmit={(e) => void handleSaveSeo("sitemap", e)} className="space-y-6">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             <div className="rounded-2xl border border-border bg-card p-4">
               <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Sitemap URLs</p>
@@ -506,7 +529,7 @@ function AdminSeoPage() {
 
       {!loading && config && tab === "crawlers" && (
         <div className="space-y-6">
-          <form onSubmit={handleSaveSeo} className="rounded-2xl border border-border bg-card p-5 space-y-5">
+          <form onSubmit={(e) => void handleSaveSeo("crawlers", e)} className="rounded-2xl border border-border bg-card p-5 space-y-5">
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
               <div>
                 <div className="flex items-center justify-between mb-1">
