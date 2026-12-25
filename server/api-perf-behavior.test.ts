@@ -18,12 +18,14 @@ const PNG_1X1_DATA_URL = `data:image/png;base64,${PNG_1X1_B64}`;
 type ApiMod = typeof import("./api");
 type CacheMod = typeof import("./read-cache");
 type SeoMod = typeof import("./seo-cover-service");
+type CacheTagsMod = typeof import("./cache-tags");
 type DbMod = typeof import("../db/index");
 
 let handleApiRequest!: ApiMod["handleApiRequest"];
 let clearAllReadCaches!: CacheMod["clearAllReadCaches"];
 let getReadCacheStats!: CacheMod["getReadCacheStats"];
 let invalidateSeoConfigCache!: SeoMod["invalidateSeoConfigCache"];
+let setCacheTagPurgeForTests!: CacheTagsMod["setCacheTagPurgeForTests"];
 let dbClient!: DbMod["client"];
 
 function signAccessJwt(opts: {
@@ -170,11 +172,13 @@ describe("API speed optimization runtime behavior & security guarantees", () => 
     const apiMod = await import("./api");
     const cacheMod = await import("./read-cache");
     const seoMod = await import("./seo-cover-service");
+    const cacheTagsMod = await import("./cache-tags");
     dbClient = dbMod.client;
     handleApiRequest = apiMod.handleApiRequest;
     clearAllReadCaches = cacheMod.clearAllReadCaches;
     getReadCacheStats = cacheMod.getReadCacheStats;
     invalidateSeoConfigCache = seoMod.invalidateSeoConfigCache;
+    setCacheTagPurgeForTests = cacheTagsMod.setCacheTagPurgeForTests;
     await dbClient.execute("PRAGMA busy_timeout = 10000").catch(() => {});
     // Warm up one-time cold-start schema/migration checks sequentially before tests start
     const contentSysMod = await import("./content-system");
@@ -202,6 +206,7 @@ describe("API speed optimization runtime behavior & security guarantees", () => 
     vi.restoreAllMocks();
     clearAllReadCaches();
     invalidateSeoConfigCache?.(dbClient);
+    setCacheTagPurgeForTests?.(null);
   });
 
   it("invalidates broad public read caches on successful GET /api/v1/internal/cron/tick", async () => {
@@ -610,4 +615,193 @@ describe("API speed optimization runtime behavior & security guarantees", () => 
     expect(cms404.headers.get("cdn-cache-control")).toBe("no-store");
     expect(cms404.headers.get("vercel-cdn-cache-control")).toBe("no-store");
   });
+  it("tags only public cacheable responses and purges CDN tags on admin/cron mutations", async () => {
+    const purgeCalls: Array<{ tags: string[]; mode: string }> = [];
+    setCacheTagPurgeForTests(async (tags, mode) => {
+      purgeCalls.push({ tags: [...tags], mode });
+    });
+
+    try {
+      const jobs = await apiReq("/api/v1/jobs");
+      expect(jobs.status).toBe(200);
+      expect(jobs.headers.get("vercel-cache-tag")).toContain("jobs-list");
+
+      const agency = await apiReq("/api/v1/agencies/cbn");
+      expect(agency.status).toBe(200);
+      expect(agency.headers.get("vercel-cache-tag")).toContain("agency-cbn");
+
+      const anonCfg = await apiReq("/api/v1/site-config");
+      expect(anonCfg.status).toBe(200);
+      expect(anonCfg.headers.get("vercel-cache-tag")).toContain("site-config");
+
+      await insertActiveSession(1, "cache-tag-admin-fam");
+      const adminJwt = signAccessJwt({
+        userId: 1,
+        email: "super@test.local",
+        username: "super",
+        isStaff: true,
+        isSuperuser: true,
+        aud: "admin",
+        fam: "cache-tag-admin-fam",
+      });
+      const staffCfg = await apiReq("/api/v1/site-config", {
+        headers: { authorization: `Bearer ${adminJwt}` },
+      });
+      expect(staffCfg.headers.get("cache-control")).toContain("no-store");
+      expect(staffCfg.headers.has("vercel-cache-tag")).toBe(false);
+
+      for (const path of [
+        "/api/v1/agencies/does-not-exist-agency",
+        "/api/v1/cms/does_not_exist_cms",
+        "/api/v1/taxonomies?type=lga&parent_slug=lagos:bad",
+        "/api/v1/jobs/0002-GA?preview=1",
+      ]) {
+        const res = await apiReq(path);
+        expect(res.headers.has("vercel-cache-tag")).toBe(false);
+      }
+
+      // Unauthorized admin mutation and cron tick never purge.
+      const unauthMedia = await apiReq("/api/v1/admin/media", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ kind: "logo", owner_key: "unauth-cache-tag", data_url: PNG_1X1_DATA_URL }),
+      });
+      expect(unauthMedia.status).toBeGreaterThanOrEqual(400);
+      expect((await apiReq("/api/v1/internal/cron/tick")).status).toBe(401);
+      expect(purgeCalls).toHaveLength(0);
+
+      // Successful admin media mutation: one batched invalidate call.
+      const mediaUpload = await apiReq("/api/v1/admin/media", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${adminJwt}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          kind: "logo",
+          owner_key: "cache-tag-media-test",
+          data_url: PNG_1X1_DATA_URL,
+        }),
+      });
+      expect(mediaUpload.status).toBe(201);
+      expect(purgeCalls).toHaveLength(1);
+      expect(purgeCalls[0].mode).toBe("invalidate");
+      expect(purgeCalls[0].tags).toEqual(
+        expect.arrayContaining(["media", "jobs-list", "agencies-list", "blog-list", "institutions"]),
+      );
+
+      // Purge failure is best-effort and must not fail the saved mutation.
+      setCacheTagPurgeForTests(async () => {
+        throw new Error("simulated Vercel purge outage");
+      });
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const mediaUploadDuringPurgeOutage = await apiReq("/api/v1/admin/media", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${adminJwt}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          kind: "logo",
+          owner_key: "cache-tag-media-outage-test",
+          data_url: PNG_1X1_DATA_URL,
+        }),
+      });
+      expect(mediaUploadDuringPurgeOutage.status).toBe(201);
+      expect(warn).toHaveBeenCalled();
+      warn.mockRestore();
+
+      // DELETE content mutation uses foreground hard-delete purge.
+      purgeCalls.length = 0;
+      setCacheTagPurgeForTests(async (tags, mode) => {
+        purgeCalls.push({ tags: [...tags], mode });
+      });
+      await dbClient.execute(
+        `INSERT INTO blog_posts (id, title, slug, excerpt, content, is_published, workflow_status)
+         VALUES (99, 'Cache Tag Delete Guide', 'cache-tag-delete-guide', 'Summary', 'Body', 1, 'published')`,
+      );
+      const deleted = await apiReq("/api/v1/admin/blog/99", {
+        method: "DELETE",
+        headers: { authorization: `Bearer ${adminJwt}` },
+      });
+      expect(deleted.status).toBeGreaterThanOrEqual(200);
+      expect(deleted.status).toBeLessThan(300);
+      // Split purge: entity tags hard-deleted (slug extracted from the
+      // delete response), broad dependencies background-invalidated.
+      expect(purgeCalls).toHaveLength(2);
+      const blogDeleteCall = purgeCalls.find((call) => call.mode === "delete");
+      const blogInvalidateCall = purgeCalls.find((call) => call.mode === "invalidate");
+      expect(blogDeleteCall?.tags).toEqual([
+        "blog-cache-tag-delete-guide",
+        "page-blog-cache-tag-delete-guide",
+      ]);
+      expect(blogInvalidateCall?.tags).toEqual(
+        expect.arrayContaining(["blog-list", "page-blog", "page-home", "sitemap"]),
+      );
+      expect(blogDeleteCall?.tags).not.toContain("blog-list");
+
+      // Authorized cron tick: purge only via explicit content signal.
+      // Whatever single job runs here, it must never purge all public
+      // tags, never hard-delete broad tags, and never leak the signal.
+      purgeCalls.length = 0;
+      const cronRes = await apiReq("/api/v1/internal/cron/tick?max_jobs=1", {
+        method: "GET",
+        headers: { authorization: `Bearer ${TEST_CRON_SECRET}` },
+      });
+      expect(cronRes.status).toBe(200);
+      expect(cronRes.headers.has("x-internal-cache-purge-plan")).toBe(false);
+      for (const call of purgeCalls) {
+        expect(call.tags).not.toEqual(
+          expect.arrayContaining(["site-config", "taxonomies", "institutions", "cms"]),
+        );
+        if (call.mode === "delete") {
+          expect(call.tags).not.toContain("jobs-list");
+          expect(call.tags).not.toContain("blog-list");
+          expect(call.tags).not.toContain("sitemap");
+        }
+      }
+
+      // Worker run with a real auto-expire: entity hard-delete +
+      // broad invalidate, signal header stripped from the response.
+      await dbClient.execute(
+        `INSERT INTO alerts (id, title, source_url, trust_score, status, is_verified, verified_at, agency_id, portal_id, event_type, closing_date, original_published_date, description)
+         VALUES (98, 'Expired Cache Tag Job', 'https://www.cbn.gov.ng/careers/expired', 95, 'APPROVED', 1, '2026-12-01T00:00:00Z', 1, 1, 'RECRUITMENT_OPEN', '2020-01-01', '2019-12-01', 'Expired.')`,
+      );
+      const enqueue = await apiReq("/api/v1/admin/ops/jobs", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${adminJwt}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          job_type: "job_auto_expire",
+          priority: 1,
+          idempotency_key: "cache-tag-expire-test",
+        }),
+      });
+      expect(enqueue.status).toBeLessThan(300);
+      purgeCalls.length = 0;
+      const workerRes = await apiReq("/api/v1/admin/ops/worker/run", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${adminJwt}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ max_jobs: 25, include_due_schedules: false }),
+      });
+      expect(workerRes.status).toBe(200);
+      expect(workerRes.headers.has("x-internal-cache-purge-plan")).toBe(false);
+      const workerDelete = purgeCalls.find((call) => call.mode === "delete");
+      const workerInvalidate = purgeCalls.find((call) => call.mode === "invalidate");
+      expect(workerDelete?.tags).toEqual(
+        expect.arrayContaining(["job-0098-ga", "page-job-0098-ga"]),
+      );
+      expect(workerDelete?.tags).not.toContain("jobs-list");
+      expect(workerDelete?.tags).not.toContain("sitemap");
+      expect(workerInvalidate?.tags).toContain("jobs-list");
+    } finally {
+      setCacheTagPurgeForTests(null);
+    }
+  });
+
 });
