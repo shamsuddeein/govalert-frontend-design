@@ -258,8 +258,8 @@ describe("Public read-cache helper & single-flight optimizations", () => {
 
   it("uses single-JOIN auth lookup and caches public API routes without caching previews", () => {
     const apiSrc = readFileSync(new URL("./api.ts", import.meta.url), "utf8");
-    expect(apiSrc).toContain("INNER JOIN auth_sessions s");
-    expect(apiSrc).toContain("LEFT JOIN staff_roles sr ON sr.user_id = u.id");
+    expect(apiSrc).toContain("AND EXISTS (");
+    expect(apiSrc).toContain("FROM staff_roles sr WHERE sr.user_id = u.id ORDER BY sr.updated_at DESC LIMIT 1");
     expect(apiSrc).toContain("`jobs:row:${id}`");
     expect(apiSrc).toContain("`agencies:detail:${lower}:${today}`");
     expect(apiSrc).toContain("`blog:post:${slug}`");

@@ -2266,17 +2266,18 @@ async function getAuthUser(request: Request, audienceOverride?: "public" | "admi
     if (!tokenVersionOk) return null; // fail closed
     const res = await client.execute({
       sql: `SELECT u.id, u.email, u.username, u.first_name, u.last_name, u.is_staff, u.is_superuser, u.is_active, u.token_version,
-                   sr.role AS stored_staff_role
+                   (SELECT sr.role FROM staff_roles sr WHERE sr.user_id = u.id ORDER BY sr.updated_at DESC LIMIT 1) AS stored_staff_role
             FROM auth_user u
-            INNER JOIN auth_sessions s
-              ON s.user_id = u.id
-             AND s.family_id = ?
-             AND s.revoked_at IS NULL
-             AND s.expires_at > ?
-            LEFT JOIN staff_roles sr ON sr.user_id = u.id
             WHERE u.id = ?
+              AND EXISTS (
+                SELECT 1 FROM auth_sessions s
+                WHERE s.family_id = ?
+                  AND s.user_id = u.id
+                  AND s.revoked_at IS NULL
+                  AND s.expires_at > ?
+              )
             LIMIT 1`,
-      args: [payload.fam!, new Date().toISOString(), payload.userId],
+      args: [payload.userId, payload.fam!, new Date().toISOString()],
     });
     const u: any = res.rows[0];
     if (!u || u.is_active === 0) return null;
@@ -4403,17 +4404,23 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
   // Public read-only taxonomies endpoint & Admin Taxonomies CRUD (Phase 4 Gate 2A)
   if (pathname === "/api/v1/taxonomies" && method === "GET") {
     try {
-      const taxType = url.searchParams.get("type");
-      const parentSlug = url.searchParams.get("parent_slug");
-      const results = await getCachedOrLoad(
-        `taxonomies:${taxType || "all"}:${parentSlug || ""}`,
-        900_000,
-        () =>
-          getPublicTaxonomiesReadOnly(client, {
-            type: taxType,
-            parentSlug,
-          }),
-      );
+      const rawType = String(url.searchParams.get("type") || "").trim().toLowerCase();
+      const rawParent = String(url.searchParams.get("parent_slug") || "").trim().toLowerCase();
+      const normalizedType = (TAXONOMY_TYPES as readonly string[]).includes(rawType) ? rawType : "all";
+      const validParent = !rawParent || /^[a-z0-9][a-z0-9_-]{0,79}$/.test(rawParent);
+      const loadTaxonomies = () =>
+        getPublicTaxonomiesReadOnly(client, {
+          type: rawType || null,
+          parentSlug: rawParent || null,
+        });
+      const results = validParent
+        ? await getCachedOrLoad(
+            `taxonomies:${normalizedType}:${rawParent || "*"}`,
+            900_000,
+            loadTaxonomies,
+            { shouldCache: (rows) => Array.isArray(rows) && rows.length > 0 },
+          )
+        : await loadTaxonomies();
       return jsonResponse(
         {
           results,
@@ -4682,6 +4689,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
             .limit(1);
           if (!agency) return null;
 
+          let hubTransientError = false;
           const [agencyPortals, agencyAlerts, hubRes] = await Promise.all([
             db
               .select({
@@ -4704,7 +4712,11 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
                 sql: "SELECT * FROM agency_status_hubs WHERE LOWER(agency_slug) = LOWER(?) LIMIT 1",
                 args: [agency.slug],
               })
-              .catch(() => null),
+              .catch((err) => {
+                if (/no such table/i.test(String(err?.message || err))) return null;
+                hubTransientError = true;
+                return null;
+              }),
           ]);
           const activeJobs = agencyAlerts.filter((a) => !isClosedAlert(a.eventType, a.closingDate, today));
           const mainPortal =
@@ -4725,27 +4737,40 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
                 statusHubPayload = dbHub;
                 const relSlugs = dbHub.relatedSlugs || [];
                 if (relSlugs.length > 0) {
-                  const hubMap = await getCachedOrLoad("agencies:hub-map", 600_000, async () => {
-                    const allActiveHubs = await client
-                      .execute(
-                        `SELECT h.agency_slug, a.name AS agency_name, a.acronym AS agency_acronym
-                         FROM agency_status_hubs h
-                         LEFT JOIN agencies a ON LOWER(a.slug) = LOWER(h.agency_slug)
-                         WHERE h.is_active = 1`,
-                      )
-                      .catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
-                    const map: Record<string, { name?: string; acronym?: string }> = {};
-                    for (const r of allActiveHubs.rows as Array<Record<string, unknown>>) {
-                      const s = String(r.agency_slug || "").toLowerCase();
-                      if (s) {
-                        map[s] = {
-                          name: r.agency_name ? String(r.agency_name) : undefined,
-                          acronym: r.agency_acronym ? String(r.agency_acronym) : undefined,
-                        };
+                  let hubMap: Record<string, { name?: string; acronym?: string }> = {};
+                  try {
+                    hubMap = await getCachedOrLoad("agencies:hub-map", 600_000, async () => {
+                      let allActiveRows: Array<Record<string, unknown>> = [];
+                      try {
+                        const res = await client.execute(
+                          `SELECT h.agency_slug, a.name AS agency_name, a.acronym AS agency_acronym
+                           FROM agency_status_hubs h
+                           LEFT JOIN agencies a ON LOWER(a.slug) = LOWER(h.agency_slug)
+                           WHERE h.is_active = 1`,
+                        );
+                        allActiveRows = res.rows as Array<Record<string, unknown>>;
+                      } catch (err: any) {
+                        if (/no such table/i.test(String(err?.message || err))) {
+                          allActiveRows = [];
+                        } else {
+                          throw err;
+                        }
                       }
-                    }
-                    return map;
-                  });
+                      const map: Record<string, { name?: string; acronym?: string }> = {};
+                      for (const r of allActiveRows) {
+                        const s = String(r.agency_slug || "").toLowerCase();
+                        if (s) {
+                          map[s] = {
+                            name: r.agency_name ? String(r.agency_name) : undefined,
+                            acronym: r.agency_acronym ? String(r.agency_acronym) : undefined,
+                          };
+                        }
+                      }
+                      return map;
+                    });
+                  } catch {
+                    hubTransientError = true;
+                  }
                   relatedStatusLinks = relSlugs
                     .map((rel) => rel.toLowerCase())
                     .filter((rel) => rel !== agency.slug.toLowerCase() && Boolean(hubMap[rel]))
@@ -4769,33 +4794,37 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
               statusHubPayload = null;
             }
           } catch {
+            hubTransientError = true;
             statusHubPayload = statusHubPayload ?? null;
           }
 
           return {
-            id: agency.id,
-            name: agency.name,
-            acronym: agency.acronym,
-            slug: agency.slug,
-            logo_url: publicAgencyLogoUrl(agency.logoUrl),
-            logo_needs_dark_chip: Boolean(agency.logoNeedsDarkChip),
-            logo_is_wide: Boolean(agency.logoIsWide),
-            description: agency.description || "Official Nigerian government institution.",
-            category: agency.category,
-            portal_url: mainPortal ? mainPortal.url : "",
-            jobs_available: activeJobs.length,
-            official_domains: parseOfficialDomains(agency.officialDomains),
-            recruitment_history: [],
-            status_hub: statusHubPayload,
-            status_hub_disabled: statusHubDisabled,
-            related_status_links: relatedStatusLinks,
+            _transientError: hubTransientError,
+            data: {
+              id: agency.id,
+              name: agency.name,
+              acronym: agency.acronym,
+              slug: agency.slug,
+              logo_url: publicAgencyLogoUrl(agency.logoUrl),
+              logo_needs_dark_chip: Boolean(agency.logoNeedsDarkChip),
+              logo_is_wide: Boolean(agency.logoIsWide),
+              description: agency.description || "Official Nigerian government institution.",
+              category: agency.category,
+              portal_url: mainPortal ? mainPortal.url : "",
+              jobs_available: activeJobs.length,
+              official_domains: parseOfficialDomains(agency.officialDomains),
+              recruitment_history: [],
+              status_hub: statusHubPayload,
+              status_hub_disabled: statusHubDisabled,
+              related_status_links: relatedStatusLinks,
+            },
           };
         },
-        { shouldCache: Boolean },
+        { shouldCache: (val) => val !== null && !val._transientError },
       );
 
       if (!payload) return jsonResponse({ detail: "Agency not found" }, 404);
-      return jsonResponse(payload);
+      return jsonResponse(payload.data);
     } catch (err: any) {
       return serverError(err);
     }
@@ -8501,16 +8530,14 @@ if (
       if (!alertId) {
         return jsonResponse({ detail: "Invalid job reference." }, 400);
       }
-      const [alertCheck, webUser] = await Promise.all([
-        client.execute({
-          sql: "SELECT id FROM alerts WHERE id = ? AND status = 'APPROVED' LIMIT 1",
-          args: [alertId],
-        }),
-        getOrCreateWebUser(authUser.id, authUser.email),
-      ]);
+      const alertCheck = await client.execute({
+        sql: "SELECT id FROM alerts WHERE id = ? AND status = 'APPROVED' LIMIT 1",
+        args: [alertId],
+      });
       if (alertCheck.rows.length === 0) {
         return jsonResponse({ detail: "Job alert not found." }, 404);
       }
+      const webUser: any = await getOrCreateWebUser(authUser.id, authUser.email);
       const existing = await client.execute({
         sql: "SELECT id FROM web_users_saved_jobs WHERE webuser_id = ? AND alert_id = ? LIMIT 1",
         args: [webUser.id, alertId],
@@ -14534,8 +14561,11 @@ if (
           const mapped = mapDbCmsPageRowToApi(r);
           dbByKey[mapped.page_key.toLowerCase()] = mapped;
         }
-      } catch {
-        // Empty fallback when cms_pages table does not exist yet
+      } catch (err: any) {
+        if (/no such table/i.test(String(err?.message || err))) {
+          return {};
+        }
+        throw err;
       }
       return dbByKey;
     });
@@ -14547,9 +14577,13 @@ if (
       const isStaff = Boolean(staffAuth?.isStaff);
 
       const loadSiteConfig = async (staffMode: boolean) => {
+        let cmsTransientError = false;
         const [cfg, cmsMap, seoVerification] = await Promise.all([
           settingsFlagsStore.getPublicSiteConfig({ isStaff: staffMode }),
-          loadCmsDbMapCached(),
+          loadCmsDbMapCached().catch(() => {
+            cmsTransientError = true;
+            return {} as Record<string, Record<string, unknown>>;
+          }),
           getPublicSeoVerification(client).catch(() => ({
             google: "kR7UcDpncxOJecVqCmw0GrzlmRq77nWrG8Nd_UsTjjk",
             bing: "",
@@ -14568,25 +14602,31 @@ if (
         }
 
         return {
-          ...cfg,
-          site_chrome: siteChromeContent,
-          seo_verification: seoVerification,
+          _transientError: cmsTransientError,
+          data: {
+            ...cfg,
+            site_chrome: siteChromeContent,
+            seo_verification: seoVerification,
+          },
         };
       };
 
-      const body = isStaff
+      const resolved = isStaff
         ? await loadSiteConfig(true)
-        : await getCachedOrLoad("site-config:public", 300_000, () => loadSiteConfig(false));
+        : await getCachedOrLoad("site-config:public", 300_000, () => loadSiteConfig(false), {
+            shouldCache: (v) => !v._transientError,
+          });
 
       return jsonResponse(
-        body,
+        resolved.data,
         200,
         isStaff
-          ? { "Cache-Control": "private, no-store" }
+          ? { "Cache-Control": "private, no-store", Vary: "Cookie, Authorization" }
           : {
               "Cache-Control": "public, max-age=30, s-maxage=900, stale-while-revalidate=3600",
               "CDN-Cache-Control": "public, s-maxage=900, stale-while-revalidate=3600",
               "Vercel-CDN-Cache-Control": "public, s-maxage=900, stale-while-revalidate=3600",
+              Vary: "Cookie, Authorization",
             },
       );
     } catch (err: any) {
@@ -14597,7 +14637,7 @@ if (
   if (pathname === "/api/v1/cms" && method === "GET") {
     try {
       const pageTypeFilter = String(url.searchParams.get("page_type") || "").trim().toLowerCase();
-      const dbByKey = await loadCmsDbMapCached();
+      const dbByKey = await loadCmsDbMapCached().catch(() => ({} as Record<string, Record<string, unknown>>));
 
       const keys = new Set<string>([
         ...ALL_DEFAULT_CMS_PAGES.map((p) => p.pageKey.toLowerCase()),
@@ -14627,7 +14667,7 @@ if (
       return jsonResponse({ error: "Invalid CMS page key." }, 400);
     }
     try {
-      const dbByKey = await loadCmsDbMapCached();
+      const dbByKey = await loadCmsDbMapCached().catch(() => ({} as Record<string, Record<string, unknown>>));
       const dbRow = dbByKey[rawKey] ?? null;
 
       if (dbRow && !dbRow.is_active) {
@@ -15698,6 +15738,7 @@ if (
           after: { ...summary, source: tickSource },
         },
       );
+      invalidateBroadPublicAndAdminCaches();
       return jsonResponse(summary);
     } catch (err) {
       return serverError(err);
@@ -15972,6 +16013,22 @@ const ALLOWED_CORS_ORIGINS = new Set([
   "https://recruitmentalert.com.ng",
 ]);
 
+function invalidateBroadPublicAndAdminCaches(): void {
+  settingsFlagsStore.invalidatePublicSiteConfigCache();
+  redirectManager.invalidateCache();
+  invalidateTaxonomyCache(client);
+  invalidateReadCache(
+    "admin:",
+    "jobs:",
+    "agencies:",
+    "blog:",
+    "institutions:",
+    "site-config:",
+    "cms:",
+    "taxonomies:",
+  );
+}
+
 function invalidateReadCachesForMutation(pathname: string): void {
   // Dashboard summary components are aggregate staff-only data cached 30s;
   // any successful admin write can change counts/audit/recent alerts.
@@ -16023,7 +16080,7 @@ function invalidateReadCachesForMutation(pathname: string): void {
     return;
   }
   if (pathname.startsWith("/api/v1/admin/media")) {
-    invalidateReadCache("jobs:", "agencies:", "blog:");
+    invalidateReadCache("jobs:", "agencies:", "blog:", "institutions:");
     return;
   }
   if (pathname.startsWith("/api/v1/admin/redirects")) {
@@ -16047,10 +16104,7 @@ function invalidateReadCachesForMutation(pathname: string): void {
     pathname.startsWith("/api/v1/admin/backups") ||
     pathname.startsWith("/api/v1/admin/system")
   ) {
-    settingsFlagsStore.invalidatePublicSiteConfigCache();
-    redirectManager.invalidateCache();
-    invalidateTaxonomyCache(client);
-    invalidateReadCache("jobs:", "agencies:", "blog:", "institutions:", "site-config:", "cms:", "taxonomies:");
+    invalidateBroadPublicAndAdminCaches();
   }
 }
 
@@ -16060,7 +16114,11 @@ export async function handleApiRequest(request: Request): Promise<Response | nul
   const url = new URL(request.url);
   const pathname = url.pathname.replace(/\/$/, "") || "/";
   const method = request.method.toUpperCase();
-  if (method !== "GET" && method !== "HEAD" && response.status >= 200 && response.status < 300) {
+  if (
+    response.status >= 200 &&
+    response.status < 300 &&
+    ((method !== "GET" && method !== "HEAD") || pathname === "/api/v1/internal/cron/tick")
+  ) {
     invalidateReadCachesForMutation(pathname);
   }
   const origin = request.headers.get("origin") || "";
