@@ -72,6 +72,7 @@ import {
   getPublicTaxonomiesReadOnly,
   hasDisallowedHtmlOrEmDash,
   importLgaTaxonomies,
+  invalidateTaxonomyCache,
   isPrivateOrReservedHost,
   isSafePublicHttpsUrl,
   listAdminTaxonomies,
@@ -2248,7 +2249,7 @@ function verifyPasswordResetToken(token: string): PasswordResetPayload | null {
   }
 }
 
-async function getAuthUser(request: Request, audienceOverride?: "public" | "admin"): Promise<{ id: number; email: string; username: string; isStaff: boolean; isSuperuser: boolean; fam: string; tokenVersion: number } | null> {
+async function getAuthUser(request: Request, audienceOverride?: "public" | "admin"): Promise<{ id: number; email: string; username: string; firstName: string; lastName: string; isStaff: boolean; isSuperuser: boolean; fam: string; tokenVersion: number; staffRole: AdminRole | null } | null> {
   const pathname = new URL(request.url).pathname.replace(/\/$/, "") || "/";
   const audience = audienceOverride || (pathname.startsWith("/api/v1/admin/") || false ? "admin" : "public");
   const authHeader = request.headers.get("authorization") || "";
@@ -2258,28 +2259,53 @@ async function getAuthUser(request: Request, audienceOverride?: "public" | "admi
   const payload = verifyToken(token, "access", audience);
   if (!payload) return null;
   try {
-    if (!(await ensureAuthTokenVersionColumn())) return null; // fail closed
-    const res = await client.execute({ sql: "SELECT id, email, username, is_staff, is_superuser, is_active, token_version FROM auth_user WHERE id = ? LIMIT 1", args: [payload.userId] });
+    const [tokenVersionOk] = await Promise.all([
+      ensureAuthTokenVersionColumn(),
+      ensureAdminSecurityTables(),
+    ]);
+    if (!tokenVersionOk) return null; // fail closed
+    const res = await client.execute({
+      sql: `SELECT u.id, u.email, u.username, u.first_name, u.last_name, u.is_staff, u.is_superuser, u.is_active, u.token_version,
+                   sr.role AS stored_staff_role
+            FROM auth_user u
+            INNER JOIN auth_sessions s
+              ON s.user_id = u.id
+             AND s.family_id = ?
+             AND s.revoked_at IS NULL
+             AND s.expires_at > ?
+            LEFT JOIN staff_roles sr ON sr.user_id = u.id
+            WHERE u.id = ?
+            LIMIT 1`,
+      args: [payload.fam!, new Date().toISOString(), payload.userId],
+    });
     const u: any = res.rows[0];
     if (!u || u.is_active === 0) return null;
     if (Number(u.token_version || 0) !== Number(payload.ver || 0)) return null;
     if (audience === "admin" && !u.is_staff) return null;
     if (audience === "public" && (u.is_staff || u.is_superuser)) return null;
-    await ensureAdminSecurityTables();
-    const famRes = await client.execute({ sql: "SELECT 1 FROM auth_sessions WHERE family_id = ? AND user_id = ? AND revoked_at IS NULL AND expires_at > ? LIMIT 1", args: [payload.fam!, Number(u.id), new Date().toISOString()] });
-    if (famRes.rows.length === 0) return null;
+    const isStaff = audience === "admin" && Boolean(u.is_staff);
+    const isSuperuser = audience === "admin" && Boolean(u.is_superuser);
+    const staffRole = Boolean(u.is_staff)
+      ? resolveEffectiveAdminRole({
+          isSuperuser: Boolean(u.is_superuser),
+          storedRole: u.stored_staff_role ? String(u.stored_staff_role) : null,
+        })
+      : null;
     return {
       id: Number(u.id),
       email: String(u.email || ""),
       username: String(u.username || ""),
-      isStaff: audience === "admin" && Boolean(u.is_staff),
-      isSuperuser: audience === "admin" && Boolean(u.is_superuser),
+      firstName: String(u.first_name || ""),
+      lastName: String(u.last_name || ""),
+      isStaff,
+      isSuperuser,
       fam: String(payload.fam || ""),
       tokenVersion: Number(u.token_version || 0),
+      staffRole,
     };
   } catch { return null; }
 }
-async function requireStaffAuth(request: Request): Promise<{ id: number; email: string; username: string; isStaff: boolean; isSuperuser: boolean; fam: string; tokenVersion: number } | Response> {
+async function requireStaffAuth(request: Request): Promise<{ id: number; email: string; username: string; firstName: string; lastName: string; isStaff: boolean; isSuperuser: boolean; fam: string; tokenVersion: number; staffRole: AdminRole | null } | Response> {
   const authUser = await getAuthUser(request, "admin");
   if (!authUser) return jsonResponse({ error: "Authentication required." }, 401);
   if (!authUser.isStaff) return jsonResponse({ error: "Staff access required." }, 403);
@@ -3863,87 +3889,75 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
       const pageSize = Math.min(200, Math.max(1, parseInt(url.searchParams.get("page_size") || "50", 10) || 50));
       const offset = (page - 1) * pageSize;
 
-      const { whereSql, args } = buildInstitutionWhere({
-        reviewStatus: "approved",
-        category,
-        state,
-        search,
-      });
-
-      // Compute summary facets from cached lightweight projection (read-only)
-      const facetData = await getCachedOrLoad("institutions:facets", 600_000, async () => {
-        const facetRes = await client.execute(
-          "SELECT name, category, ownership, state, official_website, agency_slug, source_url FROM institutions WHERE review_status = 'approved'",
+      // Cache all approved institutions sorted in SQL order once for 10 min;
+      // any category, state, tier, search, or page combination filters in ~2ms
+      // without hitting Turso repeatedly. Admin CRUD invalidates "institutions:".
+      const dataset = await getCachedOrLoad("institutions:approved-dataset", 600_000, async () => {
+        const allRes = await client.execute(
+          "SELECT * FROM institutions WHERE review_status = 'approved' ORDER BY category_order, name",
         );
-        const allApprovedFacets = facetRes.rows as any[];
         const counts: Record<string, number> = {};
         const tier_counts: Record<string, number> = { A: 0, B: 0, C: 0 };
         const stateSet = new Set<string>();
-        for (const r of allApprovedFacets) {
+        const rows = (allRes.rows as any[]).map((r) => {
+          const tier = publishingTier(r);
           counts[r.category] = (counts[r.category] || 0) + 1;
-          tier_counts[publishingTier(r)]++;
+          tier_counts[tier]++;
           const canonicalState = normalizeInstitutionState(r.state);
           if (canonicalState) stateSet.add(canonicalState);
-        }
+          const item = { ...r, publishing_tier: tier };
+          const stateLower = String(r.state || "").trim().toLowerCase();
+          const searchHaystack = `${r.name || ""}\n${r.abbreviation || ""}\n${r.city || ""}\n${r.state || ""}\n${r.slug || ""}\n${r.agency_slug || ""}\n${r.official_website || ""}\n${r.lga || ""}`.toLowerCase();
+          return { item, stateLower, searchHaystack, tier, category: String(r.category || "") };
+        });
         return {
-          total: allApprovedFacets.length,
+          rows,
+          total: rows.length,
           counts,
           tier_counts,
           states: normalizeInstitutionStates(stateSet),
         };
       });
 
-      const isDefaultUnfilteredPage = !search && !category && !state && !tierFilter && page <= 5;
-      const loadPage = async () => {
-        let pagedResults: any[] = [];
-        let matchedCount = 0;
+      const stateVariants = state ? new Set(institutionStateQueryVariants(state)) : null;
+      const searchLower = search ? search.toLowerCase() : "";
+      const validTier = tierFilter && ["A", "B", "C"].includes(tierFilter) ? tierFilter : "";
 
-        if (tierFilter && ["A", "B", "C"].includes(tierFilter)) {
-          const matchedRes = await client.execute({
-            sql: `SELECT * FROM institutions ${whereSql} ORDER BY category_order, name`,
-            args,
-          });
-          const tierFiltered = (matchedRes.rows as any[])
-            .map((r) => ({ ...r, publishing_tier: publishingTier(r) }))
-            .filter((r) => r.publishing_tier === tierFilter);
-          matchedCount = tierFiltered.length;
-          pagedResults = tierFiltered.slice(offset, offset + pageSize);
-        } else {
-          const [countRes, pageRes] = await Promise.all([
-            client.execute({ sql: `SELECT COUNT(*) AS c FROM institutions ${whereSql}`, args }),
-            client.execute({
-              sql: `SELECT * FROM institutions ${whereSql} ORDER BY category_order, name LIMIT ? OFFSET ?`,
-              args: [...args, pageSize, offset],
-            }),
-          ]);
-          matchedCount = Number((countRes.rows[0] as any)?.c || 0);
-          pagedResults = (pageRes.rows as any[]).map((r) => ({
-            ...r,
-            publishing_tier: publishingTier(r),
-          }));
-        }
-        return { pagedResults, matchedCount };
-      };
+      const filtered =
+        !category && !stateVariants && !searchLower && !validTier
+          ? dataset.rows
+          : dataset.rows.filter((entry) => {
+              if (category && entry.category !== category) return false;
+              if (stateVariants && stateVariants.size > 0 && !stateVariants.has(entry.stateLower)) {
+                return false;
+              }
+              if (validTier && entry.tier !== validTier) return false;
+              if (searchLower && !entry.searchHaystack.includes(searchLower)) return false;
+              return true;
+            });
 
-      const { pagedResults, matchedCount } = isDefaultUnfilteredPage
-        ? await getCachedOrLoad(`institutions:page:${page}:${pageSize}`, 300_000, loadPage)
-        : await loadPage();
+      const matchedCount = filtered.length;
+      const pagedResults = filtered.slice(offset, offset + pageSize).map((e) => e.item);
 
       return jsonResponse(
         {
           results: pagedResults,
           count: matchedCount,
-          total: facetData.total,
+          total: dataset.total,
           page,
           page_size: pageSize,
           total_pages: Math.max(1, Math.ceil(matchedCount / pageSize)),
-          counts: facetData.counts,
-          tier_counts: facetData.tier_counts,
-          states: facetData.states,
+          counts: dataset.counts,
+          tier_counts: dataset.tier_counts,
+          states: dataset.states,
           categories: INSTITUTION_CATEGORIES,
         },
         200,
-        { "Cache-Control": "public, max-age=60, s-maxage=900, stale-while-revalidate=3600" },
+        {
+          "Cache-Control": "public, max-age=60, s-maxage=900, stale-while-revalidate=3600",
+          "CDN-Cache-Control": "public, s-maxage=900, stale-while-revalidate=3600",
+          "Vercel-CDN-Cache-Control": "public, s-maxage=900, stale-while-revalidate=3600",
+        },
       );
     } catch (err: any) {
       return serverError(err);
@@ -4389,10 +4403,17 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
   // Public read-only taxonomies endpoint & Admin Taxonomies CRUD (Phase 4 Gate 2A)
   if (pathname === "/api/v1/taxonomies" && method === "GET") {
     try {
-      const results = await getPublicTaxonomiesReadOnly(client, {
-        type: url.searchParams.get("type"),
-        parentSlug: url.searchParams.get("parent_slug"),
-      });
+      const taxType = url.searchParams.get("type");
+      const parentSlug = url.searchParams.get("parent_slug");
+      const results = await getCachedOrLoad(
+        `taxonomies:${taxType || "all"}:${parentSlug || ""}`,
+        900_000,
+        () =>
+          getPublicTaxonomiesReadOnly(client, {
+            type: taxType,
+            parentSlug,
+          }),
+      );
       return jsonResponse(
         {
           results,
@@ -4401,7 +4422,11 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           type_labels: TAXONOMY_TYPE_LABELS,
         },
         200,
-        { "Cache-Control": "public, max-age=300, s-maxage=300, stale-while-revalidate=600" },
+        {
+          "Cache-Control": "public, max-age=300, s-maxage=900, stale-while-revalidate=3600",
+          "CDN-Cache-Control": "public, s-maxage=900, stale-while-revalidate=3600",
+          "Vercel-CDN-Cache-Control": "public, s-maxage=900, stale-while-revalidate=3600",
+        },
       );
     } catch (err: any) {
       return serverError(err);
@@ -4640,118 +4665,137 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
     }
     try {
       const lower = rawKey.toLowerCase();
-      const [agency] = await db
-        .select()
-        .from(agencies)
-        .where(
-          and(
-            eq(agencies.isActive, true),
-            or(sql`LOWER(${agencies.slug}) = ${lower}`, sql`LOWER(${agencies.acronym}) = ${lower}`),
-          ),
-        )
-        .limit(1);
-      if (!agency) return jsonResponse({ detail: "Agency not found" }, 404);
-
       const today = lagosToday();
-      const [agencyPortals, agencyAlerts] = await Promise.all([
-        db.select({
-          url: portals.url,
-          isActive: portals.isActive,
-          status: portals.status,
-          healthStatus: portals.healthStatus,
-        }).from(portals).where(eq(portals.agencyId, agency.id)),
-        db.select({
-          eventType: alerts.eventType,
-          closingDate: alerts.closingDate,
-        }).from(alerts).where(and(eq(alerts.agencyId, agency.id), eq(alerts.status, "APPROVED"))),
-      ]);
-      const activeJobs = agencyAlerts.filter((a) => !isClosedAlert(a.eventType, a.closingDate, today));
-      const mainPortal = agencyPortals.find(p => p.isActive && (p.status?.toLowerCase() === "online" || p.healthStatus?.toLowerCase() === "online"))
-        || agencyPortals.find(p => p.isActive)
-        || agencyPortals[0];
+      const payload = await getCachedOrLoad(
+        `agencies:detail:${lower}:${today}`,
+        600_000,
+        async () => {
+          const [agency] = await db
+            .select()
+            .from(agencies)
+            .where(
+              and(
+                eq(agencies.isActive, true),
+                or(sql`LOWER(${agencies.slug}) = ${lower}`, sql`LOWER(${agencies.acronym}) = ${lower}`),
+              ),
+            )
+            .limit(1);
+          if (!agency) return null;
 
-      let statusHubPayload: ReturnType<typeof mapDbStatusHubRowToPublic> | AgencyStatusUpdate | null = null;
-      let statusHubDisabled = false;
-      let relatedStatusLinks: Array<{ slug: string; label: string }> | undefined = undefined;
-      try {
-        const hubRes = await client.execute({
-          sql: "SELECT * FROM agency_status_hubs WHERE LOWER(agency_slug) = LOWER(?) LIMIT 1",
-          args: [agency.slug],
-        });
-        const hubRow = hubRes.rows[0] as Record<string, unknown> | undefined;
-        if (hubRow) {
-          if (Number(hubRow.is_active ?? 1) === 1) {
-            const dbHub = mapDbStatusHubRowToPublic(hubRow);
-            statusHubPayload = dbHub;
-            const relSlugs = dbHub.relatedSlugs || [];
-            if (relSlugs.length > 0) {
-              const allActiveHubs = await client
-                .execute(
-                  `SELECT h.agency_slug, a.name AS agency_name, a.acronym AS agency_acronym
-                   FROM agency_status_hubs h
-                   LEFT JOIN agencies a ON LOWER(a.slug) = LOWER(h.agency_slug)
-                   WHERE h.is_active = 1`,
-                )
-                .catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
-              const hubMap = new Map<string, { name?: string; acronym?: string }>();
-              for (const r of allActiveHubs.rows as Array<Record<string, unknown>>) {
-                const s = String(r.agency_slug || "").toLowerCase();
-                if (s) {
-                  hubMap.set(s, {
-                    name: r.agency_name ? String(r.agency_name) : undefined,
-                    acronym: r.agency_acronym ? String(r.agency_acronym) : undefined,
+          const [agencyPortals, agencyAlerts, hubRes] = await Promise.all([
+            db
+              .select({
+                url: portals.url,
+                isActive: portals.isActive,
+                status: portals.status,
+                healthStatus: portals.healthStatus,
+              })
+              .from(portals)
+              .where(eq(portals.agencyId, agency.id)),
+            db
+              .select({
+                eventType: alerts.eventType,
+                closingDate: alerts.closingDate,
+              })
+              .from(alerts)
+              .where(and(eq(alerts.agencyId, agency.id), eq(alerts.status, "APPROVED"))),
+            client
+              .execute({
+                sql: "SELECT * FROM agency_status_hubs WHERE LOWER(agency_slug) = LOWER(?) LIMIT 1",
+                args: [agency.slug],
+              })
+              .catch(() => null),
+          ]);
+          const activeJobs = agencyAlerts.filter((a) => !isClosedAlert(a.eventType, a.closingDate, today));
+          const mainPortal =
+            agencyPortals.find(
+              (p) => p.isActive && (p.status?.toLowerCase() === "online" || p.healthStatus?.toLowerCase() === "online"),
+            ) ||
+            agencyPortals.find((p) => p.isActive) ||
+            agencyPortals[0];
+
+          let statusHubPayload: ReturnType<typeof mapDbStatusHubRowToPublic> | AgencyStatusUpdate | null = null;
+          let statusHubDisabled = false;
+          let relatedStatusLinks: Array<{ slug: string; label: string }> = [];
+          try {
+            const hubRow = hubRes?.rows?.[0] as Record<string, unknown> | undefined;
+            if (hubRow) {
+              if (Number(hubRow.is_active ?? 1) === 1) {
+                const dbHub = mapDbStatusHubRowToPublic(hubRow);
+                statusHubPayload = dbHub;
+                const relSlugs = dbHub.relatedSlugs || [];
+                if (relSlugs.length > 0) {
+                  const hubMap = await getCachedOrLoad("agencies:hub-map", 600_000, async () => {
+                    const allActiveHubs = await client
+                      .execute(
+                        `SELECT h.agency_slug, a.name AS agency_name, a.acronym AS agency_acronym
+                         FROM agency_status_hubs h
+                         LEFT JOIN agencies a ON LOWER(a.slug) = LOWER(h.agency_slug)
+                         WHERE h.is_active = 1`,
+                      )
+                      .catch(() => ({ rows: [] as Array<Record<string, unknown>> }));
+                    const map: Record<string, { name?: string; acronym?: string }> = {};
+                    for (const r of allActiveHubs.rows as Array<Record<string, unknown>>) {
+                      const s = String(r.agency_slug || "").toLowerCase();
+                      if (s) {
+                        map[s] = {
+                          name: r.agency_name ? String(r.agency_name) : undefined,
+                          acronym: r.agency_acronym ? String(r.agency_acronym) : undefined,
+                        };
+                      }
+                    }
+                    return map;
                   });
+                  relatedStatusLinks = relSlugs
+                    .map((rel) => rel.toLowerCase())
+                    .filter((rel) => rel !== agency.slug.toLowerCase() && Boolean(hubMap[rel]))
+                    .map((rel) => {
+                      const meta = hubMap[rel];
+                      const fallbackName =
+                        meta?.name && meta?.acronym
+                          ? `${meta.name} (${meta.acronym})`
+                          : meta?.name || rel.toUpperCase();
+                      return {
+                        slug: rel,
+                        label: `${fallbackName} recruitment status`,
+                      };
+                    });
                 }
+              } else {
+                statusHubDisabled = true;
               }
-              relatedStatusLinks = relSlugs
-                .map((rel) => rel.toLowerCase())
-                .filter((rel) => rel !== agency.slug.toLowerCase() && hubMap.has(rel))
-                .map((rel) => {
-                  const meta = hubMap.get(rel);
-                  const fallbackName = meta?.name && meta?.acronym
-                    ? `${meta.name} (${meta.acronym})`
-                    : meta?.name || rel.toUpperCase();
-                  return {
-                    slug: rel,
-                    label: `${fallbackName} recruitment status`,
-                  };
-                });
             } else {
-              relatedStatusLinks = [];
+              // Cutover stage 4: no DB hub row means no status hub.
+              statusHubPayload = null;
             }
-          } else {
-            statusHubDisabled = true;
-            relatedStatusLinks = [];
+          } catch {
+            statusHubPayload = statusHubPayload ?? null;
           }
-        } else {
-          // Cutover stage 4: no DB hub row means no status hub.
-          // The code registry fallback is retired (36/36 hubs in DB).
-          statusHubPayload = null;
-          relatedStatusLinks = [];
-        }
-      } catch {
-        statusHubPayload = statusHubPayload ?? null;
-        relatedStatusLinks = relatedStatusLinks ?? [];
-      }
 
-      return jsonResponse({
-        id: agency.id,
-        name: agency.name,
-        acronym: agency.acronym,
-        slug: agency.slug,
-        logo_url: publicAgencyLogoUrl(agency.logoUrl),
-        logo_needs_dark_chip: Boolean(agency.logoNeedsDarkChip),
-        logo_is_wide: Boolean(agency.logoIsWide),
-        description: agency.description || "Official Nigerian government institution.",
-        category: agency.category,
-        portal_url: mainPortal ? mainPortal.url : "",
-        jobs_available: activeJobs.length,
-        official_domains: parseOfficialDomains(agency.officialDomains),
-        recruitment_history: [],
-        status_hub: statusHubPayload,
-        status_hub_disabled: statusHubDisabled,
-        ...(relatedStatusLinks !== undefined ? { related_status_links: relatedStatusLinks } : {}),
-      });
+          return {
+            id: agency.id,
+            name: agency.name,
+            acronym: agency.acronym,
+            slug: agency.slug,
+            logo_url: publicAgencyLogoUrl(agency.logoUrl),
+            logo_needs_dark_chip: Boolean(agency.logoNeedsDarkChip),
+            logo_is_wide: Boolean(agency.logoIsWide),
+            description: agency.description || "Official Nigerian government institution.",
+            category: agency.category,
+            portal_url: mainPortal ? mainPortal.url : "",
+            jobs_available: activeJobs.length,
+            official_domains: parseOfficialDomains(agency.officialDomains),
+            recruitment_history: [],
+            status_hub: statusHubPayload,
+            status_hub_disabled: statusHubDisabled,
+            related_status_links: relatedStatusLinks,
+          };
+        },
+        { shouldCache: Boolean },
+      );
+
+      if (!payload) return jsonResponse({ detail: "Agency not found" }, 404);
+      return jsonResponse(payload);
     } catch (err: any) {
       return serverError(err);
     }
@@ -5041,58 +5085,6 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
     if (!id) return jsonResponse({ detail: "Invalid job reference" }, 400);
 
     try {
-      const [row] = await db
-        .select({
-          id: alerts.id,
-          title: alerts.title,
-          positions: alerts.positions,
-          deadline: alerts.deadline,
-          requirements: alerts.requirements,
-          status: alerts.status,
-          eventType: alerts.eventType,
-          sourceUrl: alerts.sourceUrl,
-          trustScore: alerts.trustScore,
-          aiClassification: alerts.aiClassification,
-          aiConfidence: alerts.aiConfidence,
-          aiRedFlags: alerts.aiRedFlags,
-          createdAt: alerts.createdAt,
-          locationState: alerts.locationState,
-          location: alerts.location,
-          description: alerts.description,
-          closingDate: alerts.closingDate,
-          isVerified: alerts.isVerified,
-          verifiedAt: alerts.verifiedAt,
-          updatedAt: alerts.updatedAt,
-          agencyName: agencies.name,
-          agencyAcronym: agencies.acronym,
-          agencySlug: agencies.slug,
-          agencyCategory: agencies.category,
-          agencyLogoUrl: agencies.logoUrl,
-          agencyLogoNeedsDarkChip: agencies.logoNeedsDarkChip,
-          agencyLogoIsWide: agencies.logoIsWide,
-          coverImageUrl: alerts.coverImageUrl,
-          applyUrl: alerts.applyUrl,
-          originalPublishedDate: alerts.originalPublishedDate,
-          lastCheckedAt: alerts.lastCheckedAt,
-          positionsSummary: alerts.positionsSummary,
-          seoTitle: alerts.seoTitle,
-          seoDescription: alerts.seoDescription,
-          applicationTracksJson: alerts.applicationTracksJson,
-          intro: alerts.intro,
-          portalUrl: portals.url,
-          portalStatus: portals.status,
-          portalLastChecked: portals.lastCheckedAt,
-          portalUptime: portals.uptimePercentage,
-          portalLocationState: portals.locationState,
-        })
-        .from(alerts)
-        .leftJoin(agencies, eq(alerts.agencyId, agencies.id))
-        .leftJoin(portals, eq(alerts.portalId, portals.id))
-        .where(eq(alerts.id, id))
-        .limit(1);
-
-      // Pending/held/rejected/superseded listings are never public,
-      // unless a valid staff preview (?preview=1) or signed preview token (?preview_token=...) is presented.
       const previewRequested = url.searchParams.get("preview") === "1";
       const previewTokenRaw = String(url.searchParams.get("preview_token") || "").trim();
       const previewHeaders: Record<string, string> = {
@@ -5100,6 +5092,67 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         "X-Robots-Tag": "noindex, nofollow",
         Vary: "Cookie",
       };
+      const queryJobRow = async () => {
+        const [found] = await db
+          .select({
+            id: alerts.id,
+            title: alerts.title,
+            positions: alerts.positions,
+            deadline: alerts.deadline,
+            requirements: alerts.requirements,
+            status: alerts.status,
+            eventType: alerts.eventType,
+            sourceUrl: alerts.sourceUrl,
+            trustScore: alerts.trustScore,
+            aiClassification: alerts.aiClassification,
+            aiConfidence: alerts.aiConfidence,
+            aiRedFlags: alerts.aiRedFlags,
+            createdAt: alerts.createdAt,
+            locationState: alerts.locationState,
+            location: alerts.location,
+            description: alerts.description,
+            closingDate: alerts.closingDate,
+            isVerified: alerts.isVerified,
+            verifiedAt: alerts.verifiedAt,
+            updatedAt: alerts.updatedAt,
+            agencyName: agencies.name,
+            agencyAcronym: agencies.acronym,
+            agencySlug: agencies.slug,
+            agencyCategory: agencies.category,
+            agencyLogoUrl: agencies.logoUrl,
+            agencyLogoNeedsDarkChip: agencies.logoNeedsDarkChip,
+            agencyLogoIsWide: agencies.logoIsWide,
+            coverImageUrl: alerts.coverImageUrl,
+            applyUrl: alerts.applyUrl,
+            originalPublishedDate: alerts.originalPublishedDate,
+            lastCheckedAt: alerts.lastCheckedAt,
+            positionsSummary: alerts.positionsSummary,
+            seoTitle: alerts.seoTitle,
+            seoDescription: alerts.seoDescription,
+            applicationTracksJson: alerts.applicationTracksJson,
+            intro: alerts.intro,
+            portalUrl: portals.url,
+            portalStatus: portals.status,
+            portalLastChecked: portals.lastCheckedAt,
+            portalUptime: portals.uptimePercentage,
+            portalLocationState: portals.locationState,
+          })
+          .from(alerts)
+          .leftJoin(agencies, eq(alerts.agencyId, agencies.id))
+          .leftJoin(portals, eq(alerts.portalId, portals.id))
+          .where(eq(alerts.id, id))
+          .limit(1);
+        return found ?? null;
+      };
+      const row =
+        !previewRequested && !previewTokenRaw
+          ? await getCachedOrLoad(`jobs:row:${id}`, 300_000, queryJobRow, {
+              shouldCache: (v) => v !== null && v.status === "APPROVED",
+            })
+          : await queryJobRow();
+
+      // Pending/held/rejected/superseded listings are never public,
+      // unless a valid staff preview (?preview=1) or signed preview token (?preview_token=...) is presented.
       let isDraftPreview = false;
       let previewMode: "staff_session" | "signed_token" | null = null;
       if (!row) {
@@ -5289,7 +5342,19 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         if (!post) return jsonResponse({ detail: "Blog post not found" }, 404, previewHeaders);
         return jsonResponse({ ...post, _draft_preview: !post.isPublished, _preview_mode: "staff_session" }, 200, previewHeaders);
       }
-      const [post] = await db.select().from(blogPosts).where(and(eq(blogPosts.slug, slug), eq(blogPosts.isPublished, true))).limit(1);
+      const post = await getCachedOrLoad(
+        `blog:post:${slug}`,
+        900_000,
+        async () => {
+          const [found] = await db
+            .select()
+            .from(blogPosts)
+            .where(and(eq(blogPosts.slug, slug), eq(blogPosts.isPublished, true)))
+            .limit(1);
+          return found ?? null;
+        },
+        { shouldCache: Boolean },
+      );
       if (!post) return jsonResponse({ detail: "Blog post not found" }, 404);
       return jsonResponse(post);
     } catch (err: any) {
@@ -7777,17 +7842,7 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           return jsonResponse({ detail: "Authentication credentials were not provided." }, 401);
         }
 
-        const [userRes, webUser] = await Promise.all([
-          client.execute({
-            sql: "SELECT id, username, email, first_name, last_name, is_staff, is_superuser FROM auth_user WHERE id = ? LIMIT 1",
-            args: [authUser.id],
-          }),
-          getOrCreateWebUser(authUser.id, authUser.email),
-        ]);
-        const user: any = userRes.rows[0];
-        if (!user) {
-          return jsonResponse({ detail: "User not found." }, 404);
-        }
+        const webUser: any = await getOrCreateWebUser(authUser.id, authUser.email);
         const safeParseArr = (raw: unknown): string[] => {
           try {
             const p = raw ? JSON.parse(String(raw)) : [];
@@ -7800,16 +7855,12 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
         const preferredAgencies = safeParseArr(webUser?.preferred_agencies_json);
         const preferredStates = safeParseArr(webUser?.preferred_states_json);
 
-        const staffRole = user.is_staff
-          ? await getEffectiveRoleForStaff(Number(user.id), Boolean(user.is_superuser))
-          : null;
-
         return jsonResponse({
-          id: Number(user.id),
-          username: String(user.username),
-          email: String(user.email),
-          first_name: String(user.first_name || ""),
-          last_name: String(user.last_name || ""),
+          id: authUser.id,
+          username: authUser.username,
+          email: authUser.email,
+          first_name: authUser.firstName,
+          last_name: authUser.lastName,
           phone: String(webUser?.phone || ""),
           categories_of_interest: categories,
           email_alerts_enabled: webUser?.email_alerts_enabled === undefined ? true : Boolean(Number(webUser.email_alerts_enabled)),
@@ -7817,13 +7868,13 @@ async function handleApiRequestInternal(request: Request): Promise<Response | nu
           preferred_agencies: preferredAgencies,
           preferred_states: preferredStates,
           auth_provider: String(webUser?.auth_provider || "email"),
-          is_staff: Boolean(user.is_staff),
-          is_superuser: Boolean(user.is_superuser),
-          ...(staffRole
+          is_staff: Boolean(authUser.isStaff),
+          is_superuser: Boolean(authUser.isSuperuser),
+          ...(authUser.staffRole
             ? {
-                role: staffRole,
-                role_label: ADMIN_ROLE_LABELS[staffRole],
-                permissions: getPermissionsForRole(staffRole),
+                role: authUser.staffRole,
+                role_label: ADMIN_ROLE_LABELS[authUser.staffRole],
+                permissions: getPermissionsForRole(authUser.staffRole),
               }
             : {}),
         });
@@ -8450,14 +8501,16 @@ if (
       if (!alertId) {
         return jsonResponse({ detail: "Invalid job reference." }, 400);
       }
-      const alertCheck = await client.execute({
-        sql: "SELECT id FROM alerts WHERE id = ? AND status = 'APPROVED' LIMIT 1",
-        args: [alertId],
-      });
+      const [alertCheck, webUser] = await Promise.all([
+        client.execute({
+          sql: "SELECT id FROM alerts WHERE id = ? AND status = 'APPROVED' LIMIT 1",
+          args: [alertId],
+        }),
+        getOrCreateWebUser(authUser.id, authUser.email),
+      ]);
       if (alertCheck.rows.length === 0) {
         return jsonResponse({ detail: "Job alert not found." }, 404);
       }
-      const webUser: any = await getOrCreateWebUser(authUser.id, authUser.email);
       const existing = await client.execute({
         sql: "SELECT id FROM web_users_saved_jobs WHERE webuser_id = ? AND alert_id = ? LIMIT 1",
         args: [webUser.id, alertId],
@@ -8507,8 +8560,7 @@ if (
     method === "GET"
   ) {
     try {
-      await ensureWebTables();
-      const authUser = await getAuthUser(request);
+      const [, authUser] = await Promise.all([ensureWebTables(), getAuthUser(request)]);
       if (!authUser) {
         return jsonResponse({ detail: "Authentication credentials were not provided." }, 401);
       }
@@ -8524,21 +8576,22 @@ if (
         ? "SELECT count(*) as total, count(case when is_read = 0 then 1 end) as unread FROM web_notifications WHERE user_id = ? AND is_read = 0"
         : "SELECT count(*) as total, count(case when is_read = 0 then 1 end) as unread FROM web_notifications WHERE user_id = ?";
 
-      const countsRes = await client.execute({
-        sql: countSql,
-        args: [authUser.id],
-      });
-      const total = Number(countsRes.rows[0]?.total || 0);
-      const unread = Number(countsRes.rows[0]?.unread || 0);
-
       const itemsSql = unreadOnly
         ? `SELECT * FROM web_notifications WHERE user_id = ? AND is_read = 0 ORDER BY id DESC LIMIT ? OFFSET ?`
         : `SELECT * FROM web_notifications WHERE user_id = ? ORDER BY id DESC LIMIT ? OFFSET ?`;
 
-      const itemsRes = await client.execute({
-        sql: itemsSql,
-        args: [authUser.id, pageSize, offset],
-      });
+      const [countsRes, itemsRes] = await Promise.all([
+        client.execute({
+          sql: countSql,
+          args: [authUser.id],
+        }),
+        client.execute({
+          sql: itemsSql,
+          args: [authUser.id, pageSize, offset],
+        }),
+      ]);
+      const total = Number(countsRes.rows[0]?.total || 0);
+      const unread = Number(countsRes.rows[0]?.unread || 0);
 
       const results = itemsRes.rows.map((r: any) => ({
         id: Number(r.id),
@@ -14472,20 +14525,31 @@ if (
   }
 
   // ─── 13. Public Site Config, Public CMS Pages & Admin Settings / CMS (Phase 1 Gate 3 + Phase 2 Gate 4) ─────
+  const loadCmsDbMapCached = async (): Promise<Record<string, Record<string, unknown>>> => {
+    return getCachedOrLoad("cms:all-rows", 900_000, async () => {
+      const dbByKey: Record<string, Record<string, unknown>> = {};
+      try {
+        const res = await client.execute("SELECT * FROM cms_pages ORDER BY id ASC");
+        for (const r of res.rows as Record<string, unknown>[]) {
+          const mapped = mapDbCmsPageRowToApi(r);
+          dbByKey[mapped.page_key.toLowerCase()] = mapped;
+        }
+      } catch {
+        // Empty fallback when cms_pages table does not exist yet
+      }
+      return dbByKey;
+    });
+  };
+
   if (pathname === "/api/v1/site-config" && method === "GET") {
     try {
       const staffAuth = await getAuthUser(request, "admin").catch(() => null);
       const isStaff = Boolean(staffAuth?.isStaff);
 
       const loadSiteConfig = async (staffMode: boolean) => {
-        const [cfg, chromeRes, seoVerification] = await Promise.all([
+        const [cfg, cmsMap, seoVerification] = await Promise.all([
           settingsFlagsStore.getPublicSiteConfig({ isStaff: staffMode }),
-          client
-            .execute({
-              sql: "SELECT * FROM cms_pages WHERE page_key = 'site_chrome' LIMIT 1",
-              args: [],
-            })
-            .catch(() => null),
+          loadCmsDbMapCached(),
           getPublicSeoVerification(client).catch(() => ({
             google: "kR7UcDpncxOJecVqCmw0GrzlmRq77nWrG8Nd_UsTjjk",
             bing: "",
@@ -14494,9 +14558,9 @@ if (
 
         let siteChromeContent = getDefaultCmsPage("site_chrome")?.content ?? {};
         try {
-          const chromeRow = chromeRes?.rows?.[0] as Record<string, unknown> | undefined;
-          if (chromeRow && Number(chromeRow.is_active ?? 1) === 1) {
-            const merged = mergeCmsPageWithFallback("site_chrome", mapDbCmsPageRowToApi(chromeRow));
+          const chromeRow = cmsMap["site_chrome"];
+          if (chromeRow && chromeRow.is_active !== false) {
+            const merged = mergeCmsPageWithFallback("site_chrome", chromeRow);
             if (merged) siteChromeContent = merged.content;
           }
         } catch {
@@ -14514,11 +14578,17 @@ if (
         ? await loadSiteConfig(true)
         : await getCachedOrLoad("site-config:public", 300_000, () => loadSiteConfig(false));
 
-      return jsonResponse(body, 200, {
-        "Cache-Control": isStaff
-          ? "private, no-store"
-          : "public, max-age=30, s-maxage=900, stale-while-revalidate=3600",
-      });
+      return jsonResponse(
+        body,
+        200,
+        isStaff
+          ? { "Cache-Control": "private, no-store" }
+          : {
+              "Cache-Control": "public, max-age=30, s-maxage=900, stale-while-revalidate=3600",
+              "CDN-Cache-Control": "public, s-maxage=900, stale-while-revalidate=3600",
+              "Vercel-CDN-Cache-Control": "public, s-maxage=900, stale-while-revalidate=3600",
+            },
+      );
     } catch (err: any) {
       return serverError(err);
     }
@@ -14527,25 +14597,16 @@ if (
   if (pathname === "/api/v1/cms" && method === "GET") {
     try {
       const pageTypeFilter = String(url.searchParams.get("page_type") || "").trim().toLowerCase();
-      const dbByKey = new Map<string, Record<string, unknown>>();
-      try {
-        const res = await client.execute("SELECT * FROM cms_pages ORDER BY id ASC");
-        for (const r of res.rows as Record<string, unknown>[]) {
-          const mapped = mapDbCmsPageRowToApi(r);
-          dbByKey.set(mapped.page_key.toLowerCase(), mapped);
-        }
-      } catch {
-        // Empty fallback when cms_pages table does not exist yet
-      }
+      const dbByKey = await loadCmsDbMapCached();
 
       const keys = new Set<string>([
         ...ALL_DEFAULT_CMS_PAGES.map((p) => p.pageKey.toLowerCase()),
-        ...Array.from(dbByKey.keys()),
+        ...Object.keys(dbByKey),
       ]);
       const results: Record<string, unknown>[] = [];
       const pages: Record<string, unknown> = {};
       for (const k of keys) {
-        const dbRow = dbByKey.get(k);
+        const dbRow = dbByKey[k];
         if (dbRow && !dbRow.is_active) continue;
         const merged = mergeCmsPageWithFallback(k, dbRow);
         if (!merged || !merged.isActive) continue;
@@ -14566,18 +14627,8 @@ if (
       return jsonResponse({ error: "Invalid CMS page key." }, 400);
     }
     try {
-      let dbRow: Record<string, unknown> | null = null;
-      try {
-        const res = await client.execute({
-          sql: "SELECT * FROM cms_pages WHERE LOWER(page_key) = LOWER(?) LIMIT 1",
-          args: [rawKey],
-        });
-        if (res.rows[0]) {
-          dbRow = mapDbCmsPageRowToApi(res.rows[0] as Record<string, unknown>);
-        }
-      } catch {
-        dbRow = null;
-      }
+      const dbByKey = await loadCmsDbMapCached();
+      const dbRow = dbByKey[rawKey] ?? null;
 
       if (dbRow && !dbRow.is_active) {
         return jsonResponse({ error: "CMS page is inactive.", is_active: false }, 404);
@@ -15983,19 +16034,23 @@ function invalidateReadCachesForMutation(pathname: string): void {
     pathname.startsWith("/api/v1/admin/taxonomies") ||
     pathname.startsWith("/api/v1/admin/domains")
   ) {
-    invalidateReadCache("jobs:", "agencies:");
+    invalidateTaxonomyCache(client);
+    invalidateReadCache("taxonomies:", "jobs:", "agencies:");
     return;
   }
   if (
     pathname.startsWith("/api/v1/automation/") ||
     pathname === "/api/v1/internal/cron/tick" ||
+    pathname.startsWith("/api/v1/admin/content-versions") ||
+    pathname.startsWith("/api/v1/admin/ops") ||
     pathname.startsWith("/api/v1/admin/parity") ||
     pathname.startsWith("/api/v1/admin/backups") ||
     pathname.startsWith("/api/v1/admin/system")
   ) {
     settingsFlagsStore.invalidatePublicSiteConfigCache();
     redirectManager.invalidateCache();
-    invalidateReadCache("jobs:", "agencies:", "blog:", "institutions:", "site-config:", "cms:");
+    invalidateTaxonomyCache(client);
+    invalidateReadCache("jobs:", "agencies:", "blog:", "institutions:", "site-config:", "cms:", "taxonomies:");
   }
 }
 

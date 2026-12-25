@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { createClient } from "@libsql/client";
+import { readFileSync } from "node:fs";
 import { applySqlMigrations } from "./schema-migrations";
 import {
   clearAllReadCaches,
@@ -203,5 +204,67 @@ describe("Public read-cache helper & single-flight optimizations", () => {
 
     expect(await adapter.getMeta("logo", "cache-test-logo", { includeQuarantined: false })).toBeNull();
     expect(await adapter.getMeta("logo", "cache-test-logo", { includeQuarantined: true })).not.toBeNull();
+  });
+
+  it("skips caching when shouldCache returns false (e.g. 404 misses or non-approved rows)", async () => {
+    let calls = 0;
+    const missResult = await getCachedOrLoad(
+      "jobs:row:missing",
+      30_000,
+      async () => {
+        calls += 1;
+        return null;
+      },
+      { shouldCache: (v) => v !== null },
+    );
+    expect(missResult).toBeNull();
+
+    // Second call must hit loader again because null was skipped
+    await getCachedOrLoad(
+      "jobs:row:missing",
+      30_000,
+      async () => {
+        calls += 1;
+        return { status: "PENDING" };
+      },
+      { shouldCache: (v) => v !== null && v.status === "APPROVED" },
+    );
+    expect(calls).toBe(2);
+
+    // Third call returning APPROVED IS cached
+    const approved = await getCachedOrLoad(
+      "jobs:row:missing",
+      30_000,
+      async () => {
+        calls += 1;
+        return { status: "APPROVED" };
+      },
+      { shouldCache: (v) => v !== null && v.status === "APPROVED" },
+    );
+    expect(approved).toEqual({ status: "APPROVED" });
+
+    const cachedHit = await getCachedOrLoad(
+      "jobs:row:missing",
+      30_000,
+      async () => {
+        calls += 1;
+        return { status: "SHOULD_NOT_RUN" };
+      },
+      { shouldCache: (v) => v !== null && v.status === "APPROVED" },
+    );
+    expect(cachedHit).toEqual({ status: "APPROVED" });
+    expect(calls).toBe(3);
+  });
+
+  it("uses single-JOIN auth lookup and caches public API routes without caching previews", () => {
+    const apiSrc = readFileSync(new URL("./api.ts", import.meta.url), "utf8");
+    expect(apiSrc).toContain("INNER JOIN auth_sessions s");
+    expect(apiSrc).toContain("LEFT JOIN staff_roles sr ON sr.user_id = u.id");
+    expect(apiSrc).toContain("`jobs:row:${id}`");
+    expect(apiSrc).toContain("`agencies:detail:${lower}:${today}`");
+    expect(apiSrc).toContain("`blog:post:${slug}`");
+    expect(apiSrc).toContain('getCachedOrLoad("cms:all-rows"');
+    expect(apiSrc).toContain('getCachedOrLoad("institutions:approved-dataset"');
+    expect(apiSrc).toContain('invalidateReadCache("taxonomies:"');
   });
 });

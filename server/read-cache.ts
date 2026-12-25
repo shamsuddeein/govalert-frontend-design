@@ -17,7 +17,7 @@ interface CacheEntry<T> {
   createdAt: number;
 }
 
-const MAX_CACHE_ENTRIES = 250;
+const MAX_CACHE_ENTRIES = 500;
 
 const entries = new Map<string, CacheEntry<unknown>>();
 const inFlight = new Map<string, Promise<unknown>>();
@@ -58,6 +58,7 @@ export async function getCachedOrLoad<T>(
   key: string,
   ttlMs: number,
   loader: () => Promise<T>,
+  options?: { shouldCache?: (value: T) => boolean },
 ): Promise<T> {
   const now = Date.now();
   const cached = entries.get(key);
@@ -78,7 +79,8 @@ export async function getCachedOrLoad<T>(
   loadPromise = (async () => {
     try {
       const value = await loader();
-      if (!wasInvalidatedSince(key, startEpoch) && ttlMs > 0) {
+      const cacheAllowed = options?.shouldCache ? options.shouldCache(value) : true;
+      if (cacheAllowed && !wasInvalidatedSince(key, startEpoch) && ttlMs > 0) {
         const writeTime = Date.now();
         evictOverflowEntries(writeTime);
         entries.set(key, {
